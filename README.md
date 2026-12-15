@@ -10,8 +10,8 @@ Design doc: kept in the project's Claude Doc ("Kingdom sim game design doc").
 
 ## Playing
 
-Download the latest build for your system from the [Releases](../../releases) page, or from the
-artifacts of the latest "Test and build" run under Actions.
+Download the latest build from the [Releases](../../releases/latest) page. Every merge to main
+publishes a new release with a Windows zip and an Android APK.
 
 - **Windows:** unzip and run `CrownAndCoin.exe`. SmartScreen may warn about an unknown publisher: choose *More info*, then *Run anyway*.
 - **Android:** copy `CrownAndCoin-android.apk` to your phone or tablet and open it. Android will ask you to allow installing apps from that source the first time. The build is debug-signed, so it isn't on the Play Store yet.
