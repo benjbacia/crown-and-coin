@@ -68,9 +68,77 @@ func _process(_d: float) -> bool:
 		key.keycode = Hotkeys.RECRUIT
 		main._input(key)
 		_check(w.heroes().size() == heroes_before + 1, "R recruits at the selected guild")
+		_touch_checks(w, c, lair)
 		print("view checks: %d failures" % failures)
 		quit(1 if failures > 0 else 0)
 	return false
+
+## Touch gestures, fed straight into the view as a phone would send them.
+func _touch_checks(w: World, c: Building, lair: Lair) -> void:
+	main.set_mode("")
+	main.selected_id = 0
+	main.focus(c.pos)
+	main._update_camera(0.0)
+	var csp: Vector2 = main.camera.unproject_position(main.ground_pos(c.pos) + Vector3(0, 0.5, 0))
+	_finger(0, csp, true)
+	_finger(0, csp, false)
+	_check(main.selected_id == c.id and main.touch_used, "tapping the castle selects it")
+	# Long-press shows a tooltip for what's under the finger.
+	_finger(0, csp, true)
+	main._touch_hold(0.6)
+	_check(main.tip_pos == csp, "long-press pins a tooltip")
+	main._update_hover()
+	_check(main.hover_id == c.id, "the tooltip is about the castle")
+	_finger(0, csp, false)
+	_check(main.selected_id == c.id, "letting go after a long-press doesn't click")
+	# Long-press cancels placing a building.
+	main.set_mode("build:market")
+	_finger(0, csp, true)
+	main._touch_hold(0.6)
+	_finger(0, csp, false)
+	_check(main.mode == "", "long-press cancels placement")
+	# Double-tap a lair: Attack bounty.
+	main.focus(lair.pos)
+	main._update_camera(0.0)
+	var lsp: Vector2 = main.camera.unproject_position(main.ground_pos(lair.pos) + Vector3(0, 0.5, 0))
+	var n := w.active_flags().size()
+	main.anim_time += 1.0
+	_finger(0, lsp, true)
+	_finger(0, lsp, false)
+	main.anim_time += 0.1
+	_finger(0, lsp + Vector2(4, 2), true)
+	_finger(0, lsp + Vector2(4, 2), false)
+	_check(w.active_flags().size() == n + 1 and w.active_flags()[-1].type == "attack", "double-tapping a lair posts an Attack bounty")
+	# Drag pans without clicking.
+	var t0: Vector3 = main.cam_target
+	main.selected_id = 0
+	_finger(0, Vector2(600, 400), true)
+	_drag(0, Vector2(700, 400), Vector2(100, 0))
+	_finger(0, Vector2(700, 400), false)
+	_check(main.cam_target.distance_to(t0) > 0.5 and main.selected_id == 0, "one-finger drag pans")
+	# Pinch out zooms in.
+	var size0: float = main.cam_size
+	_finger(0, Vector2(600, 400), true)
+	_finger(1, Vector2(700, 400), true)
+	_drag(1, Vector2(800, 400), Vector2(100, 0))
+	_finger(1, Vector2(800, 400), false)
+	_finger(0, Vector2(600, 400), false)
+	_check(main.cam_size < size0 * 0.75, "pinching out zooms in (%.1f -> %.1f)" % [size0, main.cam_size])
+	_check(main.selected_id == 0, "a pinch doesn't click")
+
+func _finger(i: int, p: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = i
+	e.position = p
+	e.pressed = down
+	main._unhandled_input(e)
+
+func _drag(i: int, p: Vector2, rel: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = i
+	e.position = p
+	e.relative = rel
+	main._unhandled_input(e)
 
 func _check(ok: bool, msg: String) -> void:
 	if not ok:

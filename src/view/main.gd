@@ -33,6 +33,23 @@ var dragging := false
 var hover_id := 0         # unit under the mouse, for world tooltips
 var hover_flag_id := 0
 var fog_timer := 0.0
+
+# Touch screens: one finger taps, double-taps, long-presses and drags; two fingers pinch and pan.
+const TAP_SLOP := 14.0       # pixels a finger may wander and still count as a tap
+const LONG_PRESS := 0.5      # seconds
+const DOUBLE_TAP := 0.35     # seconds between taps
+var touches := {}            # finger index -> Vector2
+var touch_start := Vector2.ZERO
+var touch_time := 0.0        # how long the only finger has been down
+var touch_moved := false     # the finger dragged, so it isn't a tap
+var touch_multi := false     # a second finger joined this gesture
+var touch_long := false      # this press already fired its long-press
+var last_tap_time := -10.0
+var last_tap_pos := Vector2.ZERO
+var touch_used := false      # last input came from a touch screen
+var tip_pos := Vector2(-1, -1)  # where a long-press tooltip is pinned
+var pinch_dist := 0.0
+var pinch_mid := Vector2.ZERO
 var anim_time := 0.0
 
 var bot: Bot = null          # --demo: let the scripted monarch play
@@ -40,6 +57,7 @@ var screenshot_path := ""    # --screenshot=path: save a frame and quit
 var screenshot_timer := 2.0
 
 func _ready() -> void:
+	touch_used = OS.has_feature("mobile")
 	world = World.new()
 	var seed := randi() % 100000
 	var args := OS.get_cmdline_user_args()
@@ -195,6 +213,7 @@ func _process(delta: float) -> void:
 		fog_timer = 0.5
 		terrain.refresh()
 	toast_timer -= delta
+	_touch_hold(delta)
 	_pan_keys(delta)
 	_update_camera(delta)
 	_update_daylight()
@@ -402,6 +421,14 @@ func _pick(mp: Vector2) -> Array:
 	return best
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		_touch(event)
+		return
+	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return  # the mouse that Godot fakes from touches: the touch handlers already dealt with it
+	if event is InputEventMouseMotion and touch_used:
+		touch_used = false
+		hud.show_mode_hint(mode)
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
@@ -422,11 +449,106 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			_click(mb.position)
 	elif event is InputEventMouseMotion and dragging:
-		var mm := event as InputEventMouseMotion
-		var ax := _cam_axes()
-		var scale := cam_size / get_viewport().get_visible_rect().size.y
-		cam_target -= ax[0] * mm.relative.x * scale
-		cam_target += ax[1] * mm.relative.y * scale / sin(deg_to_rad(-PITCH))
+		_pan_screen((event as InputEventMouseMotion).relative)
+
+## Moves the camera so the ground follows a drag of `rel` pixels.
+func _pan_screen(rel: Vector2) -> void:
+	var ax := _cam_axes()
+	var scale := cam_size / get_viewport().get_visible_rect().size.y
+	cam_target -= ax[0] * rel.x * scale
+	cam_target += ax[1] * rel.y * scale / sin(deg_to_rad(-PITCH))
+
+# ---------------------------------------------------------------- touch
+
+func _touch(event: InputEvent) -> void:
+	if not touch_used:
+		touch_used = true
+		hud.show_mode_hint(mode)
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			touches[st.index] = st.position
+			if touches.size() == 1:
+				touch_start = st.position
+				touch_time = 0.0
+				touch_moved = false
+				touch_multi = false
+				touch_long = false
+				tip_pos = Vector2(-1, -1)
+			else:
+				touch_multi = true
+				_pinch_reset()
+		else:
+			touches.erase(st.index)
+			_pinch_reset()
+			if touches.is_empty() and not (touch_multi or touch_moved or touch_long):
+				_tap(st.position)
+	elif event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		touches[sd.index] = sd.position
+		if touches.size() >= 2:
+			_pinch_update()
+		elif not touch_multi and not touch_long:
+			if not touch_moved and sd.position.distance_to(touch_start) > TAP_SLOP:
+				touch_moved = true
+			if touch_moved:
+				_pan_screen(sd.relative)
+
+## A quick tap selects or places; two quick taps in the same spot post a bounty, like a double-click.
+func _tap(p: Vector2) -> void:
+	if mode == "" and anim_time - last_tap_time < DOUBLE_TAP and p.distance_to(last_tap_pos) < 40.0:
+		last_tap_time = -10.0
+		_double_click(p)
+		return
+	last_tap_time = anim_time
+	last_tap_pos = p
+	_click(p)
+
+## Holding one finger still shows the tooltip for what's under it, or cancels placing.
+func _touch_hold(delta: float) -> void:
+	if touches.size() != 1 or touch_moved or touch_multi or touch_long:
+		return
+	touch_time += delta
+	if touch_time < LONG_PRESS:
+		return
+	touch_long = true
+	if mode != "":
+		set_mode("")
+		show_toast("Cancelled.")
+	else:
+		tip_pos = touch_start
+
+func _two_fingers() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for k in touches:
+		var p: Vector2 = touches[k]
+		out.append(p)
+		if out.size() == 2:
+			break
+	return out
+
+func _pinch_reset() -> void:
+	if touches.size() < 2:
+		return
+	var f := _two_fingers()
+	pinch_dist = f[0].distance_to(f[1])
+	pinch_mid = (f[0] + f[1]) / 2.0
+
+func _pinch_update() -> void:
+	var f := _two_fingers()
+	var d := f[0].distance_to(f[1])
+	var mid := (f[0] + f[1]) / 2.0
+	if pinch_dist > 1.0 and d > 1.0:
+		cam_size = clampf(cam_size * pinch_dist / d, 6.0, 40.0)
+	_pan_screen(mid - pinch_mid)
+	pinch_dist = d
+	pinch_mid = mid
+
+## Where world tooltips point: the mouse, or on a touch screen the last long-press.
+func hover_point() -> Vector2:
+	if touch_used:
+		return tip_pos
+	return get_viewport().get_mouse_position()
 
 ## Keyboard shortcuts run before the interface sees the key, so a focused button
 ## never swallows Space or Tab. See hotkeys.gd for the full list.
@@ -519,7 +641,10 @@ func _update_hover() -> void:
 	hover_flag_id = 0
 	if dragging or get_viewport().gui_get_hovered_control() != null:
 		return
-	var hit := _pick(get_viewport().get_mouse_position())
+	var hp := hover_point()
+	if hp.x < 0.0:
+		return
+	var hit := _pick(hp)
 	if hit.is_empty():
 		return
 	if hit[0] == "flag":

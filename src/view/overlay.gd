@@ -105,7 +105,10 @@ func _hover_tip(w: World, font: Font) -> void:
 			lines = ["Caravan", "HP %d/%d" % [u.hp, u.max_hp]]
 	if lines.is_empty():
 		return
-	var mp := get_viewport().get_mouse_position()
+	if game.touch_used:
+		for i in lines.size():
+			lines[i] = lines[i].replace("Double-click", "Double-tap").replace("Click to select", "Tap to select")
+	var mp: Vector2 = game.hover_point()
 	var width := 0.0
 	for l in lines:
 		width = maxf(width, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
