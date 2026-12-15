@@ -13,8 +13,8 @@ static func get_tex(name: String) -> Texture2D:
 	var img: Image
 	match name:
 		# Sunlit emerald: bright, saturated, toy-like.
-		"grass": img = _noisy(Color("1b6326"), Color("3f9a3a"), 0.06, 5, 11, 0.55)
-		"grass_dark": img = _noisy(Color("134a22"), Color("2d7430"), 0.07, 4, 12, 0.5)
+		"grass": img = _noisy(Color("15522a"), Color("2f7d38"), 0.06, 5, 11, 0.55)
+		"grass_dark": img = _noisy(Color("0f3f22"), Color("23622f"), 0.07, 4, 12, 0.5)
 		"dirt": img = _noisy(Color("6a4c2c"), Color("a07a4a"), 0.08, 4, 21, 0.6)
 		"sand": img = _noisy(Color("d8c07a"), Color("f4e2a6"), 0.08, 3, 31, 0.35)
 		"rock": img = _rock()

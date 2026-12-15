@@ -156,8 +156,8 @@ func _setup_lighting() -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.adjustment_enabled = true
 	# Jewel tones: punchy saturation and contrast, nothing muddy.
-	env.adjustment_saturation = 1.15
-	env.adjustment_contrast = 1.14
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.08
 	env.adjustment_brightness = 0.98
 	we.environment = env
 	add_child(we)
@@ -309,7 +309,7 @@ func _update_daylight() -> void:
 		dark = clampf((t - 0.7) / 0.1, 0.0, 1.0)
 	elif t < 0.12:
 		dark = clampf(1.0 - (t - 0.02) / 0.1, 0.0, 1.0)
-	sun.light_energy = lerpf(1.0, 0.4, dark)
+	sun.light_energy = lerpf(0.85, 0.4, dark)
 	sun.light_color = Color(1.0, 0.95, 0.84).lerp(Color(0.62, 0.7, 1.0), dark)
 	env.ambient_light_energy = lerpf(0.38, 0.24, dark)
 	env.ambient_light_color = Color(0.75, 0.78, 0.9).lerp(Color(0.5, 0.55, 0.72), dark)

@@ -108,7 +108,7 @@ const ENTRIES := {
 		"A new year dawns over the kingdom. Most of it is still standing.",
 	],
 	"village_gift": [
-		"{hero} reached {village} first. The villagers pressed a {item} into their hands and a pie into their pack.",
+		"{hero} reached {village} first. The villagers pressed the {item} into their hands and a pie into their pack.",
 		"The people of {village} welcomed {hero} with cheers and a {item}. They had been saving it for someone heroic, and {hero} was available.",
 		"{hero} found {village}. The elders handed over a {item}, along with a long story about where it came from.",
 	],
