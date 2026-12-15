@@ -183,9 +183,9 @@ func _draw_building(b: Building) -> void:
 	match b.type_id:
 		"castle": wall = Color("a0aec0"); roof = Color("2b6cb0")
 		"village": wall = Color("d6bc8a"); roof = Color("975a16")
-		"mercenary_hall": roof = Color("c53030")
-		"arcane_lodge": roof = Color("6b46c1")
-		"rangers_lodge": roof = Color("2f855a")
+		"fencing_hall": roof = Color("2b6cb0")
+		"cavalry_stable": roof = Color("2f855a")
+		"fighters_guild": roof = Color("c53030")
 		"market": roof = Color("d69e2e")
 		"tavern": roof = Color("9c4221")
 		"guard_tower": wall = Color("a0aec0"); roof = Color("4a5568")
@@ -218,7 +218,7 @@ func _draw_building(b: Building) -> void:
 		draw_colored_polygon(PackedVector2Array([
 			r.position + Vector2(0, 13), r.position + Vector2(r.size.x / 2, 1), r.position + Vector2(r.size.x, 13)]), roof)
 		draw_rect(Rect2(body.get_center() + Vector2(-3, 2), Vector2(6, body.size.y / 2 - 2)), Color("3c2a14"))
-		var sign: String = {"mercenary_hall": "⚔", "arcane_lodge": "✦", "rangers_lodge": "➶", "market": "$", "tavern": "♨"}.get(b.type_id, "")
+		var sign: String = {"fencing_hall": "S", "cavalry_stable": "L", "fighters_guild": "A", "market": "$", "tavern": "T"}.get(b.type_id, "")
 		draw_string(font, r.position + Vector2(r.size.x / 2 - 4, 11), sign, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1, 1, 1, a))
 	if not b.built:
 		_draw_hp(r.position + Vector2(r.size.x / 2, r.size.y + 2), r.size.x - 4, b.build_progress)
@@ -240,6 +240,12 @@ func _draw_lair(l: Lair) -> void:
 			draw_circle(c + Vector2(0, 4), 6, Color("1a1208"))
 			draw_circle(c + Vector2(-3, 3), 1, Color("f6e05e"))
 			draw_circle(c + Vector2(3, 3), 1, Color("f6e05e"))
+		"outlaw_hideout":
+			draw_rect(Rect2(c - Vector2(12, 4), Vector2(24, 14)), Color("6b4f2a"))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(-14, -4), c + Vector2(0, -14), c + Vector2(14, -4)]), Color("4a3519"))
+			draw_rect(Rect2(c + Vector2(-3, 2), Vector2(6, 8)), Color("0b0b12"))
+			draw_line(c + Vector2(8, -10), c + Vector2(8, -20), Color("3c2a14"))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(8, -20), c + Vector2(15, -18), c + Vector2(8, -16)]), Color("1a1a1a"))
 		_:
 			draw_rect(Rect2(c - Vector2(12, 8), Vector2(24, 18)), Color("4a5568"))
 			draw_colored_polygon(PackedVector2Array([c + Vector2(-14, -8), c + Vector2(0, -16), c + Vector2(14, -8)]), Color("2d3748"))
@@ -603,8 +609,9 @@ func _selection_text() -> String:
 			var rel: float = h.relations[oid]
 			if rel >= 40: friends.append("[color=#9ae6b4]%s (friend)[/color]" % o.display_name)
 			elif rel <= -30: friends.append("[color=#fc8181]%s (rival)[/color]" % o.display_name)
-		var t := "[b]%s[/b]\nLevel %d %s   XP %d/%d\n" % [h.full_name(), h.level, h.class_data()["name"], h.xp, Defs.xp_for_level(h.level)]
+		var t := "[b]%s[/b]\nLevel %d %s (%s)   XP %d/%d\n" % [h.full_name(), h.level, h.class_title(), h.weapon, h.xp, Defs.xp_for_level(h.level)]
 		t += "HP %d/%d   Atk %.0f   Def %.0f\n" % [h.hp, h.max_hp, h.atk, h.def]
+		t += "Hit %d   Dodge %d   Crit %d\n" % [h.acc, h.dodge, h.crit]
 		t += "Gold %d   Potions %d   Gear +%d\n" % [h.gold, h.potions, h.gear]
 		t += "Traits: %s\n" % ", ".join(traits)
 		t += "Fatigue %d   Morale %d   Loyalty %d\n" % [h.fatigue, h.morale, h.loyalty]
@@ -614,7 +621,7 @@ func _selection_text() -> String:
 		t += "\n[i]%s[/i]" % h.thought
 		return t
 	if u is Monster:
-		return "[b]%s[/b] (level %d)\nHP %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.hp, u.max_hp, u.atk, "Raiding!" if u.raiding else ""]
+		return "[b]%s[/b] (level %d, %s)\nHP %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, u.hp, u.max_hp, u.atk, "Raiding!" if u.raiding else ""]
 	if u is Lair:
 		return "[b]%s[/b], level %d\nHP %d/%d\nMonsters: %d/%d\nGrows stronger every %d days it is left alone." % [
 			u.display_name, u.level, u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), int(Defs.LAIR_GROWTH_DAYS)]
@@ -679,6 +686,6 @@ func _update_roster() -> void:
 	for h in hs:
 		var b := Button.new()
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.text = "%s  L%d %s, %s" % [h.display_name, h.level, h.class_data()["name"], goal_words.get(h.goal, h.goal)]
+		b.text = "%s  L%d %s, %s" % [h.display_name, h.level, h.class_title(), goal_words.get(h.goal, h.goal)]
 		b.pressed.connect(func(): selected_id = h.id; selected_flag_id = 0; camera.position = h.pos * TILE)
 		roster_box.add_child(b)

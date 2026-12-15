@@ -21,7 +21,7 @@ func _build() -> void:
 	var have := {}
 	for b in w.buildings(false):
 		have[b.type_id] = true
-	for t in ["mercenary_hall", "market", "rangers_lodge", "guard_tower", "arcane_lodge", "tavern"]:
+	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "guard_tower", "tavern"]:
 		if have.has(t):
 			continue
 		if w.gold < Defs.BUILDINGS[t]["cost"] + 250 or (have.size() > 2 and w.heroes().size() < 2):
@@ -54,7 +54,7 @@ func _bounties() -> void:
 	elif r < 0.65:
 		var p := w.random_frontier(w.castle().pos, 30.0)
 		if p.x >= 0:
-			w.place_flag("explore", null, p, 60)
+			w.place_flag("explore", null, p, 100)
 	elif r < 0.8:
 		var villages := w.buildings_of("village")
 		if not villages.is_empty():

@@ -50,7 +50,9 @@ func setup(p_seed: int) -> void:
 		var spot := find_spot(castle.pos, 9.0, 14.0, 2)
 		var v := add_building("village", spot, true)
 		v.display_name = names.pop_at(rng.randi() % names.size())
-	var lair_types := ["goblin_camp", "wolf_den", "old_crypt"]
+	var lair_types: Array = Defs.LAIRS.keys()
+	lair_types.shuffle()
+	lair_types = lair_types.slice(0, 3)
 	var base_angle := rng.randf() * TAU
 	for i in lair_types.size():
 		var spot := find_spot(castle.pos, 18.0, 27.0, 2, base_angle + i * TAU / 3.0)
@@ -189,7 +191,7 @@ func estimate_danger(p: Vector2, hero: Hero) -> float:
 			continue
 		var d: float = m.pos.distance_to(p)
 		if d < 7.0:
-			threat += (m.atk / m.cooldown) * m.max_hp / 100.0
+			threat += (m.atk / m.cooldown) * m.max_hp / 100.0 * (1.0 - 0.3 * Defs.triangle(hero.weapon, m.weapon))
 	for l in lairs():
 		if l.pos.distance_to(p) < 6.0:
 			threat += 3.0 * l.level
@@ -271,6 +273,8 @@ func add_building(type_id: String, tile: Vector2i, built: bool) -> Building:
 	b.attack_range = d.get("range", 0.0)
 	b.cooldown = d.get("cooldown", 1.0)
 	b.def = 3
+	b.weapon = d.get("weapon", "")
+	b.acc = d.get("acc", 80)
 	units[b.id] = b
 	for y in b.size:
 		for x in b.size:
@@ -313,6 +317,10 @@ func spawn_monster(lair: Lair) -> Monster:
 	m.speed = d["speed"]
 	m.attack_range = d["range"]
 	m.cooldown = d["cooldown"]
+	m.weapon = d["weapon"]
+	m.acc = d["acc"]
+	m.dodge = d["dodge"]
+	m.crit = d["crit"]
 	m.xp_value = int(d["xp"] * mult)
 	m.gold_value = int(d["gold"] * mult)
 	m.radius = 0.35
@@ -598,7 +606,9 @@ func _new_day() -> void:
 			_desert(hero)
 	for l in lairs():
 		var lair: Lair = l
-		lair.age_days += 1.0
+		# Lairs only grow once the kingdom knows about them: it's ignoring them that's the sin.
+		if is_explored(Vector2i(lair.pos)):
+			lair.age_days += 1.0
 		if lair.level < Defs.LAIR_MAX_LEVEL and lair.age_days >= Defs.LAIR_GROWTH_DAYS * lair.level:
 			lair.level += 1
 			lair.max_hp = lair.def_data()["hp"] * (1.0 + 0.4 * (lair.level - 1))
@@ -658,7 +668,7 @@ func move_unit(u: Unit, dest: Vector2, dt: float, arrive_dist := 0.35) -> bool:
 		u.repath_timer = 0.6
 	var step := u.speed * dt
 	if terrain_at(Vector2i(u.pos)) == Defs.TERRAIN_FOREST:
-		step *= 0.65
+		step *= 0.45 if (u is Hero and u.is_mounted()) else 0.65
 	var next := dest
 	if u.path.size() > 1:
 		next = Vector2(u.path[0]) + Vector2(0.5, 0.5)
@@ -680,10 +690,6 @@ func engage(a: Unit, target: Unit, dt: float) -> void:
 		if a.cd_timer <= 0.0:
 			a.cd_timer = a.cooldown
 			strike(a, target, a.atk)
-			if a is Hero and a.type_id == "hedge_mage":
-				for m in monsters():
-					if m != target and m.pos.distance_to(target.pos) < 1.6:
-						strike(a, m, a.atk * 0.5)
 	else:
 		var stand := target.pos + (a.pos - target.pos).normalized() * (target.radius + a.attack_range * 0.8)
 		move_unit(a, stand, dt, 0.2)
@@ -691,7 +697,20 @@ func engage(a: Unit, target: Unit, dt: float) -> void:
 func strike(a: Unit, target: Unit, amount: float) -> void:
 	if not target.alive:
 		return
-	var dmg := maxf(1.0, amount - target.def * 0.5) * rng.randf_range(0.85, 1.15)
+	var tri := Defs.triangle(a.weapon, target.weapon)
+	target.last_attacker_id = a.id
+	# Hit roll: accuracy minus dodge, nudged by the weapon triangle. Buildings and lairs can't dodge.
+	if not (target is Building or target is Lair):
+		var hit := clampf(a.acc - target.dodge + tri * Defs.TRIANGLE_HIT, 5.0, 99.0)
+		if rng.randf() * 100.0 >= hit:
+			if target is Hero and rng.randf() < 0.1:
+				target.say(Chronicle.bark("dodge", {}, rng), 1.5)
+			return
+	var dmg := maxf(1.0, amount * (1.0 + tri * Defs.TRIANGLE_DAMAGE) - target.def * 0.5) * rng.randf_range(0.85, 1.15)
+	if a.crit > 0.0 and rng.randf() * 100.0 < a.crit:
+		dmg *= Defs.CRIT_MULT
+		if a is Hero:
+			a.say(Chronicle.bark("crit", {}, rng), 1.5)
 	target.hp -= dmg
 	target.last_attacker_id = a.id
 	target.last_hit_time = time
@@ -775,6 +794,7 @@ func _on_lair_destroyed(l: Lair) -> void:
 				"goblin_camp": _give_title(h, "Goblinbane")
 				"wolf_den": _give_title(h, "Wolfsbane")
 				"old_crypt": _give_title(h, "the Gravekeeper")
+				"outlaw_hideout": _give_title(h, "the Sheriff")
 		names.append(h.display_name)
 	chronicle("lair_cleared", {"lair": l.display_name, "heroes": _join(names) if names.size() > 0 else "the castle guard"})
 	for mid in l.spawned:

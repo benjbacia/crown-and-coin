@@ -119,7 +119,7 @@ static func think(w: World, h: Hero) -> void:
 		options.append({"goal": "drink", "target": tavern.id, "score": s, "why": "Thirsty."})
 
 	# Wander into the unknown.
-	if h.has_trait("curious") or h.type_id == "pathfinder":
+	if h.has_trait("curious") or h.is_mounted():
 		var p := w.random_frontier(h.pos)
 		if p.x >= 0.0:
 			var s := 0.4 + (0.25 if h.has_trait("curious") else 0.0)
@@ -210,6 +210,17 @@ static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 	else:
 		why_not = "'%s' doesn't pay enough." % name
 	var why := "Going after '%s'." % name
+	var foe := w.get_unit(f.target_id)
+	var foe_weapon := ""
+	if foe is Monster:
+		foe_weapon = foe.weapon
+	elif foe is Lair:
+		foe_weapon = Defs.MONSTERS[foe.def_data()["monster"]]["weapon"]
+	var tri := Defs.triangle(h.weapon, foe_weapon)
+	if tri > 0:
+		why += " %ss make short work of %ss." % [h.weapon.capitalize(), foe_weapon]
+	elif tri < 0:
+		why += " Not keen on fighting %ss with a %s." % [foe_weapon, h.weapon]
 	if danger > 0.8:
 		why += " Looks dangerous, but the money is good."
 	return {"goal": "flag", "flag": f.id, "target": f.target_id, "score": s, "why": why, "why_not": why_not}
@@ -439,5 +450,12 @@ static func gain_xp(w: World, h: Hero, amount: int) -> void:
 		h.recompute_stats()
 		h.hp = minf(h.max_hp, h.hp + h.max_hp * 0.25)
 		h.say(Chronicle.bark("level_up", {}, w.rng))
-		if h.level == 5 or h.level == 10:
+		if h.level >= Defs.PROMOTION_LEVEL and not h.promoted:
+			var old := h.class_title()
+			h.promoted = true
+			h.recompute_stats()
+			h.hp = h.max_hp
+			h.say(Chronicle.bark("promoted", {}, w.rng), 3.0)
+			w.chronicle("promoted", {"hero": h.full_name(), "old": old, "new": h.class_title()})
+		elif h.level == 5:
 			w.chronicle("level_up", {"hero": h.full_name(), "level": h.level})

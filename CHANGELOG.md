@@ -4,13 +4,15 @@
 
 The first playable version of the core loop, with placeholder art.
 
-- A procedurally generated map with a castle, two villages and three monster lairs (goblin camp, wolf den, old crypt), under fog of war.
-- Six buildings: Mercenary Hall, Arcane Lodge, Rangers' Lodge, Market, Tavern and Guard Tower.
-- Three hero classes (Sellsword, Hedge Mage, Pathfinder), each with two or three personality traits.
+- A procedurally generated map with a castle, two villages and three monster lairs drawn from four kinds (goblin camp, wolf den, old crypt, outlaw hideout), under fog of war.
+- Six buildings: Fencing Hall, Cavalry Stable, Fighters' Guild, Market, Tavern and Guard Tower.
+- Three tactics-RPG hero classes, each with two or three personality traits: the Myrmidon (sword; fast, dodgy, lands critical hits), the Cavalier (mounted lance; fast scout and escort, slowed by forests) and the Fighter (axe; tough and hard-hitting, less accurate).
+- A weapon triangle (sword beats axe, axe beats lance, lance beats sword) with hit, dodge and critical-hit chances. Monsters carry weapons too, and heroes weigh the matchup when choosing bounties.
+- Promotion at level 10: Myrmidon to Swordmaster, Cavalier to Paladin, Fighter to Warrior.
 - Heroes decide everything themselves: which bounties are worth it, when to hunt, rest, shop, drink, explore or run away. Select a hero to read what they're thinking.
 - Four reward flags: Attack, Explore, Defend and Escort (a caravan to a village). Rewards are paid up front, can be raised, and are never refunded if withdrawn.
 - Heroes level up, buy gear and potions, form friendships and rivalries, remember places that nearly killed them, and earn titles.
-- Lairs grow stronger every few days they're ignored, raid villages at night, and new lairs appear over time.
+- Lairs grow stronger every few days once discovered and left alone, raid villages at night, and new lairs appear over time.
 - Taxes: village income and a cut of heroes' loot. High taxes cost hero loyalty, and disloyal heroes leave.
 - The Royal Chronicle records your reign in a dry, slightly disappointed voice.
 - Day and night cycle, speed controls (pause, 1x, 2x, 4x).

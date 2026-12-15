@@ -17,6 +17,10 @@ var cd_timer: float = 0.0
 var speed: float = 0.0
 var alive: bool = true
 var radius: float = 0.4        # collision/targeting size in tiles
+var weapon: String = ""        # sword, lance, axe, fang, bolt (see Defs.WEAPON_BEATS)
+var acc: float = 80.0          # hit chance before the target's dodge
+var dodge: float = 0.0
+var crit: float = 0.0
 
 # Pathing state
 var path: Array[Vector2i] = []

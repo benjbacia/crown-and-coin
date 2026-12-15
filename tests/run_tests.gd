@@ -14,6 +14,7 @@ func _init() -> void:
 	test_attack_flag_pays_heroes()
 	test_heroes_reject_cheap_dangerous_bounties()
 	test_lairs_grow_when_ignored()
+	test_weapon_triangle_and_promotion()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 20)
 	else:
@@ -57,15 +58,15 @@ func test_build_and_recruit() -> void:
 	print("build and recruit")
 	var w := new_world()
 	var g := w.gold
-	var hall := place_near_castle(w, "mercenary_hall")
-	check(hall != null, "mercenary hall placed")
-	check(w.gold == g - 300, "hall cost deducted")
+	var hall := place_near_castle(w, "fighters_guild")
+	check(hall != null, "fighters' guild placed")
+	check(w.gold == g - 280, "guild cost deducted")
 	check(not hall.built, "hall starts under construction")
 	check(w.recruit(hall) == null, "can't recruit from unfinished hall")
 	w.run_for(9.0)
 	check(hall.built, "hall finishes building")
 	var h := w.recruit(hall)
-	check(h != null and h.type_id == "sellsword", "recruits a sellsword")
+	check(h != null and h.type_id == "fighter" and h.weapon == "axe", "recruits an axe-wielding fighter")
 	check(h.traits.size() >= 2, "hero has traits")
 	check(not (h.has_trait("brave") and h.has_trait("coward")), "no opposed traits")
 	for i in 3:
@@ -95,7 +96,7 @@ func test_flags_cost_gold_and_cancel_keeps_it() -> void:
 func test_explore_flag_gets_claimed() -> void:
 	print("explore flag")
 	var w := new_world(5)
-	var lodge := place_near_castle(w, "rangers_lodge")
+	var lodge := place_near_castle(w, "cavalry_stable")
 	w.run_for(9.0)
 	var h := w.recruit(lodge)
 	var p := w.random_frontier(w.castle().pos, 18.0)
@@ -105,12 +106,12 @@ func test_explore_flag_gets_claimed() -> void:
 	var g0 := h.gold
 	w.run_for(60.0)
 	check(not f.active, "explore flag claimed within a minute")
-	check(h.gold >= g0 + 100, "pathfinder got paid (%d -> %d)" % [g0, h.gold])
+	check(h.gold >= g0 + 100, "cavalier got paid (%d -> %d)" % [g0, h.gold])
 
 func test_attack_flag_pays_heroes() -> void:
 	print("attack flag on a monster")
 	var w := new_world(11)
-	var hall := place_near_castle(w, "mercenary_hall")
+	var hall := place_near_castle(w, "fighters_guild")
 	w.run_for(9.0)
 	var heroes: Array[Hero] = []
 	for i in 3:
@@ -139,7 +140,7 @@ func test_attack_flag_pays_heroes() -> void:
 func test_heroes_reject_cheap_dangerous_bounties() -> void:
 	print("cheap bounties")
 	var w := new_world(3)
-	var hall := place_near_castle(w, "mercenary_hall")
+	var hall := place_near_castle(w, "fighters_guild")
 	w.run_for(9.0)
 	var h := w.recruit(hall)
 	var lair: Lair = w.lairs()[0]
@@ -156,9 +157,37 @@ func test_lairs_grow_when_ignored() -> void:
 	print("lair growth")
 	var w := new_world(8)
 	var lair: Lair = w.lairs()[0]
+	var hidden: Lair = w.lairs()[1]
+	w.reveal(lair.pos, 3)
 	w.run_for(Defs.DAY_LENGTH * 4.2)
-	check(lair.level >= 2, "lair levelled up after a few days (level %d)" % lair.level)
+	check(lair.level >= 2, "a known lair levels up after a few days (level %d)" % lair.level)
+	check(hidden.level == 1 or w.is_explored(Vector2i(hidden.pos)), "an undiscovered lair doesn't grow")
 	check(lair.spawned.size() > 0, "lair spawned monsters")
+
+func test_weapon_triangle_and_promotion() -> void:
+	print("weapon triangle and promotion")
+	check(Defs.triangle("sword", "axe") == 1 and Defs.triangle("axe", "lance") == 1 and Defs.triangle("lance", "sword") == 1, "triangle wins")
+	check(Defs.triangle("axe", "sword") == -1 and Defs.triangle("fang", "sword") == 0, "triangle losses and neutral")
+	# Average damage over many swings: a sword should hurt an axe-wielder more than a lance-wielder.
+	var w := new_world(4)
+	var a := Monster.new()
+	a.weapon = "sword"; a.acc = 1000; a.crit = 0; a.atk = 10
+	var dummy_axe := Monster.new()
+	dummy_axe.weapon = "axe"; dummy_axe.max_hp = 1e9; dummy_axe.hp = 1e9
+	var dummy_lance := Monster.new()
+	dummy_lance.weapon = "lance"; dummy_lance.max_hp = 1e9; dummy_lance.hp = 1e9
+	for i in 200:
+		w.strike(a, dummy_axe, a.atk)
+		w.strike(a, dummy_lance, a.atk)
+	var vs_axe := 1e9 - dummy_axe.hp
+	var vs_lance := 1e9 - dummy_lance.hp
+	check(vs_axe > vs_lance * 1.3, "sword hits axes harder than lances (%.0f vs %.0f)" % [vs_axe, vs_lance])
+	var hall := place_near_castle(w, "fencing_hall")
+	w.run_for(9.0)
+	var h := w.recruit(hall)
+	check(h.crit > 10 and h.dodge > 20, "myrmidons are critty and dodgy")
+	HeroAI.gain_xp(w, h, 10000)
+	check(h.promoted and h.class_title() == "Swordmaster", "promotes at level %d (now %s, level %d)" % [Defs.PROMOTION_LEVEL, h.class_title(), h.level])
 
 func test_soak(seeds: Array, days: int) -> void:
 	print("soak: %d seeds x %d days" % [seeds.size(), days])

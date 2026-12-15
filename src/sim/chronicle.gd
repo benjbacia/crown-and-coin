@@ -14,6 +14,7 @@ const ENTRIES := {
 	"recruit": [
 		"{hero}, a {class}, has signed on. References were not checked.",
 		"{hero} the {class} arrives, ready to do great deeds for reasonable rates.",
+		"{hero}, {class}, reports for duty and asks where the tavern is.",
 	],
 	"lair_cleared": [
 		"The {lair} has been destroyed by {heroes}. The crown accepts the credit graciously.",
@@ -38,6 +39,10 @@ const ENTRIES := {
 	"title": [
 		"{hero} is now known as {title}. They chose it themselves.",
 		"The people have begun calling {name} {title}. It was not entirely their idea.",
+	],
+	"promoted": [
+		"{hero} has been promoted from {old} to {new}. The new title came with a cape and no pay rise.",
+		"{hero} is now a {new}. They have started referring to their old self as 'that {old}'.",
 	],
 	"deserted": [
 		"{hero} has left the kingdom, citing 'management'.",
@@ -91,6 +96,9 @@ const BARKS := {
 	"level_up": ["I feel stronger!", "Level up!", "Ding!"],
 	"explore": ["What's over there?", "Adventure!", "Let's see the map."],
 	"near_death": ["That was too close.", "I saw a light...", "Never again."],
+	"crit": ["Critical!", "Right in the gap!", "Feel that?", "Clean hit!"],
+	"dodge": ["Missed me!", "Too slow!", "Hah!"],
+	"promoted": ["I've come into my own!", "A new title, finally.", "Kneel. No, wait, I kneel. You know what I mean."],
 	"grieve": ["Not them...", "Rest easy, friend.", "This kingdom eats heroes."],
 }
 
