@@ -19,17 +19,22 @@ artifacts of the latest "Test and build" run under Actions.
 
 ### Controls
 
+Hover anything for a tooltip. Press F1 in game for the full list.
+
 | Action | How |
 | --- | --- |
-| Pan | WASD / arrow keys, or right-drag |
+| Pan | WASD / arrow keys, right-drag, or click the minimap |
 | Rotate the view | Q / E |
 | Zoom | Mouse wheel |
 | Select | Left-click a hero, building, monster, lair or flag |
-| Build | Pick a building on the bottom bar, then click near the castle (hold Shift to place several) |
-| Post a bounty | Pick a flag type, then click its target |
-| Raise or withdraw a bounty | Select the flag, use the buttons on the right |
-| Recruit | Select a finished guild, press Recruit |
-| Pause / speed | Space, or 1 / 2 / 3 |
+| Next hero / back to the castle | Tab / H |
+| Build | Z X C V B N (Fencing Hall, Cavalry Stable, Fighters' Guild, Market, Tavern, Guard Tower), or the Build tab, then click near the castle. Hold Shift to place several |
+| Post a bounty | 1 Attack, 2 Explore, 3 Defend, 4 Escort, then click the target. With a valid target already selected, the key posts it at once |
+| Quick bounties | Double-click empty ground for Explore, a monster or lair for Attack, a building, hero or caravan for Defend |
+| Raise or withdraw a bounty | Select the flag, then G (+50), Shift+G (+200) or Delete |
+| Recruit | Select a finished guild, press R |
+| Pause / speed | Space, [ and ] |
+| Cancel / deselect | Esc |
 
 ## Developing
 

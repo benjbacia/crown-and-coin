@@ -88,6 +88,14 @@ func test_flags_cost_gold_and_cancel_keeps_it() -> void:
 	w.cancel_flag(f)
 	check(not f.active and w.gold == g - 250, "cancelling does not refund")
 	check(w.place_flag("defend", lair, Vector2.ZERO, 100) == null, "defend flag rejects lairs")
+	var guild := w.add_building("fighters_guild", Vector2i(w.castle().pos) + Vector2i(3, 3), true)
+	w.gold += 1000
+	var vip := w.recruit(guild)
+	var guard := w.recruit(guild)
+	var bodyguard := w.place_flag("defend", vip, Vector2.ZERO, 150)
+	check(bodyguard != null, "defend flag can go on a hero")
+	check(HeroAI._score_flag(w, vip, bodyguard).is_empty(), "a hero won't take a bounty to guard themselves")
+	check(not HeroAI._score_flag(w, guard, bodyguard).is_empty(), "another hero will consider guarding them")
 	check(w.place_flag("escort", w.castle(), Vector2.ZERO, 100) == null, "escort needs a village")
 	var v: Building = w.buildings_of("village")[0]
 	var e := w.place_flag("escort", v, Vector2.ZERO, 100)

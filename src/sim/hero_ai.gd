@@ -168,6 +168,8 @@ static func _risk_weight(h: Hero) -> float:
 	return 1.0
 
 static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
+	if f.target_id == h.id:
+		return {}  # nobody gets paid to guard themselves
 	var target_pos: Vector2 = f.tile
 	var others := f.assigned.filter(func(id): return id != h.id)
 	var share := f.reward / 100.0

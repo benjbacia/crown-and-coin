@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: interface pass
+
+- A proper game interface: a carved-wood sidebar with a minimap, treasury, and Build, Bounties and Heroes tabs with picture buttons; a top bar with the day, tax and speed; and a unit card with a portrait and action buttons.
+- Tooltips on every button and on anything in the world you hover.
+- Hotkeys for building, bounties, recruiting, raising and withdrawing, cycling heroes and speed. F1 shows them all.
+- Double-click to post a bounty: empty ground for Explore, a monster or lair for Attack, a building, hero or caravan for Defend.
+- Defend bounties can now be pinned to a hero or a caravan. Heroes will not take a bounty to guard themselves.
+
 ## Build 1: vertical slice (January 2027)
 
 The first playable version of the core loop, shown as an isometric 3D world in the style of classic RTS games, with placeholder models.

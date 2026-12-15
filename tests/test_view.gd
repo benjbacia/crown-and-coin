@@ -31,6 +31,43 @@ func _process(_d: float) -> bool:
 		main.set_mode("flag:defend")
 		main._click(csp)
 		_check(w.active_flags().size() == 1 and w.active_flags()[0].target_id == c.id, "placing a defend flag on the castle")
+		# Double-click shortcuts.
+		var lair: Lair = w.lairs()[0]
+		w.reveal(lair.pos, 3)
+		main.focus(lair.pos)
+		main._update_camera(0.0)
+		var n_before := w.active_flags().size()
+		main._double_click(main.camera.unproject_position(main.ground_pos(lair.pos) + Vector3(0, 0.5, 0)))
+		_check(w.active_flags().size() == n_before + 1 and w.active_flags()[-1].type == "attack" and w.active_flags()[-1].target_id == lair.id, "double-clicking a lair posts an Attack bounty")
+		var fog := w.random_frontier(lair.pos, 12.0)
+		main.focus(fog)
+		main._update_camera(0.0)
+		main._double_click(main.camera.unproject_position(main.ground_pos(fog)))
+		_check(w.active_flags()[-1].type == "explore", "double-clicking the fog posts an Explore bounty")
+		main.focus(h.pos)
+		main._update_camera(0.0)
+		main._double_click(main.camera.unproject_position(main.ground_pos(h.pos) + Vector3(0, 0.4, 0)))
+		_check(w.active_flags()[-1].type == "defend" and w.active_flags()[-1].target_id == h.id, "double-clicking a hero posts a Defend bounty")
+		# Hotkeys.
+		var key := InputEventKey.new()
+		key.pressed = true
+		key.keycode = Hotkeys.BUILD["market"]
+		main._input(key)
+		_check(main.mode == "build:market", "%s starts placing a Market" % Hotkeys.name_of(key.keycode))
+		key.keycode = KEY_ESCAPE
+		main._input(key)
+		_check(main.mode == "", "Esc cancels placement")
+		key.keycode = Hotkeys.PAUSE
+		main._input(key)
+		_check(main.speed == 0.0, "Space pauses")
+		main.select_unit(hall.id)
+		main.hud.refresh()
+		var heroes_before := w.heroes().size()
+		w.gold += 1000
+		main.hud.refresh()
+		key.keycode = Hotkeys.RECRUIT
+		main._input(key)
+		_check(w.heroes().size() == heroes_before + 1, "R recruits at the selected guild")
 		print("view checks: %d failures" % failures)
 		quit(1 if failures > 0 else 0)
 	return false

@@ -61,6 +61,37 @@ func _draw() -> void:
 			target = sel.goal_pos
 		if target.x >= 0.0:
 			draw_dashed_line(_screen(sel.pos, 0.05), _screen(target, 0.05), Color(1, 1, 0.5, 0.7), 2.0, 8.0)
+	_hover_tip(w, font)
+
+## A small tooltip next to the cursor for whatever is under it in the world.
+func _hover_tip(w: World, font: Font) -> void:
+	var lines: Array[String] = []
+	var f: RewardFlag = w.flags.get(game.hover_flag_id)
+	var u := w.get_unit(game.hover_id)
+	if f != null and f.active:
+		lines = [f.label(w), "%d hero%s on it. Click to select." % [f.assigned.size(), "" if f.assigned.size() == 1 else "es"]]
+	elif u != null and u.alive:
+		if u is Hero:
+			lines = [u.full_name(), "Lv %d %s, %s" % [u.level, u.class_title(), Hud.GOAL_WORDS.get(u.goal, u.goal)], "HP %d/%d   Gold %d" % [u.hp, u.max_hp, u.gold]]
+		elif u is Monster:
+			lines = ["%s (Lv %d, %s)" % [u.display_name, u.level, u.weapon], "HP %d/%d" % [u.hp, u.max_hp], "Double-click: Attack bounty"]
+		elif u is Lair:
+			lines = ["%s (Lv %d)" % [u.display_name, u.level], "%d monsters inside" % u.spawned.size(), "Double-click: Attack bounty"]
+		elif u is Building:
+			lines = [u.display_name, "HP %d/%d" % [u.hp, u.max_hp] if u.built else "Under construction %d%%" % int(u.build_progress * 100), "Double-click: Defend bounty"]
+		elif u is Caravan:
+			lines = ["Caravan", "HP %d/%d" % [u.hp, u.max_hp]]
+	if lines.is_empty():
+		return
+	var mp := get_viewport().get_mouse_position()
+	var width := 0.0
+	for l in lines:
+		width = maxf(width, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
+	var r := Rect2(mp + Vector2(18, 14), Vector2(width + 16, lines.size() * 18 + 10))
+	draw_rect(r, Color("1a130d", 0.95))
+	draw_rect(r, UITheme.GOLD, false, 1.0)
+	for i in lines.size():
+		draw_string(font, r.position + Vector2(8, 20 + i * 18), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.GOLD if i == 0 else UITheme.INK)
 
 func _bar(p: Vector2, width: float, ratio: float, col := Color(-1, 0, 0)) -> void:
 	var r := Rect2(p - Vector2(width / 2, 0), Vector2(width, 5))
