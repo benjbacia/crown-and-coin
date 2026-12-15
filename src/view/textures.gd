@@ -12,13 +12,15 @@ static func get_tex(name: String) -> Texture2D:
 		return _cache[name]
 	var img: Image
 	match name:
-		"grass": img = _noisy(Color("344f1d"), Color("6b8536"), 0.06, 5, 11, 0.7)
-		"grass_dark": img = _noisy(Color("243a15"), Color("485f24"), 0.07, 4, 12, 0.6)
+		# Sunlit emerald: bright, saturated, toy-like.
+		"grass": img = _noisy(Color("1b6326"), Color("3f9a3a"), 0.06, 5, 11, 0.55)
+		"grass_dark": img = _noisy(Color("134a22"), Color("2d7430"), 0.07, 4, 12, 0.5)
 		"dirt": img = _noisy(Color("6a4c2c"), Color("a07a4a"), 0.08, 4, 21, 0.6)
-		"sand": img = _noisy(Color("b09a66"), Color("d8c48c"), 0.08, 3, 31, 0.4)
+		"sand": img = _noisy(Color("d8c07a"), Color("f4e2a6"), 0.08, 3, 31, 0.35)
 		"rock": img = _rock()
 		"snow": img = _noisy(Color("d9e1ea"), Color("ffffff"), 0.05, 3, 41, 0.1)
 		"stone": img = _bricks(Color("8f8676"), Color("b3a994"), Color("4f4940"), 4, 8, 51)
+		"marble": img = _bricks(Color("d6d4ce"), Color("eeece6"), Color("aaa79f"), 4, 4, 54)
 		"dark_stone": img = _bricks(Color("5d6270"), Color("7d8290"), Color("33363e"), 4, 6, 52)
 		"cobble": img = _bricks(Color("8c8479"), Color("aaa296"), Color("4f4a43"), 6, 6, 53)
 		"plaster": img = _noisy(Color("d8c8a6"), Color("efe3c6"), 0.09, 3, 61, 0.15)

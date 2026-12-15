@@ -76,8 +76,8 @@ render_mode blend_mix, specular_schlick_ggx, cull_disabled;
 uniform sampler2D ripples : filter_linear_mipmap, repeat_enable;
 uniform sampler2D shroud : filter_linear;
 uniform vec2 map_size;
-uniform vec3 deep : source_color = vec3(0.05, 0.2, 0.33);
-uniform vec3 shallow : source_color = vec3(0.14, 0.42, 0.55);
+uniform vec3 deep : source_color = vec3(0.02, 0.33, 0.52);
+uniform vec3 shallow : source_color = vec3(0.1, 0.74, 0.78);
 
 varying vec3 wpos;
 
@@ -98,7 +98,7 @@ void fragment() {
 	ALBEDO = col * seen;
 	ROUGHNESS = 0.18;
 	METALLIC = 0.0;
-	SPECULAR = 0.6 * seen;
+	SPECULAR = 0.8 * seen;
 	NORMAL_MAP = vec3(0.5 + (a - b) * 0.35, 0.5 + (b - a) * 0.35, 1.0);
 	ALPHA = mix(0.88, 0.96, seen);
 }
@@ -120,6 +120,7 @@ var shroud_img: Image
 var shroud_tex: ImageTexture
 var ground_mat := ShaderMaterial.new()
 var flora_std := StandardMaterial3D.new()
+var mana_nodes: Array = []   # [Node3D, Vector2i tile]
 var winter_amount := -1.0   # -1 until the first refresh, which snaps straight to the season
 
 func setup(w: World) -> void:
@@ -130,6 +131,7 @@ func setup(w: World) -> void:
 	_build_geometry()
 	_build_roads()
 	_scatter_props(r)
+	_place_mana_nodes(r)
 
 	shroud_img = Image.create(World.W, World.H, false, Image.FORMAT_L8)
 	shroud_tex = ImageTexture.create_from_image(shroud_img)
@@ -313,6 +315,30 @@ func _scatter_props(r: RandomNumberGenerator) -> void:
 					kind = 3
 				props.append([kind, p, r.randf_range(0.8, 1.25), r.randf() * TAU, t])
 
+## Glowing mana nodes scattered over open grass, away from town.
+func _place_mana_nodes(r: RandomNumberGenerator) -> void:
+	var colors := [Color("3fe0ff"), Color("ff4fd8"), Color("8a6bff"), Color("4dff9a")]
+	var c := world.castle().pos
+	var tries := 0
+	while mana_nodes.size() < 24 and tries < 4000:
+		tries += 1
+		var t := Vector2i(r.randi_range(2, World.W - 3), r.randi_range(2, World.H - 3))
+		if world.terrain_at(t) != Defs.TERRAIN_GRASS or world.building_tiles.has(t) or Vector2(t).distance_to(c) < 12.0:
+			continue
+		var near := false
+		for m: Array in mana_nodes:
+			if Vector2(m[1]).distance_to(Vector2(t)) < 12.0:
+				near = true
+		if near:
+			continue
+		var n := Models.mana_node(colors[mana_nodes.size() % colors.size()])
+		Models.outline(n, 0.012)
+		n.position = Vector3(t.x + 0.5, height_at(Vector2(t) + Vector2(0.5, 0.5)), t.y + 0.5)
+		n.rotation.y = r.randf() * TAU
+		n.visible = false
+		add_child(n)
+		mana_nodes.append([n, t])
+
 ## Rebuilds the shroud if more land has been explored since last time.
 func refresh() -> void:
 	# Ease the snow in and out with the seasons.
@@ -325,6 +351,8 @@ func refresh() -> void:
 	if count == explored_count:
 		return
 	explored_count = count
+	for m: Array in mana_nodes:
+		(m[0] as Node3D).visible = world.is_explored(m[1])
 	for y in World.H:
 		for x in World.W:
 			shroud_img.set_pixel(x, y, Color.WHITE if world.is_explored(Vector2i(x, y)) else Color.BLACK)
