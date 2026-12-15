@@ -56,16 +56,25 @@ var anim_time := 0.0
 var bot: Bot = null          # --demo: let the scripted monarch play
 var screenshot_path := ""    # --screenshot=path: save a frame and quit
 var screenshot_timer := 2.0
+var persist := false         # autosave and continue the reign (the real game, not tests or demos)
+var saved_day := 0
 
 func _ready() -> void:
 	touch_used = OS.has_feature("mobile")
-	world = World.new()
 	var seed := randi() % 100000
 	var args := OS.get_cmdline_user_args()
 	for a in args:
 		if a.begins_with("--seed="):
 			seed = int(a.substr(7))
-	world.setup(seed)
+	persist = (args.is_empty() or args.has("--continue")) and get_tree().current_scene == self
+	var resumed := false
+	if persist and SaveGame.exists():
+		world = SaveGame.load_world()
+		resumed = world != null and not world.game_over
+	if not resumed:
+		world = World.new()
+		world.setup(seed)
+	saved_day = world.day_number()
 	for a in args:
 		if a == "--demo":
 			bot = Bot.new(world)
@@ -123,6 +132,10 @@ func _ready() -> void:
 	if args.has("--ride-out") and world.monarch() != null:
 		selected_id = world.monarch_id
 		focus(world.monarch().pos)
+	if resumed:
+		var mon := world.monarch()
+		focus(mon.pos if mon != null and not mon.inside else world.castle().pos)
+		show_toast("Welcome back, Your Majesty. Day %d of your reign." % world.day_number())
 	if args.has("--close"):
 		cam_size = 9.0
 	_update_camera(0.0)
@@ -221,6 +234,7 @@ func _process(delta: float) -> void:
 		fog_timer = 0.5
 		terrain.refresh()
 	toast_timer -= delta
+	_autosave()
 	_touch_hold(delta)
 	_pan_keys(delta)
 	_update_camera(delta)
@@ -236,6 +250,30 @@ func _process(delta: float) -> void:
 		if screenshot_timer <= 0.0:
 			get_viewport().get_texture().get_image().save_png(screenshot_path)
 			get_tree().quit()
+
+## Saves once a day, and wipes the save when the reign ends.
+func _autosave() -> void:
+	if not persist:
+		return
+	if world.game_over:
+		if SaveGame.exists():
+			SaveGame.delete()
+		return
+	if world.day_number() != saved_day:
+		saved_day = world.day_number()
+		SaveGame.save(world)
+
+func _notification(what: int) -> void:
+	if not persist or world == null or world.game_over:
+		return
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		SaveGame.save(world)
+
+## Abandons this reign and starts a fresh one.
+func new_reign() -> void:
+	SaveGame.delete()
+	persist = false   # don't let the closing scene save over the fresh start
+	get_tree().reload_current_scene()
 
 func _cam_axes() -> Array:
 	var yaw := deg_to_rad(cam_yaw)
@@ -275,6 +313,15 @@ func _update_daylight() -> void:
 
 # ---------------------------------------------------------------- syncing 3D nodes with the World
 
+## A key for how a unit should look; its model is rebuilt when this changes
+## (heroes graduating or promoting, villages growing into towns).
+func _look(u: Unit) -> String:
+	if u is Hero:
+		return "%s-%s" % [u.type_id, u.promoted]
+	if u is Building and u.type_id == "village":
+		return World.settlement_tier(u)
+	return ""
+
 func _make_node(u: Unit) -> Node3D:
 	if u is Hero:
 		return Models.hero(u.type_id, u.promoted)
@@ -283,7 +330,7 @@ func _make_node(u: Unit) -> Node3D:
 	if u is Monster:
 		return Models.monster(u.type_id)
 	if u is Building:
-		return Models.building(u.type_id, u.size)
+		return Models.building(u.type_id, u.size, World.settlement_tier(u) if u.type_id == "village" else "")
 	if u is Lair:
 		return Models.lair(u.type_id)
 	if u is Caravan:
@@ -301,14 +348,13 @@ func _sync_units(delta: float) -> void:
 			continue
 		var n: Node3D = unit_nodes.get(u.id)
 		# Rebuild a hero's model when they graduate or promote.
-		if n != null and u is Hero and n.get_meta("look", "") != "%s-%s" % [u.type_id, u.promoted]:
+		if n != null and n.get_meta("look", "") != _look(u):
 			n.queue_free()
 			unit_nodes.erase(u.id)
 			n = null
 		if n == null:
 			n = _make_node(u)
-			if u is Hero:
-				n.set_meta("look", "%s-%s" % [u.type_id, u.promoted])
+			n.set_meta("look", _look(u))
 			if not (u is Building or u is Lair):
 				n.scale = Vector3.ONE * 1.35
 			add_child(n)
