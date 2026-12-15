@@ -338,7 +338,41 @@ const FLAG_TYPES := {
 	"explore": {"name": "Explore", "default_reward": 80, "desc": "Pay the first hero to reach a spot in the fog. Cavaliers love these."},
 	"defend": {"name": "Defend", "default_reward": 150, "days": 2.0, "desc": "Pay heroes to guard a building, hero or caravan for 2 days, split by time on guard."},
 	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan to a village. Escorts share the reward, and the crown gets 100 gold of trade."},
+	"rescue": {"name": "Rescue", "default_reward": 120, "days": 1.5, "desc": "Pay heroes to reach a wounded hero, patch them up and see them safely home. Lasts a day and a half."},
 }
+
+# ---------------------------------------------------------------- hero care
+
+const TROUBLE_HP := 0.3          # below this share of HP, far from town, the crown hears about it
+const TROUBLE_DIST := 14.0       # tiles from the castle that count as "far from town"
+const RESCUE_HOME := 6.0         # a rescued hero within this many tiles of the castle is home
+const RESCUE_POTION_HEAL := 0.4  # share of max HP a rescuer's potion restores
+const TEMPLE_AURA := 7.0         # tiles: heroes near a temple heal on their own
+const TEMPLE_REGEN := 0.012      # share of max HP per second inside the aura
+const TEMPLE_REST_RATE := 0.07   # resting inside a temple, share of max HP per second
+const TRAIN_PRICE := 50
+const TRAIN_TIME := 8.0
+const TRAIN_MAX_LEVEL := 15
+## Support bonds: relation needed for each rank, and the bonus per rank when a partner is close.
+const SUPPORT_RANKS := [40.0, 65.0, 85.0]
+const SUPPORT_LETTERS := ["", "C", "B", "A"]
+const SUPPORT_RANGE := 3.5
+const SUPPORT_HIT := 5.0
+const SUPPORT_DODGE := 4.0
+const SUPPORT_CRIT := 2.0
+const SHARED_FIGHT_BOND := 3.0   # relation gained by heroes who killed something together
+const RESCUE_BOND := 25.0
+const HISTORY_MAX := 40
+
+static func train_xp(level: int) -> int:
+	return 20 + 3 * level
+
+static func support_rank(relation: float) -> int:
+	var r := 0
+	for need: float in SUPPORT_RANKS:
+		if relation >= need:
+			r += 1
+	return r
 
 ## Gear upgrade prices at the market, by current gear level.
 const GEAR_PRICES := [100, 200, 350]

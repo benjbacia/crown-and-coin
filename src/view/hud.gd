@@ -7,9 +7,10 @@ extends CanvasLayer
 
 const SIDEBAR_W := 316
 const CARD_H := 178
-const FLAG_COLORS := {"attack": "#e53e3e", "explore": "#3182ce", "defend": "#38a169", "escort": "#d69e2e"}
+const FLAG_COLORS := {"attack": "#e53e3e", "explore": "#3182ce", "defend": "#38a169", "escort": "#d69e2e", "rescue": "#9f7aea"}
 const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
-	"wander": "exploring", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking"}
+	"wander": "exploring", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training",
+	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon"}
 
 var game  # main.gd
 var world: World:
@@ -192,12 +193,12 @@ func _build_sidebar(root: Control) -> void:
 	# Bounties page
 	var bcol := VBoxContainer.new()
 	var flag_grid := GridContainer.new()
-	flag_grid.columns = 4
+	flag_grid.columns = 3
 	flag_grid.add_theme_constant_override("h_separation", 4)
-	for t in ["attack", "explore", "defend", "escort"]:
+	for t in ["attack", "explore", "defend", "escort", "rescue"]:
 		var d: Dictionary = Defs.FLAG_TYPES[t]
 		var tip := "%s flag  (%s)\nDefault reward: %d gold\n\n%s" % [d["name"], Hotkeys.name_of(Hotkeys.FLAG[t]), d["default_reward"], d["desc"]]
-		if t != "escort":
+		if t in ["attack", "explore", "defend"]:
 			tip += "\n\nShortcut: double-click %s." % {"attack": "a monster or lair", "explore": "unexplored land", "defend": "your building or hero"}[t]
 		var b := _cameo(icons.get_icon("flag:" + FLAG_COLORS[t]), d["name"], Hotkeys.name_of(Hotkeys.FLAG[t]), tip, Vector2(68, 78))
 		b.pressed.connect(game.set_mode.bind("flag:" + t))
@@ -399,7 +400,7 @@ func show_mode_hint(m: String) -> void:
 	elif m.begins_with("build:"):
 		hint_label.text = ("Place the %s near the castle. %s." % [Defs.BUILDINGS[m.substr(6)]["name"], cancel]) + ("" if game.touch_used else " Hold Shift to place several.")
 	else:
-		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the castle for it."}
+		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the castle for it.", "rescue": "Click a wounded hero."}
 		var tip: String = tips[m.substr(5)]
 		if game.touch_used:
 			tip = tip.replace("Click", "Tap")
@@ -506,7 +507,9 @@ func _selection_text() -> String:
 			var o = world.get_unit(oid)
 			if o == null or not o.alive: continue
 			var rel: float = h.relations[oid]
-			if rel >= 40: friends.append("[color=#9ae6b4]%s (friend)[/color]" % o.display_name)
+			var rank := Defs.support_rank(rel)
+			if rank > 0: friends.append("[hint=\"Support %s: +%d hit, +%d dodge, +%d crit when fighting side by side.\"][color=#9ae6b4]%s (support %s)[/color][/hint]" % [
+				Defs.SUPPORT_LETTERS[rank], rank * Defs.SUPPORT_HIT, rank * Defs.SUPPORT_DODGE, rank * Defs.SUPPORT_CRIT, o.display_name, Defs.SUPPORT_LETTERS[rank]])
 			elif rel <= -30: friends.append("[color=#fc8181]%s (rival)[/color]" % o.display_name)
 		var t := "[b]%s[/b]   [color=#d9b25f]Lv %d %s[/color]\n" % [h.full_name(), h.level, h.class_title()]
 		t += "HP %s %d/%d   XP %s\n" % [_bar(h.hp, h.max_hp, "#48bb78"), h.hp, h.max_hp, _bar(h.xp, Defs.xp_for_level(h.level), "#63b3ed", 8)]
@@ -516,6 +519,8 @@ func _selection_text() -> String:
 		if friends.size() > 0:
 			t += "%s\n" % ", ".join(friends)
 		t += "[i][color=#f3e7c9]\"%s\"[/color][/i]" % h.thought
+		if not h.history.is_empty():
+			t += "\n[color=#b9a98a]%s[/color]" % "  ·  ".join(h.history.slice(maxi(0, h.history.size() - 2)))
 		return t
 	if u is Monster:
 		return "[b]%s[/b]   [color=#fc8181]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.atk, "Raiding!" if u.raiding else ""]
@@ -577,6 +582,11 @@ func _update_actions() -> void:
 	if u != null and u.alive and (u is Building or u is Hero or u is Caravan):
 		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold." % Defs.FLAG_TYPES["defend"]["default_reward"],
 			func(): game.post_flag("defend", u, u.pos), world.gold >= Defs.FLAG_TYPES["defend"]["default_reward"])
+	if u is Hero and u.alive:
+		var rwhy := world.can_place_flag("rescue", u, u.pos, Defs.FLAG_TYPES["rescue"]["default_reward"])
+		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["rescue"]), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s" % [
+			u.display_name, Defs.FLAG_TYPES["rescue"]["default_reward"], "" if rwhy == "" else "\n\n" + rwhy],
+			func(): game.post_flag("rescue", u, u.pos), rwhy == "")
 	if u != null and u.alive and (u is Monster or u is Lair):
 		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["attack"]), "Pay heroes to kill this. Default reward %d gold." % Defs.FLAG_TYPES["attack"]["default_reward"],
 			func(): game.post_flag("attack", u, u.pos), world.gold >= Defs.FLAG_TYPES["attack"]["default_reward"])
@@ -651,7 +661,8 @@ func _update_roster() -> void:
 	var hs := world.heroes()
 	var sig := ""
 	for h in hs:
-		sig += "%d:%d:%s:%d:%d;" % [h.id, h.level, h.goal, int(h.hp_ratio() * 10), game.selected_id]
+		sig += "%d:%d:%s:%d:%d:%d;" % [h.id, h.level, h.goal, int(h.hp_ratio() * 10), game.selected_id, h.history.size()]
+	sig += "f%d" % world.fallen.size()
 	if sig == _roster_sig:
 		return
 	_roster_sig = sig
@@ -671,11 +682,26 @@ func _update_roster() -> void:
 		b.add_theme_constant_override("icon_max_width", 36)
 		b.text = "%s\nLv %d %s, %s" % [h.display_name, h.level, h.class_title(), GOAL_WORDS.get(h.goal, h.goal)]
 		b.add_theme_font_size_override("font_size", 13)
-		b.tooltip_text = h.thought
+		b.tooltip_text = h.thought + ("\n\n" + "\n".join(h.history.slice(maxi(0, h.history.size() - 8))) if not h.history.is_empty() else "")
 		b.toggle_mode = true
 		b.button_pressed = h.id == game.selected_id
 		b.pressed.connect(func(): game.select_unit(h.id, true))
 		roster_box.add_child(b)
+	if not world.fallen.is_empty():
+		var head := Label.new()
+		head.text = "The Fallen"
+		head.add_theme_color_override("font_color", UITheme.GOLD)
+		roster_box.add_child(head)
+		for i in range(world.fallen.size() - 1, -1, -1):
+			var d: Dictionary = world.fallen[i]
+			var l := Label.new()
+			l.text = "%s, Lv %d %s\nDay %d, %s" % [d["name"], d["level"], d["class"], d["day"], d["killer"]]
+			l.add_theme_font_size_override("font_size", 12)
+			l.add_theme_color_override("font_color", UITheme.INK_DIM)
+			var hist: Array = d["history"]
+			l.tooltip_text = "%d kills.\n\n%s" % [d["kills"], "\n".join(hist)]
+			l.mouse_filter = Control.MOUSE_FILTER_PASS
+			roster_box.add_child(l)
 
 func _update_bounties() -> void:
 	if not pages["bounties"].visible:

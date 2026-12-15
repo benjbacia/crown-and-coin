@@ -28,6 +28,19 @@ const ENTRIES := {
 		"Scouts report a new lair, the {lair}. Nature abhors a vacuum, and so do monsters.",
 		"Word arrives of a new {lair}. Somebody should probably do something.",
 	],
+	"rescued": [
+		"{heroes} found {hero} in a bad way and walked them home, one heavy step at a time. {reward} gold paid, and {hero} insists on buying the first round.",
+		"{hero} has been rescued by {heroes}. {hero} says they had it under control. Nobody believes this.",
+		"{heroes} carried {hero} back to town. The {reward} gold was welcome; the hug from {hero} was not, but they took it anyway.",
+	],
+	"support_b": [
+		"{a} and {b} now watch each other's backs without being asked. They fight better side by side.",
+		"{a} and {b} have started finishing each other's battle cries. It's sweet, and a little loud.",
+	],
+	"support_a": [
+		"{a} and {b} are inseparable. Monsters have learned to dread the pair of them.",
+		"The bards now sing of {a} and {b} as a single verse. Neither will fight without the other close by.",
+	],
 	"hero_died": [
 		"{hero} has fallen to a {killer}. Their tab at the tavern remains unpaid.",
 		"{hero} died bravely, or at least died. The {killer} was not available for comment.",
@@ -132,6 +145,8 @@ const BARKS := {
 	"graduated": ["I'm a real one now!", "Training's over!", "No more practice dummies!"],
 	"new_weapon": ["Look at this {item}!", "Finally, a proper weapon.", "Oh, I like this one."],
 	"weapon_broke": ["My {item}!", "Oh, come ON.", "That was my favourite {item}.", "Anyone got a spare?"],
+	"rescued": ["{hero}! Never been so glad to see anyone.", "Took your time, {hero}.", "I owe you one, {hero}. Maybe two."],
+	"train": ["Again!", "Footwork, footwork.", "One more round."],
 	"grieve": ["Not them...", "Rest easy, friend.", "This kingdom eats heroes."],
 }
 

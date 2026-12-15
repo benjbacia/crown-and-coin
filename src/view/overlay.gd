@@ -18,6 +18,9 @@ func _init(p_game) -> void:
 func _process(delta: float) -> void:
 	var w: World = game.world
 	for e: Dictionary in w.fx_events:
+		if e["kind"] == "trouble":
+			game.show_toast("%s Select them and post a Rescue bounty (%s)." % [e["text"], Hotkeys.name_of(Hotkeys.FLAG["rescue"])])
+			continue
 		var u := w.get_unit(e["id"])
 		if u != null and game.is_visible_unit(u):
 			var p: Dictionary = e.duplicate()

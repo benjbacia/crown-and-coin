@@ -8,10 +8,10 @@ var reward: int = 0
 var target_id: int = 0          # unit id for attack/defend/escort
 var tile: Vector2 = Vector2.ZERO  # position for explore; refreshed for unit targets
 var created_day: float = 0.0
-var expires_day: float = -1.0   # defend flags only
+var expires_day: float = -1.0   # defend and rescue flags
 var active: bool = true
 var assigned: Array[int] = []   # hero ids currently pursuing this
-var presence: Dictionary = {}   # defend: hero id -> seconds on guard
+var presence: Dictionary = {}   # defend: hero id -> seconds on guard; rescue: heroes who reached the target
 var caravan_id: int = 0         # escort
 
 func label(world) -> String:

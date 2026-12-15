@@ -27,6 +27,10 @@ var bag_uses: Dictionary = {}    # item key -> uses left, for part-worn weapons 
 var heal_power: float = 0.0
 var heals_done: int = 0
 var support_cd: float = 0.0     # healer/dancer cooldown
+var history: Array[String] = []  # notable moments, oldest first, for the roster
+var trained_day: int = -1        # one practice session a day
+var rescues: int = 0             # times this hero saved someone
+var trouble_day: int = -1        # last day the crown was told this hero was in trouble
 
 ## Memory: place key -> fear (0..1). Near-death experiences make a place scarier.
 var fears: Dictionary = {}

@@ -62,6 +62,11 @@ static func _update_needs(w: World, h: Hero, dt: float) -> void:
 		var rate := 0.45 if h.has_trait("lazy") else 0.3
 		h.fatigue = minf(100.0, h.fatigue + dt * rate)
 		h.hp = minf(h.max_hp, h.hp + dt * 0.25)
+		if h.hp < h.max_hp and w.time - h.last_hit_time > 3.0:
+			for t: Building in w.buildings_of("temple"):
+				if t.built and t.pos.distance_to(h.pos) < Defs.TEMPLE_AURA:
+					h.hp = minf(h.max_hp, h.hp + h.max_hp * Defs.TEMPLE_REGEN * dt)
+					break
 	h.morale = move_toward(h.morale, 55.0, dt * 0.05)
 	if h.hp > h.max_hp * 0.5 and h.has_meta("near_death_flag"):
 		h.remove_meta("near_death_flag")
@@ -76,6 +81,10 @@ static func _immediate_threat(w: World, h: Hero) -> Unit:
 # ---------------------------------------------------------------- deciding
 
 static func think(w: World, h: Hero) -> void:
+	# Being helped home: no second thoughts until we get there.
+	var rf := w.rescue_flag_for(h)
+	if rf != null and not rf.presence.is_empty() and h.goal in ["flee", "rest"]:
+		return
 	var options: Array = []
 	var rejected := ""
 	var best_rejected_reward := 0
@@ -167,6 +176,14 @@ static func think(w: World, h: Hero) -> void:
 		if s > 0.0:
 			options.append({"goal": "trade", "target": wagon.id, "score": s, "why": why})
 
+	# Practice at the training yard, once a day, for a fee.
+	var yard := w.nearest(h.pos, w.buildings_of("training_yard").filter(func(b): return b.built))
+	if yard != null and h.level < Defs.TRAIN_MAX_LEVEL and h.trained_day != w.day_number() \
+			and h.gold >= Defs.TRAIN_PRICE + 20 and h.fatigue < 60.0:
+		var s := 0.55 + (0.2 if h.level < 5 else 0.0) + (0.2 if h.has_trait("glory_hound") else 0.0) - (0.35 if h.has_trait("lazy") else 0.0)
+		s = s * health - h.pos.distance_to(yard.pos) / 80.0
+		options.append({"goal": "train", "target": yard.id, "score": s, "why": "Putting in some practice at the %s." % yard.display_name})
+
 	options.append({"goal": "patrol", "score": 0.25, "why": "Loitering near town."})
 
 	var best: Dictionary = options[0]
@@ -225,7 +242,10 @@ static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 			share *= 1.3
 		elif rel < -30.0:
 			share *= 1.1 if h.has_trait("greedy") else 0.7
-	var pref: float = h.class_data()["prefs"][f.type]
+	var pref: float = h.class_data()["prefs"].get(f.type, 1.0)
+	if f.type == "rescue":
+		pref = 1.1 + (0.6 if h.role() == "healer" else 0.0) + (0.5 if h.relation(f.target_id) > 30.0 else 0.0) \
+			+ (0.3 if h.has_trait("loyal") or h.has_trait("brave") else 0.0) - (0.6 if h.relation(f.target_id) < -30.0 else 0.0)
 	var greed := 1.5 if h.has_trait("greedy") else 1.0
 	var wealth := 1.0 / (1.0 + h.gold / 500.0)
 	var loyal := 0.6 + h.loyalty / 100.0 * 0.8
@@ -270,6 +290,10 @@ static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 	return {"goal": "flag", "flag": f.id, "target": f.target_id, "score": s, "why": why, "why_not": why_not}
 
 static func _rest_building(w: World, h: Hero) -> Building:
+	if h.hp_ratio() < 0.5:
+		var temple := w.nearest(h.pos, w.buildings_of("temple").filter(func(b): return b.built))
+		if temple != null:
+			return temple
 	var tavern := w.nearest(h.pos, w.buildings_of("tavern"))
 	if tavern != null and h.gold >= Defs.TAVERN_PRICE:
 		return tavern
@@ -335,6 +359,19 @@ static func _start_flee(w: World, h: Hero) -> void:
 	h.thought = "Running for their life."
 	h.say(Chronicle.bark("flee", {}, w.rng), 2.5)
 
+## Heads for the nearest safe building to rest, without the panic of fleeing.
+static func go_home(w: World, h: Hero, why: String) -> void:
+	if h.flag_id != 0:
+		var f: RewardFlag = w.flags.get(h.flag_id)
+		if f != null:
+			f.assigned.erase(h.id)
+		h.flag_id = 0
+	var safe := _rest_building(w, h)
+	h.goal = "rest"
+	h.goal_target = safe.id if safe != null else w.castle_id
+	h.path_goal = Vector2i(-999, -999)
+	h.thought = why
+
 # ---------------------------------------------------------------- doing
 
 static func _execute_goal(w: World, h: Hero, dt: float) -> void:
@@ -363,7 +400,7 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 				_reset(h)
 			else:
 				w.move_unit(h, v.pos, dt, v.radius + 1.0)
-		"rest", "shop", "drink", "flee", "trade":
+		"rest", "shop", "drink", "flee", "trade", "train":
 			var b := w.get_unit(h.goal_target)
 			if b == null or not b.alive:
 				_reset(h)
@@ -389,7 +426,7 @@ static func _do_flag(w: World, h: Hero, dt: float) -> void:
 		h.flag_id = 0
 		_reset(h)
 		return
-	if not h.can_fight() and f.type != "explore":
+	if not h.can_fight() and f.type != "explore" and f.type != "rescue":
 		# Support heroes follow the bounty's fighters and keep them going.
 		var t0 := w.get_unit(f.target_id)
 		if f.type == "attack" and (t0 == null or not t0.alive):
@@ -437,6 +474,25 @@ static func _do_flag(w: World, h: Hero, dt: float) -> void:
 					h.goal_pos = b.pos + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(1.5, 3.5)
 			if h.pos.distance_to(b.pos) < 5.0:
 				f.presence[h.id] = f.presence.get(h.id, 0.0) + dt
+		"rescue":
+			var t: Hero = w.get_unit(f.target_id)
+			if t == null or not t.alive:
+				_reset(h)
+				return
+			var d := h.pos.distance_to(t.pos)
+			if not f.presence.has(h.id):
+				if d > 1.8:
+					w.move_unit(h, t.pos, dt, 1.2)
+				else:
+					w.reach_rescue(f, h, t)
+				return
+			var raider := w.nearest(t.pos, w.monsters(), 5.0)
+			if raider != null and h.can_fight():
+				w.engage(h, raider, dt)
+			elif h.role() == "healer" and t.hp_ratio() < 0.9:
+				_support(w, h, t, dt)
+			elif d > 1.8:
+				w.move_unit(h, t.pos + Vector2(0.8, 0.8), dt, 0.6)
 		"escort":
 			var c := w.get_unit(f.caravan_id)
 			if c == null or not c.alive:
@@ -494,6 +550,15 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 			w.gold += spent
 			w.stats["hero_spending"] += spent
 			h.thought = "Spent %d gold at the market." % spent
+		"train":
+			h.busy_timer = Defs.TRAIN_TIME
+			h.gold -= Defs.TRAIN_PRICE
+			w.gold += Defs.TRAIN_PRICE
+			w.stats["hero_spending"] += Defs.TRAIN_PRICE
+			w.stats["training"] = w.stats.get("training", 0) + 1
+			h.trained_day = w.day_number()
+			gain_xp(w, h, Defs.train_xp(h.level))
+			h.thought = "Drilling at the %s." % b.display_name
 		"drink":
 			h.busy_timer = 5.0
 			var cost := Defs.TAVERN_PRICE * (2 if h.has_trait("drunkard") else 1)
@@ -518,6 +583,8 @@ static func _update_inside(w: World, h: Hero, dt: float) -> void:
 	h.pos = b.pos
 	if h.goal == "rest":
 		var rate := 0.05 if b.type_id == "tavern" else 0.03
+		if b.type_id == "temple":
+			rate = Defs.TEMPLE_REST_RATE
 		h.hp = minf(h.max_hp, h.hp + h.max_hp * rate * dt)
 		h.fatigue = maxf(0.0, h.fatigue - dt * 6.0)
 		if h.hp >= h.max_hp * 0.95 and h.fatigue < 10.0:
@@ -541,7 +608,13 @@ static func on_hurt(w: World, h: Hero) -> void:
 		h.set_meta("near_death_flag", true)
 		h.near_deaths += 1
 		h.say(Chronicle.bark("near_death", {}, w.rng), 3.0)
+		w.note(h, "Nearly died.")
 		w._check_titles(h)
+	# Badly hurt and far from town: the crown hears about it, once a day.
+	if h.hp > 0.0 and h.hp < h.max_hp * Defs.TROUBLE_HP and h.trouble_day != w.day_number() \
+			and h.pos.distance_to(w.castle().pos) > Defs.TROUBLE_DIST and w.rescue_flag_for(h) == null:
+		h.trouble_day = w.day_number()
+		w.fx("trouble", h, {"text": "%s is in trouble!" % h.display_name})
 
 static func gain_xp(w: World, h: Hero, amount: int) -> void:
 	h.xp += amount
@@ -582,6 +655,7 @@ static func _graduate(w: World, h: Hero, cls: String) -> void:
 	h.say(Chronicle.bark("graduated", {}, w.rng), 3.0)
 	w.fx("promoted", h, {"title": h.class_title()})
 	w.chronicle("graduated", {"hero": h.full_name(), "old": old, "new": h.class_title()})
+	w.note(h, "Graduated from %s to %s." % [old, h.class_title()])
 
 ## Uses a promotion item from the bag if the hero qualifies. Returns true if they promoted.
 static func try_promote(w: World, h: Hero) -> bool:
@@ -605,6 +679,7 @@ static func try_promote(w: World, h: Hero) -> bool:
 	h.say(Chronicle.bark("promoted", {}, w.rng), 3.0)
 	w.fx("promoted", h, {"title": h.class_title()})
 	w.chronicle("promoted", {"hero": h.full_name(), "old": old, "new": h.class_title(), "item": Hero.item_name(use)})
+	w.note(h, "Promoted to %s with the %s." % [h.class_title(), Hero.item_name(use)])
 	return true
 
 # ---------------------------------------------------------------- support classes
