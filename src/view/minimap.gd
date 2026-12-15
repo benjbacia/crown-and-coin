@@ -3,7 +3,7 @@ extends Control
 ## The radar in the corner: terrain, fog, buildings, lairs, heroes and monsters,
 ## plus the camera's view. Click or drag on it to move the camera.
 
-const SCALE := 3
+const SCALE := 1.5
 var game
 var img: Image
 var tex: ImageTexture
@@ -49,9 +49,11 @@ func _repaint() -> void:
 			for d in [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1)]:
 				_px(p.x + d.x, p.y + d.y, Color("e03a2f"))
 		elif u is Monster:
-			_px(p.x, p.y, Color("ff6b5b"))
+			for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+				_px(p.x + d.x, p.y + d.y, Color("ff6b5b"))
 		elif u is Hero:
-			_px(p.x, p.y, Color("ffe066"))
+			for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+				_px(p.x + d.x, p.y + d.y, Color("ffe066"))
 		elif u is Caravan:
 			_px(p.x, p.y, Color("ffffff"))
 	tex.update(img)

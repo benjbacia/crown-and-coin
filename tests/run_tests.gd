@@ -20,6 +20,7 @@ func _init() -> void:
 	test_healers_and_dancers()
 	test_loot_and_trading()
 	test_trainees_graduate()
+	test_weapon_durability()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 20)
 	else:
@@ -348,6 +349,34 @@ func test_trainees_graduate() -> void:
 	var p := w.recruit(yard, "pupil")
 	HeroAI.gain_xp(w, p, 10000)
 	check(p.type_id == "mage" and not p.promoted, "a Pupil graduates into a Mage (%s)" % p.class_title())
+
+func test_weapon_durability() -> void:
+	print("durability")
+	var w := new_world(11)
+	w.gold = 100000
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(15.0)
+	var f := w.recruit(hall)
+	check(f.weapon_item == "iron_axe" and f.weapon_uses == Hero.max_uses("iron_axe"), "recruits start with a fresh iron weapon")
+	var atk0: float = f.atk
+	w._wear(f)
+	check(f.weapon_uses == Hero.max_uses("iron_axe") - 1, "each swing wears the weapon")
+	f.bag = ["steel_bow"]
+	f.weapon_uses = 1
+	var broken0: int = w.stats.get("weapons_broken", 0)
+	w._wear(f)
+	check(f.weapon_item == "" and int(w.stats["weapons_broken"]) == broken0 + 1, "a weapon at its last use breaks")
+	check(f.atk < atk0, "bare hands hit softer (%s < %s)" % [f.atk, atk0])
+	check(f.bag.has("steel_bow"), "a broken axe doesn't make a fighter pick up a bow")
+	f.gold = 0
+	check(HeroAI._market_weapon(f) == "", "no gold, no new weapon")
+	f.gold = 1000
+	var buy := HeroAI._market_weapon(f)
+	check(buy == "steel_axe" or buy == "iron_axe", "an unarmed fighter shops for an axe (%s)" % buy)
+	f.bag = ["iron_axe", "steel_bow"]
+	f.bag_uses = {"iron_axe": 5}
+	f.equip_best()
+	check(f.weapon_item == "iron_axe" and f.weapon_uses == 5, "a worn spare keeps its wear when equipped")
 
 func test_soak(seeds: Array, days: int) -> void:
 	print("soak: %d seeds x %d days" % [seeds.size(), days])

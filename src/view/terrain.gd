@@ -26,6 +26,8 @@ uniform sampler2D sand_tex : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D snow_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float scale = 0.45;
+uniform sampler2D shroud : filter_linear;
+uniform vec2 map_size;
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -57,8 +59,8 @@ void fragment() {
 	col = mix(col, tri(rock_tex, wpos, wnorm), rock);
 	float snow = smoothstep(1.95, 2.15, wpos.y) * (1.0 - smoothstep(0.55, 0.75, slope));
 	col = mix(col, texture(snow_tex, uv).rgb, snow);
-	// Shroud: COLOR.b is how explored this vertex is (soft-edged).
-	col *= smoothstep(0.0, 1.0, COLOR.b);
+	// Shroud: sampled from a one-pixel-per-tile texture, so its edges come out soft.
+	col *= smoothstep(0.05, 0.95, texture(shroud, wpos.xz / map_size).r);
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 }
@@ -114,6 +116,7 @@ var explored_count := -1
 var shroud_img: Image
 var shroud_tex: ImageTexture
 var ground_mat := ShaderMaterial.new()
+var flora_std := StandardMaterial3D.new()
 
 func setup(w: World) -> void:
 	world = w
@@ -124,15 +127,19 @@ func setup(w: World) -> void:
 	_build_roads()
 	_scatter_props(r)
 
+	shroud_img = Image.create(World.W, World.H, false, Image.FORMAT_L8)
+	shroud_tex = ImageTexture.create_from_image(shroud_img)
 	var gsh := Shader.new()
 	gsh.code = GROUND_SHADER
 	ground_mat.shader = gsh
 	for n: String in ["grass", "grass_dark", "dirt", "sand", "rock", "snow"]:
 		ground_mat.set_shader_parameter(n + "_tex", Tex.get_tex(n))
+	ground_mat.set_shader_parameter("shroud", shroud_tex)
+	ground_mat.set_shader_parameter("map_size", Vector2(World.W, World.H))
+	flora_std.vertex_color_use_as_albedo = true
+	flora_std.roughness = 0.95
+	flora_std.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	add_child(ground)
-
-	shroud_img = Image.create(World.W, World.H, false, Image.FORMAT_L8)
-	shroud_tex = ImageTexture.create_from_image(shroud_img)
 	var wm := PlaneMesh.new()
 	wm.size = Vector2(World.W + 40, World.H + 40)
 	water.mesh = wm
@@ -151,6 +158,8 @@ func setup(w: World) -> void:
 		var mmi := MultiMeshInstance3D.new()
 		flora.append(mmi)
 		add_child(mmi)
+	_build_ground()
+	_build_props()
 	refresh()
 
 func _build_heights(r: RandomNumberGenerator) -> void:
@@ -312,31 +321,14 @@ func refresh() -> void:
 		for x in World.W:
 			shroud_img.set_pixel(x, y, Color.WHITE if world.is_explored(Vector2i(x, y)) else Color.BLACK)
 	shroud_tex.update(shroud_img)
-	_build_ground()
-	_build_props()
-
-func _seen_at(p: Vector2) -> float:
-	# Bilinear over tile centres, so the shroud edge is soft.
-	var fx := p.x - 0.5
-	var fy := p.y - 0.5
-	var x0 := floori(fx)
-	var y0 := floori(fy)
-	var s := 0.0
-	for dy in 2:
-		for dx in 2:
-			var t := Vector2i(clampi(x0 + dx, 0, World.W - 1), clampi(y0 + dy, 0, World.H - 1))
-			var wx := (fx - x0) if dx == 1 else 1.0 - (fx - x0)
-			var wy := (fy - y0) if dy == 1 else 1.0 - (fy - y0)
-			s += (1.0 if world.is_explored(t) else 0.0) * wx * wy
-	return s
+	_shade_props()
 
 func _build_ground() -> void:
 	var vw := _vw()
 	var colors := PackedColorArray()
 	colors.resize(verts.size())
 	for idx in verts.size():
-		var v := verts[idx]
-		colors[idx] = Color(forest_w[idx], road_w[idx], _seen_at(Vector2(v.x, v.z)), 1.0)
+		colors[idx] = Color(forest_w[idx], road_w[idx], 1.0, 1.0)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
@@ -355,10 +347,6 @@ func _build_props() -> void:
 	for pr: Array in props:
 		var kind: int = pr[0]
 		groups[kind].append(pr)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 0.95
 	for k in 4:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -371,10 +359,21 @@ func _build_props() -> void:
 			var p: Vector3 = pr[1]
 			var s: float = pr[2]
 			var yaw: float = pr[3]
-			var seen := _seen_at(Vector2(p.x, p.z))
 			var basis := Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s))
 			mm.set_instance_transform(i, Transform3D(basis, p))
-			var tint := 0.88 + fmod(p.x * 7.3 + p.z * 3.1, 0.24)
-			mm.set_instance_color(i, Color(tint * seen, tint * seen, tint * seen))
+			mm.set_instance_color(i, Color(0, 0, 0))
 		flora[k].multimesh = mm
-		flora[k].material_override = mat
+		flora[k].material_override = flora_std
+
+## Darkens trees, bushes and rocks under the shroud (instance colours).
+func _shade_props() -> void:
+	var idx := [0, 0, 0, 0]
+	for pr: Array in props:
+		var kind: int = pr[0]
+		var p: Vector3 = pr[1]
+		var t: Vector2i = pr[4]
+		var i: int = idx[kind]
+		idx[kind] = i + 1
+		var tint := 0.88 + fmod(p.x * 7.3 + p.z * 3.1, 0.24)
+		var seen := 1.0 if world.is_explored(t) else 0.0
+		flora[kind].multimesh.set_instance_color(i, Color(tint * seen, tint * seen, tint * seen))

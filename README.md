@@ -28,11 +28,12 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | Zoom | Mouse wheel |
 | Select | Left-click a hero, building, monster, lair or flag |
 | Next hero / back to the castle | Tab / H |
-| Build | Z X C V B N (Fencing Hall, Cavalry Stable, Fighters' Guild, Market, Tavern, Guard Tower), or the Build tab, then click near the castle. Hold Shift to place several |
+| Build | Z X C V B N (Fencing Hall, Cavalry Stable, Fighters' Guild, Market, Tavern, Guard Tower), or any building from the Build tab, then click near the castle. Hold Shift to place several |
 | Post a bounty | 1 Attack, 2 Explore, 3 Defend, 4 Escort, then click the target. With a valid target already selected, the key posts it at once |
 | Quick bounties | Double-click empty ground for Explore, a monster or lair for Attack, a building, hero or caravan for Defend |
 | Raise or withdraw a bounty | Select the flag, then G (+50), Shift+G (+200) or Delete |
-| Recruit | Select a finished guild, press R |
+| Recruit | Select a finished guild, press R, or pick a class button on its card |
+| Hero gear | Select a hero: the card shows their weapon and uses left, their bag, and what promotes them |
 | Pause / speed | Space, [ and ] |
 | Cancel / deselect | Esc |
 

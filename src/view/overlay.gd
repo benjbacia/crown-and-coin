@@ -7,7 +7,8 @@ var game  # main.gd
 ## Floating flourishes: damage numbers, misses, criticals, level-up and promotion cards.
 ## Each is {kind, id, pos:Vector2, age:float, ...} copied from World.fx_events.
 var popups: Array[Dictionary] = []
-const POPUP_LIFE := {"hit": 0.9, "miss": 0.8, "crit": 1.4, "level_up": 3.2, "promoted": 3.5}
+const POPUP_LIFE := {"hit": 0.9, "miss": 0.8, "crit": 1.4, "level_up": 3.2, "promoted": 3.5, "heal": 1.2, "loot": 2.6, "broke": 2.0, "dance": 1.4}
+const LOOT_COLORS := {"common": Color("f3e7c9"), "rare": Color("7fc8ff"), "legendary": Color("ffb347"), "promo": Color("e59cff")}
 
 func _init(p_game) -> void:
 	game = p_game
@@ -160,6 +161,9 @@ func _draw_popups(font: Font) -> void:
 				var rise := base + Vector2(0, -age * 28.0 - 8.0)
 				var fs := 22 if crit else 15
 				var col := Color("ff6b5b") if ally else Color.WHITE
+				if p.get("effective", false) and not crit:
+					col = Color("ffa040")
+					fs = 19
 				if crit:
 					col = Color("ffd84a")
 					var shake := Vector2(sin(age * 60.0), cos(age * 47.0)) * maxf(0.0, 0.3 - age) * 10.0
@@ -170,6 +174,22 @@ func _draw_popups(font: Font) -> void:
 				_outlined(font, rise - Vector2(sz.x / 2, 0), txt, fs, Color(col, fade))
 			"miss":
 				_outlined(font, base + Vector2(-14, -age * 24.0 - 8.0), "Miss", 13, Color(0.85, 0.85, 0.9, fade))
+			"heal":
+				var ht := "+%d" % int(p.get("amount", 0))
+				_outlined(font, base + Vector2(-10, -age * 24.0 - 8.0), ht, 15, Color(0.45, 1.0, 0.55, fade))
+			"dance":
+				_outlined(font, base + Vector2(-22, -age * 22.0 - 14.0), "♪ Refreshed!", 13, Color(1.0, 0.75, 0.95, fade))
+			"broke":
+				_outlined(font, base + Vector2(-40, -age * 18.0 - 30.0), "%s broke!" % p.get("text", "Weapon"), 13, Color(1.0, 0.55, 0.4, fade))
+			"loot":
+				# A little item banner, coloured by rarity.
+				var lt := "Got: %s" % p.get("text", "")
+				var lc: Color = LOOT_COLORS.get(p.get("rarity", "common"), Color.WHITE)
+				var lsz := font.get_string_size(lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+				var lr := Rect2(base + Vector2(-lsz.x / 2 - 8, -66 - minf(age, 0.25) * 40.0), Vector2(lsz.x + 16, 22))
+				draw_rect(lr, Color(0.08, 0.06, 0.04, 0.88 * fade))
+				draw_rect(lr, Color(lc, fade), false, 1.5)
+				draw_string(font, lr.position + Vector2(8, 16), lt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(lc, fade))
 			"level_up":
 				# Stack cards that would overlap, newest on top.
 				var at := base + Vector2(0, -40)
@@ -177,6 +197,8 @@ func _draw_popups(font: Font) -> void:
 					if c.has_point(at) or c.grow(30).has_point(at):
 						at.y = c.position.y - 8.0
 				var n: int = (p.get("gains", {}) as Dictionary).size()
+				var vw := get_viewport_rect().size.x - 330.0
+				at.x = clampf(at.x, 70.0, vw - 70.0)
 				cards.append(Rect2(at - Vector2(62, 34 + n * 15), Vector2(124, 28 + n * 15)))
 				_level_card(font, at, p, age, fade)
 			"promoted":

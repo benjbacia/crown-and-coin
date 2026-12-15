@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: classes, loot and a bigger kingdom
+
+- The full class roster: Myrmidon, Cavalier, Fighter, Knight, Archer, Mage, Monk, Shaman, Cleric, Troubadour, Thief, Pegasus Knight, Wyvern Rider, Pirate, Brigand and Dancer, plus three trainees (Recruit, Journeyman, Pupil) who graduate at level 10. Each has its own guild or hall, model and quirks: fliers cross water and mountains and fear arrows, pirates wade, brigands climb, healers patch up allies, dancers inspire them, thieves pilfer lairs.
+- Magic joins the weapon triangle (light beats dark, dark beats anima, anima beats light) and mostly ignores armour.
+- Promotion now needs a very rare promotion item (Blade Crest, Knight Seal, Hunter's Fletching, Wing Spur, Sage Ring, Sea Charm, or the all-purpose Crown Seal) and level 10. Items drop from monsters and lairs, and close friends pass them on.
+- Weapons are items: iron, steel, silver and keen tiers plus eight named legendaries. Each class can wield only certain weapon types, and better tiers need a higher level.
+- Weapons wear out. Every swing uses one, broken weapons leave a hero bare-handed, and heroes buy a replacement at the market.
+- The first hero to reach a village is given loot: decent gear is common, great gear is rare.
+- The Trading Wagon: heroes sell gear they can't use, and other heroes buy it. A fighter who finds a bow can sell it to an archer. The crown takes 10%.
+- The map is about four times larger, with six villages and seven lairs (including the new Poachers' Lodge). Villages pay taxes only once a hero has visited them.
+
 ## Unreleased: interface pass
 
 - A proper game interface: a carved-wood sidebar with a minimap, treasury, and Build, Bounties and Heroes tabs with picture buttons; a top bar with the day, tax and speed; and a unit card with a portrait and action buttons.

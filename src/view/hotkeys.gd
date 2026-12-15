@@ -20,6 +20,10 @@ const ROTATE_RIGHT := KEY_E
 const HELP := KEY_F1
 const SPEEDS := [0.0, 1.0, 2.0, 4.0]
 
+## The key label for a building's hotkey, or "" if it has none.
+static func build_key_name(t: String) -> String:
+	return name_of(BUILD[t]) if BUILD.has(t) else ""
+
 static func name_of(k: int) -> String:
 	return OS.get_keycode_string(k)
 

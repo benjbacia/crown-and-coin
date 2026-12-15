@@ -250,7 +250,7 @@ func _update_daylight() -> void:
 
 func _make_node(u: Unit) -> Node3D:
 	if u is Hero:
-		return Models.hero(u.type_id)
+		return Models.hero(u.type_id, u.promoted)
 	if u is Monster:
 		return Models.monster(u.type_id)
 	if u is Building:
@@ -271,8 +271,15 @@ func _sync_units(delta: float) -> void:
 		if not u.alive:
 			continue
 		var n: Node3D = unit_nodes.get(u.id)
+		# Rebuild a hero's model when they graduate or promote.
+		if n != null and u is Hero and n.get_meta("look", "") != "%s-%s" % [u.type_id, u.promoted]:
+			n.queue_free()
+			unit_nodes.erase(u.id)
+			n = null
 		if n == null:
 			n = _make_node(u)
+			if u is Hero:
+				n.set_meta("look", "%s-%s" % [u.type_id, u.promoted])
 			if not (u is Building or u is Lair):
 				n.scale = Vector3.ONE * 1.35
 			add_child(n)
