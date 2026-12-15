@@ -448,8 +448,16 @@ static func gain_xp(w: World, h: Hero, amount: int) -> void:
 	h.xp += amount
 	while h.xp >= Defs.xp_for_level(h.level):
 		h.xp -= Defs.xp_for_level(h.level)
+		var before := [h.max_hp, h.atk, h.def, h.acc, h.dodge]
 		h.level += 1
 		h.recompute_stats()
+		var after := [h.max_hp, h.atk, h.def, h.acc, h.dodge]
+		var gains := {}
+		for i in 5:
+			var d := int(round(float(after[i]) - float(before[i])))
+			if d > 0:
+				gains[["HP", "Atk", "Def", "Hit", "Dodge"][i]] = d
+		w.fx("level_up", h, {"level": h.level, "gains": gains})
 		h.hp = minf(h.max_hp, h.hp + h.max_hp * 0.25)
 		h.say(Chronicle.bark("level_up", {}, w.rng))
 		if h.level >= Defs.PROMOTION_LEVEL and not h.promoted:
@@ -458,6 +466,7 @@ static func gain_xp(w: World, h: Hero, amount: int) -> void:
 			h.recompute_stats()
 			h.hp = h.max_hp
 			h.say(Chronicle.bark("promoted", {}, w.rng), 3.0)
+			w.fx("promoted", h, {"title": h.class_title()})
 			w.chronicle("promoted", {"hero": h.full_name(), "old": old, "new": h.class_title()})
 		elif h.level == 5:
 			w.chronicle("level_up", {"hero": h.full_name(), "level": h.level})

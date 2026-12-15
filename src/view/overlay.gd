@@ -4,13 +4,33 @@ extends Control
 ## bounty amounts, lair names and the selected hero's intent line.
 
 var game  # main.gd
+## Floating flourishes: damage numbers, misses, criticals, level-up and promotion cards.
+## Each is {kind, id, pos:Vector2, age:float, ...} copied from World.fx_events.
+var popups: Array[Dictionary] = []
+const POPUP_LIFE := {"hit": 0.9, "miss": 0.8, "crit": 1.4, "level_up": 3.2, "promoted": 3.5}
 
 func _init(p_game) -> void:
 	game = p_game
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	var w: World = game.world
+	for e: Dictionary in w.fx_events:
+		var u := w.get_unit(e["id"])
+		if u != null and game.is_visible_unit(u):
+			var p: Dictionary = e.duplicate()
+			p["age"] = 0.0
+			popups.append(p)
+	w.fx_events.clear()
+	for p in popups:
+		p["age"] = float(p["age"]) + delta * maxf(float(game.speed), 1.0)
+		var u := w.get_unit(p["id"])
+		if u != null:
+			p["pos"] = u.pos
+	popups = popups.filter(func(p: Dictionary) -> bool: return float(p["age"]) < float(POPUP_LIFE.get(p["kind"], 1.0)))
+	if popups.size() > 60:
+		popups = popups.slice(popups.size() - 60)
 	queue_redraw()
 
 func _screen(p: Vector2, lift: float) -> Vector2:
@@ -47,7 +67,8 @@ func _draw() -> void:
 		draw_string(font, sp + Vector2(-10, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("f6e05e"))
 	for h in w.heroes():
 		if h.bark_timer > 0.0 and h.inside_id == 0:
-			_bubble(_screen(h.pos, 1.3), h.bark, font)
+			_speech(_screen(h.pos, 1.3), h, font)
+	_draw_popups(font)
 	# Selected hero: where are they headed?
 	var sel = w.get_unit(game.selected_id)
 	if sel is Hero and sel.alive and sel.inside_id == 0:
@@ -100,6 +121,101 @@ func _bar(p: Vector2, width: float, ratio: float, col := Color(-1, 0, 0)) -> voi
 	if c.r < 0:
 		c = Color("48bb78") if ratio > 0.5 else (Color("ecc94b") if ratio > 0.25 else Color("f56565"))
 	draw_rect(Rect2(r.position, Vector2(width * clampf(ratio, 0, 1), 5)), c)
+
+## Tactics-RPG style speech box: a framed portrait on the left, name tab, then the line.
+func _speech(p: Vector2, h: Hero, font: Font) -> void:
+	var text: String = h.bark
+	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+	var pw := 30.0
+	var r := Rect2(p - Vector2((size.x + pw + 18) / 2, 38), Vector2(size.x + pw + 18, 30))
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-6, -8.5), p + Vector2(6, -8.5), p + Vector2(0, 0)]), Color("f4ead2"))
+	draw_rect(r, Color("f4ead2"))
+	draw_rect(r, Color("2a4a8a"), false, 2.0)
+	var pr := Rect2(r.position + Vector2(3, 3), Vector2(pw - 2, 24))
+	draw_rect(pr, Color("2f6fd6"))
+	var tex: Texture2D = game.hud.icons.get_icon("hero:" + h.type_id)
+	if tex != null:
+		draw_texture_rect_region(tex, pr, Rect2(Vector2(32, 8), Vector2(64, 56)))
+	draw_rect(pr, Color("e8b83a"), false, 1.0)
+	# Name tab
+	var name_size := font.get_string_size(h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+	var tab := Rect2(r.position + Vector2(pw + 4, -13), Vector2(name_size.x + 10, 14))
+	draw_rect(tab, Color("2f6fd6"))
+	draw_rect(tab, Color("e8b83a"), false, 1.0)
+	draw_string(font, tab.position + Vector2(5, 11), h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
+	draw_string(font, Vector2(r.position.x + pw + 9, r.position.y + 20), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("2a1d10"))
+
+func _draw_popups(font: Font) -> void:
+	var cards: Array[Rect2] = []
+	for p in popups:
+		var age: float = p["age"]
+		var life: float = POPUP_LIFE.get(p["kind"], 1.0)
+		var fade := clampf((life - age) / 0.3, 0.0, 1.0)
+		var base := _screen(p["pos"], 0.9)
+		match p["kind"]:
+			"hit", "crit":
+				var amount: int = p.get("amount", 0)
+				var ally: bool = p.get("ally", false)
+				var crit: bool = p["kind"] == "crit"
+				var rise := base + Vector2(0, -age * 28.0 - 8.0)
+				var fs := 22 if crit else 15
+				var col := Color("ff6b5b") if ally else Color.WHITE
+				if crit:
+					col = Color("ffd84a")
+					var shake := Vector2(sin(age * 60.0), cos(age * 47.0)) * maxf(0.0, 0.3 - age) * 10.0
+					rise += shake
+					_outlined(font, rise + Vector2(-34, -20), "CRITICAL!", 13, Color("ff9a3a", fade))
+				var txt := str(amount)
+				var sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+				_outlined(font, rise - Vector2(sz.x / 2, 0), txt, fs, Color(col, fade))
+			"miss":
+				_outlined(font, base + Vector2(-14, -age * 24.0 - 8.0), "Miss", 13, Color(0.85, 0.85, 0.9, fade))
+			"level_up":
+				# Stack cards that would overlap, newest on top.
+				var at := base + Vector2(0, -40)
+				for c in cards:
+					if c.has_point(at) or c.grow(30).has_point(at):
+						at.y = c.position.y - 8.0
+				var n: int = (p.get("gains", {}) as Dictionary).size()
+				cards.append(Rect2(at - Vector2(62, 34 + n * 15), Vector2(124, 28 + n * 15)))
+				_level_card(font, at, p, age, fade)
+			"promoted":
+				var t := "PROMOTED: %s" % p.get("title", "")
+				var sz2 := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
+				var r := Rect2(base + Vector2(-sz2.x / 2 - 10, -78 - minf(age, 0.3) * 40.0), Vector2(sz2.x + 20, 26))
+				draw_rect(r, Color(0.55, 0.38, 0.05, 0.92 * fade))
+				draw_rect(r, Color(1, 0.86, 0.35, fade), false, 2.0)
+				draw_string(font, r.position + Vector2(10, 19), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 0.97, 0.85, fade))
+
+## The level-up card: a blue panel that pops in, with each stat gain ticking on in turn.
+func _level_card(font: Font, at: Vector2, p: Dictionary, age: float, fade: float) -> void:
+	var gains: Dictionary = p.get("gains", {})
+	var rows := gains.keys()
+	var pop := minf(age / 0.15, 1.0)
+	var r := Rect2(at - Vector2(62, 34 + rows.size() * 15), Vector2(124, 28 + rows.size() * 15))
+	r = Rect2(r.get_center() - r.size * pop / 2.0, r.size * pop)
+	if pop < 1.0:
+		draw_rect(r, Color(0.2, 0.4, 0.85, 0.9))
+		return
+	draw_rect(r, Color(0.09, 0.2, 0.5, 0.93 * fade))
+	draw_rect(r.grow(-2), Color(0.18, 0.38, 0.82, 0.55 * fade))
+	draw_rect(r, Color(0.95, 0.82, 0.35, fade), false, 2.0)
+	_outlined(font, r.position + Vector2(10, 20), "LEVEL UP!", 16, Color(1, 0.93, 0.5, fade))
+	draw_string(font, r.position + Vector2(r.size.x - 34, 19), "Lv %d" % int(p.get("level", 0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, fade))
+	for i in rows.size():
+		if age < 0.25 + i * 0.22:
+			break
+		var k: String = rows[i]
+		var y := r.position.y + 38 + i * 15
+		draw_string(font, Vector2(r.position.x + 14, y), k, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.9, 0.93, 1, fade))
+		draw_string(font, Vector2(r.position.x + 76, y), "+%d" % int(gains[k]), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.55, 1, 0.6, fade))
+		# Little upward arrow, like a stat ticking up.
+		var ax := r.position.x + 104
+		draw_colored_polygon(PackedVector2Array([Vector2(ax, y - 10), Vector2(ax - 5, y - 3), Vector2(ax + 5, y - 3)]), Color(0.55, 1, 0.6, fade))
+
+func _outlined(font: Font, at: Vector2, text: String, size: int, col: Color) -> void:
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, 4, Color(0, 0, 0, 0.85 * col.a))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
 func _bubble(p: Vector2, text: String, font: Font) -> void:
 	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
