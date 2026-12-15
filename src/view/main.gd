@@ -30,6 +30,7 @@ var ghost: MeshInstance3D
 var hud: Hud
 var overlay: Overlay
 var dragging := false
+var right_press := Vector2(-1, -1)  # where a right-click started, to tell a click from a drag
 var hover_id := 0         # unit under the mouse, for world tooltips
 var hover_flag_id := 0
 var fog_timer := 0.0
@@ -68,6 +69,8 @@ func _ready() -> void:
 	for a in args:
 		if a == "--demo":
 			bot = Bot.new(world)
+		elif a == "--ride-out":
+			world.ride_out()
 		elif a.begins_with("--advance="):
 			var secs := float(a.substr(10))
 			var t := 0.0
@@ -117,6 +120,9 @@ func _ready() -> void:
 		var h: Hero = world.heroes()[0]
 		selected_id = h.id
 		focus(h.pos)
+	if args.has("--ride-out") and world.monarch() != null:
+		selected_id = world.monarch_id
+		focus(world.monarch().pos)
 	if args.has("--close"):
 		cam_size = 9.0
 	_update_camera(0.0)
@@ -191,6 +197,8 @@ func show_toast(text: String) -> void:
 func is_visible_unit(u: Unit) -> bool:
 	if u is Hero:
 		return u.inside_id == 0
+	if u is Monarch:
+		return not u.inside
 	if u is Monster or u is Lair:
 		return world.is_explored(Vector2i(u.pos))
 	return true
@@ -270,6 +278,8 @@ func _update_daylight() -> void:
 func _make_node(u: Unit) -> Node3D:
 	if u is Hero:
 		return Models.hero(u.type_id, u.promoted)
+	if u is Monarch:
+		return Models.hero("monarch")
 	if u is Monster:
 		return Models.monster(u.type_id)
 	if u is Building:
@@ -442,8 +452,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				set_mode("")
 			else:
 				dragging = true
+				right_press = mb.position
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and not mb.pressed:
 			dragging = false
+			if right_press.x >= 0.0 and mb.position.distance_to(right_press) < 6.0 and _monarch_selected():
+				order_monarch(mb.position)
+			right_press = Vector2(-1, -1)
 		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and mb.double_click and mode == "":
 			_double_click(mb.position)
 		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
@@ -502,7 +516,47 @@ func _tap(p: Vector2) -> void:
 		return
 	last_tap_time = anim_time
 	last_tap_pos = p
+	# With Your Majesty selected, tapping the ground or a monster gives an order.
+	if mode == "" and _monarch_selected():
+		var hit := _pick(p)
+		var u: Unit = world.get_unit(hit[1]) if hit.size() == 2 and hit[0] == "unit" else null
+		if u == null or u is Monster or u is Lair:
+			order_monarch(p)
+			return
 	_click(p)
+
+func _monarch_selected() -> bool:
+	var m := world.monarch()
+	return m != null and not m.inside and selected_id == m.id
+
+## Orders Your Majesty to attack what's under the point, or walk there.
+func order_monarch(mp: Vector2) -> void:
+	var hit := _pick(mp)
+	if hit.size() == 2 and hit[0] == "unit":
+		var u := world.get_unit(hit[1])
+		if u is Monster or u is Lair:
+			world.order_monarch_attack(u)
+			show_toast("Your Majesty draws the royal sword.")
+			return
+	world.order_monarch_move(_mouse_ground(mp))
+
+## M: ride out, select Your Majesty, or (if already selected) ride home.
+func monarch_key() -> void:
+	var m := world.monarch()
+	if m == null:
+		return
+	if m.inside:
+		var why := world.ride_out()
+		if why != "":
+			show_toast(why)
+			return
+		select_unit(m.id, true)
+		show_toast("Your Majesty rides out. %s to give orders." % ("Tap the map" if touch_used else "Right-click"))
+	elif selected_id == m.id:
+		world.recall_monarch()
+		show_toast("Your Majesty rides home.")
+	else:
+		select_unit(m.id, true)
 
 ## Holding one finger still shows the tooltip for what's under it, or cancels placing.
 func _touch_hold(delta: float) -> void:
@@ -580,6 +634,8 @@ func _input(event: InputEvent) -> void:
 		cam_yaw_goal += 90.0
 	elif k == Hotkeys.CASTLE:
 		focus(world.castle().pos)
+	elif k == Hotkeys.MONARCH:
+		monarch_key()
 	elif k == Hotkeys.NEXT_HERO:
 		_cycle_hero(-1 if shift else 1)
 	elif k == Hotkeys.RECRUIT:

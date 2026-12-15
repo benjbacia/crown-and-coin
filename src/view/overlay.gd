@@ -106,6 +106,8 @@ func _hover_tip(w: World, font: Font) -> void:
 			lines = [u.display_name, "HP %d/%d" % [u.hp, u.max_hp] if u.built else "Under construction %d%%" % int(u.build_progress * 100), "Double-click: Defend bounty"]
 		elif u is Caravan:
 			lines = ["Caravan", "HP %d/%d" % [u.hp, u.max_hp]]
+		elif u is Monarch:
+			lines = ["Your Majesty", "Lv %d Monarch" % u.level, "HP %d/%d" % [u.hp, u.max_hp]]
 	if lines.is_empty():
 		return
 	if game.touch_used:

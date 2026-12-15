@@ -12,6 +12,7 @@ const RAISE := KEY_G          # +50 gold, Shift+G for +200
 const WITHDRAW := KEY_DELETE
 const NEXT_HERO := KEY_TAB    # Shift+Tab goes back
 const CASTLE := KEY_H
+const MONARCH := KEY_M        # ride out / select the monarch / ride home
 const PAUSE := KEY_SPACE
 const SLOWER := KEY_BRACKETLEFT
 const FASTER := KEY_BRACKETRIGHT
@@ -40,6 +41,8 @@ static func help_rows() -> Array:
 		[name_of(WITHDRAW), "Withdraw the selected bounty (no refund)"],
 		["Tab / Shift+Tab", "Select the next / previous hero"],
 		[name_of(CASTLE), "Jump to the castle"],
+		[name_of(MONARCH), "Ride out in person, select Your Majesty, or ride home"],
+		["Right-click (Your Majesty selected)", "Walk there, or attack the monster or lair"],
 		["Space", "Pause or resume"],
 		["[  /  ]", "Slower / faster"],
 		["W A S D, arrows, right-drag", "Pan the camera"],

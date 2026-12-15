@@ -41,6 +41,15 @@ const ENTRIES := {
 		"{a} and {b} are inseparable. Monsters have learned to dread the pair of them.",
 		"The bards now sing of {a} and {b} as a single verse. Neither will fight without the other close by.",
 	],
+	"monarch_rides": [
+		"Your Majesty rode out of the castle gate in person. The heroes straightened up and tried to look busy.",
+		"Your Majesty has taken up a sword and gone outside. The royal advisors are breathing into paper bags.",
+		"The monarch rides! The court physician has been told to stay near the gate, just in case.",
+	],
+	"monarch_fell": [
+		"Your Majesty has fallen to {killer}. The reign ends here, a little sooner than the Chronicler had planned.",
+		"Your Majesty was struck down by {killer}. The heroes stand at the castle gate, caps in hand, wondering who pays them now.",
+	],
 	"hero_died": [
 		"{hero} has fallen to a {killer}. Their tab at the tavern remains unpaid.",
 		"{hero} died bravely, or at least died. The {killer} was not available for comment.",

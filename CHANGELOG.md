@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: the monarch in the field
+
+- Your Majesty can ride out of the castle in person (M, or Ride out on the castle's card). You control the monarch directly: right-click, or tap on a touch screen, to walk somewhere or attack a monster or lair.
+- Heroes within 6 tiles of the monarch fight harder (+8 hit, +6 dodge), take heart, and grow more loyal when they share a kill with the crown.
+- The monarch levels up from fighting, heals inside the castle, and needs to be at half health or better to ride out.
+- Real risk: if Your Majesty falls, the reign ends.
+
 ## Unreleased: hero care
 
 - Rescue bounties (5): pay heroes to reach a wounded hero, share a potion, and see them safely home. When a hero is badly hurt far from town, you're told at once, and their card has a Rescue button.

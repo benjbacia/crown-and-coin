@@ -22,6 +22,7 @@ func _init() -> void:
 	test_trainees_graduate()
 	test_weapon_durability()
 	test_hero_care()
+	test_monarch()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 20)
 	else:
@@ -436,6 +437,43 @@ func test_hero_care() -> void:
 	# The fallen are remembered.
 	w._kill(hurt, null)
 	check(w.fallen.size() == 1 and w.fallen[0]["name"] == hurt.full_name() and (w.fallen[0]["history"] as Array).size() > 2, "the fallen are remembered with their history")
+
+func test_monarch() -> void:
+	print("monarch")
+	var w := new_world(13)
+	w.gold = 100000
+	var m := w.monarch()
+	check(m != null and m.inside, "the monarch starts in the castle")
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(15.0)
+	var h := w.recruit(hall)
+	check(not w.in_royal_presence(h), "no royal presence while the monarch is inside")
+	check(w.ride_out() == "" and not m.inside, "the monarch rides out")
+	check(w.ride_out() != "", "can't ride out twice")
+	h.pos = m.pos + Vector2(2, 0)
+	check(w.in_royal_presence(h), "heroes near the monarch get the royal presence")
+	# Walk somewhere.
+	var dest := Vector2(w.nearest_passable(Vector2i(m.pos + Vector2(6, 3)))) + Vector2(0.5, 0.5)
+	w.order_monarch_move(dest)
+	w.run_for(8.0)
+	check(m.pos.distance_to(dest) < 1.0, "the monarch walks where ordered (%.1f away)" % m.pos.distance_to(dest))
+	# Fight something.
+	var lair: Lair = w.lairs()[0]
+	var mob := w.spawn_monster(lair)
+	mob.pos = m.pos + Vector2(1.5, 0)
+	mob.hp = 1.0
+	mob.dodge = 0.0
+	w.order_monarch_attack(mob)
+	w.run_for(4.0)
+	check(not mob.alive and (m.xp > 0 or m.level > 1), "the monarch kills and learns")
+	# Home again.
+	w.recall_monarch()
+	w.run_for(30.0)
+	check(m.inside, "the monarch rides home when recalled")
+	# Falling ends the reign.
+	w.ride_out()
+	w._kill(m, null)
+	check(w.game_over and w.game_over_reason.contains("fallen"), "the reign ends if the monarch falls")
 
 func test_soak(seeds: Array, days: int) -> void:
 	print("soak: %d seeds x %d days" % [seeds.size(), days])

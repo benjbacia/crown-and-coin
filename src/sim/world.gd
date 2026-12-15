@@ -28,7 +28,9 @@ var last_day: int = 0
 var fog_timer: float = 0.0
 var was_night: bool = true
 var announced_pairs: Dictionary = {}
-var fallen: Array = []          # heroes who died: [{name, class, type, level, day, killer, kills, history}]
+var fallen: Array = []
+var monarch_id: int = 0
+var game_over_reason: String = ""          # heroes who died: [{name, class, type, level, day, killer, kills, history}]
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
@@ -47,6 +49,7 @@ func setup(p_seed: int) -> void:
 	var c := Vector2i(W / 2 - 1, H / 2 - 1)
 	var castle := add_building("castle", c, true)
 	castle_id = castle.id
+	_make_monarch()
 	var names := Names.VILLAGES.duplicate()
 	# Two villages close to home, the rest out in the wilds waiting to be found.
 	for i in Defs.START_VILLAGES:
@@ -633,6 +636,8 @@ func tick(dt: float) -> void:
 			_update_lair(u, dt)
 		elif u is Caravan:
 			_update_caravan(u, dt)
+		elif u is Monarch:
+			_update_monarch(u, dt)
 	_update_flags(dt)
 	fog_timer -= dt
 	if fog_timer <= 0.0:
@@ -769,6 +774,10 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 	# Hit roll: accuracy minus dodge, nudged by the weapon triangle. Buildings and lairs can't dodge.
 	if not (target is Building or target is Lair):
 		var bond := support_rank_near(a) * Defs.SUPPORT_HIT - support_rank_near(target) * Defs.SUPPORT_DODGE
+		if in_royal_presence(a):
+			bond += Defs.MONARCH_HIT
+		if in_royal_presence(target):
+			bond -= Defs.MONARCH_DODGE
 		var hit := clampf(a.acc - target.dodge + tri * Defs.TRIANGLE_HIT + bond, 5.0, 99.0)
 		if rng.randf() * 100.0 >= hit:
 			fx("miss", target)
@@ -811,6 +820,8 @@ func _kill(target: Unit, killer: Unit) -> void:
 		_on_lair_destroyed(target)
 	elif target is Hero:
 		_on_hero_killed(target, killer)
+	elif target is Monarch:
+		_on_monarch_killed(target, killer)
 	elif target is Building:
 		_on_building_destroyed(target, killer)
 	elif target is Caravan:
@@ -857,6 +868,15 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 	if lair != null:
 		lair.spawned.erase(m.id)
 	_share_spoils(m, m.gold_value, m.xp_value)
+	var mon := monarch()
+	if mon != null and not mon.inside and (killer == mon or m.last_attacker_id == mon.id or m.damage_by.size() > 0 and mon.pos.distance_to(m.pos) < Defs.MONARCH_AURA):
+		monarch_gain_xp(m.xp_value if killer == mon else m.xp_value / 3)
+		if killer == mon:
+			mon.kills += 1
+		for hid in m.damage_by:
+			var h: Hero = units.get(hid)
+			if h != null and h.alive:
+				h.loyalty = minf(100.0, h.loyalty + Defs.MONARCH_LOYALTY)
 	if killer is Hero and rng.randf() < Defs.PROMO_DROP_MONSTER * m.level:
 		give_item(killer, _roll_promo_item(), "dropped by a %s" % m.display_name)
 	if killer is Hero:
@@ -939,6 +959,7 @@ func _on_building_destroyed(b: Building, killer: Unit) -> void:
 			building_tiles.erase(t)
 	if b.id == castle_id:
 		chronicle("castle_lost", {})
+		game_over_reason = "The castle has fallen on day %d." % day_number()
 		game_over = true
 		return
 	chronicle("building_lost", {"building": b.display_name})
@@ -1043,11 +1064,11 @@ func _update_monster(m: Monster, dt: float) -> void:
 		var target: Unit = null
 		# Fight back against whoever hit us recently.
 		var attacker := get_unit(m.last_attacker_id)
-		if attacker != null and attacker.alive and time - m.last_hit_time < 4.0 and not (attacker is Hero and attacker.inside_id != 0):
+		if attacker != null and attacker.alive and time - m.last_hit_time < 4.0 and not (attacker is Hero and attacker.inside_id != 0) and not (attacker is Monarch and attacker.inside):
 			target = attacker
 		if target == null:
 			var candidates := units.values().filter(func(u): return u.alive and (
-				(u is Hero and u.inside_id == 0) or u is Caravan))
+				(u is Hero and u.inside_id == 0) or u is Caravan or (u is Monarch and not u.inside)))
 			target = nearest(m.pos, candidates, aggro)
 		if target == null and m.raiding:
 			var bs := buildings(false)
@@ -1062,7 +1083,7 @@ func _update_monster(m: Monster, dt: float) -> void:
 		if target == null and m.pos.distance_to(m.wander_to) < 0.5 and rng.randf() < 0.3:
 			m.wander_to = Vector2(nearest_passable(Vector2i(home_pos + Vector2(rng.randf_range(-5, 5), rng.randf_range(-5, 5))))) + Vector2(0.5, 0.5)
 	var t := get_unit(m.target_id)
-	if t != null and t.alive and not (t is Hero and t.inside_id != 0):
+	if t != null and t.alive and not (t is Hero and t.inside_id != 0) and not (t is Monarch and t.inside):
 		var was_hp := t.hp
 		engage(m, t, dt)
 		if t is Building and t.type_id == "village" and t.hp < was_hp and t.hp < t.max_hp * 0.5 and not t.has_meta("raided_day"):
@@ -1117,6 +1138,124 @@ func _update_flags(dt: float) -> void:
 			gold += f.reward
 		elif f.type == "rescue":
 			_update_rescue(f, t)
+
+# ---------------------------------------------------------------- the monarch
+
+func monarch() -> Monarch:
+	var m = units.get(monarch_id)
+	return m if m != null and m.alive else null
+
+func _make_monarch() -> void:
+	var m := Monarch.new()
+	m.id = _new_id()
+	m.kind = "monarch"
+	m.type_id = "monarch"
+	m.display_name = "Your Majesty"
+	m.weapon = Defs.MONARCH["weapon"]
+	m.radius = 0.4
+	m.recompute_stats()
+	m.hp = m.max_hp
+	m.pos = castle().pos
+	units[m.id] = m
+	monarch_id = m.id
+
+## Sends the monarch out of the castle gate. Returns "" or why not.
+func ride_out() -> String:
+	var m := monarch()
+	if m == null:
+		return "There is no monarch."
+	if not m.inside:
+		return "Your Majesty is already in the field."
+	if m.hp < m.max_hp * 0.5:
+		return "Your Majesty is still recovering."
+	m.inside = false
+	m.clear_orders()
+	var c := castle()
+	m.pos = Vector2(nearest_passable(Vector2i(c.pos + Vector2(0, c.radius + 1.0)))) + Vector2(0.5, 0.5)
+	m.path.clear()
+	chronicle("monarch_rides", {})
+	return ""
+
+func recall_monarch() -> void:
+	var m := monarch()
+	if m == null or m.inside:
+		return
+	m.clear_orders()
+	m.returning = true
+
+func order_monarch_move(p: Vector2) -> void:
+	var m := monarch()
+	if m == null or m.inside:
+		return
+	m.clear_orders()
+	m.order_pos = p
+
+func order_monarch_attack(t: Unit) -> void:
+	var m := monarch()
+	if m == null or m.inside or t == null or not t.alive or not (t is Monster or t is Lair):
+		return
+	m.clear_orders()
+	m.order_target_id = t.id
+
+func in_royal_presence(u: Unit) -> bool:
+	if not (u is Hero):
+		return false
+	var m := monarch()
+	return m != null and not m.inside and m.pos.distance_to(u.pos) <= Defs.MONARCH_AURA
+
+func monarch_gain_xp(amount: int) -> void:
+	var m := monarch()
+	if m == null or amount <= 0:
+		return
+	m.xp += amount
+	while m.xp >= Defs.xp_for_level(m.level):
+		m.xp -= Defs.xp_for_level(m.level)
+		m.level += 1
+		m.recompute_stats()
+		fx("level_up", m, {"level": m.level, "gains": {"HP": int(Defs.MONARCH["hp_up"]), "Atk": 1}})
+
+func _update_monarch(m: Monarch, dt: float) -> void:
+	var c := castle()
+	if m.inside:
+		if c != null:
+			m.pos = c.pos
+		m.hp = minf(m.max_hp, m.hp + m.max_hp * Defs.MONARCH_HEAL * dt)
+		return
+	if time - m.last_hit_time > 5.0:
+		m.hp = minf(m.max_hp, m.hp + dt * 0.3)
+	# Heroes nearby take heart.
+	for h in heroes():
+		if h.inside_id == 0 and h.pos.distance_to(m.pos) <= Defs.MONARCH_AURA:
+			h.morale = minf(100.0, h.morale + Defs.MONARCH_MORALE * dt)
+	var t := get_unit(m.order_target_id)
+	if t != null and t.alive:
+		engage(m, t, dt)
+		return
+	m.order_target_id = 0
+	if m.returning:
+		if c == null or move_unit(m, c.pos, dt, c.radius + 0.6):
+			m.inside = true
+			m.returning = false
+			m.path.clear()
+		return
+	if m.order_pos.x >= 0.0:
+		if move_unit(m, m.order_pos, dt, 0.4):
+			m.order_pos = Vector2(-1, -1)
+		return
+	# Idle: stand up for yourself.
+	var foe: Unit = null
+	var attacker := get_unit(m.last_attacker_id)
+	if attacker != null and attacker.alive and time - m.last_hit_time < 4.0:
+		foe = attacker
+	else:
+		foe = nearest(m.pos, monsters(), Defs.MONARCH_AUTO_RANGE)
+	if foe != null:
+		engage(m, foe, dt)
+
+func _on_monarch_killed(m: Monarch, killer: Unit) -> void:
+	chronicle("monarch_fell", {"killer": killer.display_name if killer else "misfortune"})
+	game_over_reason = "Your Majesty has fallen on day %d." % day_number()
+	game_over = true
 
 func rescue_flag_for(h: Unit) -> RewardFlag:
 	for f in active_flags():
@@ -1234,6 +1373,8 @@ func _update_fog() -> void:
 			reveal(u.pos, float(u.def_data().get("sight", 4)))
 		elif u is Caravan:
 			reveal(u.pos, 3.0)
+		elif u is Monarch and not u.inside:
+			reveal(u.pos, u.sight)
 
 func _cleanup() -> void:
 	for id in units.keys():
