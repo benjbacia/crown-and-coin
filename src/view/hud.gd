@@ -178,12 +178,16 @@ func _build_sidebar(root: Control) -> void:
 	build_grid.add_theme_constant_override("v_separation", 6)
 	for t in Defs.BUILD_ORDER:
 		var d: Dictionary = Defs.BUILDINGS[t]
-		var tip := "%s  (%s)\nCost: %d gold\n\n%s" % [d["name"], Hotkeys.name_of(Hotkeys.BUILD[t]), d["cost"], d["desc"]]
-		var b := _cameo(icons.get_icon("building:" + t), "%dg" % d["cost"], Hotkeys.name_of(Hotkeys.BUILD[t]), tip)
+		var key := Hotkeys.build_key_name(t)
+		var tip := "%s%s\nCost: %d gold\n\n%s" % [d["name"], "  (%s)" % key if key != "" else "", d["cost"], d["desc"]]
+		var b := _cameo(icons.get_icon("building:" + t), "%dg" % d["cost"], key, tip)
 		b.pressed.connect(game.set_mode.bind("build:" + t))
 		build_grid.add_child(b)
 		build_buttons[t] = b
-	pages["build"] = _page(stack, build_grid)
+	var build_scroll := ScrollContainer.new()
+	build_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	build_scroll.add_child(build_grid)
+	pages["build"] = _page(stack, build_scroll)
 
 	# Bounties page
 	var bcol := VBoxContainer.new()
@@ -499,10 +503,11 @@ func _selection_text() -> String:
 			var rel: float = h.relations[oid]
 			if rel >= 40: friends.append("[color=#9ae6b4]%s (friend)[/color]" % o.display_name)
 			elif rel <= -30: friends.append("[color=#fc8181]%s (rival)[/color]" % o.display_name)
-		var t := "[b]%s[/b]   [color=#d9b25f]Lv %d %s[/color] (%s)\n" % [h.full_name(), h.level, h.class_title(), h.weapon]
+		var t := "[b]%s[/b]   [color=#d9b25f]Lv %d %s[/color]\n" % [h.full_name(), h.level, h.class_title()]
 		t += "HP %s %d/%d   XP %s\n" % [_bar(h.hp, h.max_hp, "#48bb78"), h.hp, h.max_hp, _bar(h.xp, Defs.xp_for_level(h.level), "#63b3ed", 8)]
-		t += "Atk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Gold %d  Potions %d  Gear +%d\n" % [h.atk, h.def, h.acc, h.dodge, h.crit, h.gold, h.potions, h.gear]
+		t += "Atk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Gold %d  Potions %d  Armour +%d\n" % [h.atk, h.def, h.acc, h.dodge, h.crit, h.gold, h.potions, h.gear]
 		t += "Traits: %s   Morale %d  Loyalty %d  Fatigue %d\n" % [", ".join(traits), h.morale, h.loyalty, h.fatigue]
+		t += _gear_line(h) + "\n"
 		if friends.size() > 0:
 			t += "%s\n" % ", ".join(friends)
 		t += "[i][color=#f3e7c9]\"%s\"[/color][/i]" % h.thought
@@ -521,9 +526,19 @@ func _selection_text() -> String:
 			t += "Under construction: %d%%\n" % int(b.build_progress * 100)
 		if b.type_id == "village":
 			t += "Prosperity %.1f\n" % b.prosperity
+		if b.type_id == "village" and not b.visited:
+			t += "[color=#f6e05e]Unvisited: the first hero to arrive gets a gift.[/color] Pays no tax until found.\n"
 		if b.is_guild():
 			var living := b.recruits.filter(func(id): return world.units.has(id) and world.units[id].alive)
 			t += "Heroes from here: %d of %d\n" % [living.size(), Defs.MAX_HEROES_PER_GUILD]
+		if b.type_id == "trading_wagon":
+			if world.wagon.is_empty():
+				t += "Nothing for sale yet.\n"
+			else:
+				var names: Array[String] = []
+				for l: Dictionary in world.wagon.slice(0, 6):
+					names.append("%s %dg" % [_item_bb(l["item"]), l["price"]])
+				t += "For sale: %s%s\n" % [", ".join(names), " and %d more" % (world.wagon.size() - 6) if world.wagon.size() > 6 else ""]
 		t += "\n[color=#b9a98a]%s[/color]" % b.def_data().get("desc", "")
 		return t
 	return ""
@@ -544,18 +559,77 @@ func _update_actions() -> void:
 		return
 	var u := world.get_unit(game.selected_id)
 	if u is Building and u.is_guild():
-		var why := world.can_recruit(u)
-		var cls: Dictionary = Defs.HERO_CLASSES[u.def_data()["recruits"]]
-		var tip := "Hire a %s for %d gold. They'll pick their own traits, and their own fights." % [cls["name"], cls["cost"]]
-		if why != "":
-			tip += "\n\n" + why
-		_action("recruit", "Recruit %s %dg  (R)" % [cls["name"], cls["cost"]], tip, func(): world.recruit(u); _actions_sig = "", why == "")
+		var first := true
+		for cid: String in u.recruit_classes():
+			var why := world.can_recruit(u, cid)
+			var cls: Dictionary = Defs.HERO_CLASSES[cid]
+			var tip := "Hire a %s for %d gold. They'll pick their own traits, and their own fights.\n\n%s" % [cls["name"], cls["cost"], class_blurb(cid)]
+			if why != "":
+				tip += "\n\n" + why
+			_action("recruit" if first else "recruit:" + cid, "Recruit %s %dg%s" % [cls["name"], cls["cost"], "  (R)" if first else ""], tip,
+				func(): world.recruit(u, cid); _actions_sig = "", why == "")
+			first = false
 	if u != null and u.alive and (u is Building or u is Hero or u is Caravan):
 		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold." % Defs.FLAG_TYPES["defend"]["default_reward"],
 			func(): game.post_flag("defend", u, u.pos), world.gold >= Defs.FLAG_TYPES["defend"]["default_reward"])
 	if u != null and u.alive and (u is Monster or u is Lair):
 		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["attack"]), "Pay heroes to kill this. Default reward %d gold." % Defs.FLAG_TYPES["attack"]["default_reward"],
 			func(): game.post_flag("attack", u, u.pos), world.gold >= Defs.FLAG_TYPES["attack"]["default_reward"])
+
+## Weapon with wear, carried loot, and what would promote them.
+func _gear_line(h: Hero) -> String:
+	var parts: Array[String] = []
+	if h.weapon_item != "":
+		var mx := Hero.max_uses(h.weapon_item)
+		var col := "#fc8181" if h.weapon_uses < mx * 0.2 else "#f3e7c9"
+		parts.append("Weapon: %s [color=%s]%d/%d[/color]" % [_item_bb(h.weapon_item), col, h.weapon_uses, mx])
+	elif h.role() == "fighter":
+		parts.append("[color=#fc8181]Weapon: bare hands![/color]")
+	if not h.bag.is_empty():
+		var items: Array[String] = []
+		for it in h.bag:
+			items.append(_item_bb(it))
+		parts.append("Bag: " + ", ".join(items))
+	if not h.promoted and h.class_data().has("promotion"):
+		var fits: Array[String] = []
+		for k: String in Defs.PROMO_ITEMS:
+			if h.item_fits(k):
+				fits.append(Defs.PROMO_ITEMS[k]["name"])
+		parts.append("[color=#b9a98a]Promotes to %s at Lv %d with a %s[/color]" % [h.class_data()["promotion"]["name"], Defs.PROMOTION_LEVEL, " or ".join(fits)])
+	elif h.class_data().has("trainee"):
+		parts.append("[color=#b9a98a]Becomes a %s at Lv %d[/color]" % [Defs.HERO_CLASSES[h.class_data()["trainee"]]["name"], Defs.GRADUATION_LEVEL])
+	return "   ".join(parts)
+
+const RARITY_COLORS := {"common": "#e8dcc0", "rare": "#7fc8ff", "legendary": "#ffb347", "promo": "#e59cff"}
+
+func _item_bb(item: String) -> String:
+	var tip := ""
+	if Defs.WEAPONS.has(item):
+		var d: Dictionary = Defs.WEAPONS[item]
+		var stat := "Heal +%d" % d["might"] if d["type"] == "staff" else "Mt +%d" % d["might"]
+		tip = "%s (%s). %s, Hit %+d, Crit +%d. %d uses. Needs Lv %d. Worth %dg." % [d["name"], d["type"], stat, d["hit"], d["crit"], d["uses"], d["min_level"], d["value"]]
+	elif Defs.PROMO_ITEMS.has(item):
+		tip = Defs.PROMO_ITEMS[item]["desc"]
+	return "[hint=\"%s\"][color=%s]%s[/color][/hint]" % [tip, RARITY_COLORS.get(World.item_rarity(item), "#e8dcc0"), Hero.item_name(item)]
+
+## One line about what a class is for, for tooltips.
+static func class_blurb(cid: String) -> String:
+	var c: Dictionary = Defs.HERO_CLASSES[cid]
+	var bits: Array[String] = []
+	var ws: Array = c.get("weapons", [])
+	bits.append("Wields: %s." % (", ".join(ws) if not ws.is_empty() else "nothing; dances instead"))
+	match c.get("role", "fighter"):
+		"healer": bits.append("Heals other heroes.")
+		"dancer": bits.append("Refreshes tired heroes.")
+	match c.get("move", "foot"):
+		"fly": bits.append("Flies over water and mountains. Weak to bows.")
+		"wade": bits.append("Wades through water.")
+		"climb": bits.append("Climbs mountains.")
+	if c.has("promotion"):
+		bits.append("Promotes to %s." % c["promotion"]["name"])
+	if c.has("trainee"):
+		bits.append("Grows into a %s at Lv %d." % [Defs.HERO_CLASSES[c["trainee"]]["name"], Defs.GRADUATION_LEVEL])
+	return " ".join(bits)
 
 func _action(id: String, text: String, tip: String, cb: Callable, enabled: bool) -> void:
 	var b := Button.new()

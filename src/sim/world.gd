@@ -5,8 +5,8 @@ extends RefCounted
 
 signal logged(text: String)
 
-const W := 72
-const H := 54
+const W := 144
+const H := 108
 const STEP := 0.1
 
 var rng := RandomNumberGenerator.new()
@@ -31,6 +31,7 @@ var announced_pairs: Dictionary = {}
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
+	"rare_finds": 0, "villages_visited": 0, "trades": 0, "promotions": 0, "heals": 0, "weapons_broken": 0,
 }
 
 # ---------------------------------------------------------------- setup
@@ -46,17 +47,20 @@ func setup(p_seed: int) -> void:
 	var castle := add_building("castle", c, true)
 	castle_id = castle.id
 	var names := Names.VILLAGES.duplicate()
-	for i in 2:
-		var spot := find_spot(castle.pos, 9.0, 14.0, 2)
+	# Two villages close to home, the rest out in the wilds waiting to be found.
+	for i in Defs.START_VILLAGES:
+		var far := i >= 2
+		var spot := find_spot(castle.pos, 22.0 if far else 9.0, 48.0 if far else 14.0, 2)
 		var v := add_building("village", spot, true)
-		v.display_name = names.pop_at(rng.randi() % names.size())
+		v.display_name = names.pop_at(rng.randi() % names.size()) if not names.is_empty() else "Hamlet %d" % (i + 1)
 	var lair_types: Array = Defs.LAIRS.keys()
-	lair_types.shuffle()
-	lair_types = lair_types.slice(0, 3)
 	var base_angle := rng.randf() * TAU
-	for i in lair_types.size():
-		var spot := find_spot(castle.pos, 18.0, 27.0, 2, base_angle + i * TAU / 3.0)
-		add_lair(lair_types[i], spot)
+	for i in Defs.START_LAIRS:
+		var near := i < 3
+		var lt: String = lair_types[rng.randi() % lair_types.size()] if not near else lair_types[(i + rng.randi()) % lair_types.size()]
+		var ang := base_angle + i * TAU / 3.0 if near else -1.0
+		var spot := find_spot(castle.pos, 18.0 if near else 32.0, 27.0 if near else 56.0, 2, ang)
+		add_lair(lt, spot)
 	reveal(castle.pos, 10.0)
 	last_day = 1
 	chronicle("reign_begins", {})
@@ -99,6 +103,46 @@ func _build_astar() -> void:
 				astar.set_point_solid(Vector2i(x, y), true)
 			elif t == Defs.TERRAIN_FOREST:
 				astar.set_point_weight_scale(Vector2i(x, y), 1.6)
+
+## The path grid for a way of moving: foot (default), fly, wade or climb.
+func grid_for(move_type: String) -> AStarGrid2D:
+	if move_type == "foot" or move_type == "":
+		return astar
+	if move_grids.has(move_type):
+		return move_grids[move_type]
+	var g := AStarGrid2D.new()
+	g.region = Rect2i(0, 0, W, H)
+	g.cell_size = Vector2(1, 1)
+	g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	g.update()
+	for y in H:
+		for x in W:
+			var c := Vector2i(x, y)
+			if not passable_for(c, move_type):
+				g.set_point_solid(c, true)
+			else:
+				var t := terrain_at(c)
+				if move_type == "wade" and t == Defs.TERRAIN_WATER:
+					g.set_point_weight_scale(c, 1.4)
+				elif move_type == "climb" and t == Defs.TERRAIN_MOUNTAIN:
+					g.set_point_weight_scale(c, 1.8)
+				elif move_type != "fly" and t == Defs.TERRAIN_FOREST:
+					g.set_point_weight_scale(c, 1.6)
+	move_grids[move_type] = g
+	return g
+
+func passable_for(t: Vector2i, move_type: String) -> bool:
+	if t.x < 0 or t.y < 0 or t.x >= W or t.y >= H:
+		return false
+	var k := terrain_at(t)
+	match move_type:
+		"fly":
+			return true
+		"wade":
+			return k != Defs.TERRAIN_MOUNTAIN
+		"climb":
+			return k != Defs.TERRAIN_WATER
+	return k == Defs.TERRAIN_GRASS or k == Defs.TERRAIN_FOREST
 
 # ---------------------------------------------------------------- queries
 
@@ -195,7 +239,8 @@ func estimate_danger(p: Vector2, hero: Hero) -> float:
 	for l in lairs():
 		if l.pos.distance_to(p) < 6.0:
 			threat += 3.0 * l.level
-	return threat / maxf(hero.power(), 1.0)
+	var pw := hero.power() if hero.can_fight() else 8.0   # support heroes count on their friends
+	return threat / maxf(pw, 1.0)
 
 func find_spot(near: Vector2, min_d: float, max_d: float, size: int, angle := -1.0) -> Vector2i:
 	for attempt in 400:
@@ -223,15 +268,15 @@ func _reachable(a: Vector2i, b: Vector2i) -> bool:
 	var to := nearest_passable(b)
 	return not astar.get_id_path(from, to).is_empty()
 
-func nearest_passable(t: Vector2i) -> Vector2i:
+func nearest_passable(t: Vector2i, move_type := "foot") -> Vector2i:
 	t = Vector2i(clampi(t.x, 0, W - 1), clampi(t.y, 0, H - 1))
-	if passable(t):
+	if passable_for(t, move_type):
 		return t
 	for r in range(1, 8):
 		for y in range(-r, r + 1):
 			for x in range(-r, r + 1):
 				var c := t + Vector2i(x, y)
-				if passable(c):
+				if passable_for(c, move_type):
 					return c
 	return t
 
@@ -354,10 +399,13 @@ func place_building(type_id: String, tile: Vector2i) -> Building:
 	gold -= Defs.BUILDINGS[type_id]["cost"]
 	return add_building(type_id, tile, false)
 
-func can_recruit(guild: Building) -> String:
+func can_recruit(guild: Building, cls := "") -> String:
 	if not guild.alive or not guild.built or not guild.is_guild():
 		return "Not a finished guild."
-	var cls: String = guild.def_data()["recruits"]
+	if cls == "":
+		cls = guild.recruit_classes()[0]
+	if not guild.recruit_classes().has(cls):
+		return "That class doesn't train here."
 	if gold < Defs.HERO_CLASSES[cls]["cost"]:
 		return "Not enough gold."
 	var living := guild.recruits.filter(func(id): return units.has(id) and units[id].alive)
@@ -365,10 +413,11 @@ func can_recruit(guild: Building) -> String:
 		return "This guild is full."
 	return ""
 
-func recruit(guild: Building) -> Hero:
-	if can_recruit(guild) != "":
+func recruit(guild: Building, cls := "") -> Hero:
+	if cls == "":
+		cls = guild.recruit_classes()[0]
+	if can_recruit(guild, cls) != "":
 		return null
-	var cls: String = guild.def_data()["recruits"]
 	gold -= Defs.HERO_CLASSES[cls]["cost"]
 	var h := Hero.new()
 	h.id = _new_id()
@@ -381,6 +430,9 @@ func recruit(guild: Building) -> Hero:
 	h.traits = _roll_traits(cls)
 	h.max_hp = 1.0
 	h.hp = 1.0
+	var allowed: Array = Defs.HERO_CLASSES[cls].get("weapons", [])
+	h.weapon_item = "iron_" + str(allowed[0]) if not allowed.is_empty() else ""
+	h.weapon_uses = Hero.max_uses(h.weapon_item)
 	h.recompute_stats()
 	h.hp = h.max_hp
 	h.pos = guild.pos + Vector2(0, guild.size * 0.5 + 0.3)
@@ -391,6 +443,8 @@ func recruit(guild: Building) -> Hero:
 	guild.recruits.append(h.id)
 	stats["recruits"] += 1
 	chronicle("recruit", {"hero": h.display_name, "class": h.class_data()["name"]})
+	if guild.type_id == "tavern":
+		h.guild_id = guild.id
 	return h
 
 func _roll_traits(cls: String) -> Array[String]:
@@ -589,6 +643,8 @@ func _new_day() -> void:
 	var income := Defs.CASTLE_INCOME
 	for v in buildings_of("village"):
 		var b: Building = v
+		if not b.visited:
+			continue   # villages only pay tax once a hero has found them
 		b.prosperity = minf(2.0, b.prosperity + 0.05)
 		b.remove_meta("raided_day")
 		income += int(Defs.VILLAGE_INCOME * b.prosperity * (tax_rate / 0.25))
@@ -618,13 +674,14 @@ func _new_day() -> void:
 	if day_number() % 28 == 1:
 		chronicle("new_year", {})
 	# The wilds refill: a cleared region doesn't stay empty for long.
-	if lairs().size() < 3 and day_number() % 3 == 0:
+	if lairs().size() < Defs.MIN_LAIRS and day_number() % 3 == 0:
 		_spawn_new_lair()
+	_share_items()
 
 func _spawn_new_lair() -> void:
 	var types := Defs.LAIRS.keys()
 	var type_id: String = types[rng.randi() % types.size()]
-	var spot := find_spot(castle().pos, 16.0, 30.0, 2)
+	var spot := find_spot(castle().pos, 16.0, 50.0, 2)
 	if Vector2(spot).distance_to(castle().pos) < 12.0:
 		return
 	var l := add_lair(type_id, spot)
@@ -659,15 +716,16 @@ func move_unit(u: Unit, dest: Vector2, dt: float, arrive_dist := 0.35) -> bool:
 	var goal_tile := Vector2i(dest)
 	u.repath_timer -= dt
 	if goal_tile != u.path_goal and (u.repath_timer <= 0.0 or u.path.is_empty()):
-		var from := nearest_passable(Vector2i(u.pos))
-		var to := nearest_passable(goal_tile)
-		u.path = astar.get_id_path(from, to)
+		var mt := u.move_type()
+		var from := nearest_passable(Vector2i(u.pos), mt)
+		var to := nearest_passable(goal_tile, mt)
+		u.path = grid_for(mt).get_id_path(from, to)
 		if not u.path.is_empty():
 			u.path.remove_at(0)
 		u.path_goal = goal_tile
 		u.repath_timer = 0.6
 	var step := u.speed * dt
-	if terrain_at(Vector2i(u.pos)) == Defs.TERRAIN_FOREST:
+	if terrain_at(Vector2i(u.pos)) == Defs.TERRAIN_FOREST and not u.is_flying():
 		step *= 0.45 if (u is Hero and u.is_mounted()) else 0.65
 	var next := dest
 	if u.path.size() > 1:
@@ -695,10 +753,12 @@ func engage(a: Unit, target: Unit, dt: float) -> void:
 		move_unit(a, stand, dt, 0.2)
 
 func strike(a: Unit, target: Unit, amount: float) -> void:
-	if not target.alive:
+	if not target.alive or amount <= 0.0:
 		return
 	var tri := Defs.triangle(a.weapon, target.weapon)
 	target.last_attacker_id = a.id
+	if a is Hero:
+		_wear(a)
 	# Hit roll: accuracy minus dodge, nudged by the weapon triangle. Buildings and lairs can't dodge.
 	if not (target is Building or target is Lair):
 		var hit := clampf(a.acc - target.dodge + tri * Defs.TRIANGLE_HIT, 5.0, 99.0)
@@ -707,7 +767,15 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 			if target is Hero and rng.randf() < 0.1:
 				target.say(Chronicle.bark("dodge", {}, rng), 1.5)
 			return
-	var dmg := maxf(1.0, amount * (1.0 + tri * Defs.TRIANGLE_DAMAGE) - target.def * 0.5) * rng.randf_range(0.85, 1.15)
+	var armour := Defs.MAGIC_DEF_FACTOR if Defs.is_magic(a.weapon) else 0.5
+	var dmg := maxf(1.0, amount * (1.0 + tri * Defs.TRIANGLE_DAMAGE) - target.def * armour) * rng.randf_range(0.85, 1.15)
+	# Effective damage: bows against fliers, light against the undead.
+	var eff := 1.0
+	if a.weapon == "bow" and target.is_flying():
+		eff = Defs.BOW_VS_FLYING
+	elif a.weapon == "light" and target is Monster and target.type_id == "skeleton":
+		eff = Defs.LIGHT_VS_UNDEAD
+	dmg *= eff
 	var is_crit := false
 	if a.crit > 0.0 and rng.randf() * 100.0 < a.crit:
 		dmg *= Defs.CRIT_MULT
@@ -715,7 +783,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 		if a is Hero:
 			a.say(Chronicle.bark("crit", {}, rng), 1.5)
 	target.hp -= dmg
-	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan})
+	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan, "effective": eff > 1.0})
 	target.last_attacker_id = a.id
 	target.last_hit_time = time
 	if a is Hero:
@@ -780,6 +848,8 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 	if lair != null:
 		lair.spawned.erase(m.id)
 	_share_spoils(m, m.gold_value, m.xp_value)
+	if killer is Hero and rng.randf() < Defs.PROMO_DROP_MONSTER * m.level:
+		give_item(killer, _roll_promo_item(), "dropped by a %s" % m.display_name)
 	if killer is Hero:
 		killer.kills += 1
 		killer.morale = minf(100.0, killer.morale + 3.0)
@@ -801,6 +871,27 @@ func _on_lair_destroyed(l: Lair) -> void:
 				"outlaw_hideout": _give_title(h, "the Sheriff")
 		names.append(h.display_name)
 	chronicle("lair_cleared", {"lair": l.display_name, "heroes": _join(names) if names.size() > 0 else "the castle guard"})
+	if not heroes_in.is_empty():
+		var best: Hero = heroes_in[0]
+		for h in heroes_in:
+			if l.damage_by.get(h.id, 0.0) > l.damage_by.get(best.id, 0.0):
+				best = h
+		var thief: Hero = null
+		for h in heroes_in:
+			if h.type_id == "thief":
+				thief = h
+		if thief != null:
+			var extra := int(120 * l.level * Defs.THIEF_PILFER)
+			thief.gold += extra
+			thief.gold_earned += extra
+			chronicle("thief_pilfer", {"hero": thief.display_name, "gold": extra, "lair": l.display_name})
+		var promo_chance := (Defs.PROMO_DROP_LAIR + Defs.PROMO_DROP_LAIR_LEVEL * l.level) * (Defs.PROMO_DROP_THIEF_MULT if thief != null else 1.0)
+		if rng.randf() < promo_chance:
+			give_item(thief if thief != null else best, _roll_promo_item(), "found in the %s" % l.display_name)
+		elif rng.randf() < Defs.LAIR_LOOT_CHANCE:
+			var it := _roll_loot(Defs.LAIR_LOOT, best)
+			if it != "":
+				give_item(best, it, "found in the %s" % l.display_name)
 	for mid in l.spawned:
 		var m: Monster = units.get(mid)
 		if m != null:
@@ -874,6 +965,10 @@ func _give_title(h: Hero, title: String) -> void:
 # ---------------------------------------------------------------- per-unit updates
 
 func _update_building(b: Building, dt: float) -> void:
+	if b.type_id == "village" and not b.visited:
+		var visitor := nearest(b.pos, heroes().filter(func(h): return h.inside_id == 0), b.radius + 1.6)
+		if visitor != null:
+			visit_village(visitor, b)
 	if not b.built:
 		b.build_progress += dt / float(b.def_data()["build_time"])
 		b.hp = minf(b.max_hp, b.hp + b.max_hp * dt / float(b.def_data()["build_time"]))
@@ -1041,6 +1136,10 @@ func _cleanup() -> void:
 			units.erase(id)
 
 var graveyard: Array = []
+## Trading wagon listings: heroes sell loot to each other here. [{item, seller_id, price}]
+var wagon: Array = []
+## Extra path grids for heroes who fly, wade through water or climb mountains.
+var move_grids: Dictionary = {}
 
 ## Presentation events for the view (damage numbers, level-ups). The sim never reads these.
 ## Each is {kind:String, id:int, pos:Vector2, ...}. Capped so a headless run doesn't grow it forever.
@@ -1052,6 +1151,183 @@ func fx(kind: String, u: Unit, extra := {}) -> void:
 	fx_events.append(e)
 	if fx_events.size() > 200:
 		fx_events = fx_events.slice(fx_events.size() - 100)
+
+# ---------------------------------------------------------------- loot, items and the trading wagon
+
+## One use off a hero's weapon; handles breaking.
+func _wear(h: Hero) -> void:
+	var broke := h.wear_weapon()
+	if broke == "":
+		return
+	stats["weapons_broken"] = stats.get("weapons_broken", 0) + 1
+	fx("broke", h, {"text": Hero.item_name(broke)})
+	h.say(Chronicle.bark("weapon_broke", {"item": Hero.item_name(broke)}, rng), 2.5)
+	if item_rarity(broke) == "legendary":
+		chronicle("legend_broke", {"hero": h.display_name, "item": Hero.item_name(broke)})
+
+## Rolls a loot table for a hero. Returns an item key, or "" if the roll paid out gold or potions directly.
+func _roll_loot(table: Array, h: Hero) -> String:
+	var total := 0
+	for row: Array in table:
+		total += int(row[1])
+	var r := rng.randi() % total
+	var kind := ""
+	for row: Array in table:
+		r -= int(row[1])
+		if r < 0:
+			kind = row[0]
+			break
+	match kind:
+		"gold":
+			var g := rng.randi_range(80, 200)
+			h.gold += g
+			h.gold_earned += g
+			fx("loot", h, {"text": "%d gold" % g, "rarity": "common"})
+			return ""
+		"potion":
+			h.potions = mini(Defs.MAX_POTIONS + 1, h.potions + 2)
+			fx("loot", h, {"text": "2 potions", "rarity": "common"})
+			return ""
+		"promo":
+			return _roll_promo_item()
+		"legendary":
+			var keys := Defs.LEGENDARY.keys()
+			return keys[rng.randi() % keys.size()]
+	# A weapon of that tier. Usually a random type, sometimes one the finder can use.
+	var types: Array = Defs.WEAPON_TYPES
+	var own: Array = h.weapons_allowed()
+	var t: String = own[rng.randi() % own.size()] if not own.is_empty() and rng.randf() < 0.35 else types[rng.randi() % types.size()]
+	return "%s_%s" % [kind, t]
+
+func _roll_promo_item() -> String:
+	if rng.randf() < Defs.PROMO_CROWN_SEAL_SHARE:
+		return "crown_seal"
+	var keys := Defs.PROMO_ITEMS.keys().filter(func(k): return k != "crown_seal")
+	return keys[rng.randi() % keys.size()]
+
+static func item_rarity(item: String) -> String:
+	if Defs.PROMO_ITEMS.has(item):
+		return "promo"
+	var d: Dictionary = Defs.WEAPONS.get(item, {})
+	match d.get("tier", ""):
+		"legendary": return "legendary"
+		"silver", "keen": return "rare"
+	return "common"
+
+## Puts an item in a hero's bag, equips it if it's an upgrade, and uses promotion items they qualify for.
+func give_item(h: Hero, item: String, source: String, uses := -1) -> void:
+	if item == "" or not h.alive:
+		return
+	h.bag.append(item)
+	if uses >= 0 and uses < Hero.max_uses(item):
+		h.bag_uses[item] = uses
+	var rarity := item_rarity(item)
+	fx("loot", h, {"text": Hero.item_name(item), "rarity": rarity})
+	if rarity in ["promo", "legendary"]:
+		stats["rare_finds"] = stats.get("rare_finds", 0) + 1
+		chronicle("rare_find", {"hero": h.display_name, "item": Hero.item_name(item), "source": source})
+	if h.equip_best() and rarity != "common":
+		h.say(Chronicle.bark("new_weapon", {"item": Hero.item_name(h.weapon_item)}, rng), 2.5)
+	HeroAI.try_promote(self, h)
+	# Too much to carry: drop the least valuable thing.
+	while h.bag.size() > Defs.MAX_BAG:
+		var worst := h.bag[0]
+		for it in h.bag:
+			if Hero.item_value(it) < Hero.item_value(worst):
+				worst = it
+		h.bag.erase(worst)
+		if not h.bag.has(worst):
+			h.bag_uses.erase(worst)
+
+## The first hero to reach a village gets a gift from grateful (or relieved) villagers.
+func visit_village(h: Hero, v: Building) -> void:
+	v.visited = true
+	stats["villages_visited"] = stats.get("villages_visited", 0) + 1
+	var item := _roll_loot(Defs.VILLAGE_LOOT, h)
+	var what := Hero.item_name(item) if item != "" else "a gift"
+	chronicle("village_gift", {"hero": h.display_name, "village": v.display_name, "item": what})
+	if item != "":
+		give_item(h, item, "a gift from %s" % v.display_name)
+	HeroAI.gain_xp(self, h, 20)
+
+func has_wagon() -> bool:
+	return not buildings_of("trading_wagon").is_empty()
+
+## A hero lists everything they have no use for. Returns how many items were listed.
+func wagon_sell(h: Hero) -> int:
+	var n := 0
+	for it in h.spare_items():
+		var uses := h.uses_of(it)
+		h.bag.erase(it)
+		if not h.bag.has(it):
+			h.bag_uses.erase(it)
+		var wear := 1.0
+		if Hero.max_uses(it) > 0:
+			wear = float(uses) / Hero.max_uses(it)
+		if wear < 0.15:
+			continue   # too worn to sell; junked
+		wagon.append({"item": it, "seller_id": h.id, "price": maxi(10, int(Hero.item_value(it) * 0.8 * wear)), "uses": uses})
+		n += 1
+	return n
+
+## The best listing a hero would buy right now, or {}.
+func wagon_pick(h: Hero) -> Dictionary:
+	var best := {}
+	var best_gain := 0.0
+	for l: Dictionary in wagon:
+		var it: String = l["item"]
+		if int(l["seller_id"]) == h.id or int(l["price"]) > h.gold:
+			continue
+		var gain := 0.0
+		if Defs.WEAPONS.has(it) and h.could_wield(it) and h.level + 3 >= int(Defs.WEAPONS[it]["min_level"]):
+			gain = Hero.weapon_score(it) - (Hero.weapon_score(h.weapon_item) if h.weapon_item != "" else -4.0)
+			if h.weapon_uses < 8 and h.weapon_item != "":
+				gain += 2.0   # current weapon is nearly worn out
+		elif Defs.PROMO_ITEMS.has(it) and h.item_fits(it) and not h.bag.has(it):
+			gain = 6.0 + h.level * 0.5
+		if gain > best_gain + 0.5:
+			best_gain = gain
+			best = l
+	return best
+
+func wagon_buy(h: Hero, listing: Dictionary) -> void:
+	var price: int = listing["price"]
+	if not wagon.has(listing) or h.gold < price:
+		return
+	wagon.erase(listing)
+	h.gold -= price
+	var crown := int(price * Defs.WAGON_TAX)
+	var seller: Hero = units.get(int(listing["seller_id"]))
+	if seller != null and seller.alive:
+		seller.gold += price - crown
+		seller.gold_earned += price - crown
+		_change_relation(h.id, seller.id, 5.0)
+	else:
+		crown = price
+	gold += crown
+	stats["trades"] = stats.get("trades", 0) + 1
+	var it: String = listing["item"]
+	if item_rarity(it) != "common":
+		chronicle("trade", {"buyer": h.display_name, "seller": seller.display_name if seller != null else "the estate of a late hero",
+			"item": Hero.item_name(it), "price": price})
+	give_item(h, it, "bought at the wagon", int(listing.get("uses", -1)))
+
+## Daily: friends pass on promotion items they can't use to someone who can.
+func _share_items() -> void:
+	for a in heroes():
+		var giver: Hero = a
+		for it in giver.bag.duplicate():
+			if not Defs.PROMO_ITEMS.has(it) or giver.item_fits(it):
+				continue
+			var best: Hero = null
+			for b in heroes():
+				var o: Hero = b
+				if o != giver and o.item_fits(it) and giver.relation(o.id) > 35.0 and (best == null or o.level > best.level):
+					best = o
+			if best != null:
+				giver.bag.erase(it)
+				chronicle("gift", {"giver": giver.display_name, "hero": best.display_name, "item": Hero.item_name(it)})
+				give_item(best, it, "a gift from %s" % giver.display_name)
 
 # ---------------------------------------------------------------- chronicle
 

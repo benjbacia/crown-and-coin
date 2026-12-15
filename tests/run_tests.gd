@@ -15,6 +15,12 @@ func _init() -> void:
 	test_heroes_reject_cheap_dangerous_bounties()
 	test_lairs_grow_when_ignored()
 	test_weapon_triangle_and_promotion()
+	test_all_classes()
+	test_combat_rules()
+	test_healers_and_dancers()
+	test_loot_and_trading()
+	test_trainees_graduate()
+	test_weapon_durability()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 20)
 	else:
@@ -46,8 +52,8 @@ func test_world_setup() -> void:
 	for seed in [1, 2, 3, 99, 1234]:
 		var w := new_world(seed)
 		check(w.castle() != null, "castle exists (seed %d)" % seed)
-		check(w.buildings_of("village").size() == 2, "two villages (seed %d)" % seed)
-		check(w.lairs().size() == 3, "three lairs (seed %d)" % seed)
+		check(w.buildings_of("village").size() == Defs.START_VILLAGES, "%d villages (seed %d)" % [Defs.START_VILLAGES, seed])
+		check(w.lairs().size() == Defs.START_LAIRS, "%d lairs (seed %d)" % [Defs.START_LAIRS, seed])
 		for l in w.lairs():
 			var path := w.astar.get_id_path(w.nearest_passable(Vector2i(w.castle().pos)), w.nearest_passable(Vector2i(l.pos)))
 			check(not path.is_empty(), "lair %s reachable (seed %d)" % [l.display_name, seed])
@@ -199,7 +205,178 @@ func test_weapon_triangle_and_promotion() -> void:
 	var h := w.recruit(hall)
 	check(h.crit > 10 and h.dodge > 20, "myrmidons are critty and dodgy")
 	HeroAI.gain_xp(w, h, 10000)
-	check(h.promoted and h.class_title() == "Swordmaster", "promotes at level %d (now %s, level %d)" % [Defs.PROMOTION_LEVEL, h.class_title(), h.level])
+	check(not h.promoted, "levelling alone doesn't promote")
+	w.give_item(h, "knight_seal", "test")
+	check(not h.promoted and h.bag.has("knight_seal"), "a Knight's Seal doesn't promote a Myrmidon")
+	w.give_item(h, "blade_crest", "test")
+	check(h.promoted and h.class_title() == "Swordmaster" and not h.bag.has("blade_crest"), "a Blade Crest promotes a level %d Myrmidon (now %s)" % [h.level, h.class_title()])
+	var low := w.recruit(hall)
+	w.give_item(low, "crown_seal", "test")
+	check(not low.promoted and low.bag.has("crown_seal"), "promotion items wait until level %d" % Defs.PROMOTION_LEVEL)
+	HeroAI.gain_xp(w, low, 10000)
+	check(low.promoted, "the held seal is used on reaching level %d" % Defs.PROMOTION_LEVEL)
+
+func test_all_classes() -> void:
+	print("all classes")
+	var w := new_world(8)
+	w.gold = 100000
+	var guilds := {}
+	for cls: String in Defs.HERO_CLASSES:
+		var g: String = Defs.HERO_CLASSES[cls]["guild"]
+		check(Defs.BUILDINGS.has(g) and (Defs.BUILDINGS[g]["recruits"] as Array).has(cls), "%s trains at %s" % [cls, g])
+		if not guilds.has(g):
+			guilds[g] = place_near_castle(w, g)
+	w.run_for(15.0)
+	for cls: String in Defs.HERO_CLASSES:
+		var g: Building = guilds[Defs.HERO_CLASSES[cls]["guild"]]
+		var h := w.recruit(g, cls)
+		check(h != null and h.type_id == cls, "recruited a %s" % cls)
+		if h == null:
+			continue
+		var allowed: Array = Defs.HERO_CLASSES[cls]["weapons"]
+		check(allowed.is_empty() == (h.weapon_item == ""), "%s starts with a weapon it may wield (%s)" % [cls, h.weapon_item])
+		if h.weapon_item != "":
+			check(h.can_wield(h.weapon_item), "%s can wield its starting %s" % [cls, h.weapon_item])
+	w.run_for(30.0)
+	check(w.heroes().size() >= Defs.HERO_CLASSES.size() - 1, "the roster survives a quiet half-minute")
+
+func test_combat_rules() -> void:
+	print("combat rules")
+	var w := new_world(4)
+	var archer := Monster.new()
+	archer.weapon = "bow"; archer.acc = 1000; archer.crit = 0; archer.atk = 10
+	var flier := Hero.new()
+	flier.type_id = "pegasus_knight"; flier.max_hp = 1e9; flier.hp = 1e9; flier.weapon = "lance"
+	var walker := Hero.new()
+	walker.type_id = "cavalier"; walker.max_hp = 1e9; walker.hp = 1e9; walker.weapon = "lance"
+	for i in 100:
+		w.strike(archer, flier, archer.atk)
+		w.strike(archer, walker, archer.atk)
+	check(1e9 - flier.hp > (1e9 - walker.hp) * 2.0, "bows are effective against fliers")
+	check(Defs.triangle("light", "dark") == 1 and Defs.triangle("dark", "anima") == 1 and Defs.triangle("anima", "light") == 1, "magic triangle")
+	var mage := Monster.new()
+	mage.weapon = "anima"; mage.acc = 1000; mage.crit = 0; mage.atk = 10
+	var brute := Monster.new()
+	brute.weapon = "axe"; brute.acc = 1000; brute.crit = 0; brute.atk = 10
+	var tank := Monster.new()
+	tank.weapon = "fang"; tank.def = 12; tank.max_hp = 1e9; tank.hp = 1e9
+	var tank2 := Monster.new()
+	tank2.weapon = "fang"; tank2.def = 12; tank2.max_hp = 1e9; tank2.hp = 1e9
+	for i in 100:
+		w.strike(mage, tank, mage.atk)
+		w.strike(brute, tank2, brute.atk)
+	check(1e9 - tank.hp > (1e9 - tank2.hp) * 1.5, "magic mostly ignores armour")
+	# A pegasus can cross water; a walker can't.
+	var water := Vector2i(-1, -1)
+	for y in World.H:
+		for x in World.W:
+			if w.terrain_at(Vector2i(x, y)) == Defs.TERRAIN_WATER:
+				water = Vector2i(x, y)
+	check(water.x >= 0 and w.passable_for(water, "fly") and w.passable_for(water, "wade") and not w.passable_for(water, "foot"), "fliers and pirates cross water")
+
+func test_healers_and_dancers() -> void:
+	print("healers and dancers")
+	var w := new_world(6)
+	w.gold = 100000
+	var temple := place_near_castle(w, "temple")
+	var hall := place_near_castle(w, "fighters_guild")
+	var tav := place_near_castle(w, "tavern")
+	w.run_for(15.0)
+	var cleric := w.recruit(temple, "cleric")
+	var fighter := w.recruit(hall)
+	var dancer := w.recruit(tav, "dancer")
+	check(cleric != null and not cleric.can_fight() and cleric.heal_power > 0.0, "clerics heal and don't fight")
+	fighter.hp = fighter.max_hp * 0.3
+	fighter.fatigue = 90.0
+	fighter.pos = cleric.pos + Vector2(1, 0)
+	var hp0 := fighter.hp
+	var fat0 := fighter.fatigue
+	for i in 100:
+		fighter.goal = "patrol"; fighter.goal_pos = fighter.pos; fighter.think_timer = 99.0
+		w.tick(World.STEP)
+	check(fighter.hp > hp0 + cleric.heal_power * 0.9, "a cleric heals a hurt hero nearby (%.0f -> %.0f)" % [hp0, fighter.hp])
+	check(fighter.fatigue < fat0 - 20.0, "a dancer refreshes a tired hero (%.0f -> %.0f)" % [fat0, fighter.fatigue])
+	check(w.stats["heals"] > 0, "heals are counted")
+
+func test_loot_and_trading() -> void:
+	print("loot and trading")
+	var w := new_world(5)
+	w.gold = 100000
+	var hall := place_near_castle(w, "fighters_guild")
+	var range_b := place_near_castle(w, "archery_range")
+	var wagon := place_near_castle(w, "trading_wagon")
+	w.run_for(15.0)
+	var fighter := w.recruit(hall)
+	var archer := w.recruit(range_b)
+	check(not fighter.can_wield("iron_bow") and archer.can_wield("iron_bow"), "fighters can't use bows, archers can")
+	check(not archer.can_wield("silver_bow"), "silver weapons need level %d" % int(Defs.WEAPONS["silver_bow"]["min_level"]))
+	w.give_item(fighter, "steel_bow", "test")
+	check(fighter.weapon_item == "iron_axe" and fighter.bag.has("steel_bow"), "a fighter keeps a bow they can't use")
+	w.give_item(fighter, "steel_axe", "test")
+	check(fighter.weapon_item == "steel_axe", "a better usable weapon is equipped at once")
+	var v: Building = w.buildings_of("village")[0]
+	check(not v.visited, "villages start unvisited")
+	var bag0 := fighter.bag.size()
+	var gold0 := fighter.gold
+	var pots0 := fighter.potions
+	w.visit_village(fighter, v)
+	check(v.visited and (fighter.bag.size() > bag0 or fighter.gold > gold0 or fighter.potions > pots0 or fighter.weapon_item != "steel_axe"), "the first visitor gets a village gift")
+	# Selling to each other at the wagon.
+	fighter.bag = ["steel_bow"]
+	w.wagon_sell(fighter)
+	check(w.wagon.size() == 1 and fighter.bag.is_empty(), "spare loot goes on the wagon")
+	archer.gold = 1000
+	var pick := w.wagon_pick(archer)
+	check(not pick.is_empty() and pick["item"] == "steel_bow", "the archer wants the bow")
+	var fgold := fighter.gold
+	var crown := w.gold
+	w.wagon_buy(archer, pick)
+	check(archer.weapon_item == "steel_bow" and fighter.gold > fgold and w.gold > crown, "the archer buys it, the fighter is paid and the crown takes a cut")
+	# Loot rolls: decent items much more common than great ones.
+	var counts := {"common": 0, "rare": 0, "promo": 0, "legendary": 0, "none": 0}
+	for i in 2000:
+		var it := w._roll_loot(Defs.VILLAGE_LOOT, archer)
+		var r := "none" if it == "" else World.item_rarity(it)
+		counts[r] += 1
+	check(counts["common"] > counts["rare"] and counts["rare"] > counts["legendary"] * 3 and counts["legendary"] > 0 and counts["promo"] > 0, "loot rarity (%s)" % str(counts))
+
+func test_trainees_graduate() -> void:
+	print("trainees")
+	var w := new_world(9)
+	w.gold = 100000
+	var yard := place_near_castle(w, "training_yard")
+	w.run_for(15.0)
+	var p := w.recruit(yard, "pupil")
+	HeroAI.gain_xp(w, p, 10000)
+	check(p.type_id == "mage" and not p.promoted, "a Pupil graduates into a Mage (%s)" % p.class_title())
+
+func test_weapon_durability() -> void:
+	print("durability")
+	var w := new_world(11)
+	w.gold = 100000
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(15.0)
+	var f := w.recruit(hall)
+	check(f.weapon_item == "iron_axe" and f.weapon_uses == Hero.max_uses("iron_axe"), "recruits start with a fresh iron weapon")
+	var atk0: float = f.atk
+	w._wear(f)
+	check(f.weapon_uses == Hero.max_uses("iron_axe") - 1, "each swing wears the weapon")
+	f.bag = ["steel_bow"]
+	f.weapon_uses = 1
+	var broken0: int = w.stats.get("weapons_broken", 0)
+	w._wear(f)
+	check(f.weapon_item == "" and int(w.stats["weapons_broken"]) == broken0 + 1, "a weapon at its last use breaks")
+	check(f.atk < atk0, "bare hands hit softer (%s < %s)" % [f.atk, atk0])
+	check(f.bag.has("steel_bow"), "a broken axe doesn't make a fighter pick up a bow")
+	f.gold = 0
+	check(HeroAI._market_weapon(f) == "", "no gold, no new weapon")
+	f.gold = 1000
+	var buy := HeroAI._market_weapon(f)
+	check(buy == "steel_axe" or buy == "iron_axe", "an unarmed fighter shops for an axe (%s)" % buy)
+	f.bag = ["iron_axe", "steel_bow"]
+	f.bag_uses = {"iron_axe": 5}
+	f.equip_best()
+	check(f.weapon_item == "iron_axe" and f.weapon_uses == 5, "a worn spare keeps its wear when equipped")
 
 func test_soak(seeds: Array, days: int) -> void:
 	print("soak: %d seeds x %d days" % [seeds.size(), days])
@@ -222,6 +399,8 @@ func test_soak(seeds: Array, days: int) -> void:
 					if h.inside_id == 0 and h.goal != "patrol" and last.distance_to(h.pos) < 0.05:
 						h.set_meta("stuck_for", h.get_meta("stuck_for", 0.0) + 5.0)
 						stuck_max = maxf(stuck_max, h.get_meta("stuck_for"))
+						if OS.has_environment("DEBUG_STUCK") and h.get_meta("stuck_for") >= 40.0:
+							print("    stuck: %s %s goal=%s flag=%d pos=%s thought=%s" % [h.display_name, h.type_id, h.goal, h.flag_id, h.pos, h.thought])
 					else:
 						h.set_meta("stuck_for", 0.0)
 					stuck[key] = h.pos
@@ -231,6 +410,9 @@ func test_soak(seeds: Array, days: int) -> void:
 			seed, w.day_number(), w.gold, w.heroes().size(), s["hero_deaths"], s["desertions"], s["monster_kills"],
 			s["lairs_cleared"], s["bounties_paid"], s["gold_paid"], s["hero_spending"], w.explored_fraction() * 100.0,
 			w.game_over, stuck_max, ms])
+		print("    villages found %d, rare finds %d, trades %d, promotions %d, heals %d, weapons broken %d, classes %s" % [
+			s["villages_visited"], s["rare_finds"], s["trades"], s["promotions"], s["heals"], s["weapons_broken"],
+			str(w.heroes().map(func(h): return h.type_id))])
 		check(w.gold >= 0, "gold never negative (seed %d)" % seed)
 		check(s["monster_kills"] > 0, "heroes killed monsters (seed %d)" % seed)
 		check(s["bounties_paid"] > 0, "bounties got paid (seed %d)" % seed)
