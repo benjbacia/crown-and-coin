@@ -1,197 +1,476 @@
 class_name Hud
 extends CanvasLayer
-## The on-screen interface: treasury bar, build and flag buttons, selection panel,
-## hero roster and the Chronicle. Reads the game's World; changes it only through
-## the same public calls a player would make.
+## The on-screen interface, laid out like a classic RTS: a framed sidebar on the right
+## with the map, treasury and Build / Bounties / Heroes tabs of picture buttons; a unit
+## card along the bottom; the Chronicle in the corner. Reads the World and changes it
+## only through the same public calls a player would make.
+
+const SIDEBAR_W := 316
+const CARD_H := 178
+const FLAG_COLORS := {"attack": "#e53e3e", "explore": "#3182ce", "defend": "#38a169", "escort": "#d69e2e"}
+const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
+	"wander": "exploring", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking"}
 
 var game  # main.gd
 var world: World:
 	get: return game.world
-var top_label: Label
-var tax_slider: HSlider
+var icons: Icons
+
+var day_label: Label
+var gold_label: Label
 var tax_label: Label
-var info: RichTextLabel
-var action_box: HBoxContainer
+var tax_slider: HSlider
+var speed_buttons := {}
+var tab_buttons := {}
+var pages := {}
+var build_buttons := {}
+var flag_buttons := {}
+var bounty_list: VBoxContainer
 var roster_box: VBoxContainer
+var card: PanelContainer
+var portrait: TextureRect
+var info: RichTextLabel
+var action_box: VBoxContainer
 var log_label: RichTextLabel
 var hint_label: Label
-var speed_buttons := {}
+var help_panel: PanelContainer
+var game_over_panel: PanelContainer
 var game_over_label: Label
+
+var _roster_sig := ""
+var _bounty_sig := ""
+var _actions_sig := ""
+var _portrait_key := ""
+var _log_count := -1
 
 func _init(p_game) -> void:
 	game = p_game
 	layer = 2
 
+# ---------------------------------------------------------------- layout
+
+func build() -> void:
+	icons = Icons.new()
+	add_child(icons)
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = UITheme.make()
+	add_child(root)
+	_build_top_bar(root)
+	_build_sidebar(root)
+	_build_card(root)
+	_build_chronicle(root)
+	_build_help(root)
+	_build_game_over(root)
+	show_mode_hint("")
+	show_tab("build")
+
+func _build_top_bar(root: Control) -> void:
+	var top := PanelContainer.new()
+	top.anchor_right = 1.0
+	top.offset_right = -SIDEBAR_W - 6
+	top.offset_left = 6
+	top.offset_top = 6
+	root.add_child(top)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	top.add_child(row)
+	day_label = Label.new()
+	day_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	day_label.add_theme_font_override("font", UITheme.title_font())
+	day_label.tooltip_text = "Each day lasts a minute at normal speed. Monsters raid at night."
+	day_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(day_label)
+	tax_label = Label.new()
+	tax_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(tax_label)
+	tax_slider = HSlider.new()
+	tax_slider.min_value = 0
+	tax_slider.max_value = 50
+	tax_slider.step = 5
+	tax_slider.value = world.tax_rate * 100
+	tax_slider.custom_minimum_size = Vector2(130, 24)
+	tax_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var tax_tip := "Tax rate. Villages pay more and the crown takes this share of heroes' loot.\nAbove 20%, heroes lose loyalty every day, and disloyal heroes leave."
+	tax_slider.tooltip_text = tax_tip
+	tax_label.tooltip_text = tax_tip
+	tax_slider.value_changed.connect(func(v): world.tax_rate = v / 100.0)
+	row.add_child(tax_slider)
+	row.add_child(VSeparator.new())
+	var tips := {0.0: "Pause (%s)", 1.0: "Normal speed", 2.0: "Double speed", 4.0: "Quadruple speed"}
+	for s in Hotkeys.SPEEDS:
+		var b := Button.new()
+		b.text = "II" if s == 0.0 else "%dx" % int(s)
+		b.custom_minimum_size = Vector2(44, 0)
+		b.toggle_mode = true
+		b.button_pressed = s == 1.0
+		b.tooltip_text = (tips[s] % "Space") if s == 0.0 else "%s. [ and ] change speed." % tips[s]
+		b.pressed.connect(game.set_speed.bind(s))
+		row.add_child(b)
+		speed_buttons[s] = b
+	var help := Button.new()
+	help.text = "?"
+	help.custom_minimum_size = Vector2(36, 0)
+	help.tooltip_text = "Hotkeys and controls (F1)"
+	help.pressed.connect(toggle_help)
+	row.add_child(help)
+
+func _build_sidebar(root: Control) -> void:
+	var side := PanelContainer.new()
+	side.anchor_left = 1.0
+	side.anchor_right = 1.0
+	side.anchor_bottom = 1.0
+	side.offset_left = -SIDEBAR_W
+	side.offset_right = -6
+	side.offset_top = 6
+	side.offset_bottom = -6
+	root.add_child(side)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	side.add_child(col)
+
+	var title := Label.new()
+	title.text = "CROWN & COIN"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", UITheme.title_font())
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", UITheme.GOLD)
+	col.add_child(title)
+
+	var map_frame := CenterContainer.new()
+	col.add_child(map_frame)
+	map_frame.add_child(Minimap.new(game))
+
+	var treasury := PanelContainer.new()
+	treasury.add_theme_stylebox_override("panel", UITheme.box(Color("120d08"), UITheme.GOLD_DIM, 1, 4, 0, 6))
+	treasury.tooltip_text = "The royal treasury."
+	col.add_child(treasury)
+	gold_label = Label.new()
+	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	gold_label.add_theme_font_override("font", UITheme.title_font())
+	gold_label.add_theme_font_size_override("font_size", 24)
+	gold_label.add_theme_color_override("font_color", UITheme.GOLD)
+	gold_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	treasury.add_child(gold_label)
+
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 4)
+	col.add_child(tabs)
+	for t in [["build", "Build", "Buildings for your kingdom"], ["bounties", "Bounties", "Reward flags: the only orders heroes listen to"], ["heroes", "Heroes", "Everyone currently on your payroll (Tab cycles)"]]:
+		var b := Button.new()
+		b.text = t[1]
+		b.toggle_mode = true
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.tooltip_text = t[2]
+		b.pressed.connect(show_tab.bind(t[0]))
+		tabs.add_child(b)
+		tab_buttons[t[0]] = b
+
+	var stack := Control.new()
+	stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(stack)
+
+	# Build page
+	var build_grid := GridContainer.new()
+	build_grid.columns = 3
+	build_grid.add_theme_constant_override("h_separation", 6)
+	build_grid.add_theme_constant_override("v_separation", 6)
+	for t in Defs.BUILD_ORDER:
+		var d: Dictionary = Defs.BUILDINGS[t]
+		var tip := "%s  (%s)\nCost: %d gold\n\n%s" % [d["name"], Hotkeys.name_of(Hotkeys.BUILD[t]), d["cost"], d["desc"]]
+		var b := _cameo(icons.get_icon("building:" + t), "%dg" % d["cost"], Hotkeys.name_of(Hotkeys.BUILD[t]), tip)
+		b.pressed.connect(game.set_mode.bind("build:" + t))
+		build_grid.add_child(b)
+		build_buttons[t] = b
+	pages["build"] = _page(stack, build_grid)
+
+	# Bounties page
+	var bcol := VBoxContainer.new()
+	var flag_grid := GridContainer.new()
+	flag_grid.columns = 4
+	flag_grid.add_theme_constant_override("h_separation", 4)
+	for t in ["attack", "explore", "defend", "escort"]:
+		var d: Dictionary = Defs.FLAG_TYPES[t]
+		var tip := "%s flag  (%s)\nDefault reward: %d gold\n\n%s" % [d["name"], Hotkeys.name_of(Hotkeys.FLAG[t]), d["default_reward"], d["desc"]]
+		if t != "escort":
+			tip += "\n\nShortcut: double-click %s." % {"attack": "a monster or lair", "explore": "unexplored land", "defend": "your building or hero"}[t]
+		var b := _cameo(icons.get_icon("flag:" + FLAG_COLORS[t]), d["name"], Hotkeys.name_of(Hotkeys.FLAG[t]), tip, Vector2(68, 78))
+		b.pressed.connect(game.set_mode.bind("flag:" + t))
+		flag_grid.add_child(b)
+		flag_buttons[t] = b
+	bcol.add_child(flag_grid)
+	var open_title := Label.new()
+	open_title.text = "Open bounties"
+	open_title.add_theme_color_override("font_color", UITheme.GOLD)
+	bcol.add_child(open_title)
+	var bscroll := ScrollContainer.new()
+	bscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bcol.add_child(bscroll)
+	bounty_list = VBoxContainer.new()
+	bounty_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bscroll.add_child(bounty_list)
+	pages["bounties"] = _page(stack, bcol)
+
+	# Heroes page
+	var hscroll := ScrollContainer.new()
+	roster_box = VBoxContainer.new()
+	roster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hscroll.add_child(roster_box)
+	pages["heroes"] = _page(stack, hscroll)
+
+func _page(stack: Control, content: Control) -> Control:
+	content.set_anchors_preset(Control.PRESET_FULL_RECT)
+	stack.add_child(content)
+	return content
+
+## A square picture button with a cost or name underneath and its hotkey in the corner.
+func _cameo(tex: Texture2D, caption: String, key: String, tip: String, min_size := Vector2(94, 104)) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = min_size
+	b.tooltip_text = tip
+	var pic := TextureRect.new()
+	pic.texture = tex
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pic.offset_left = 4
+	pic.offset_right = -4
+	pic.offset_top = 4
+	pic.offset_bottom = -20
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(pic)
+	var cap := Label.new()
+	cap.text = caption
+	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	cap.offset_top = -22
+	cap.offset_bottom = -3
+	cap.add_theme_font_size_override("font_size", 13)
+	cap.add_theme_color_override("font_color", UITheme.GOLD)
+	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(cap)
+	var k := Label.new()
+	k.text = key
+	k.position = Vector2(6, 2)
+	k.add_theme_font_size_override("font_size", 12)
+	k.add_theme_color_override("font_color", UITheme.INK_DIM)
+	k.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(k)
+	return b
+
+func _build_card(root: Control) -> void:
+	card = PanelContainer.new()
+	card.anchor_top = 1.0
+	card.anchor_bottom = 1.0
+	card.anchor_right = 1.0
+	card.offset_left = 520
+	card.offset_right = -SIDEBAR_W - 6
+	card.offset_top = -CARD_H - 6
+	card.offset_bottom = -6
+	root.add_child(card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	card.add_child(row)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", UITheme.box(Color("120d08"), UITheme.GOLD_DIM, 1, 4, 0, 2))
+	frame.custom_minimum_size = Vector2(140, 140)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(frame)
+	portrait = TextureRect.new()
+	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	frame.add_child(portrait)
+	info = RichTextLabel.new()
+	info.bbcode_enabled = true
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.scroll_active = false
+	info.add_theme_font_size_override("normal_font_size", 14)
+	info.add_theme_font_size_override("bold_font_size", 17)
+	row.add_child(info)
+	action_box = VBoxContainer.new()
+	action_box.custom_minimum_size = Vector2(170, 0)
+	action_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(action_box)
+
+	hint_label = Label.new()
+	hint_label.anchor_top = 1.0
+	hint_label.anchor_bottom = 1.0
+	hint_label.anchor_right = 1.0
+	hint_label.offset_left = 520
+	hint_label.offset_right = -SIDEBAR_W - 6
+	hint_label.offset_top = -CARD_H - 40
+	hint_label.offset_bottom = -CARD_H - 10
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.add_theme_color_override("font_color", Color("fff1c1"))
+	hint_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	hint_label.add_theme_constant_override("outline_size", 5)
+	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hint_label)
+
+func _build_chronicle(root: Control) -> void:
+	var logp := PanelContainer.new()
+	logp.anchor_top = 1.0
+	logp.anchor_bottom = 1.0
+	logp.offset_top = -CARD_H - 6
+	logp.offset_bottom = -6
+	logp.offset_left = 6
+	logp.offset_right = 512
+	logp.add_theme_stylebox_override("panel", UITheme.box(Color(0.08, 0.06, 0.04, 0.82), UITheme.GOLD_DIM, 1, 6, 0, 8))
+	root.add_child(logp)
+	var col := VBoxContainer.new()
+	logp.add_child(col)
+	var title := Label.new()
+	title.text = "The Royal Chronicle"
+	title.add_theme_color_override("font_color", UITheme.GOLD)
+	title.add_theme_font_override("font", UITheme.title_font())
+	col.add_child(title)
+	log_label = RichTextLabel.new()
+	log_label.bbcode_enabled = true
+	log_label.scroll_following = true
+	log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	log_label.add_theme_font_size_override("normal_font_size", 13)
+	col.add_child(log_label)
+
+func _build_help(root: Control) -> void:
+	help_panel = PanelContainer.new()
+	help_panel.set_anchors_preset(Control.PRESET_CENTER)
+	help_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	help_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	help_panel.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.WOOD, 0.98), UITheme.GOLD, 2, 8, 12, 18))
+	help_panel.visible = false
+	root.add_child(help_panel)
+	var col := VBoxContainer.new()
+	help_panel.add_child(col)
+	var title := Label.new()
+	title.text = "Hotkeys and controls"
+	title.add_theme_font_override("font", UITheme.title_font())
+	title.add_theme_font_size_override("font_size", 20)
+	title.add_theme_color_override("font_color", UITheme.GOLD)
+	col.add_child(title)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 24)
+	col.add_child(grid)
+	for r in Hotkeys.help_rows():
+		var k := Label.new()
+		k.text = r[0]
+		k.add_theme_color_override("font_color", UITheme.GOLD)
+		grid.add_child(k)
+		var v := Label.new()
+		v.text = r[1]
+		grid.add_child(v)
+	var mouse := Label.new()
+	mouse.text = "\nDouble-click unexplored land to post an Explore flag, a monster or lair for Attack,\nor your own building or hero for Defend."
+	mouse.add_theme_color_override("font_color", UITheme.INK_DIM)
+	col.add_child(mouse)
+
+func _build_game_over(root: Control) -> void:
+	game_over_panel = PanelContainer.new()
+	game_over_panel.set_anchors_preset(Control.PRESET_CENTER)
+	game_over_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	game_over_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	game_over_panel.visible = false
+	root.add_child(game_over_panel)
+	game_over_label = Label.new()
+	game_over_label.add_theme_font_override("font", UITheme.title_font())
+	game_over_label.add_theme_font_size_override("font_size", 30)
+	game_over_label.add_theme_color_override("font_color", UITheme.GOLD)
+	game_over_panel.add_child(game_over_label)
+
+# ---------------------------------------------------------------- called by main.gd
+
+func show_tab(name: String) -> void:
+	for k in pages:
+		pages[k].visible = k == name
+		tab_buttons[k].button_pressed = k == name
+
+func toggle_help() -> void:
+	help_panel.visible = not help_panel.visible
+
 func show_mode_hint(m: String) -> void:
 	if m == "":
-		hint_label.text = "Click to select. Right-drag or WASD to pan, wheel to zoom, Q/E to rotate, Space to pause."
+		hint_label.text = ""
 	elif m.begins_with("build:"):
 		hint_label.text = "Place the %s near the castle. Right-click to cancel, hold Shift to place several." % Defs.BUILDINGS[m.substr(6)]["name"]
 	else:
-		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings.", "escort": "Click a village. A caravan will leave the castle for it."}
+		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the castle for it."}
 		hint_label.text = "%s flag: %s Right-click to cancel." % [Defs.FLAG_TYPES[m.substr(5)]["name"], tips[m.substr(5)]]
 
 func set_speed_buttons(s: float) -> void:
 	for k in speed_buttons:
 		speed_buttons[k].button_pressed = is_equal_approx(k, s)
 
-func build() -> void:
-	var theme := Theme.new()
-	theme.default_font_size = 14
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color(0.11, 0.1, 0.09, 0.92)
-	panel_style.border_color = Color(0.55, 0.45, 0.3)
-	panel_style.set_border_width_all(1)
-	panel_style.set_content_margin_all(6)
-	theme.set_stylebox("panel", "PanelContainer", panel_style)
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.theme = theme
-	add_child(root)
+## Runs the action button for a hotkey on the current selection, if there is one.
+func press_action(id: String) -> bool:
+	for b in action_box.get_children():
+		if b.get_meta("action", "") == id and not b.disabled:
+			b.emit_signal("pressed")
+			return true
+	return false
 
-	# Top bar
-	var top := PanelContainer.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	root.add_child(top)
-	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 16)
-	top.add_child(top_row)
-	top_label = Label.new()
-	top_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_row.add_child(top_label)
-	tax_label = Label.new()
-	top_row.add_child(tax_label)
-	tax_slider = HSlider.new()
-	tax_slider.min_value = 0
-	tax_slider.max_value = 50
-	tax_slider.step = 5
-	tax_slider.value = world.tax_rate * 100
-	tax_slider.custom_minimum_size = Vector2(140, 0)
-	tax_slider.value_changed.connect(func(v): world.tax_rate = v / 100.0)
-	top_row.add_child(tax_slider)
-	for s in [0.0, 1.0, 2.0, 4.0]:
-		var b := Button.new()
-		b.text = "Pause" if s == 0.0 else "%dx" % int(s)
-		b.toggle_mode = true
-		b.button_pressed = s == 1.0
-		b.pressed.connect(game.set_speed.bind(s))
-		top_row.add_child(b)
-		speed_buttons[s] = b
-
-	# Bottom bar: build + flags
-	var bottom := PanelContainer.new()
-	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	root.add_child(bottom)
-	var bcol := VBoxContainer.new()
-	bottom.add_child(bcol)
-	hint_label = Label.new()
-	hint_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.7))
-	bcol.add_child(hint_label)
-	var brow := HBoxContainer.new()
-	bcol.add_child(brow)
-	for t in Defs.BUILD_ORDER:
-		var b := Button.new()
-		b.text = "%s %dg" % [Defs.BUILDINGS[t]["name"], Defs.BUILDINGS[t]["cost"]]
-		b.pressed.connect(game.set_mode.bind("build:" + t))
-		brow.add_child(b)
-	brow.add_child(VSeparator.new())
-	var flag_colors := {"attack": Color("fc8181"), "explore": Color("90cdf4"), "defend": Color("9ae6b4"), "escort": Color("f6e05e")}
-	for t in ["attack", "explore", "defend", "escort"]:
-		var b := Button.new()
-		b.text = "%s flag" % Defs.FLAG_TYPES[t]["name"]
-		b.add_theme_color_override("font_color", flag_colors[t])
-		b.pressed.connect(game.set_mode.bind("flag:" + t))
-		brow.add_child(b)
-
-	# Right panel: selection + roster
-	var right := PanelContainer.new()
-	right.anchor_left = 1.0
-	right.anchor_right = 1.0
-	right.anchor_top = 0.0
-	right.anchor_bottom = 1.0
-	right.offset_left = -340
-	right.offset_top = 44
-	right.offset_bottom = -76
-	root.add_child(right)
-	var rcol := VBoxContainer.new()
-	right.add_child(rcol)
-	info = RichTextLabel.new()
-	info.bbcode_enabled = true
-	info.fit_content = true
-	info.scroll_active = false
-	info.custom_minimum_size = Vector2(320, 0)
-	rcol.add_child(info)
-	action_box = HBoxContainer.new()
-	rcol.add_child(action_box)
-	rcol.add_child(HSeparator.new())
-	var roster_title := Label.new()
-	roster_title.text = "Heroes"
-	rcol.add_child(roster_title)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rcol.add_child(scroll)
-	roster_box = VBoxContainer.new()
-	roster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(roster_box)
-
-	# Chronicle, bottom-left
-	var logp := PanelContainer.new()
-	logp.anchor_top = 1.0
-	logp.anchor_bottom = 1.0
-	logp.offset_top = -250
-	logp.offset_bottom = -80
-	logp.offset_left = 6
-	logp.offset_right = 560
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.07, 0.06, 0.75)
-	sb.set_content_margin_all(6)
-	logp.add_theme_stylebox_override("panel", sb)
-	logp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(logp)
-	log_label = RichTextLabel.new()
-	log_label.bbcode_enabled = true
-	log_label.scroll_following = true
-	log_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	log_label.add_theme_font_size_override("normal_font_size", 13)
-	logp.add_child(log_label)
-
-	game_over_label = Label.new()
-	game_over_label.set_anchors_preset(Control.PRESET_CENTER)
-	game_over_label.add_theme_font_size_override("font_size", 32)
-	game_over_label.visible = false
-	root.add_child(game_over_label)
-	show_mode_hint("")
-
-var _roster_sig := ""
-var _actions_sig := ""
-var _log_count := -1
+# ---------------------------------------------------------------- per-frame refresh
 
 func refresh() -> void:
 	var tod := world.time_of_day()
 	var clock := "Night" if world.is_night() else ("Morning" if tod < 0.35 else ("Afternoon" if tod < 0.6 else "Evening"))
-	top_label.text = "  Gold: %d     Day %d (%s)     Heroes: %d     Bounties: %d" % [
-		world.gold, world.day_number(), clock, world.heroes().size(), world.active_flags().size()]
+	day_label.text = "Day %d  ·  %s  ·  %d heroes" % [world.day_number(), clock, world.heroes().size()]
+	gold_label.text = "%s gold" % _thousands(world.gold)
 	tax_label.text = "Tax %d%%" % int(world.tax_rate * 100)
 	if game.toast_timer > 0.0:
 		hint_label.text = game.toast
 	elif hint_label.text == game.toast:
 		show_mode_hint(game.mode)
-
+	for t in build_buttons:
+		build_buttons[t].disabled = world.gold < Defs.BUILDINGS[t]["cost"]
 	if world.log_entries.size() != _log_count:
 		_log_count = world.log_entries.size()
 		var lines: Array[String] = []
-		for e in world.log_entries.slice(maxi(0, _log_count - 30)):
+		for e in world.log_entries.slice(maxi(0, _log_count - 40)):
 			lines.append("[color=#c9a96e]Day %d.[/color] %s" % [e["day"], e["text"]])
 		log_label.text = "\n".join(lines)
-
-	info.text = _selection_text()
+	_update_card()
 	_update_actions()
 	_update_roster()
-	if world.game_over and not game_over_label.visible:
-		game_over_label.visible = true
-		game_over_label.text = "The castle has fallen on day %d." % world.day_number()
+	_update_bounties()
+	if world.game_over and not game_over_panel.visible:
+		game_over_panel.visible = true
+		game_over_label.text = "  The castle has fallen on day %d.  " % world.day_number()
+
+func _thousands(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+func _icon_key_for(u: Unit) -> String:
+	if u is Hero: return "hero:" + u.type_id
+	if u is Monster: return "monster:" + u.type_id
+	if u is Building: return "building:" + u.type_id
+	if u is Lair: return "lair:" + u.type_id
+	if u is Caravan: return "caravan:"
+	return ""
+
+func _update_card() -> void:
+	var key := ""
+	var f: RewardFlag = world.flags.get(game.selected_flag_id)
+	var u := world.get_unit(game.selected_id)
+	if f != null and f.active:
+		key = "flag:" + FLAG_COLORS[f.type]
+	elif u != null and u.alive:
+		key = _icon_key_for(u)
+	else:
+		key = "building:castle"
+	if key != _portrait_key:
+		_portrait_key = key
+		portrait.texture = icons.get_icon(key)
+	info.text = _selection_text()
+
+func _bar(value: float, max_value: float, color: String, width := 14) -> String:
+	var n := int(round(clampf(value / maxf(max_value, 1.0), 0.0, 1.0) * width))
+	return "[color=%s]%s[/color][color=#3a2e20]%s[/color]" % [color, "█".repeat(n), "█".repeat(width - n)]
 
 func _selection_text() -> String:
 	var f: RewardFlag = world.flags.get(game.selected_flag_id)
@@ -203,16 +482,16 @@ func _selection_text() -> String:
 		var t := "[b]%s[/b]\nReward: [color=#f6e05e]%d gold[/color]\n" % [f.label(world), f.reward]
 		if f.type == "defend":
 			t += "Ends on day %.1f\n" % f.expires_day
-		t += "Taken by: %s" % (", ".join(who) if who.size() > 0 else "[i]nobody yet[/i]")
+		t += "Taken by: %s\n\n[color=#b9a98a]%s[/color]" % [", ".join(who) if who.size() > 0 else "[i]nobody yet[/i]", Defs.FLAG_TYPES[f.type]["desc"]]
 		return t
 	var u := world.get_unit(game.selected_id)
 	if u == null or not u.alive:
-		return "[b]Nothing selected[/b]\nYou can't command heroes. Post bounties and they'll decide whether you're worth their time."
+		return "[b]Your Majesty[/b]\nYou can't command heroes. Post bounties and they'll decide whether you're worth their time.\n\n[color=#b9a98a]Press F1 for hotkeys. Double-click the map to post a bounty.[/color]"
 	if u is Hero:
 		var h: Hero = u
 		var traits: Array[String] = []
 		for tr in h.traits:
-			traits.append(Defs.TRAITS[tr]["name"])
+			traits.append("[hint=\"%s\"]%s[/hint]" % [Defs.TRAITS[tr]["desc"], Defs.TRAITS[tr]["name"]])
 		var friends: Array[String] = []
 		for oid in h.relations:
 			var o = world.get_unit(oid)
@@ -220,39 +499,32 @@ func _selection_text() -> String:
 			var rel: float = h.relations[oid]
 			if rel >= 40: friends.append("[color=#9ae6b4]%s (friend)[/color]" % o.display_name)
 			elif rel <= -30: friends.append("[color=#fc8181]%s (rival)[/color]" % o.display_name)
-		var t := "[b]%s[/b]\nLevel %d %s (%s)   XP %d/%d\n" % [h.full_name(), h.level, h.class_title(), h.weapon, h.xp, Defs.xp_for_level(h.level)]
-		t += "HP %d/%d   Atk %.0f   Def %.0f\n" % [h.hp, h.max_hp, h.atk, h.def]
-		t += "Hit %d   Dodge %d   Crit %d\n" % [h.acc, h.dodge, h.crit]
-		t += "Gold %d   Potions %d   Gear +%d\n" % [h.gold, h.potions, h.gear]
-		t += "Traits: %s\n" % ", ".join(traits)
-		t += "Fatigue %d   Morale %d   Loyalty %d\n" % [h.fatigue, h.morale, h.loyalty]
-		t += "Kills %d   Bounties won %d\n" % [h.kills, h.bounties_won]
+		var t := "[b]%s[/b]   [color=#d9b25f]Lv %d %s[/color] (%s)\n" % [h.full_name(), h.level, h.class_title(), h.weapon]
+		t += "HP %s %d/%d   XP %s\n" % [_bar(h.hp, h.max_hp, "#48bb78"), h.hp, h.max_hp, _bar(h.xp, Defs.xp_for_level(h.level), "#63b3ed", 8)]
+		t += "Atk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Gold %d  Potions %d  Gear +%d\n" % [h.atk, h.def, h.acc, h.dodge, h.crit, h.gold, h.potions, h.gear]
+		t += "Traits: %s   Morale %d  Loyalty %d  Fatigue %d\n" % [", ".join(traits), h.morale, h.loyalty, h.fatigue]
 		if friends.size() > 0:
 			t += "%s\n" % ", ".join(friends)
-		t += "\n[i]%s[/i]" % h.thought
+		t += "[i][color=#f3e7c9]\"%s\"[/color][/i]" % h.thought
 		return t
 	if u is Monster:
-		return "[b]%s[/b] (level %d, %s)\nHP %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, u.hp, u.max_hp, u.atk, "Raiding!" if u.raiding else ""]
+		return "[b]%s[/b]   [color=#fc8181]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.atk, "Raiding!" if u.raiding else ""]
 	if u is Lair:
-		return "[b]%s[/b], level %d\nHP %d/%d\nMonsters: %d/%d\nGrows stronger every %d days it is left alone." % [
-			u.display_name, u.level, u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), int(Defs.LAIR_GROWTH_DAYS)]
+		return "[b]%s[/b]   [color=#fc8181]Level %d[/color]\nHP %s %d/%d\nMonsters: %d of %d\n\n[color=#b9a98a]Grows stronger every %d days it is left alone. Double-click it to post an Attack bounty.[/color]" % [
+			u.display_name, u.level, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), int(Defs.LAIR_GROWTH_DAYS)]
 	if u is Caravan:
-		return "[b]Caravan[/b]\nHP %d/%d\nWaiting for an escort, or rolling on regardless." % [u.hp, u.max_hp]
+		return "[b]Caravan[/b]\nHP %s %d/%d\nWaiting for an escort, or rolling on regardless." % [_bar(u.hp, u.max_hp, "#48bb78"), u.hp, u.max_hp]
 	if u is Building:
 		var b: Building = u
-		var t := "[b]%s[/b]\nHP %d/%d\n" % [b.display_name, b.hp, b.max_hp]
+		var t := "[b]%s[/b]\nHP %s %d/%d\n" % [b.display_name, _bar(b.hp, b.max_hp, "#48bb78"), b.hp, b.max_hp]
 		if not b.built:
 			t += "Under construction: %d%%\n" % int(b.build_progress * 100)
 		if b.type_id == "village":
-			t += "Prosperity %.1f. Pays tax daily.\n" % b.prosperity
+			t += "Prosperity %.1f\n" % b.prosperity
 		if b.is_guild():
-			var cls: Dictionary = Defs.HERO_CLASSES[b.def_data()["recruits"]]
 			var living := b.recruits.filter(func(id): return world.units.has(id) and world.units[id].alive)
-			t += "Recruits %s heroes (%d gold). %d/%d here.\n" % [cls["name"], cls["cost"], living.size(), Defs.MAX_HEROES_PER_GUILD]
-		if b.type_id == "market":
-			t += "Heroes buy gear and potions here. Their gold becomes yours.\n"
-		if b.type_id == "tavern":
-			t += "Heroes rest, drink and make friends here.\n"
+			t += "Heroes from here: %d of %d\n" % [living.size(), Defs.MAX_HEROES_PER_GUILD]
+		t += "\n[color=#b9a98a]%s[/color]" % b.def_data().get("desc", "")
 		return t
 	return ""
 
@@ -265,38 +537,90 @@ func _update_actions() -> void:
 		c.queue_free()
 	var f: RewardFlag = world.flags.get(game.selected_flag_id)
 	if f != null and f.active:
-		_action("+50 gold", func(): world.raise_flag(f, 50); _actions_sig = "", world.gold >= 50)
-		_action("+200 gold", func(): world.raise_flag(f, 200); _actions_sig = "", world.gold >= 200)
-		_action("Withdraw (no refund)", func(): world.cancel_flag(f); game.selected_flag_id = 0, true)
+		var g := Hotkeys.name_of(Hotkeys.RAISE)
+		_action("raise50", "+50 gold  (%s)" % g, "Raise the reward. Heroes reconsider bigger bounties.", func(): world.raise_flag(f, 50); _actions_sig = "", world.gold >= 50)
+		_action("raise200", "+200 gold  (Shift+%s)" % g, "Raise the reward a lot.", func(): world.raise_flag(f, 200); _actions_sig = "", world.gold >= 200)
+		_action("withdraw", "Withdraw  (Del)", "Take the flag down. The gold is not refunded: the crown's word is its bond.", func(): world.cancel_flag(f); game.selected_flag_id = 0, true)
 		return
 	var u := world.get_unit(game.selected_id)
 	if u is Building and u.is_guild():
 		var why := world.can_recruit(u)
 		var cls: Dictionary = Defs.HERO_CLASSES[u.def_data()["recruits"]]
-		_action("Recruit %s (%dg)" % [cls["name"], cls["cost"]], func(): world.recruit(u); _actions_sig = "", why == "")
+		var tip := "Hire a %s for %d gold. They'll pick their own traits, and their own fights." % [cls["name"], cls["cost"]]
+		if why != "":
+			tip += "\n\n" + why
+		_action("recruit", "Recruit %s %dg  (R)" % [cls["name"], cls["cost"]], tip, func(): world.recruit(u); _actions_sig = "", why == "")
+	if u != null and u.alive and (u is Building or u is Hero or u is Caravan):
+		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold." % Defs.FLAG_TYPES["defend"]["default_reward"],
+			func(): game.post_flag("defend", u, u.pos), world.gold >= Defs.FLAG_TYPES["defend"]["default_reward"])
+	if u != null and u.alive and (u is Monster or u is Lair):
+		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["attack"]), "Pay heroes to kill this. Default reward %d gold." % Defs.FLAG_TYPES["attack"]["default_reward"],
+			func(): game.post_flag("attack", u, u.pos), world.gold >= Defs.FLAG_TYPES["attack"]["default_reward"])
 
-func _action(text: String, cb: Callable, enabled: bool) -> void:
+func _action(id: String, text: String, tip: String, cb: Callable, enabled: bool) -> void:
 	var b := Button.new()
 	b.text = text
+	b.tooltip_text = tip
 	b.disabled = not enabled
+	b.set_meta("action", id)
 	b.pressed.connect(cb)
 	action_box.add_child(b)
 
 func _update_roster() -> void:
+	if not pages["heroes"].visible:
+		return
 	var hs := world.heroes()
 	var sig := ""
 	for h in hs:
-		sig += "%d:%d:%s:%d;" % [h.id, h.level, h.goal, int(h.hp_ratio() * 10)]
+		sig += "%d:%d:%s:%d:%d;" % [h.id, h.level, h.goal, int(h.hp_ratio() * 10), game.selected_id]
 	if sig == _roster_sig:
 		return
 	_roster_sig = sig
 	for c in roster_box.get_children():
 		c.queue_free()
-	var goal_words := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
-		"wander": "exploring", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking"}
+	if hs.is_empty():
+		var l := Label.new()
+		l.text = "No heroes yet. Build a guild,\nthen select it and recruit."
+		l.add_theme_color_override("font_color", UITheme.INK_DIM)
+		roster_box.add_child(l)
 	for h in hs:
 		var b := Button.new()
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.text = "%s  L%d %s, %s" % [h.display_name, h.level, h.class_title(), goal_words.get(h.goal, h.goal)]
-		b.pressed.connect(func(): game.selected_id = h.id; game.selected_flag_id = 0; game.focus(h.pos))
+		b.icon = icons.get_icon("hero:" + h.type_id)
+		b.expand_icon = true
+		b.custom_minimum_size = Vector2(0, 44)
+		b.add_theme_constant_override("icon_max_width", 36)
+		b.text = "%s\nLv %d %s, %s" % [h.display_name, h.level, h.class_title(), GOAL_WORDS.get(h.goal, h.goal)]
+		b.add_theme_font_size_override("font_size", 13)
+		b.tooltip_text = h.thought
+		b.toggle_mode = true
+		b.button_pressed = h.id == game.selected_id
+		b.pressed.connect(func(): game.select_unit(h.id, true))
 		roster_box.add_child(b)
+
+func _update_bounties() -> void:
+	if not pages["bounties"].visible:
+		return
+	var fs := world.active_flags()
+	var sig := ""
+	for f in fs:
+		sig += "%d:%d:%d;" % [f.id, f.reward, f.assigned.size()]
+	if sig == _bounty_sig:
+		return
+	_bounty_sig = sig
+	for c in bounty_list.get_children():
+		c.queue_free()
+	if fs.is_empty():
+		var l := Label.new()
+		l.text = "No bounties posted. Heroes are\ngetting bored, and so is the crown."
+		l.add_theme_color_override("font_color", UITheme.INK_DIM)
+		bounty_list.add_child(l)
+	for f in fs:
+		var b := Button.new()
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.text = "%s\n%d hero%s on it" % [f.label(world), f.assigned.size(), "" if f.assigned.size() == 1 else "es"]
+		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_color_override("font_color", Color(FLAG_COLORS[f.type]).lightened(0.35))
+		b.tooltip_text = "Select this bounty and jump to it."
+		b.pressed.connect(func(): game.select_flag(f.id))
+		bounty_list.add_child(b)

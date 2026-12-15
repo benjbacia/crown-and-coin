@@ -74,27 +74,27 @@ const LAIRS := {
 
 ## Buildings the player can place. "size" is the footprint in tiles.
 const BUILDINGS := {
-	"castle": {"name": "Castle", "cost": 0, "hp": 800, "size": 3, "build_time": 0.0, "buildable": false,
+	"castle": {"name": "Castle", "desc": "Your seat of power. If it falls, the reign ends. Shoots at nearby monsters.", "cost": 0, "hp": 800, "size": 3, "build_time": 0.0, "buildable": false,
 		"atk": 6, "range": 4.0, "cooldown": 1.4, "sight": 10, "weapon": "bolt", "acc": 85},
-	"village": {"name": "Village", "cost": 0, "hp": 250, "size": 2, "build_time": 0.0, "buildable": false, "sight": 4},
-	"fencing_hall": {"name": "Fencing Hall", "cost": 300, "hp": 260, "size": 2, "build_time": 8.0, "buildable": true,
+	"village": {"name": "Village", "desc": "Pays tax every day. Grows richer when left in peace, poorer when raided.", "cost": 0, "hp": 250, "size": 2, "build_time": 0.0, "buildable": false, "sight": 4},
+	"fencing_hall": {"name": "Fencing Hall", "desc": "Recruits Myrmidons: fast sword fighters with high dodge and critical hits. Swords beat axes.", "cost": 300, "hp": 260, "size": 2, "build_time": 8.0, "buildable": true,
 		"recruits": "myrmidon", "sight": 4},
-	"cavalry_stable": {"name": "Cavalry Stable", "cost": 350, "hp": 280, "size": 2, "build_time": 9.0, "buildable": true,
+	"cavalry_stable": {"name": "Cavalry Stable", "desc": "Recruits Cavaliers: mounted lancers, the fastest scouts and escorts. Lances beat swords. Slow in forests.", "cost": 350, "hp": 280, "size": 2, "build_time": 9.0, "buildable": true,
 		"recruits": "cavalier", "sight": 6},
-	"fighters_guild": {"name": "Fighters' Guild", "cost": 280, "hp": 320, "size": 2, "build_time": 8.0, "buildable": true,
+	"fighters_guild": {"name": "Fighters' Guild", "desc": "Recruits Fighters: tough axe wielders who hit hard but miss more. Axes beat lances.", "cost": 280, "hp": 320, "size": 2, "build_time": 8.0, "buildable": true,
 		"recruits": "fighter", "sight": 4},
-	"market": {"name": "Market", "cost": 350, "hp": 250, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
-	"tavern": {"name": "Tavern", "cost": 250, "hp": 220, "size": 2, "build_time": 7.0, "buildable": true, "sight": 4},
-	"guard_tower": {"name": "Guard Tower", "cost": 200, "hp": 300, "size": 1, "build_time": 6.0, "buildable": true,
+	"market": {"name": "Market", "desc": "Heroes buy gear upgrades and potions here. Every coin they spend goes to the treasury.", "cost": 350, "hp": 250, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
+	"tavern": {"name": "Tavern", "desc": "Heroes rest faster, drink, raise their morale and make friends. Takes their gold too.", "cost": 250, "hp": 220, "size": 2, "build_time": 7.0, "buildable": true, "sight": 4},
+	"guard_tower": {"name": "Guard Tower", "desc": "Shoots monsters in range without needing heroes. Good near villages.", "cost": 200, "hp": 300, "size": 1, "build_time": 6.0, "buildable": true,
 		"atk": 9, "range": 5.0, "cooldown": 1.5, "sight": 7, "weapon": "bolt", "acc": 85},
 }
 const BUILD_ORDER := ["fencing_hall", "cavalry_stable", "fighters_guild", "market", "tavern", "guard_tower"]
 
 const FLAG_TYPES := {
-	"attack": {"name": "Attack", "default_reward": 100},
-	"explore": {"name": "Explore", "default_reward": 80},
-	"defend": {"name": "Defend", "default_reward": 150, "days": 2.0},
-	"escort": {"name": "Escort", "default_reward": 120},
+	"attack": {"name": "Attack", "default_reward": 100, "desc": "Pay for a monster or lair to die. The reward is split by damage dealt."},
+	"explore": {"name": "Explore", "default_reward": 80, "desc": "Pay the first hero to reach a spot in the fog. Cavaliers love these."},
+	"defend": {"name": "Defend", "default_reward": 150, "days": 2.0, "desc": "Pay heroes to guard a building, hero or caravan for 2 days, split by time on guard."},
+	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan to a village. Escorts share the reward, and the crown gets 100 gold of trade."},
 }
 
 ## Gear upgrade prices at the market, by current gear level.

@@ -421,8 +421,8 @@ func can_place_flag(type: String, target: Unit, at: Vector2, reward: int) -> Str
 			if target == null or not (target is Monster or target is Lair):
 				return "Attack flags go on monsters or lairs."
 		"defend":
-			if target == null or not (target is Building):
-				return "Defend flags go on your buildings."
+			if target == null or not (target is Building or target is Hero or target is Caravan):
+				return "Defend flags go on your buildings, heroes or caravans."
 		"escort":
 			if target == null or not (target is Building) or target.type_id != "village":
 				return "Escort flags go on a village (the caravan's destination)."

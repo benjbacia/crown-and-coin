@@ -30,6 +30,8 @@ var ghost: MeshInstance3D
 var hud: Hud
 var overlay: Overlay
 var dragging := false
+var hover_id := 0         # unit under the mouse, for world tooltips
+var hover_flag_id := 0
 var fog_timer := 0.0
 var anim_time := 0.0
 
@@ -137,6 +139,33 @@ func set_speed(s: float) -> void:
 	speed = s
 	hud.set_speed_buttons(s)
 
+func select_unit(id: int, center := false) -> void:
+	selected_id = id
+	selected_flag_id = 0
+	var u := world.get_unit(id)
+	if center and u != null:
+		focus(u.pos)
+
+func select_flag(id: int) -> void:
+	selected_flag_id = id
+	selected_id = 0
+	var f: RewardFlag = world.flags.get(id)
+	if f != null:
+		focus(f.tile)
+
+## Posts a bounty with its default reward and selects it. Returns false (with a toast) if it can't.
+func post_flag(type: String, target: Unit, at: Vector2) -> bool:
+	var reward: int = Defs.FLAG_TYPES[type]["default_reward"]
+	var why := world.can_place_flag(type, target, at, reward)
+	if why != "":
+		show_toast(why)
+		return false
+	var f := world.place_flag(type, target, at, reward)
+	selected_flag_id = f.id
+	selected_id = 0
+	set_mode("")
+	return true
+
 func show_toast(text: String) -> void:
 	toast = text
 	toast_timer = 2.5
@@ -173,6 +202,7 @@ func _process(delta: float) -> void:
 	_sync_flags()
 	_update_ring()
 	_update_ghost()
+	_update_hover()
 	hud.refresh()
 	if screenshot_path != "":
 		screenshot_timer -= delta
@@ -380,6 +410,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				dragging = true
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and not mb.pressed:
 			dragging = false
+		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and mb.double_click and mode == "":
+			_double_click(mb.position)
 		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
 			_click(mb.position)
 	elif event is InputEventMouseMotion and dragging:
@@ -388,15 +420,105 @@ func _unhandled_input(event: InputEvent) -> void:
 		var scale := cam_size / get_viewport().get_visible_rect().size.y
 		cam_target -= ax[0] * mm.relative.x * scale
 		cam_target += ax[1] * mm.relative.y * scale / sin(deg_to_rad(-PITCH))
-	elif event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			KEY_ESCAPE: set_mode("")
-			KEY_SPACE: set_speed(0.0 if speed > 0.0 else 1.0)
-			KEY_1: set_speed(1.0)
-			KEY_2: set_speed(2.0)
-			KEY_3: set_speed(4.0)
-			KEY_Q: cam_yaw_goal -= 90.0
-			KEY_E: cam_yaw_goal += 90.0
+
+## Keyboard shortcuts run before the interface sees the key, so a focused button
+## never swallows Space or Tab. See hotkeys.gd for the full list.
+func _input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var k: int = event.keycode
+	var shift: bool = event.shift_pressed
+	var handled := true
+	if k == KEY_ESCAPE:
+		if hud.help_panel.visible:
+			hud.toggle_help()
+		elif mode != "":
+			set_mode("")
+		else:
+			selected_id = 0
+			selected_flag_id = 0
+	elif k == Hotkeys.HELP:
+		hud.toggle_help()
+	elif k == Hotkeys.PAUSE:
+		set_speed(0.0 if speed > 0.0 else 1.0)
+	elif k == Hotkeys.FASTER or k == Hotkeys.SLOWER:
+		var i := Hotkeys.SPEEDS.find(speed)
+		i = clampi(i + (1 if k == Hotkeys.FASTER else -1), 1, Hotkeys.SPEEDS.size() - 1)
+		set_speed(Hotkeys.SPEEDS[i])
+	elif k == Hotkeys.ROTATE_LEFT:
+		cam_yaw_goal -= 90.0
+	elif k == Hotkeys.ROTATE_RIGHT:
+		cam_yaw_goal += 90.0
+	elif k == Hotkeys.CASTLE:
+		focus(world.castle().pos)
+	elif k == Hotkeys.NEXT_HERO:
+		_cycle_hero(-1 if shift else 1)
+	elif k == Hotkeys.RECRUIT:
+		if not hud.press_action("recruit"):
+			show_toast("Select a finished guild to recruit from.")
+	elif k == Hotkeys.RAISE:
+		if not hud.press_action("raise200" if shift else "raise50"):
+			show_toast("Select a bounty to raise it.")
+	elif k == Hotkeys.WITHDRAW or k == KEY_BACKSPACE:
+		hud.press_action("withdraw")
+	elif Hotkeys.BUILD.values().has(k):
+		var type: String = Hotkeys.BUILD.find_key(k)
+		set_mode("build:" + type)
+		hud.show_tab("build")
+	elif Hotkeys.FLAG.values().has(k):
+		var type: String = Hotkeys.FLAG.find_key(k)
+		hud.show_tab("bounties")
+		# With something suitable selected, post straight onto it.
+		var sel := world.get_unit(selected_id)
+		if sel != null and sel.alive and type in ["attack", "defend", "escort"] and world.can_place_flag(type, sel, sel.pos, 0) == "":
+			post_flag(type, sel, sel.pos)
+		else:
+			set_mode("flag:" + type)
+	else:
+		handled = false
+	if handled:
+		get_viewport().set_input_as_handled()
+
+func _cycle_hero(step: int) -> void:
+	var hs := world.heroes()
+	if hs.is_empty():
+		return
+	var i := -1
+	for j in hs.size():
+		if hs[j].id == selected_id:
+			i = j
+	i = posmod(i + step, hs.size()) if i >= 0 else 0
+	select_unit(hs[i].id, true)
+
+## Double-click shortcuts: unexplored land -> Explore, monster or lair -> Attack,
+## your own building, hero or caravan -> Defend.
+func _double_click(mp: Vector2) -> void:
+	if world.game_over:
+		return
+	var hit := _pick(mp)
+	if not hit.is_empty() and hit[0] == "unit":
+		var u := world.get_unit(hit[1])
+		if u is Monster or u is Lair:
+			post_flag("attack", u, u.pos)
+		elif u is Building or u is Hero or u is Caravan:
+			post_flag("defend", u, u.pos)
+		return
+	if not hit.is_empty():
+		return  # double-clicked a flag: nothing to do
+	post_flag("explore", null, _mouse_ground(mp))
+
+func _update_hover() -> void:
+	hover_id = 0
+	hover_flag_id = 0
+	if dragging or get_viewport().gui_get_hovered_control() != null:
+		return
+	var hit := _pick(get_viewport().get_mouse_position())
+	if hit.is_empty():
+		return
+	if hit[0] == "flag":
+		hover_flag_id = hit[1]
+	else:
+		hover_id = hit[1]
 
 func _click(mp: Vector2) -> void:
 	if world.game_over:
@@ -416,16 +538,7 @@ func _click(mp: Vector2) -> void:
 		return
 	if mode.begins_with("flag:"):
 		var type := mode.substr(5)
-		var target := _flag_target(type, mp)
-		var reward: int = Defs.FLAG_TYPES[type]["default_reward"]
-		var why := world.can_place_flag(type, target, p, reward)
-		if why != "":
-			show_toast(why)
-			return
-		var f := world.place_flag(type, target, p, reward)
-		selected_flag_id = f.id
-		selected_id = 0
-		set_mode("")
+		post_flag(type, _flag_target(type, mp), p)
 		return
 	var hit := _pick(mp)
 	selected_flag_id = 0
@@ -448,7 +561,7 @@ func _flag_target(type: String, mp: Vector2) -> Unit:
 		var ok := false
 		match type:
 			"attack": ok = u is Monster or u is Lair
-			"defend": ok = u is Building
+			"defend": ok = u is Building or u is Hero or u is Caravan
 			"escort": ok = u is Building and u.type_id == "village"
 		if ok:
 			var d := camera.unproject_position(ground_pos(u.pos) + Vector3(0, 0.4, 0)).distance_to(mp)
