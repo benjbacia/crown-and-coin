@@ -116,7 +116,7 @@ func _setup_lighting() -> void:
 	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.1
+	env.adjustment_saturation = 1.0
 	env.adjustment_contrast = 1.08
 	we.environment = env
 	add_child(we)
@@ -211,10 +211,10 @@ func _update_daylight() -> void:
 		dark = clampf((t - 0.7) / 0.1, 0.0, 1.0)
 	elif t < 0.12:
 		dark = clampf(1.0 - (t - 0.02) / 0.1, 0.0, 1.0)
-	sun.light_energy = lerpf(0.85, 0.2, dark)
-	sun.light_color = Color(1.0, 0.96, 0.88).lerp(Color(0.55, 0.65, 1.0), dark)
+	sun.light_energy = lerpf(0.85, 0.35, dark)
+	sun.light_color = Color(1.0, 0.96, 0.88).lerp(Color(0.72, 0.78, 1.0), dark)
 	env.ambient_light_energy = lerpf(0.35, 0.22, dark)
-	env.ambient_light_color = Color(0.75, 0.78, 0.9).lerp(Color(0.35, 0.4, 0.75), dark)
+	env.ambient_light_color = Color(0.75, 0.78, 0.9).lerp(Color(0.5, 0.55, 0.72), dark)
 
 # ---------------------------------------------------------------- syncing 3D nodes with the World
 
