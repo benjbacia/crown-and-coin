@@ -33,8 +33,14 @@ static func update(w: World, h: Hero, dt: float) -> void:
 	if h.goal != "flee":
 		var threat := _immediate_threat(w, h)
 		if threat != null:
-			w.engage(h, threat, dt)
-			return
+			if h.can_fight():
+				w.engage(h, threat, dt)
+				return
+			# Healers and dancers step away from the fighting.
+			if threat.pos.distance_to(h.pos) < 2.2:
+				var away := h.pos + (h.pos - threat.pos).normalized() * 3.0
+				w.move_unit(h, away, dt, 0.3)
+				return
 
 	_execute_goal(w, h, dt)
 
@@ -88,7 +94,7 @@ static func think(w: World, h: Hero) -> void:
 
 	# Hunt: look for trouble nearby without being paid for it.
 	var prey := w.nearest(h.pos, w.monsters().filter(func(m): return w.is_explored(Vector2i(m.pos))), h.sight * 2.0)
-	if prey != null:
+	if prey != null and h.can_fight():
 		var danger := w.estimate_danger(prey.pos, h)
 		var s := 0.3 + (0.6 if h.has_trait("glory_hound") else 0.0) + (0.15 if h.has_trait("brave") else 0.0)
 		s = s * health - danger * risk * 0.4 - h.pos.distance_to(prey.pos) / 60.0
@@ -104,7 +110,11 @@ static func think(w: World, h: Hero) -> void:
 	# Shop.
 	var market := w.nearest(h.pos, w.buildings_of("market"))
 	if market != null:
-		if h.gear < Defs.GEAR_PRICES.size() and h.gold >= Defs.GEAR_PRICES[h.gear]:
+		var weapon_buy := _market_weapon(h)
+		if weapon_buy != "" and (h.weapon_item == "" or h.weapon_uses < 8):
+			options.append({"goal": "shop", "target": market.id, "score": 1.4,
+				"why": "Needs a new weapon before the old one gives out." if h.weapon_item != "" else "Fighting with bare hands. Off to buy a weapon."})
+		elif weapon_buy != "" or h.gear < Defs.GEAR_PRICES.size() and h.gold >= Defs.GEAR_PRICES[h.gear]:
 			options.append({"goal": "shop", "target": market.id,
 				"score": 0.9 + (0.6 if h.has_trait("show_off") else 0.0),
 				"why": "Has %d gold burning a hole in their pocket." % h.gold})
@@ -124,6 +134,38 @@ static func think(w: World, h: Hero) -> void:
 		if p.x >= 0.0:
 			var s := 0.4 + (0.25 if h.has_trait("curious") else 0.0)
 			options.append({"goal": "wander", "pos": p, "score": s * health, "why": "Wondering what's over the next hill."})
+
+	# Support classes look after the others.
+	if h.role() != "fighter":
+		var ally := _support_target(w, h, h.sight * 3.0)
+		if ally != null:
+			var need := (1.0 - ally.hp_ratio()) * 2.5 if h.role() == "healer" else 0.9 + ally.fatigue / 200.0
+			var verb := "Patching up" if h.role() == "healer" else "Cheering up"
+			options.append({"goal": "support", "target": ally.id, "score": need * maxf(health, 0.4), "why": "%s %s." % [verb, ally.display_name]})
+
+	# Villages nobody has visited yet have a gift waiting.
+	var unvisited := w.buildings_of("village").filter(func(v): return not v.visited and w.is_explored(Vector2i(v.pos)))
+	var vb := w.nearest(h.pos, unvisited) as Building
+	if vb != null:
+		var d := h.pos.distance_to(vb.pos)
+		var s := (0.75 + (0.3 if h.has_trait("curious") or h.has_trait("greedy") else 0.0)) * health - d / 70.0 - w.estimate_danger(vb.pos, h) * risk * 0.4
+		options.append({"goal": "visit", "target": vb.id, "score": s, "why": "Heard %s has something for the first hero through the gate." % vb.display_name})
+
+	# The trading wagon: sell what we can't use, buy what suits us.
+	var wagon := w.nearest(h.pos, w.buildings_of("trading_wagon"))
+	if wagon != null:
+		var spare := h.spare_items().size()
+		var pick := w.wagon_pick(h)
+		var s := 0.0
+		var why := ""
+		if not pick.is_empty():
+			s = 0.95 + (0.3 if h.has_trait("show_off") else 0.0)
+			why = "Has an eye on the %s at the wagon." % Hero.item_name(pick["item"])
+		elif spare > 0:
+			s = 0.5 + 0.15 * spare + (0.3 if h.has_trait("greedy") else 0.0)
+			why = "Off to sell some loot at the wagon."
+		if s > 0.0:
+			options.append({"goal": "trade", "target": wagon.id, "score": s, "why": why})
 
 	options.append({"goal": "patrol", "score": 0.25, "why": "Loitering near town."})
 
@@ -155,7 +197,7 @@ static func _matching(options: Array, h: Hero) -> Dictionary:
 			continue
 		if h.goal == "flag" and o.get("flag", 0) != h.flag_id:
 			continue
-		if h.goal in ["hunt", "rest", "shop", "drink"] and o.get("target", 0) != h.goal_target:
+		if h.goal in ["hunt", "rest", "shop", "drink", "support", "visit", "trade"] and o.get("target", 0) != h.goal_target:
 			continue
 		return o
 	return {}
@@ -305,7 +347,23 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 				_reset(h)
 			else:
 				w.engage(h, t, dt)
-		"rest", "shop", "drink", "flee":
+		"support":
+			var ally: Hero = w.get_unit(h.goal_target) as Hero
+			if ally == null or not ally.alive or ally.inside_id != 0:
+				_reset(h)
+			else:
+				_support(w, h, ally, dt)
+				if h.role() == "dancer" and ally.has_meta("danced_at") and w.time - float(ally.get_meta("danced_at")) < 1.0:
+					_reset(h)
+				elif h.role() == "healer" and ally.hp_ratio() > 0.95:
+					_reset(h)
+		"visit":
+			var v := w.get_unit(h.goal_target) as Building
+			if v == null or not v.alive or v.visited:
+				_reset(h)
+			else:
+				w.move_unit(h, v.pos, dt, v.radius + 1.0)
+		"rest", "shop", "drink", "flee", "trade":
 			var b := w.get_unit(h.goal_target)
 			if b == null or not b.alive:
 				_reset(h)
@@ -330,6 +388,28 @@ static func _do_flag(w: World, h: Hero, dt: float) -> void:
 	if f == null or not f.active:
 		h.flag_id = 0
 		_reset(h)
+		return
+	if not h.can_fight() and f.type != "explore":
+		# Support heroes follow the bounty's fighters and keep them going.
+		var t0 := w.get_unit(f.target_id)
+		if f.type == "attack" and (t0 == null or not t0.alive):
+			_reset(h)
+			return
+		var team: Array = f.assigned.filter(func(id): return id != h.id and w.units.has(id) and w.units[id].alive and w.units[id].can_fight())
+		var ally := _support_target(w, h, 12.0)
+		if ally != null:
+			_support(w, h, ally, dt)
+		elif not team.is_empty():
+			var lead: Unit = w.units[team[0]]
+			w.move_unit(h, lead.pos + (h.pos - lead.pos).normalized() * 2.0, dt, 0.8)
+		elif t0 != null and h.pos.distance_to(t0.pos) > 4.0:
+			w.move_unit(h, t0.pos, dt, 3.0)
+		elif t0 != null:
+			# Nobody to look after yet: mill about near the post.
+			if w.move_unit(h, h.goal_pos, dt, 0.5) or h.goal_pos.distance_to(t0.pos) > 4.0:
+				h.goal_pos = t0.pos + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(1.5, 3.5)
+		if f.type == "defend" and t0 != null and h.pos.distance_to(t0.pos) < 5.0:
+			f.presence[h.id] = f.presence.get(h.id, 0.0) + dt
 		return
 	match f.type:
 		"attack":
@@ -380,9 +460,28 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 				w.stats["hero_spending"] += Defs.TAVERN_PRICE
 			h.goal = "rest"
 			h.thought = "Resting at the %s." % b.display_name
+		"trade":
+			h.busy_timer = 2.0
+			var sold := w.wagon_sell(h)
+			var pick := w.wagon_pick(h)
+			if not pick.is_empty():
+				w.wagon_buy(h, pick)
+				h.thought = "Bought a %s at the wagon." % Hero.item_name(pick["item"])
+			elif sold > 0:
+				h.thought = "Put %d item%s up for sale at the wagon." % [sold, "" if sold == 1 else "s"]
+			else:
+				h.thought = "Browsed the wagon. Nothing doing."
 		"shop":
 			h.busy_timer = 3.0
 			var spent := 0
+			# The market stocks plain iron and steel. Buy steel if we can, iron if we must.
+			var want := _market_weapon(h)
+			if want != "":
+				var price: int = Defs.WEAPONS[want]["value"]
+				h.gold -= price
+				spent += price
+				h.bag.append(want)
+				h.equip_best()
 			if h.gear < Defs.GEAR_PRICES.size() and h.gold >= Defs.GEAR_PRICES[h.gear]:
 				spent += Defs.GEAR_PRICES[h.gear]
 				h.gold -= Defs.GEAR_PRICES[h.gear]
@@ -460,13 +559,142 @@ static func gain_xp(w: World, h: Hero, amount: int) -> void:
 		w.fx("level_up", h, {"level": h.level, "gains": gains})
 		h.hp = minf(h.max_hp, h.hp + h.max_hp * 0.25)
 		h.say(Chronicle.bark("level_up", {}, w.rng))
-		if h.level >= Defs.PROMOTION_LEVEL and not h.promoted:
-			var old := h.class_title()
-			h.promoted = true
-			h.recompute_stats()
-			h.hp = h.max_hp
-			h.say(Chronicle.bark("promoted", {}, w.rng), 3.0)
-			w.fx("promoted", h, {"title": h.class_title()})
-			w.chronicle("promoted", {"hero": h.full_name(), "old": old, "new": h.class_title()})
+		var grad: String = h.class_data().get("trainee", "")
+		if grad != "" and h.level >= Defs.GRADUATION_LEVEL:
+			_graduate(w, h, grad)
+		elif try_promote(w, h):
+			pass
 		elif h.level == 5:
 			w.chronicle("level_up", {"hero": h.full_name(), "level": h.level})
+
+## Trainees grow into a full class at GRADUATION_LEVEL.
+static func _graduate(w: World, h: Hero, cls: String) -> void:
+	var old := h.class_title()
+	h.type_id = cls
+	if not h.can_wield(h.weapon_item):
+		h.bag.append(h.weapon_item)
+		var allowed: Array = h.weapons_allowed()
+		h.weapon_item = "iron_" + str(allowed[0])
+		h.weapon_uses = Hero.max_uses(h.weapon_item)
+	h.recompute_stats()
+	h.equip_best()
+	h.hp = h.max_hp
+	h.say(Chronicle.bark("graduated", {}, w.rng), 3.0)
+	w.fx("promoted", h, {"title": h.class_title()})
+	w.chronicle("graduated", {"hero": h.full_name(), "old": old, "new": h.class_title()})
+
+## Uses a promotion item from the bag if the hero qualifies. Returns true if they promoted.
+static func try_promote(w: World, h: Hero) -> bool:
+	if h.promoted or h.level < Defs.PROMOTION_LEVEL or not h.class_data().has("promotion"):
+		return false
+	var use := ""
+	for it in h.bag:
+		if Defs.PROMO_ITEMS.has(it) and h.can_use_item(it):
+			# Prefer a class item over the universal seal.
+			if use == "" or use == "crown_seal":
+				use = it
+	if use == "":
+		return false
+	h.bag.erase(use)
+	var old := h.class_title()
+	h.promoted = true
+	h.recompute_stats()
+	h.equip_best()
+	h.hp = h.max_hp
+	w.stats["promotions"] += 1
+	h.say(Chronicle.bark("promoted", {}, w.rng), 3.0)
+	w.fx("promoted", h, {"title": h.class_title()})
+	w.chronicle("promoted", {"hero": h.full_name(), "old": old, "new": h.class_title(), "item": Hero.item_name(use)})
+	return true
+
+# ---------------------------------------------------------------- support classes
+
+## Healers and dancers: the hero most in need of their help nearby, or null.
+static func _support_target(w: World, h: Hero, max_dist: float) -> Hero:
+	var best: Hero = null
+	var best_need := 0.0
+	for o in w.heroes():
+		var other: Hero = o
+		if other == h or other.inside_id != 0:
+			continue
+		var d := h.pos.distance_to(other.pos)
+		if d > max_dist:
+			continue
+		var need := 0.0
+		if h.role() == "healer":
+			need = 1.0 - other.hp_ratio()
+			if need < 0.3:
+				continue
+		else:
+			need = maxf(other.fatigue / 100.0 - 0.4, 0.0) + maxf(0.5 - other.morale / 100.0, 0.0)
+			if need < 0.15 or other.has_meta("danced_at") and w.time - float(other.get_meta("danced_at")) < 30.0:
+				continue
+		need -= d / 80.0
+		if need > best_need:
+			best_need = need
+			best = other
+	return best
+
+## Heal or dance for an ally if in range. Returns true if it moved or acted.
+static func _support(w: World, h: Hero, ally: Hero, dt: float) -> void:
+	h.support_cd -= dt
+	if h.pos.distance_to(ally.pos) > h.attack_range:
+		w.move_unit(h, ally.pos, dt, h.attack_range * 0.8)
+		return
+	if h.support_cd > 0.0:
+		return
+	h.support_cd = h.cooldown
+	if h.role() == "healer":
+		if ally.hp_ratio() >= 0.95:
+			return
+		var amount := minf(h.heal_power, ally.max_hp - ally.hp)
+		ally.hp += amount
+		w._wear(h)
+		h.heals_done += 1
+		w.stats["heals"] += 1
+		w.fx("heal", ally, {"amount": int(round(amount))})
+		# Healing counts toward the bounty the patient is chasing.
+		var f: RewardFlag = w.flags.get(ally.flag_id)
+		if f != null and f.active and f.type == "attack":
+			var t := w.get_unit(f.target_id)
+			if t != null:
+				t.damage_by[h.id] = t.damage_by.get(h.id, 0.0) + amount * 0.6
+		w._change_relation(h.id, ally.id, 2.0)
+		if w.rng.randf() < 0.15:
+			h.say(Chronicle.bark("heal", {}, w.rng), 1.5)
+		gain_xp(w, h, Defs.HEAL_XP)
+	else:
+		ally.fatigue = maxf(0.0, ally.fatigue - 40.0)
+		ally.morale = minf(100.0, ally.morale + 20.0)
+		ally.set_meta("danced_at", w.time)
+		h.support_cd = 6.0
+		w.fx("dance", ally, {})
+		w._change_relation(h.id, ally.id, 3.0)
+		h.say(Chronicle.bark("dance", {}, w.rng), 2.0)
+		gain_xp(w, h, Defs.DANCE_XP)
+
+## What the market would sell this hero right now: steel if affordable, else iron, or "".
+static func _market_weapon(h: Hero) -> String:
+	if h.role() == "dancer":
+		return ""
+	var allowed: Array = h.weapons_allowed()
+	if allowed.is_empty():
+		return ""
+	var t: String = allowed[0]
+	if h.weapon_item != "":
+		t = Defs.WEAPONS[h.weapon_item]["type"]
+	var tier: String = Defs.WEAPONS.get(h.weapon_item, {}).get("tier", "")
+	var steel := "steel_" + t
+	var iron := "iron_" + t
+	var worn := h.weapon_item == "" or h.weapon_uses < 8
+	var steel_price: int = Defs.WEAPONS[steel]["value"]
+	var iron_price: int = Defs.WEAPONS[iron]["value"]
+	if worn:
+		if h.gold >= steel_price:
+			return steel
+		if h.gold >= iron_price:
+			return iron
+		return ""
+	if tier == "iron" and h.gold >= steel_price + Defs.POTION_PRICE:
+		return steel
+	return ""

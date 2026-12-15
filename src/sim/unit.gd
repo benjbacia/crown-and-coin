@@ -32,6 +32,13 @@ var damage_by: Dictionary = {}
 var last_attacker_id: int = 0
 var last_hit_time: float = -100.0
 
+## How this unit gets around: foot, fly, wade or climb (see World.move_unit).
+func move_type() -> String:
+	return "foot"
+
+func is_flying() -> bool:
+	return false
+
 func hp_ratio() -> float:
 	return clampf(hp / max_hp, 0.0, 1.0)
 

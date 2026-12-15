@@ -43,6 +43,7 @@ const ENTRIES := {
 	"promoted": [
 		"{hero} has been promoted from {old} to {new}. The new title came with a cape and no pay rise.",
 		"{hero} is now a {new}. They have started referring to their old self as 'that {old}'.",
+		"{hero} used a {item} and rose from {old} to {new}. They have been standing a little taller ever since.",
 	],
 	"deserted": [
 		"{hero} has left the kingdom, citing 'management'.",
@@ -78,6 +79,33 @@ const ENTRIES := {
 	"new_year": [
 		"A new year dawns over the kingdom. Most of it is still standing.",
 	],
+	"village_gift": [
+		"{hero} reached {village} first. The villagers pressed a {item} into their hands and a pie into their pack.",
+		"The people of {village} welcomed {hero} with cheers and a {item}. They had been saving it for someone heroic, and {hero} was available.",
+		"{hero} found {village}. The elders handed over a {item}, along with a long story about where it came from.",
+	],
+	"rare_find": [
+		"{hero} came home with the {item}, {source}. Everyone in the tavern wants to hold it.",
+		"Remarkable news: {hero} has the {item}, {source}. {hero} has mentioned this to everyone twice.",
+	],
+	"trade": [
+		"{buyer} bought the {item} from {seller} for {price} gold. Both are sure they got the better deal.",
+		"At the wagon, {seller} sold {buyer} the {item} for {price} gold, and threw in some advice nobody asked for.",
+	],
+	"gift": [
+		"{giver} gave the {item} to {hero}. 'It suits you better,' they said, and meant it.",
+		"{giver} handed {hero} the {item} without being asked. Friendship in this kingdom is real, and occasionally useful.",
+	],
+	"thief_pilfer": [
+		"While everyone else fought at the {lair}, {hero} found a further {gold} gold behind a loose stone. Remarkable timing.",
+	],
+	"graduated": [
+		"{hero} has finished training. The {old} is now a {new}, and has stopped asking where the practice dummies are.",
+		"{hero} graduated from {old} to {new}. The instructors are relieved, and so is the dummy.",
+	],
+	"legend_broke": [
+		"The {item} has broken in the hands of {hero}. Legends, it turns out, need sharpening too.",
+	],
 	"castle_lost": [
 		"The castle has fallen. History will be unkind, and so will the monsters.",
 	],
@@ -99,6 +127,11 @@ const BARKS := {
 	"crit": ["Critical!", "Right in the gap!", "Feel that?", "Clean hit!"],
 	"dodge": ["Missed me!", "Too slow!", "Hah!"],
 	"promoted": ["I've come into my own!", "A new title, finally.", "Kneel. No, wait, I kneel. You know what I mean."],
+	"heal": ["Hold still.", "There, good as new.", "Try not to need me again.", "Deep breath."],
+	"dance": ["Up you get!", "On your feet, hero!", "One more round in you yet!", "Watch this!"],
+	"graduated": ["I'm a real one now!", "Training's over!", "No more practice dummies!"],
+	"new_weapon": ["Look at this {item}!", "Finally, a proper weapon.", "Oh, I like this one."],
+	"weapon_broke": ["My {item}!", "Oh, come ON.", "That was my favourite {item}.", "Anyone got a spare?"],
 	"grieve": ["Not them...", "Rest easy, friend.", "This kingdom eats heroes."],
 }
 

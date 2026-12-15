@@ -21,7 +21,7 @@ func _build() -> void:
 	var have := {}
 	for b in w.buildings(false):
 		have[b.type_id] = true
-	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "guard_tower", "tavern"]:
+	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "temple", "archery_range", "trading_wagon", "guard_tower", "tavern", "mage_tower"]:
 		if have.has(t):
 			continue
 		if w.gold < Defs.BUILDINGS[t]["cost"] + 250 or (have.size() > 2 and w.heroes().size() < 2):
@@ -36,10 +36,20 @@ func _build() -> void:
 
 func _recruit() -> void:
 	for b in w.buildings():
-		if b.is_guild() and w.can_recruit(b) == "" and w.gold > 350:
-			var living = b.recruits.filter(func(id): return w.units.has(id) and w.units[id].alive)
-			if living.size() < 3:
-				w.recruit(b)
+		if not b.is_guild() or w.gold <= 350:
+			continue
+		var living: Array = b.recruits.filter(func(id): return w.units.has(id) and w.units[id].alive)
+		if living.size() >= 3:
+			continue
+		# Rotate through the classes a guild trains, but keep support heroes to one per guild.
+		var classes: Array = b.recruit_classes()
+		var cls: String = classes[living.size() % classes.size()]
+		if Defs.HERO_CLASSES[cls].get("role", "fighter") != "fighter":
+			var supports := living.filter(func(id): return w.units[id].role() != "fighter")
+			if not supports.is_empty():
+				continue
+		if w.can_recruit(b, cls) == "":
+			w.recruit(b, cls)
 
 func _bounties() -> void:
 	if w.active_flags().size() >= 3 or w.gold < 300:
