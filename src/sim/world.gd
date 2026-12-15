@@ -1,0 +1,1051 @@
+class_name World
+extends RefCounted
+## The whole simulation. Has no rendering code, so it can run headless and fast-forward in tests.
+## Positions are in tiles (floats). Call tick(dt) with small steps (0.1s works well).
+
+signal logged(text: String)
+
+const W := 72
+const H := 54
+const STEP := 0.1
+
+var rng := RandomNumberGenerator.new()
+var seed_value: int = 0
+var time: float = 0.0
+var gold: int = Defs.START_GOLD
+var tax_rate: float = Defs.DEFAULT_TAX
+var terrain := PackedByteArray()
+var explored := PackedByteArray()
+var astar := AStarGrid2D.new()
+var units: Dictionary = {}       # id -> Unit
+var flags: Dictionary = {}       # id -> RewardFlag
+var building_tiles: Dictionary = {}  # Vector2i -> building id
+var next_id: int = 1
+var castle_id: int = 0
+var log_entries: Array = []      # [{day:int, text:String}]
+var game_over: bool = false
+var last_day: int = 0
+var fog_timer: float = 0.0
+var was_night: bool = true
+var announced_pairs: Dictionary = {}
+var stats := {
+	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
+	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
+}
+
+# ---------------------------------------------------------------- setup
+
+func setup(p_seed: int) -> void:
+	seed_value = p_seed
+	rng.seed = p_seed
+	_generate_terrain()
+	_build_astar()
+	explored.resize(W * H)
+	explored.fill(0)
+	var c := Vector2i(W / 2 - 1, H / 2 - 1)
+	var castle := add_building("castle", c, true)
+	castle_id = castle.id
+	var names := Names.VILLAGES.duplicate()
+	for i in 2:
+		var spot := find_spot(castle.pos, 9.0, 14.0, 2)
+		var v := add_building("village", spot, true)
+		v.display_name = names.pop_at(rng.randi() % names.size())
+	var lair_types: Array = Defs.LAIRS.keys()
+	lair_types.shuffle()
+	lair_types = lair_types.slice(0, 3)
+	var base_angle := rng.randf() * TAU
+	for i in lair_types.size():
+		var spot := find_spot(castle.pos, 18.0, 27.0, 2, base_angle + i * TAU / 3.0)
+		add_lair(lair_types[i], spot)
+	reveal(castle.pos, 10.0)
+	last_day = 1
+	chronicle("reign_begins", {})
+
+func _generate_terrain() -> void:
+	terrain.resize(W * H)
+	var height := FastNoiseLite.new()
+	height.seed = seed_value
+	height.frequency = 0.055
+	var woods := FastNoiseLite.new()
+	woods.seed = seed_value + 7
+	woods.frequency = 0.09
+	var centre := Vector2(W / 2.0, H / 2.0)
+	for y in H:
+		for x in W:
+			var h := height.get_noise_2d(x, y)
+			var edge := minf(minf(x, W - 1 - x), minf(y, H - 1 - y))
+			if edge < 3:
+				h += (3 - edge) * 0.25
+			var t := Defs.TERRAIN_GRASS
+			if Vector2(x, y).distance_to(centre) < 8.0:
+				t = Defs.TERRAIN_GRASS
+			elif h < -0.38:
+				t = Defs.TERRAIN_WATER
+			elif h > 0.42:
+				t = Defs.TERRAIN_MOUNTAIN
+			elif woods.get_noise_2d(x, y) > 0.18:
+				t = Defs.TERRAIN_FOREST
+			terrain[y * W + x] = t
+
+func _build_astar() -> void:
+	astar.region = Rect2i(0, 0, W, H)
+	astar.cell_size = Vector2(1, 1)
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.update()
+	for y in H:
+		for x in W:
+			var t := terrain_at(Vector2i(x, y))
+			if t == Defs.TERRAIN_WATER or t == Defs.TERRAIN_MOUNTAIN:
+				astar.set_point_solid(Vector2i(x, y), true)
+			elif t == Defs.TERRAIN_FOREST:
+				astar.set_point_weight_scale(Vector2i(x, y), 1.6)
+
+# ---------------------------------------------------------------- queries
+
+func terrain_at(t: Vector2i) -> int:
+	if t.x < 0 or t.y < 0 or t.x >= W or t.y >= H:
+		return Defs.TERRAIN_MOUNTAIN
+	return terrain[t.y * W + t.x]
+
+func passable(t: Vector2i) -> bool:
+	var k := terrain_at(t)
+	return k == Defs.TERRAIN_GRASS or k == Defs.TERRAIN_FOREST
+
+func is_explored(t: Vector2i) -> bool:
+	if t.x < 0 or t.y < 0 or t.x >= W or t.y >= H:
+		return false
+	return explored[t.y * W + t.x] == 1
+
+func explored_fraction() -> float:
+	var n := 0
+	for v in explored:
+		n += v
+	return float(n) / float(W * H)
+
+func day() -> float:
+	return time / Defs.DAY_LENGTH + 1.0
+
+func day_number() -> int:
+	return int(floor(day()))
+
+func time_of_day() -> float:
+	return fmod(time / Defs.DAY_LENGTH, 1.0)
+
+func is_night() -> bool:
+	var t := time_of_day()
+	return t > 0.75 or t < 0.12
+
+func get_unit(id: int) -> Unit:
+	return units.get(id)
+
+func castle() -> Building:
+	return units.get(castle_id)
+
+func heroes() -> Array:
+	return units.values().filter(func(u): return u is Hero and u.alive)
+
+func monsters() -> Array:
+	return units.values().filter(func(u): return u is Monster and u.alive)
+
+func lairs() -> Array:
+	return units.values().filter(func(u): return u is Lair and u.alive)
+
+func buildings(only_built := true) -> Array:
+	return units.values().filter(func(u): return u is Building and u.alive and (u.built or not only_built))
+
+func buildings_of(type_id: String) -> Array:
+	return buildings().filter(func(b): return b.type_id == type_id)
+
+func active_flags() -> Array:
+	return flags.values().filter(func(f): return f.active)
+
+func nearest(from: Vector2, list: Array, max_dist := INF) -> Unit:
+	var best: Unit = null
+	var best_d := max_dist
+	for u in list:
+		var d: float = from.distance_to(u.pos)
+		if d < best_d:
+			best_d = d
+			best = u
+	return best
+
+func unit_at(p: Vector2, max_dist := 1.0) -> Unit:
+	var best: Unit = null
+	var best_d := max_dist
+	for u in units.values():
+		if not u.alive:
+			continue
+		if u is Hero and u.inside_id != 0:
+			continue
+		var d: float = p.distance_to(u.pos) - u.radius
+		if d < best_d:
+			best_d = d
+			best = u
+	return best
+
+## Rough threat around a position, relative to a hero's own strength. 1.0 = an even fight.
+func estimate_danger(p: Vector2, hero: Hero) -> float:
+	var threat := 0.0
+	for m in monsters():
+		if not is_explored(Vector2i(m.pos)):
+			continue
+		var d: float = m.pos.distance_to(p)
+		if d < 7.0:
+			threat += (m.atk / m.cooldown) * m.max_hp / 100.0 * (1.0 - 0.3 * Defs.triangle(hero.weapon, m.weapon))
+	for l in lairs():
+		if l.pos.distance_to(p) < 6.0:
+			threat += 3.0 * l.level
+	return threat / maxf(hero.power(), 1.0)
+
+func find_spot(near: Vector2, min_d: float, max_d: float, size: int, angle := -1.0) -> Vector2i:
+	for attempt in 400:
+		var a := angle + rng.randf_range(-0.5, 0.5) if angle >= 0.0 else rng.randf() * TAU
+		var d := rng.randf_range(min_d, max_d + attempt * 0.02)
+		var p := near + Vector2.from_angle(a) * d
+		var t := Vector2i(p) - Vector2i(size / 2, size / 2)
+		if _footprint_free(t, size, 1) and _reachable(Vector2i(near), t):
+			return t
+	push_warning("find_spot fell back to centre")
+	return Vector2i(near)
+
+func _footprint_free(t: Vector2i, size: int, margin: int) -> bool:
+	for y in range(t.y - margin, t.y + size + margin):
+		for x in range(t.x - margin, t.x + size + margin):
+			var c := Vector2i(x, y)
+			if x < 2 or y < 2 or x >= W - 2 or y >= H - 2:
+				return false
+			if not passable(c) or building_tiles.has(c):
+				return false
+	return true
+
+func _reachable(a: Vector2i, b: Vector2i) -> bool:
+	var from := nearest_passable(a)
+	var to := nearest_passable(b)
+	return not astar.get_id_path(from, to).is_empty()
+
+func nearest_passable(t: Vector2i) -> Vector2i:
+	t = Vector2i(clampi(t.x, 0, W - 1), clampi(t.y, 0, H - 1))
+	if passable(t):
+		return t
+	for r in range(1, 8):
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				var c := t + Vector2i(x, y)
+				if passable(c):
+					return c
+	return t
+
+## A random explored-but-near-the-fog tile, for heroes who like to wander.
+func random_frontier(from: Vector2, radius := 22.0) -> Vector2:
+	for i in 60:
+		var p := from + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(5.0, radius)
+		var t := Vector2i(p)
+		if not passable(t) or is_explored(t):
+			continue
+		# want an unexplored tile next to explored land
+		for n in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(3, 0), Vector2i(-3, 0), Vector2i(0, 3), Vector2i(0, -3)]:
+			if is_explored(t + n):
+				return Vector2(t) + Vector2(0.5, 0.5)
+	return Vector2(-1, -1)
+
+# ---------------------------------------------------------------- creation
+
+func _new_id() -> int:
+	next_id += 1
+	return next_id
+
+func add_building(type_id: String, tile: Vector2i, built: bool) -> Building:
+	var d: Dictionary = Defs.BUILDINGS[type_id]
+	var b := Building.new()
+	b.id = _new_id()
+	b.kind = "building"
+	b.type_id = type_id
+	b.display_name = d["name"]
+	b.size = d["size"]
+	b.tile = tile
+	b.pos = Vector2(tile) + Vector2(b.size, b.size) / 2.0
+	b.radius = b.size * 0.5
+	b.max_hp = d["hp"]
+	b.built = built
+	b.build_progress = 1.0 if built else 0.0
+	b.hp = b.max_hp if built else b.max_hp * 0.1
+	b.atk = d.get("atk", 0)
+	b.attack_range = d.get("range", 0.0)
+	b.cooldown = d.get("cooldown", 1.0)
+	b.def = 3
+	b.weapon = d.get("weapon", "")
+	b.acc = d.get("acc", 80)
+	units[b.id] = b
+	for y in b.size:
+		for x in b.size:
+			building_tiles[tile + Vector2i(x, y)] = b.id
+	return b
+
+func add_lair(type_id: String, tile: Vector2i) -> Lair:
+	var d: Dictionary = Defs.LAIRS[type_id]
+	var l := Lair.new()
+	l.id = _new_id()
+	l.kind = "lair"
+	l.type_id = type_id
+	l.display_name = d["name"]
+	l.pos = Vector2(tile) + Vector2(1, 1)
+	l.radius = 1.0
+	l.max_hp = d["hp"]
+	l.hp = l.max_hp
+	l.def = d["def"]
+	l.spawn_timer = d["spawn_every"] * 0.5
+	units[l.id] = l
+	for y in 2:
+		for x in 2:
+			building_tiles[tile + Vector2i(x, y)] = l.id
+	return l
+
+func spawn_monster(lair: Lair) -> Monster:
+	var d: Dictionary = Defs.MONSTERS[lair.def_data()["monster"]]
+	var m := Monster.new()
+	m.id = _new_id()
+	m.kind = "monster"
+	m.type_id = lair.def_data()["monster"]
+	m.display_name = d["name"]
+	m.lair_id = lair.id
+	m.level = lair.level
+	var mult := 1.0 + 0.15 * (lair.level - 1)
+	m.max_hp = d["hp"] * mult
+	m.hp = m.max_hp
+	m.atk = d["atk"] * mult
+	m.def = d["def"]
+	m.speed = d["speed"]
+	m.attack_range = d["range"]
+	m.cooldown = d["cooldown"]
+	m.weapon = d["weapon"]
+	m.acc = d["acc"]
+	m.dodge = d["dodge"]
+	m.crit = d["crit"]
+	m.xp_value = int(d["xp"] * mult)
+	m.gold_value = int(d["gold"] * mult)
+	m.radius = 0.35
+	m.pos = Vector2(nearest_passable(Vector2i(lair.pos + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2))))) + Vector2(0.5, 0.5)
+	m.wander_to = m.pos
+	units[m.id] = m
+	lair.spawned.append(m.id)
+	return m
+
+## Returns "" on success or a reason the building can't go there.
+func can_place_building(type_id: String, tile: Vector2i) -> String:
+	var d: Dictionary = Defs.BUILDINGS[type_id]
+	if gold < d["cost"]:
+		return "Not enough gold."
+	var size: int = d["size"]
+	for y in size:
+		for x in size:
+			var c := tile + Vector2i(x, y)
+			if not is_explored(c):
+				return "Can't build in unexplored land."
+	if not _footprint_free(tile, size, 0):
+		return "Something is in the way."
+	var centre := Vector2(tile) + Vector2(size, size) / 2.0
+	if centre.distance_to(castle().pos) > 15.0:
+		return "Too far from the castle."
+	return ""
+
+func place_building(type_id: String, tile: Vector2i) -> Building:
+	if can_place_building(type_id, tile) != "":
+		return null
+	gold -= Defs.BUILDINGS[type_id]["cost"]
+	return add_building(type_id, tile, false)
+
+func can_recruit(guild: Building) -> String:
+	if not guild.alive or not guild.built or not guild.is_guild():
+		return "Not a finished guild."
+	var cls: String = guild.def_data()["recruits"]
+	if gold < Defs.HERO_CLASSES[cls]["cost"]:
+		return "Not enough gold."
+	var living := guild.recruits.filter(func(id): return units.has(id) and units[id].alive)
+	if living.size() >= Defs.MAX_HEROES_PER_GUILD:
+		return "This guild is full."
+	return ""
+
+func recruit(guild: Building) -> Hero:
+	if can_recruit(guild) != "":
+		return null
+	var cls: String = guild.def_data()["recruits"]
+	gold -= Defs.HERO_CLASSES[cls]["cost"]
+	var h := Hero.new()
+	h.id = _new_id()
+	h.kind = "hero"
+	h.type_id = cls
+	h.display_name = Names.hero_name(rng)
+	h.guild_id = guild.id
+	h.recruited_day = day()
+	h.radius = 0.35
+	h.traits = _roll_traits(cls)
+	h.max_hp = 1.0
+	h.hp = 1.0
+	h.recompute_stats()
+	h.hp = h.max_hp
+	h.pos = guild.pos + Vector2(0, guild.size * 0.5 + 0.3)
+	h.last_pos = h.pos
+	h.loyalty = 70.0 if h.has_trait("loyal") else 60.0
+	h.think_timer = rng.randf() * 0.5
+	units[h.id] = h
+	guild.recruits.append(h.id)
+	stats["recruits"] += 1
+	chronicle("recruit", {"hero": h.display_name, "class": h.class_data()["name"]})
+	return h
+
+func _roll_traits(cls: String) -> Array[String]:
+	var out: Array[String] = []
+	var bias: Array = Defs.HERO_CLASSES[cls]["trait_bias"]
+	var pool: Array = Defs.TRAITS.keys()
+	var count := 2 if rng.randf() < 0.7 else 3
+	while out.size() < count:
+		var t: String = bias[rng.randi() % bias.size()] if rng.randf() < 0.45 else pool[rng.randi() % pool.size()]
+		if out.has(t):
+			continue
+		var clash := false
+		for pair in Defs.OPPOSED_TRAITS:
+			if pair.has(t) and (out.has(pair[0]) or out.has(pair[1])):
+				clash = true
+		if not clash:
+			out.append(t)
+	return out
+
+# ---------------------------------------------------------------- flags
+
+## Returns "" if a flag of this type can go on this target.
+func can_place_flag(type: String, target: Unit, at: Vector2, reward: int) -> String:
+	if gold < reward:
+		return "Not enough gold."
+	match type:
+		"attack":
+			if target == null or not (target is Monster or target is Lair):
+				return "Attack flags go on monsters or lairs."
+		"defend":
+			if target == null or not (target is Building):
+				return "Defend flags go on your buildings."
+		"escort":
+			if target == null or not (target is Building) or target.type_id != "village":
+				return "Escort flags go on a village (the caravan's destination)."
+		"explore":
+			if is_explored(Vector2i(at)) and explored_around(at, 3) > 0.9:
+				return "That area is already explored."
+	return ""
+
+func explored_around(p: Vector2, r: int) -> float:
+	var n := 0
+	var total := 0
+	for y in range(-r, r + 1):
+		for x in range(-r, r + 1):
+			total += 1
+			if is_explored(Vector2i(p) + Vector2i(x, y)):
+				n += 1
+	return float(n) / total
+
+func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1) -> RewardFlag:
+	if reward < 0:
+		reward = Defs.FLAG_TYPES[type]["default_reward"]
+	if can_place_flag(type, target, at, reward) != "":
+		return null
+	gold -= reward
+	var f := RewardFlag.new()
+	f.id = _new_id()
+	f.type = type
+	f.reward = reward
+	f.created_day = day()
+	if target != null:
+		f.target_id = target.id
+		f.tile = target.pos
+	else:
+		f.tile = at
+	if type == "defend":
+		f.expires_day = day() + Defs.FLAG_TYPES["defend"]["days"]
+	if type == "escort":
+		var c := Caravan.new()
+		c.id = _new_id()
+		c.kind = "caravan"
+		c.display_name = "Caravan"
+		c.max_hp = 140
+		c.hp = c.max_hp
+		c.def = 2
+		c.speed = 1.6
+		c.radius = 0.45
+		c.pos = castle().pos + Vector2(0, 2.2)
+		c.flag_id = f.id
+		c.dest_id = target.id
+		units[c.id] = c
+		f.caravan_id = c.id
+	flags[f.id] = f
+	stats["flags_placed"] += 1
+	return f
+
+func raise_flag(f: RewardFlag, amount: int) -> bool:
+	if not f.active or gold < amount:
+		return false
+	gold -= amount
+	f.reward += amount
+	return true
+
+## Cancelling never refunds: the crown's word is its bond.
+func cancel_flag(f: RewardFlag) -> void:
+	_close_flag(f)
+	if f.caravan_id != 0 and units.has(f.caravan_id):
+		units.erase(f.caravan_id)
+
+func _close_flag(f: RewardFlag) -> void:
+	f.active = false
+	for hid in f.assigned:
+		var h: Hero = units.get(hid)
+		if h != null and h.flag_id == f.id:
+			h.flag_id = 0
+			h.goal = "idle"
+			h.think_timer = 0.0
+	f.assigned.clear()
+
+## Pays a flag's reward split by weight (hero id -> weight). Refunds if nobody earned it.
+func _pay_flag(f: RewardFlag, weights: Dictionary) -> void:
+	var total := 0.0
+	var payees := {}
+	for hid in weights:
+		var h: Hero = units.get(hid)
+		if h != null and h.alive and weights[hid] > 0.0:
+			payees[hid] = weights[hid]
+			total += weights[hid]
+	if total <= 0.0:
+		gold += f.reward
+		_close_flag(f)
+		return
+	var names: Array[String] = []
+	for hid in payees:
+		var h: Hero = units[hid]
+		var share := int(round(f.reward * payees[hid] / total))
+		h.gold += share
+		h.gold_earned += share
+		h.bounties_won += 1
+		h.loyalty = minf(100.0, h.loyalty + 3.0)
+		h.morale = minf(100.0, h.morale + 6.0)
+		names.append(h.display_name)
+		_check_titles(h)
+	# Assigned heroes who got next to nothing resent whoever took the most.
+	if f.type == "attack" and payees.size() >= 1:
+		var top_id: int = payees.keys()[0]
+		for hid in payees:
+			if payees[hid] > payees[top_id]:
+				top_id = hid
+		for hid in f.assigned:
+			if hid != top_id and units.has(hid) and units[hid].alive and payees.get(hid, 0.0) < total * 0.2:
+				_change_relation(hid, top_id, -18.0)
+	stats["bounties_paid"] += 1
+	stats["gold_paid"] += f.reward
+	if f.type == "attack":
+		chronicle("bounty_paid", {"heroes": _join(names), "reward": f.reward, "flag": f.label(self)})
+	_close_flag(f)
+
+# ---------------------------------------------------------------- main loop
+
+func tick(dt: float) -> void:
+	if game_over:
+		return
+	time += dt
+	var dn := day_number()
+	if dn != last_day:
+		last_day = dn
+		_new_day()
+	var night := is_night()
+	if night and not was_night:
+		_start_raids()
+	elif not night and was_night:
+		for m in monsters():
+			m.raiding = false
+	was_night = night
+
+	for u in units.values():
+		if not u.alive:
+			continue
+		u.cd_timer -= dt
+		if u is Hero:
+			HeroAI.update(self, u, dt)
+		elif u is Monster:
+			_update_monster(u, dt)
+		elif u is Building:
+			_update_building(u, dt)
+		elif u is Lair:
+			_update_lair(u, dt)
+		elif u is Caravan:
+			_update_caravan(u, dt)
+	_update_flags(dt)
+	fog_timer -= dt
+	if fog_timer <= 0.0:
+		fog_timer = 0.5
+		_update_fog()
+	_cleanup()
+
+func run_for(seconds: float) -> void:
+	var t := 0.0
+	while t < seconds and not game_over:
+		tick(STEP)
+		t += STEP
+
+func _new_day() -> void:
+	var income := Defs.CASTLE_INCOME
+	for v in buildings_of("village"):
+		var b: Building = v
+		b.prosperity = minf(2.0, b.prosperity + 0.05)
+		b.remove_meta("raided_day")
+		income += int(Defs.VILLAGE_INCOME * b.prosperity * (tax_rate / 0.25))
+	gold += income
+	for h in heroes():
+		var hero: Hero = h
+		var tax_pain := maxf(0.0, tax_rate - 0.2) * 15.0
+		if hero.has_trait("loyal"):
+			tax_pain *= 0.5
+		hero.loyalty -= tax_pain
+		if active_flags().is_empty():
+			hero.loyalty -= 1.0
+		hero.loyalty = clampf(hero.loyalty, 0.0, 100.0)
+		if hero.loyalty < 10.0 and rng.randf() < 0.5:
+			_desert(hero)
+	for l in lairs():
+		var lair: Lair = l
+		# Lairs only grow once the kingdom knows about them: it's ignoring them that's the sin.
+		if is_explored(Vector2i(lair.pos)):
+			lair.age_days += 1.0
+		if lair.level < Defs.LAIR_MAX_LEVEL and lair.age_days >= Defs.LAIR_GROWTH_DAYS * lair.level:
+			lair.level += 1
+			lair.max_hp = lair.def_data()["hp"] * (1.0 + 0.4 * (lair.level - 1))
+			lair.hp = minf(lair.max_hp, lair.hp + lair.max_hp * 0.3)
+			if is_explored(Vector2i(lair.pos)):
+				chronicle("lair_grew", {"lair": lair.display_name})
+	if day_number() % 28 == 1:
+		chronicle("new_year", {})
+	# The wilds refill: a cleared region doesn't stay empty for long.
+	if lairs().size() < 3 and day_number() % 3 == 0:
+		_spawn_new_lair()
+
+func _spawn_new_lair() -> void:
+	var types := Defs.LAIRS.keys()
+	var type_id: String = types[rng.randi() % types.size()]
+	var spot := find_spot(castle().pos, 16.0, 30.0, 2)
+	if Vector2(spot).distance_to(castle().pos) < 12.0:
+		return
+	var l := add_lair(type_id, spot)
+	if is_explored(spot):
+		chronicle("lair_appeared", {"lair": l.display_name})
+
+func _desert(h: Hero) -> void:
+	chronicle("deserted", {"hero": h.full_name()})
+	stats["desertions"] += 1
+	_remove_hero_from_flags(h)
+	h.alive = false
+
+func _start_raids() -> void:
+	for l in lairs():
+		var lair: Lair = l
+		if lair.level < 2 or rng.randf() > 0.15 + 0.1 * lair.level:
+			continue
+		var raiders := 0
+		for mid in lair.spawned:
+			var m: Monster = units.get(mid)
+			if m != null and m.alive and raiders < lair.level - 1:
+				m.raiding = true
+				raiders += 1
+
+# ---------------------------------------------------------------- movement & combat
+
+## Moves a unit toward dest along an A* path. Returns true when it has arrived.
+func move_unit(u: Unit, dest: Vector2, dt: float, arrive_dist := 0.35) -> bool:
+	if u.pos.distance_to(dest) <= arrive_dist:
+		u.path.clear()
+		return true
+	var goal_tile := Vector2i(dest)
+	u.repath_timer -= dt
+	if goal_tile != u.path_goal and (u.repath_timer <= 0.0 or u.path.is_empty()):
+		var from := nearest_passable(Vector2i(u.pos))
+		var to := nearest_passable(goal_tile)
+		u.path = astar.get_id_path(from, to)
+		if not u.path.is_empty():
+			u.path.remove_at(0)
+		u.path_goal = goal_tile
+		u.repath_timer = 0.6
+	var step := u.speed * dt
+	if terrain_at(Vector2i(u.pos)) == Defs.TERRAIN_FOREST:
+		step *= 0.45 if (u is Hero and u.is_mounted()) else 0.65
+	var next := dest
+	if u.path.size() > 1:
+		next = Vector2(u.path[0]) + Vector2(0.5, 0.5)
+		if u.pos.distance_to(next) < 0.2:
+			u.path.remove_at(0)
+			next = Vector2(u.path[0]) + Vector2(0.5, 0.5) if u.path.size() > 1 else dest
+	elif u.path.size() == 1:
+		u.path.clear()
+	u.pos = u.pos.move_toward(next, step)
+	return u.pos.distance_to(dest) <= arrive_dist
+
+func in_range(a: Unit, b: Unit) -> bool:
+	return a.pos.distance_to(b.pos) <= a.attack_range + b.radius
+
+## Moves toward a target and attacks it when in range.
+func engage(a: Unit, target: Unit, dt: float) -> void:
+	if in_range(a, target):
+		a.path.clear()
+		if a.cd_timer <= 0.0:
+			a.cd_timer = a.cooldown
+			strike(a, target, a.atk)
+	else:
+		var stand := target.pos + (a.pos - target.pos).normalized() * (target.radius + a.attack_range * 0.8)
+		move_unit(a, stand, dt, 0.2)
+
+func strike(a: Unit, target: Unit, amount: float) -> void:
+	if not target.alive:
+		return
+	var tri := Defs.triangle(a.weapon, target.weapon)
+	target.last_attacker_id = a.id
+	# Hit roll: accuracy minus dodge, nudged by the weapon triangle. Buildings and lairs can't dodge.
+	if not (target is Building or target is Lair):
+		var hit := clampf(a.acc - target.dodge + tri * Defs.TRIANGLE_HIT, 5.0, 99.0)
+		if rng.randf() * 100.0 >= hit:
+			if target is Hero and rng.randf() < 0.1:
+				target.say(Chronicle.bark("dodge", {}, rng), 1.5)
+			return
+	var dmg := maxf(1.0, amount * (1.0 + tri * Defs.TRIANGLE_DAMAGE) - target.def * 0.5) * rng.randf_range(0.85, 1.15)
+	if a.crit > 0.0 and rng.randf() * 100.0 < a.crit:
+		dmg *= Defs.CRIT_MULT
+		if a is Hero:
+			a.say(Chronicle.bark("crit", {}, rng), 1.5)
+	target.hp -= dmg
+	target.last_attacker_id = a.id
+	target.last_hit_time = time
+	if a is Hero:
+		target.damage_by[a.id] = target.damage_by.get(a.id, 0.0) + dmg
+	if target is Hero:
+		HeroAI.on_hurt(self, target)
+	if target.hp <= 0.0:
+		_kill(target, a)
+
+func _kill(target: Unit, killer: Unit) -> void:
+	target.alive = false
+	target.hp = 0.0
+	if target is Monster:
+		_on_monster_killed(target, killer)
+	elif target is Lair:
+		_on_lair_destroyed(target)
+	elif target is Hero:
+		_on_hero_killed(target, killer)
+	elif target is Building:
+		_on_building_destroyed(target, killer)
+	elif target is Caravan:
+		var f: RewardFlag = flags.get(target.flag_id)
+		if f != null and f.active:
+			gold += f.reward
+			var v := get_unit(target.dest_id)
+			chronicle("escort_failed", {"village": v.display_name if v else "the village"})
+			_close_flag(f)
+	for f in active_flags():
+		if f.target_id == target.id and f.type == "attack":
+			_pay_flag(f, target.damage_by)
+		elif f.target_id == target.id and f.type == "defend":
+			_finish_defend(f)
+
+## Splits loot and xp among heroes by damage dealt; the crown taxes the loot.
+func _share_spoils(target: Unit, gold_amount: int, xp_amount: int) -> Array[Hero]:
+	var total := 0.0
+	for hid in target.damage_by:
+		total += target.damage_by[hid]
+	var out: Array[Hero] = []
+	if total <= 0.0:
+		return out
+	for hid in target.damage_by:
+		var h: Hero = units.get(hid)
+		if h == null or not h.alive:
+			continue
+		var w: float = target.damage_by[hid] / total
+		var g := int(round(gold_amount * w))
+		var crown := int(round(g * tax_rate))
+		gold += crown
+		h.gold += g - crown
+		h.gold_earned += g - crown
+		HeroAI.gain_xp(self, h, int(ceil(xp_amount * (0.5 + 0.5 * w))))
+		out.append(h)
+	for i in out.size():
+		for j in range(i + 1, out.size()):
+			_change_relation(out[i].id, out[j].id, 7.0)
+	return out
+
+func _on_monster_killed(m: Monster, killer: Unit) -> void:
+	stats["monster_kills"] += 1
+	var lair: Lair = units.get(m.lair_id)
+	if lair != null:
+		lair.spawned.erase(m.id)
+	_share_spoils(m, m.gold_value, m.xp_value)
+	if killer is Hero:
+		killer.kills += 1
+		killer.morale = minf(100.0, killer.morale + 3.0)
+		if rng.randf() < 0.3:
+			killer.say(Chronicle.bark("kill", {}, rng))
+		_check_titles(killer)
+
+func _on_lair_destroyed(l: Lair) -> void:
+	stats["lairs_cleared"] += 1
+	var heroes_in := _share_spoils(l, 120 * l.level, 60 * l.level)
+	var names: Array[String] = []
+	for h in heroes_in:
+		h.lairs_cleared += 1
+		if h.title == "":
+			match l.type_id:
+				"goblin_camp": _give_title(h, "Goblinbane")
+				"wolf_den": _give_title(h, "Wolfsbane")
+				"old_crypt": _give_title(h, "the Gravekeeper")
+				"outlaw_hideout": _give_title(h, "the Sheriff")
+		names.append(h.display_name)
+	chronicle("lair_cleared", {"lair": l.display_name, "heroes": _join(names) if names.size() > 0 else "the castle guard"})
+	for mid in l.spawned:
+		var m: Monster = units.get(mid)
+		if m != null:
+			m.lair_id = 0
+	for t in building_tiles.keys():
+		if building_tiles[t] == l.id:
+			building_tiles.erase(t)
+
+func _on_hero_killed(h: Hero, killer: Unit) -> void:
+	stats["hero_deaths"] += 1
+	chronicle("hero_died", {"hero": h.full_name(), "killer": killer.display_name if killer else "misfortune"})
+	_remove_hero_from_flags(h)
+	for o in heroes():
+		var other: Hero = o
+		if other.relation(h.id) > 30.0:
+			other.morale = maxf(0.0, other.morale - 30.0)
+			other.say(Chronicle.bark("grieve", {}, rng), 4.0)
+			other.loyalty -= 5.0
+
+func _on_building_destroyed(b: Building, killer: Unit) -> void:
+	stats["buildings_lost"] += 1
+	for t in building_tiles.keys():
+		if building_tiles[t] == b.id:
+			building_tiles.erase(t)
+	if b.id == castle_id:
+		chronicle("castle_lost", {})
+		game_over = true
+		return
+	chronicle("building_lost", {"building": b.display_name})
+	for hid in units:
+		var u: Unit = units[hid]
+		if u is Hero and u.inside_id == b.id:
+			u.inside_id = 0
+
+func _remove_hero_from_flags(h: Hero) -> void:
+	for f in active_flags():
+		f.assigned.erase(h.id)
+	h.flag_id = 0
+
+func _change_relation(a_id: int, b_id: int, amount: float) -> void:
+	var a: Hero = units.get(a_id)
+	var b: Hero = units.get(b_id)
+	if a == null or b == null:
+		return
+	var before := a.relation(b_id)
+	a.change_relation(b_id, amount)
+	b.change_relation(a_id, amount)
+	var key := "%d-%d" % [mini(a_id, b_id), maxi(a_id, b_id)]
+	var after := a.relation(b_id)
+	if before < 50.0 and after >= 50.0 and not announced_pairs.has(key + "f"):
+		announced_pairs[key + "f"] = true
+		chronicle("friendship", {"a": a.display_name, "b": b.display_name})
+	elif before > -40.0 and after <= -40.0 and not announced_pairs.has(key + "r"):
+		announced_pairs[key + "r"] = true
+		chronicle("rivalry", {"a": a.display_name, "b": b.display_name})
+
+func _check_titles(h: Hero) -> void:
+	if h.title != "":
+		return
+	if h.near_deaths >= 3:
+		_give_title(h, "the Twice-Buried")
+	elif h.kills >= 25:
+		_give_title(h, "the Butcher")
+	elif h.gold_earned >= 1000:
+		_give_title(h, "the Well-Paid")
+
+func _give_title(h: Hero, title: String) -> void:
+	h.title = title
+	chronicle("title", {"hero": h.display_name, "name": h.display_name, "title": title})
+
+# ---------------------------------------------------------------- per-unit updates
+
+func _update_building(b: Building, dt: float) -> void:
+	if not b.built:
+		b.build_progress += dt / float(b.def_data()["build_time"])
+		b.hp = minf(b.max_hp, b.hp + b.max_hp * dt / float(b.def_data()["build_time"]))
+		if b.build_progress >= 1.0:
+			b.build_progress = 1.0
+			b.built = true
+			chronicle("built", {"building": b.display_name})
+		return
+	if time - b.last_hit_time > 10.0:
+		b.hp = minf(b.max_hp, b.hp + dt * 2.0)
+	if b.atk > 0 and b.cd_timer <= 0.0:
+		var target := nearest(b.pos, monsters(), b.attack_range + 0.5)
+		if target != null:
+			b.cd_timer = b.cooldown
+			strike(b, target, b.atk)
+
+func _update_lair(l: Lair, dt: float) -> void:
+	l.spawned = l.spawned.filter(func(id): return units.has(id) and units[id].alive)
+	l.spawn_timer += dt
+	var every: float = l.def_data()["spawn_every"] / (1.0 + 0.15 * (l.level - 1))
+	if l.spawn_timer >= every:
+		l.spawn_timer = 0.0
+		if l.spawned.size() < l.max_monsters():
+			spawn_monster(l)
+	if time - l.last_hit_time > 15.0:
+		l.hp = minf(l.max_hp, l.hp + dt * 1.0)
+
+func _kingdom_targets() -> Array:
+	return units.values().filter(func(u): return u.alive and (
+		(u is Hero and u.inside_id == 0) or u is Caravan or (u is Building and u.type_id != "")))
+
+func _update_monster(m: Monster, dt: float) -> void:
+	var home := get_unit(m.lair_id)
+	var home_pos: Vector2 = home.pos if home != null else m.wander_to
+	m.think_timer -= dt
+	if m.think_timer <= 0.0:
+		m.think_timer = 0.5
+		var aggro := 7.0 if is_night() else 5.0
+		var target: Unit = null
+		# Fight back against whoever hit us recently.
+		var attacker := get_unit(m.last_attacker_id)
+		if attacker != null and attacker.alive and time - m.last_hit_time < 4.0 and not (attacker is Hero and attacker.inside_id != 0):
+			target = attacker
+		if target == null:
+			var candidates := units.values().filter(func(u): return u.alive and (
+				(u is Hero and u.inside_id == 0) or u is Caravan))
+			target = nearest(m.pos, candidates, aggro)
+		if target == null and m.raiding:
+			var bs := buildings(false)
+			var villages := bs.filter(func(b): return b.type_id == "village")
+			target = nearest(home_pos, villages if not villages.is_empty() else bs)
+		if target == null and home != null and m.pos.distance_to(home_pos) < 3.0:
+			target = null
+		# Leash: don't chase forever unless raiding.
+		if target != null and not m.raiding and home != null and target.pos.distance_to(home_pos) > 14.0:
+			target = null
+		m.target_id = target.id if target != null else 0
+		if target == null and m.pos.distance_to(m.wander_to) < 0.5 and rng.randf() < 0.3:
+			m.wander_to = Vector2(nearest_passable(Vector2i(home_pos + Vector2(rng.randf_range(-5, 5), rng.randf_range(-5, 5))))) + Vector2(0.5, 0.5)
+	var t := get_unit(m.target_id)
+	if t != null and t.alive and not (t is Hero and t.inside_id != 0):
+		var was_hp := t.hp
+		engage(m, t, dt)
+		if t is Building and t.type_id == "village" and t.hp < was_hp and t.hp < t.max_hp * 0.5 and not t.has_meta("raided_day"):
+			t.set_meta("raided_day", day_number())
+			t.prosperity = maxf(0.3, t.prosperity - 0.3)
+			chronicle("village_raided", {"village": t.display_name, "monster": m.display_name})
+	else:
+		var sp := m.speed
+		m.speed = sp * 0.5
+		move_unit(m, m.wander_to, dt)
+		m.speed = sp
+
+func _update_caravan(c: Caravan, dt: float) -> void:
+	var f: RewardFlag = flags.get(c.flag_id)
+	var dest := get_unit(c.dest_id)
+	if f == null or not f.active or dest == null or not dest.alive:
+		c.alive = false
+		if f != null and f.active:
+			gold += f.reward
+			_close_flag(f)
+		return
+	var escorts := f.assigned.filter(func(id): return units.has(id) and units[id].alive and units[id].pos.distance_to(c.pos) < 4.0)
+	c.waiting += dt
+	if escorts.is_empty() and c.waiting < 25.0:
+		return  # wait for an escort, but not forever
+	if not escorts.is_empty():
+		c.waiting = 0.0
+	if move_unit(c, dest.pos, dt, dest.radius + 0.6):
+		var near := f.assigned.filter(func(id): return units.has(id) and units[id].alive and units[id].pos.distance_to(c.pos) < 7.0)
+		var weights := {}
+		var names: Array[String] = []
+		for id in near:
+			weights[id] = 1.0
+			names.append(units[id].display_name)
+		var trade := 100
+		gold += trade
+		chronicle("escort_done", {"village": dest.display_name, "heroes": _join(names) if names.size() > 0 else "nobody in particular", "trade": trade})
+		c.alive = false
+		_pay_flag(f, weights)
+
+func _update_flags(dt: float) -> void:
+	for f in active_flags():
+		var t := get_unit(f.target_id)
+		if t != null and t.alive:
+			f.tile = t.pos
+		f.assigned = f.assigned.filter(func(id): return units.has(id) and units[id].alive and units[id].flag_id == f.id)
+		if f.type == "defend":
+			if t == null or not t.alive or day() >= f.expires_day:
+				_finish_defend(f)
+		elif f.type == "attack" and (t == null or not t.alive):
+			_close_flag(f)
+			gold += f.reward
+
+func _finish_defend(f: RewardFlag) -> void:
+	if not f.active:
+		return
+	var t := get_unit(f.target_id)
+	var names: Array[String] = []
+	for hid in f.presence:
+		if units.has(hid) and units[hid].alive:
+			names.append(units[hid].display_name)
+	var reward := f.reward
+	_pay_flag(f, f.presence)
+	if not names.is_empty():
+		chronicle("defend_done", {"building": t.display_name if t else "post", "heroes": _join(names), "reward": reward})
+
+func complete_explore(f: RewardFlag, h: Hero) -> void:
+	reveal(f.tile, 6.0)
+	var reward := f.reward
+	_pay_flag(f, {h.id: 1.0})
+	chronicle("explored", {"hero": h.display_name, "reward": reward})
+
+func reveal(p: Vector2, r: float) -> void:
+	var ri := int(ceil(r))
+	var c := Vector2i(p)
+	for y in range(c.y - ri, c.y + ri + 1):
+		for x in range(c.x - ri, c.x + ri + 1):
+			if x < 0 or y < 0 or x >= W or y >= H:
+				continue
+			if Vector2(x, y).distance_to(Vector2(c)) <= r:
+				explored[y * W + x] = 1
+
+func _update_fog() -> void:
+	for u in units.values():
+		if not u.alive:
+			continue
+		if u is Hero:
+			reveal(u.pos, u.sight)
+		elif u is Building and u.built:
+			reveal(u.pos, float(u.def_data().get("sight", 4)))
+		elif u is Caravan:
+			reveal(u.pos, 3.0)
+
+func _cleanup() -> void:
+	for id in units.keys():
+		var u: Unit = units[id]
+		if not u.alive and not (u is Hero):
+			units.erase(id)
+	# Dead heroes stay in a graveyard list for the Chronicle and UI.
+	for id in units.keys():
+		var u: Unit = units[id]
+		if u is Hero and not u.alive:
+			graveyard.append(u)
+			units.erase(id)
+
+var graveyard: Array = []
+
+# ---------------------------------------------------------------- chronicle
+
+func chronicle(key: String, data: Dictionary) -> void:
+	var text := Chronicle.entry(key, data, rng)
+	log_entries.append({"day": day_number(), "text": text})
+	logged.emit(text)
+
+func _join(names: Array) -> String:
+	if names.size() <= 1:
+		return "".join(names)
+	return ", ".join(names.slice(0, names.size() - 1)) + " and " + names[-1]

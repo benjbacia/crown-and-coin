@@ -1,0 +1,458 @@
+extends Node3D
+## The game screen: an isometric 3D view of the World, plus the HUD.
+## All game rules live in src/sim; this file only shows them and turns clicks into
+## calls on the World's public API.
+
+const PITCH := -35.0
+const FLAG_COLORS := {"attack": Color("e53e3e"), "explore": Color("3182ce"), "defend": Color("38a169"), "escort": Color("d69e2e")}
+
+var world: World
+var speed := 1.0
+var accum := 0.0
+var mode := ""            # "", "build:<type>", "flag:<type>"
+var selected_id := 0
+var selected_flag_id := 0
+var toast := ""
+var toast_timer := 0.0
+
+var terrain: Terrain3D
+var camera: Camera3D
+var cam_target := Vector3.ZERO
+var cam_size := 12.0
+var cam_yaw := 45.0
+var cam_yaw_goal := 45.0
+var sun: DirectionalLight3D
+var env: Environment
+var unit_nodes := {}      # unit id -> Node3D
+var flag_nodes := {}      # flag id -> Node3D
+var ring: MeshInstance3D
+var ghost: MeshInstance3D
+var hud: Hud
+var overlay: Overlay
+var dragging := false
+var fog_timer := 0.0
+var anim_time := 0.0
+
+var bot: Bot = null          # --demo: let the scripted monarch play
+var screenshot_path := ""    # --screenshot=path: save a frame and quit
+var screenshot_timer := 2.0
+
+func _ready() -> void:
+	world = World.new()
+	var seed := randi() % 100000
+	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("--seed="):
+			seed = int(a.substr(7))
+	world.setup(seed)
+	for a in args:
+		if a == "--demo":
+			bot = Bot.new(world)
+		elif a.begins_with("--advance="):
+			var secs := float(a.substr(10))
+			var t := 0.0
+			while t < secs:
+				if bot: bot.tick(World.STEP)
+				world.tick(World.STEP)
+				t += World.STEP
+		elif a.begins_with("--screenshot="):
+			screenshot_path = a.substr(13)
+
+	terrain = Terrain3D.new()
+	add_child(terrain)
+	terrain.setup(world)
+	_setup_lighting()
+	camera = Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.near = 0.1
+	camera.far = 400.0
+	add_child(camera)
+	cam_target = ground_pos(world.castle().pos)
+
+	ring = MeshInstance3D.new()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.42
+	torus.outer_radius = 0.5
+	ring.mesh = torus
+	ring.material_override = Models.mat(Color(1, 0.95, 0.4), true)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.visible = false
+	add_child(ring)
+	ghost = MeshInstance3D.new()
+	ghost.mesh = Models.box(1, 0.3, 1)
+	ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ghost.visible = false
+	add_child(ghost)
+
+	var overlay_layer := CanvasLayer.new()
+	overlay_layer.layer = 1
+	add_child(overlay_layer)
+	overlay = Overlay.new(self)
+	overlay_layer.add_child(overlay)
+	hud = Hud.new(self)
+	add_child(hud)
+	hud.build()
+
+	if args.has("--follow") and not world.heroes().is_empty():
+		var h: Hero = world.heroes()[0]
+		selected_id = h.id
+		focus(h.pos)
+	if args.has("--close"):
+		cam_size = 9.0
+	_update_camera(0.0)
+
+func _setup_lighting() -> void:
+	sun = DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -30, 0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 120.0
+	add_child(sun)
+	var we := WorldEnvironment.new()
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.05, 0.06, 0.1)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.78, 0.9)
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.0
+	env.adjustment_contrast = 1.08
+	we.environment = env
+	add_child(we)
+
+# ---------------------------------------------------------------- helpers used by Hud / Overlay
+
+func ground_pos(p: Vector2) -> Vector3:
+	return Vector3(p.x, terrain.height_at(p), p.y)
+
+func focus(p: Vector2) -> void:
+	cam_target = ground_pos(p)
+
+func set_mode(m: String) -> void:
+	mode = m
+	hud.show_mode_hint(m)
+
+func set_speed(s: float) -> void:
+	speed = s
+	hud.set_speed_buttons(s)
+
+func show_toast(text: String) -> void:
+	toast = text
+	toast_timer = 2.5
+
+func is_visible_unit(u: Unit) -> bool:
+	if u is Hero:
+		return u.inside_id == 0
+	if u is Monster or u is Lair:
+		return world.is_explored(Vector2i(u.pos))
+	return true
+
+# ---------------------------------------------------------------- loop
+
+func _process(delta: float) -> void:
+	anim_time += delta
+	accum += delta * speed
+	var steps := 0
+	while accum >= World.STEP and steps < 60:
+		if bot: bot.tick(World.STEP)
+		world.tick(World.STEP)
+		accum -= World.STEP
+		steps += 1
+	if steps >= 60:
+		accum = 0.0
+	fog_timer -= delta
+	if fog_timer <= 0.0:
+		fog_timer = 0.5
+		terrain.refresh()
+	toast_timer -= delta
+	_pan_keys(delta)
+	_update_camera(delta)
+	_update_daylight()
+	_sync_units(delta)
+	_sync_flags()
+	_update_ring()
+	_update_ghost()
+	hud.refresh()
+	if screenshot_path != "":
+		screenshot_timer -= delta
+		if screenshot_timer <= 0.0:
+			get_viewport().get_texture().get_image().save_png(screenshot_path)
+			get_tree().quit()
+
+func _cam_axes() -> Array:
+	var yaw := deg_to_rad(cam_yaw)
+	var right := Vector3(cos(yaw), 0, -sin(yaw))
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	return [right, fwd]
+
+func _pan_keys(delta: float) -> void:
+	var dir := Vector2.ZERO
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): dir.x -= 1
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): dir.x += 1
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): dir.y += 1
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): dir.y -= 1
+	if dir != Vector2.ZERO:
+		var ax := _cam_axes()
+		cam_target += (ax[0] * dir.x + ax[1] * dir.y) * cam_size * 1.2 * delta
+
+func _update_camera(delta: float) -> void:
+	cam_yaw = lerpf(cam_yaw, cam_yaw_goal, minf(1.0, delta * 8.0)) if delta > 0.0 else cam_yaw_goal
+	cam_target.x = clampf(cam_target.x, 0.0, World.W)
+	cam_target.z = clampf(cam_target.z, 0.0, World.H)
+	camera.size = cam_size
+	camera.rotation_degrees = Vector3(PITCH, cam_yaw, 0)
+	camera.position = cam_target + camera.transform.basis.z * 80.0
+
+func _update_daylight() -> void:
+	var t := world.time_of_day()
+	var dark := 0.0
+	if t > 0.7:
+		dark = clampf((t - 0.7) / 0.1, 0.0, 1.0)
+	elif t < 0.12:
+		dark = clampf(1.0 - (t - 0.02) / 0.1, 0.0, 1.0)
+	sun.light_energy = lerpf(0.85, 0.35, dark)
+	sun.light_color = Color(1.0, 0.96, 0.88).lerp(Color(0.72, 0.78, 1.0), dark)
+	env.ambient_light_energy = lerpf(0.35, 0.22, dark)
+	env.ambient_light_color = Color(0.75, 0.78, 0.9).lerp(Color(0.5, 0.55, 0.72), dark)
+
+# ---------------------------------------------------------------- syncing 3D nodes with the World
+
+func _make_node(u: Unit) -> Node3D:
+	if u is Hero:
+		return Models.hero(u.type_id)
+	if u is Monster:
+		return Models.monster(u.type_id)
+	if u is Building:
+		return Models.building(u.type_id, u.size)
+	if u is Lair:
+		return Models.lair(u.type_id)
+	if u is Caravan:
+		return Models.caravan()
+	return Node3D.new()
+
+func _sync_units(delta: float) -> void:
+	for id in unit_nodes.keys():
+		var gone: Unit = world.units.get(id)
+		if gone == null or not gone.alive:
+			unit_nodes[id].queue_free()
+			unit_nodes.erase(id)
+	for u in world.units.values():
+		if not u.alive:
+			continue
+		var n: Node3D = unit_nodes.get(u.id)
+		if n == null:
+			n = _make_node(u)
+			if not (u is Building or u is Lair):
+				n.scale = Vector3.ONE * 1.35
+			add_child(n)
+			n.position = ground_pos(u.pos)
+			if u is Building or u is Lair:
+				n.position.y = _footprint_height(u.pos, u.radius)
+			unit_nodes[u.id] = n
+		n.visible = is_visible_unit(u)
+		if u is Building:
+			n.scale = Vector3(1, lerpf(0.15, 1.0, u.build_progress), 1)
+			continue
+		if u is Lair:
+			continue
+		var target := ground_pos(u.pos)
+		var moved := Vector2(target.x - n.position.x, target.z - n.position.z)
+		if moved.length() > 0.002:
+			var face := atan2(moved.x, moved.y)
+			n.rotation.y = lerp_angle(n.rotation.y, face, minf(1.0, delta * 12.0))
+			target.y += absf(sin(anim_time * 14.0 + u.id)) * 0.05
+		elif u.cd_timer > u.cooldown - 0.25:
+			target += n.transform.basis.z * 0.08   # a quick lunge when attacking
+		n.position = target
+
+func _footprint_height(p: Vector2, r: float) -> float:
+	var h := -INF
+	for o in [Vector2(-r, -r), Vector2(r, -r), Vector2(-r, r), Vector2(r, r), Vector2.ZERO]:
+		h = maxf(h, terrain.height_at(p + o * 0.8))
+	return maxf(h, 0.0)
+
+func _sync_flags() -> void:
+	for id in flag_nodes.keys():
+		var old: RewardFlag = world.flags.get(id)
+		if old == null or not old.active:
+			flag_nodes[id].queue_free()
+			flag_nodes.erase(id)
+	for f in world.active_flags():
+		var n: Node3D = flag_nodes.get(f.id)
+		if n == null:
+			n = Models.flag(FLAG_COLORS[f.type])
+			add_child(n)
+			flag_nodes[f.id] = n
+		n.position = ground_pos(f.tile + Vector2(0.45, -0.45))
+		n.rotation.y = sin(anim_time * 2.0 + f.id) * 0.2
+
+func _update_ring() -> void:
+	var u := world.get_unit(selected_id)
+	if u != null and u.alive and is_visible_unit(u):
+		ring.visible = true
+		ring.position = ground_pos(u.pos) + Vector3(0, 0.04, 0)
+		var s := maxf(u.radius * 2.2, 0.7)
+		ring.scale = Vector3(s, 1, s)
+		return
+	var f: RewardFlag = world.flags.get(selected_flag_id)
+	ring.visible = f != null and f.active
+	if ring.visible:
+		ring.position = ground_pos(f.tile + Vector2(0.45, -0.45)) + Vector3(0, 0.04, 0)
+		ring.scale = Vector3(0.6, 1, 0.6)
+
+func _update_ghost() -> void:
+	if not mode.begins_with("build:"):
+		ghost.visible = false
+		return
+	var type := mode.substr(6)
+	var size: int = Defs.BUILDINGS[type]["size"]
+	var p := _mouse_ground()
+	var tile := Vector2i(p.floor()) - Vector2i(size / 2, size / 2)
+	var ok := world.can_place_building(type, tile) == ""
+	ghost.visible = true
+	var centre := Vector2(tile) + Vector2(size, size) / 2.0
+	ghost.position = ground_pos(centre) + Vector3(0, 0.15, 0)
+	ghost.scale = Vector3(size, 1, size)
+	ghost.material_override = Models.mat(Color(0.3, 1, 0.3, 0.45) if ok else Color(1, 0.3, 0.3, 0.45), true)
+
+# ---------------------------------------------------------------- input
+
+## Where the mouse ray meets the ground, marching along the ray over the height map.
+func _mouse_ground(mp := Vector2(-1, -1)) -> Vector2:
+	if mp.x < 0.0:
+		mp = get_viewport().get_mouse_position()
+	var origin := camera.project_ray_origin(mp)
+	var dir := camera.project_ray_normal(mp)
+	var t := (origin.y - 3.0) / -dir.y if dir.y < 0.0 else 0.0
+	var last := origin + dir * t
+	for i in 200:
+		var p := origin + dir * t
+		if p.y <= terrain.height_at(Vector2(p.x, p.z)):
+			return Vector2(p.x, p.z)
+		last = p
+		t += 0.05
+	return Vector2(last.x, last.z)
+
+## Picks what's under the cursor in screen space, so tall models are easy to click.
+## Small things (heroes, monsters, flags) win over the building they stand in front of.
+func _pick(mp: Vector2) -> Array:
+	var best: Array = []
+	var best_d := 26.0
+	for f in world.active_flags():
+		var d := camera.unproject_position(ground_pos(f.tile + Vector2(0.45, -0.45)) + Vector3(0, 0.9, 0)).distance_to(mp)
+		if d < best_d:
+			best_d = d
+			best = ["flag", f.id]
+	for u in world.units.values():
+		if not u.alive or not is_visible_unit(u) or u is Building or u is Lair:
+			continue
+		var d := camera.unproject_position(ground_pos(u.pos) + Vector3(0, 0.4, 0)).distance_to(mp)
+		if d < best_d:
+			best_d = d
+			best = ["unit", u.id]
+	if not best.is_empty():
+		return best
+	var px_per_unit := get_viewport().get_visible_rect().size.y / cam_size
+	var best_b := INF
+	for u in world.units.values():
+		if not u.alive or not is_visible_unit(u) or not (u is Building or u is Lair):
+			continue
+		var d := camera.unproject_position(ground_pos(u.pos) + Vector3(0, 0.5, 0)).distance_to(mp)
+		if d < u.radius * px_per_unit * 1.1 and d < best_b:
+			best_b = d
+			best = ["unit", u.id]
+	return best
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			cam_size = clampf(cam_size / 1.12, 6.0, 40.0)
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			cam_size = clampf(cam_size * 1.12, 6.0, 40.0)
+		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
+			dragging = mb.pressed
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			if mode != "":
+				set_mode("")
+			else:
+				dragging = true
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and not mb.pressed:
+			dragging = false
+		elif mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			_click(mb.position)
+	elif event is InputEventMouseMotion and dragging:
+		var mm := event as InputEventMouseMotion
+		var ax := _cam_axes()
+		var scale := cam_size / get_viewport().get_visible_rect().size.y
+		cam_target -= ax[0] * mm.relative.x * scale
+		cam_target += ax[1] * mm.relative.y * scale / sin(deg_to_rad(-PITCH))
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_ESCAPE: set_mode("")
+			KEY_SPACE: set_speed(0.0 if speed > 0.0 else 1.0)
+			KEY_1: set_speed(1.0)
+			KEY_2: set_speed(2.0)
+			KEY_3: set_speed(4.0)
+			KEY_Q: cam_yaw_goal -= 90.0
+			KEY_E: cam_yaw_goal += 90.0
+
+func _click(mp: Vector2) -> void:
+	if world.game_over:
+		return
+	var p := _mouse_ground(mp)
+	if mode.begins_with("build:"):
+		var type := mode.substr(6)
+		var size: int = Defs.BUILDINGS[type]["size"]
+		var tile := Vector2i(p.floor()) - Vector2i(size / 2, size / 2)
+		var why := world.can_place_building(type, tile)
+		if why != "":
+			show_toast(why)
+			return
+		world.place_building(type, tile)
+		if not Input.is_key_pressed(KEY_SHIFT):
+			set_mode("")
+		return
+	if mode.begins_with("flag:"):
+		var type := mode.substr(5)
+		var target := _flag_target(type, mp)
+		var reward: int = Defs.FLAG_TYPES[type]["default_reward"]
+		var why := world.can_place_flag(type, target, p, reward)
+		if why != "":
+			show_toast(why)
+			return
+		var f := world.place_flag(type, target, p, reward)
+		selected_flag_id = f.id
+		selected_id = 0
+		set_mode("")
+		return
+	var hit := _pick(mp)
+	selected_flag_id = 0
+	selected_id = 0
+	if hit.is_empty():
+		return
+	if hit[0] == "flag":
+		selected_flag_id = hit[1]
+	else:
+		selected_id = hit[1]
+
+func _flag_target(type: String, mp: Vector2) -> Unit:
+	if type == "explore":
+		return null
+	var best: Unit = null
+	var best_d := 60.0
+	for u in world.units.values():
+		if not u.alive or not is_visible_unit(u):
+			continue
+		var ok := false
+		match type:
+			"attack": ok = u is Monster or u is Lair
+			"defend": ok = u is Building
+			"escort": ok = u is Building and u.type_id == "village"
+		if ok:
+			var d := camera.unproject_position(ground_pos(u.pos) + Vector3(0, 0.4, 0)).distance_to(mp)
+			if d < best_d:
+				best_d = d
+				best = u
+	return best
