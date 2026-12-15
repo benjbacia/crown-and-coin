@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: seasons, growing villages and saves
+
+- Seasons: each lasts 5 days. Spring breeds monsters and grows villages, summer is good for travel, autumn's harvest brings in half again as much village tax, and winter slows travel and taxes and covers the land in snow. The top bar shows the season and year.
+- Villages grow when left in peace, from hamlet to village to town, and towns pay more and get tougher. Raids and high taxes hold growth back. A destroyed village becomes outlaw ruins, a new lair.
+- Saves: the reign autosaves every in-game day, and when you close or leave the game (on Android, too). It picks up where you left off the next time you open it. A finished reign's save is cleared, and F1 has a button to start a new reign.
+
 ## Unreleased: the monarch in the field
 
 - Your Majesty can ride out of the castle in person (M, or Ride out on the castle's card). You control the monarch directly: right-click, or tap on a touch screen, to walk somewhere or attack a monster or lair.

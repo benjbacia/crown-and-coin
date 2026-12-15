@@ -341,6 +341,22 @@ const FLAG_TYPES := {
 	"rescue": {"name": "Rescue", "default_reward": 120, "days": 1.5, "desc": "Pay heroes to reach a wounded hero, patch them up and see them safely home. Lasts a day and a half."},
 }
 
+# ---------------------------------------------------------------- seasons and settlements
+
+const SEASON_DAYS := 5
+## speed: how fast everyone travels; tax: village income; spawn: how fast lairs breed;
+## growth: village prosperity gained per day.
+const SEASONS := [
+	{"name": "Spring", "speed": 1.0, "tax": 1.0, "spawn": 1.35, "growth": 0.08},
+	{"name": "Summer", "speed": 1.05, "tax": 1.0, "spawn": 1.0, "growth": 0.06},
+	{"name": "Autumn", "speed": 1.0, "tax": 1.5, "spawn": 1.0, "growth": 0.05},
+	{"name": "Winter", "speed": 0.8, "tax": 0.6, "spawn": 0.6, "growth": 0.0},
+]
+const PROSPERITY_MAX := 3.0
+const TOWN_PROSPERITY := 2.0      # villages this prosperous become towns
+const HAMLET_PROSPERITY := 0.8    # and below this they're struggling hamlets
+const TOWN_HP_BONUS := 120
+
 # ---------------------------------------------------------------- the monarch in the field
 
 const MONARCH := {"hp": 70, "hp_up": 7, "atk": 10, "atk_up": 1.2, "def": 4, "def_up": 0.6, "acc": 88, "dodge": 12,

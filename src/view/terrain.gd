@@ -26,6 +26,7 @@ uniform sampler2D sand_tex : source_color, filter_linear_mipmap_anisotropic, rep
 uniform sampler2D rock_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D snow_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float scale = 0.45;
+uniform float winter = 0.0;   // 0..1, a dusting of snow over the low ground
 uniform sampler2D shroud : filter_linear;
 uniform vec2 map_size;
 
@@ -59,6 +60,8 @@ void fragment() {
 	col = mix(col, tri(rock_tex, wpos, wnorm), rock);
 	float snow = smoothstep(1.95, 2.15, wpos.y) * (1.0 - smoothstep(0.55, 0.75, slope));
 	col = mix(col, texture(snow_tex, uv).rgb, snow);
+	float frost = winter * (1.0 - smoothstep(0.35, 0.7, slope)) * (0.55 + 0.25 * texture(grass_dark_tex, uv * 0.37).r);
+	col = mix(col, texture(snow_tex, uv).rgb, clamp(frost, 0.0, 0.8));
 	// Shroud: sampled from a one-pixel-per-tile texture, so its edges come out soft.
 	col *= smoothstep(0.05, 0.95, texture(shroud, wpos.xz / map_size).r);
 	ALBEDO = col;
@@ -117,6 +120,7 @@ var shroud_img: Image
 var shroud_tex: ImageTexture
 var ground_mat := ShaderMaterial.new()
 var flora_std := StandardMaterial3D.new()
+var winter_amount := -1.0   # -1 until the first refresh, which snaps straight to the season
 
 func setup(w: World) -> void:
 	world = w
@@ -311,6 +315,10 @@ func _scatter_props(r: RandomNumberGenerator) -> void:
 
 ## Rebuilds the shroud if more land has been explored since last time.
 func refresh() -> void:
+	# Ease the snow in and out with the seasons.
+	var target := 1.0 if world.season() == 3 else 0.0
+	winter_amount = target if winter_amount < 0.0 else move_toward(winter_amount, target, 0.04)
+	ground_mat.set_shader_parameter("winter", winter_amount)
 	var count := 0
 	for v in world.explored:
 		count += v

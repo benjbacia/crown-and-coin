@@ -28,9 +28,9 @@ var last_day: int = 0
 var fog_timer: float = 0.0
 var was_night: bool = true
 var announced_pairs: Dictionary = {}
-var fallen: Array = []
+var fallen: Array = []           # heroes who died: [{name, class, type, level, day, killer, kills, history}]
 var monarch_id: int = 0
-var game_over_reason: String = ""          # heroes who died: [{name, class, type, level, day, killer, kills, history}]
+var game_over_reason: String = ""
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
@@ -175,6 +175,24 @@ func day() -> float:
 
 func day_number() -> int:
 	return int(floor(day()))
+
+## 0 spring, 1 summer, 2 autumn, 3 winter.
+func season() -> int:
+	return int((day_number() - 1) / Defs.SEASON_DAYS) % 4
+
+func season_data() -> Dictionary:
+	return Defs.SEASONS[season()]
+
+func year() -> int:
+	return int((day_number() - 1) / (Defs.SEASON_DAYS * 4)) + 1
+
+## Hamlet, village or town, by prosperity.
+static func settlement_tier(b: Building) -> String:
+	if b.prosperity >= Defs.TOWN_PROSPERITY:
+		return "town"
+	if b.prosperity < Defs.HAMLET_PROSPERITY:
+		return "hamlet"
+	return "village"
 
 func time_of_day() -> float:
 	return fmod(time / Defs.DAY_LENGTH, 1.0)
@@ -653,13 +671,24 @@ func run_for(seconds: float) -> void:
 
 func _new_day() -> void:
 	var income := Defs.CASTLE_INCOME
+	var sd := season_data()
+	if (day_number() - 1) % Defs.SEASON_DAYS == 0 and day_number() > 1:
+		chronicle("season_" + String(sd["name"]).to_lower(), {"year": year()})
 	for v in buildings_of("village"):
 		var b: Building = v
 		if not b.visited:
 			continue   # villages only pay tax once a hero has found them
-		b.prosperity = minf(2.0, b.prosperity + 0.05)
+		var tier := settlement_tier(b)
+		# Villages grow when left in peace, and high taxes slow them down.
+		if not b.has_meta("raided_day"):
+			b.prosperity = minf(Defs.PROSPERITY_MAX, b.prosperity + float(sd["growth"]) * (1.25 - tax_rate))
 		b.remove_meta("raided_day")
-		income += int(Defs.VILLAGE_INCOME * b.prosperity * (tax_rate / 0.25))
+		var new_tier := settlement_tier(b)
+		if new_tier == "town" and tier != "town":
+			b.max_hp += Defs.TOWN_HP_BONUS
+			b.hp += Defs.TOWN_HP_BONUS
+			chronicle("became_town", {"village": b.display_name})
+		income += int(Defs.VILLAGE_INCOME * b.prosperity * (tax_rate / 0.25) * float(sd["tax"]))
 	gold += income
 	for h in heroes():
 		var hero: Hero = h
@@ -736,7 +765,7 @@ func move_unit(u: Unit, dest: Vector2, dt: float, arrive_dist := 0.35) -> bool:
 			u.path.remove_at(0)
 		u.path_goal = goal_tile
 		u.repath_timer = 0.6
-	var step := u.speed * dt
+	var step := u.speed * dt * float(season_data()["speed"])
 	if terrain_at(Vector2i(u.pos)) == Defs.TERRAIN_FOREST and not u.is_flying():
 		step *= 0.45 if (u is Hero and u.is_mounted()) else 0.65
 	var next := dest
@@ -962,6 +991,12 @@ func _on_building_destroyed(b: Building, killer: Unit) -> void:
 		game_over_reason = "The castle has fallen on day %d." % day_number()
 		game_over = true
 		return
+	if b.type_id == "village":
+		# A ruined village doesn't stay empty for long.
+		chronicle("village_ruined", {"village": b.display_name})
+		var l := add_lair("outlaw_hideout", b.tile)
+		l.display_name = "Ruins of %s" % b.display_name
+		return
 	chronicle("building_lost", {"building": b.display_name})
 	for hid in units:
 		var u: Unit = units[hid]
@@ -1041,7 +1076,7 @@ func _update_building(b: Building, dt: float) -> void:
 
 func _update_lair(l: Lair, dt: float) -> void:
 	l.spawned = l.spawned.filter(func(id): return units.has(id) and units[id].alive)
-	l.spawn_timer += dt
+	l.spawn_timer += dt * float(season_data()["spawn"])
 	var every: float = l.def_data()["spawn_every"] / (1.0 + 0.15 * (l.level - 1))
 	if l.spawn_timer >= every:
 		l.spawn_timer = 0.0

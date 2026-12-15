@@ -369,6 +369,15 @@ func _build_help(root: Control) -> void:
 	mouse.text = "\nDouble-click unexplored land to post an Explore flag, a monster or lair for Attack,\nor your own building or hero for Defend."
 	mouse.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(mouse)
+	var saves := Label.new()
+	saves.text = "Your reign is saved every day, and when you close the game."
+	saves.add_theme_color_override("font_color", UITheme.INK_DIM)
+	col.add_child(saves)
+	var fresh := Button.new()
+	fresh.text = "Abandon this reign and start a new one"
+	fresh.tooltip_text = "Deletes the saved reign. There is no undo."
+	fresh.pressed.connect(func(): game.new_reign())
+	col.add_child(fresh)
 
 func _build_game_over(root: Control) -> void:
 	game_over_panel = PanelContainer.new()
@@ -377,11 +386,17 @@ func _build_game_over(root: Control) -> void:
 	game_over_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	game_over_panel.visible = false
 	root.add_child(game_over_panel)
+	var col := VBoxContainer.new()
+	game_over_panel.add_child(col)
 	game_over_label = Label.new()
 	game_over_label.add_theme_font_override("font", UITheme.title_font())
 	game_over_label.add_theme_font_size_override("font_size", 30)
 	game_over_label.add_theme_color_override("font_color", UITheme.GOLD)
-	game_over_panel.add_child(game_over_label)
+	col.add_child(game_over_label)
+	var again := Button.new()
+	again.text = "Begin a new reign"
+	again.pressed.connect(func(): game.new_reign())
+	col.add_child(again)
 
 # ---------------------------------------------------------------- called by main.gd
 
@@ -423,7 +438,11 @@ func press_action(id: String) -> bool:
 func refresh() -> void:
 	var tod := world.time_of_day()
 	var clock := "Night" if world.is_night() else ("Morning" if tod < 0.35 else ("Afternoon" if tod < 0.6 else "Evening"))
-	day_label.text = "Day %d  ·  %s  ·  %d heroes" % [world.day_number(), clock, world.heroes().size()]
+	var sd := world.season_data()
+	day_label.text = "Day %d  ·  %s, Year %d  ·  %s  ·  %d heroes" % [world.day_number(), sd["name"], world.year(), clock, world.heroes().size()]
+	var effects := {"Spring": "Lairs breed faster and villages grow quickly.", "Summer": "Good travelling weather.",
+		"Autumn": "Harvest: villages pay half again as much tax.", "Winter": "Travel is slow, villages pay less, and lairs breed slowly."}
+	day_label.tooltip_text = "Each day lasts a minute at normal speed. Monsters raid at night.\nSeasons last %d days. %s: %s" % [Defs.SEASON_DAYS, sd["name"], effects[sd["name"]]]
 	gold_label.text = "%s gold" % _thousands(world.gold)
 	tax_label.text = "Tax %d%%" % int(world.tax_rate * 100)
 	if game.toast_timer > 0.0:
@@ -543,7 +562,12 @@ func _selection_text() -> String:
 		if not b.built:
 			t += "Under construction: %d%%\n" % int(b.build_progress * 100)
 		if b.type_id == "village":
-			t += "Prosperity %.1f\n" % b.prosperity
+			var tier := World.settlement_tier(b)
+			var next := ""
+			if tier != "town":
+				next = "  (a town at %.1f)" % Defs.TOWN_PROSPERITY
+			t += "%s, prosperity %.1f%s\n" % [tier.capitalize(), b.prosperity, next]
+			t += "[color=#b9a98a]Grows when left in peace; raids and high taxes hold it back. Destroyed villages become outlaw ruins.[/color]\n"
 		if b.type_id == "village" and not b.visited:
 			t += "[color=#f6e05e]Unvisited: the first hero to arrive gets a gift.[/color] Pays no tax until found.\n"
 		if b.is_guild():

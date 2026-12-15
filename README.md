@@ -37,6 +37,7 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | Recruit | Select a finished guild, press R, or pick a class button on its card |
 | Hero gear | Select a hero: the card shows their weapon and uses left, their bag, and what promotes them |
 | Pause / speed | Space, [ and ] |
+| Save | Automatic: every in-game day and when you close the game. F1 has a button to abandon the reign and start fresh |
 | Cancel / deselect | Esc |
 
 ### Touch controls (Android)

@@ -23,6 +23,8 @@ func _init() -> void:
 	test_weapon_durability()
 	test_hero_care()
 	test_monarch()
+	test_seasons_and_villages()
+	test_save_and_load()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 20)
 	else:
@@ -474,6 +476,69 @@ func test_monarch() -> void:
 	w.ride_out()
 	w._kill(m, null)
 	check(w.game_over and w.game_over_reason.contains("fallen"), "the reign ends if the monarch falls")
+
+func test_seasons_and_villages() -> void:
+	print("seasons and villages")
+	var w := new_world(14)
+	check(w.season() == 0 and w.year() == 1, "the reign starts in spring of year 1")
+	w.time = Defs.DAY_LENGTH * Defs.SEASON_DAYS * 3 + 1.0
+	check(w.season_data()["name"] == "Winter", "winter comes after three seasons")
+	w.time = Defs.DAY_LENGTH * Defs.SEASON_DAYS * 4 + 1.0
+	check(w.season() == 0 and w.year() == 2, "then a new year")
+	var v: Building = w.buildings_of("village")[0]
+	v.visited = true
+	v.prosperity = Defs.TOWN_PROSPERITY - 0.01
+	var hp0 := v.max_hp
+	w.time = Defs.DAY_LENGTH * (Defs.SEASON_DAYS * 4 + 1) + 1.0   # spring, growing season
+	w._new_day()
+	check(World.settlement_tier(v) == "town" and v.max_hp > hp0, "a prospering village becomes a town")
+	var p0 := v.prosperity
+	v.set_meta("raided_day", w.day_number())
+	w._new_day()
+	check(v.prosperity == p0, "a raided village doesn't grow that day")
+	# Ruins: a destroyed village becomes a lair.
+	var lairs0 := w.lairs().size()
+	w._kill(v, null)
+	check(w.lairs().size() == lairs0 + 1 and w.lairs()[-1].display_name.begins_with("Ruins of"), "a destroyed village becomes an outlaw lair")
+
+func test_save_and_load() -> void:
+	print("save and load")
+	var w := new_world(15)
+	w.gold = 5000
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(15.0)
+	w.recruit(hall)
+	w.recruit(hall)
+	var bot := Bot.new(w)
+	for i in 3000:
+		bot.tick(World.STEP)
+		w.tick(World.STEP)
+	w.ride_out()
+	var path := "user://test_reign.save"
+	check(SaveGame.save(w, path), "the reign saves")
+	var w2 := SaveGame.load_world(path)
+	check(w2 != null, "the reign loads")
+	if w2 == null:
+		return
+	check(w2.gold == w.gold and w2.time == w.time and w2.units.size() == w.units.size() and w2.flags.size() == w.flags.size(), "gold, time, units and flags survive")
+	check(w.heroes().size() > 0 and w2.heroes().size() == w.heroes().size() and w2.heroes()[0].history == w.heroes()[0].history, "heroes and their histories survive (%d, %d)" % [w.heroes().size(), w2.heroes().size()])
+	check(w2.monarch() != null and not w2.monarch().inside, "Your Majesty is still out in the field")
+	check(w2.terrain == w.terrain and w2.explored == w.explored, "the map and the fog survive")
+	# The loaded reign carries on exactly as the original would have.
+	var bot2 := Bot.new(w2)
+	bot2.think_timer = bot.think_timer
+	for i in 600:
+		bot.tick(World.STEP)
+		w.tick(World.STEP)
+		bot2.tick(World.STEP)
+		w2.tick(World.STEP)
+	var same := w2.gold == w.gold and w2.units.size() == w.units.size()
+	for id in w.units:
+		if not w2.units.has(id) or w2.units[id].pos.distance_to(w.units[id].pos) > 0.001:
+			same = false
+	check(same, "a loaded reign plays on identically (gold %d vs %d)" % [w2.gold, w.gold])
+	SaveGame.delete(path)
+	check(not SaveGame.exists(path), "saves can be deleted")
 
 func test_soak(seeds: Array, days: int) -> void:
 	print("soak: %d seeds x %d days" % [seeds.size(), days])

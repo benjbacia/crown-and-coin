@@ -591,7 +591,8 @@ static func _sign(root: Node3D, at: Vector3, c: Color) -> void:
 	part(root, box(0.16, 0.14, 0.02), c, at + Vector3(0, 0.0, 0.17))
 	part(root, box(0.18, 0.16, 0.015), metal(GOLD), at + Vector3(0, 0.0, 0.16))
 
-static func building(type_id: String, size: int) -> Node3D:
+## `variant` picks a look within a type: villages use "hamlet", "village" or "town".
+static func building(type_id: String, size: int, variant := "") -> Node3D:
 	var root := Node3D.new()
 	var s := float(size)
 	var team_roof := tex("roof_neutral", KINGDOM.lightened(0.15), 2.0)
@@ -631,7 +632,18 @@ static func building(type_id: String, size: int) -> Node3D:
 		"village":
 			_house(root, Vector3(-0.45, 0, 0.35), 0.55, 0.38, 0.48, "plaster", thatch)
 			_house(root, Vector3(0.45, 0, -0.1), 0.6, 0.44, 0.52, "plaster", clay_roof)
-			_house(root, Vector3(-0.25, 0, -0.55), 0.5, 0.34, 0.44, "plaster", thatch, false)
+			if variant != "hamlet":
+				_house(root, Vector3(-0.25, 0, -0.55), 0.5, 0.34, 0.44, "plaster", thatch, false)
+			if variant == "town":
+				# A grown town: more houses, a bell tower and a market awning.
+				_house(root, Vector3(-0.85, 0, -0.65), 0.45, 0.5, 0.42, "plaster", clay_roof)
+				_house(root, Vector3(0.95, 0, -0.75), 0.42, 0.46, 0.4, "plaster", clay_roof, false)
+				_round_tower(root, Vector3(0.05, 0, -0.95), 0.14, 1.15, Color("8a3a22"), false)
+				part(root, sphere(0.06, 8), metal(GOLD), Vector3(0.05, 1.05, -0.83))
+				part(root, box(0.5, 0.03, 0.32), Color("d8434a"), Vector3(-0.1, 0.42, 0.05), Vector3(12, 0, 0))
+				for x: float in [-0.32, 0.12]:
+					part(root, box(0.03, 0.4, 0.03), WOOD, Vector3(x, 0.2, 0.18))
+				_banner(root, Vector3(-0.95, 0, 0.75), KINGDOM, 0.7)
 			part(root, cyl(0.12, 0.13, 0.16, 10), tex("stone", Color.WHITE, 4.0), Vector3(0.35, 0.08, 0.6))  # well
 			part(root, cyl(0.09, 0.09, 0.02, 10), Color("1d4a6a"), Vector3(0.35, 0.15, 0.6))
 			part(root, prism(0.3, 0.12, 0.3), clay_roof, Vector3(0.35, 0.4, 0.6))

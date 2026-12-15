@@ -50,6 +50,12 @@ const ENTRIES := {
 		"Your Majesty has fallen to {killer}. The reign ends here, a little sooner than the Chronicler had planned.",
 		"Your Majesty was struck down by {killer}. The heroes stand at the castle gate, caps in hand, wondering who pays them now.",
 	],
+	"season_spring": ["Spring comes to the kingdom in year {year}. Things are growing, monsters included.", "Spring, year {year}. The roads are mud and the lairs are breeding. Lovely time of year."],
+	"season_summer": ["Summer, year {year}. Long days, short tempers, and excellent travelling weather.", "High summer in year {year}. The heroes have started complaining about the heat instead of the cold."],
+	"season_autumn": ["Autumn, year {year}: harvest time. The villages are flush and the tax collectors are cheerful.", "The harvest is in, year {year}. For a few weeks everyone can afford a second helping."],
+	"season_winter": ["Winter, year {year}. The roads freeze, the villages tighten their belts, and even the goblins stay in.", "Snow falls on the kingdom in year {year}. Travel is slow and the treasury is slower."],
+	"became_town": ["{village} has grown into a proper town, with a market, a bell and opinions about everything.", "{village} is a town now. It has started calling the castle 'the old place up the hill'."],
+	"village_ruined": ["{village} has been destroyed. Outlaws are already moving into the ruins.", "{village} is no more. Its ruins have attracted the sort of tenant nobody wants."],
 	"hero_died": [
 		"{hero} has fallen to a {killer}. Their tab at the tavern remains unpaid.",
 		"{hero} died bravely, or at least died. The {killer} was not available for comment.",
