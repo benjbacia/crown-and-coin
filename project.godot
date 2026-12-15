@@ -6,6 +6,7 @@ config_version=5
 config/name="Crown & Coin"
 config/description="An indirect-control fantasy kingdom sim."
 run/main_scene="res://src/view/main.tscn"
+config/icon="res://icon.svg"
 config/features=PackedStringArray("4.8")
 
 [display]
