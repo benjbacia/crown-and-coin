@@ -28,6 +28,7 @@ var last_day: int = 0
 var fog_timer: float = 0.0
 var was_night: bool = true
 var announced_pairs: Dictionary = {}
+var fallen: Array = []          # heroes who died: [{name, class, type, level, day, killer, kills, history}]
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
@@ -443,6 +444,7 @@ func recruit(guild: Building, cls := "") -> Hero:
 	guild.recruits.append(h.id)
 	stats["recruits"] += 1
 	chronicle("recruit", {"hero": h.display_name, "class": h.class_data()["name"]})
+	note(h, "Signed on as a %s." % h.class_data()["name"])
 	if guild.type_id == "tavern":
 		h.guild_id = guild.id
 	return h
@@ -480,6 +482,11 @@ func can_place_flag(type: String, target: Unit, at: Vector2, reward: int) -> Str
 		"escort":
 			if target == null or not (target is Building) or target.type_id != "village":
 				return "Escort flags go on a village (the caravan's destination)."
+		"rescue":
+			if target == null or not (target is Hero):
+				return "Rescue flags go on one of your heroes."
+			if rescue_flag_for(target) != null:
+				return "Someone is already being paid to rescue them."
 		"explore":
 			if is_explored(Vector2i(at)) and explored_around(at, 3) > 0.9:
 				return "That area is already explored."
@@ -511,8 +518,8 @@ func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1) -> Re
 		f.tile = target.pos
 	else:
 		f.tile = at
-	if type == "defend":
-		f.expires_day = day() + Defs.FLAG_TYPES["defend"]["days"]
+	if type == "defend" or type == "rescue":
+		f.expires_day = day() + Defs.FLAG_TYPES[type]["days"]
 	if type == "escort":
 		var c := Caravan.new()
 		c.id = _new_id()
@@ -761,7 +768,8 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 		_wear(a)
 	# Hit roll: accuracy minus dodge, nudged by the weapon triangle. Buildings and lairs can't dodge.
 	if not (target is Building or target is Lair):
-		var hit := clampf(a.acc - target.dodge + tri * Defs.TRIANGLE_HIT, 5.0, 99.0)
+		var bond := support_rank_near(a) * Defs.SUPPORT_HIT - support_rank_near(target) * Defs.SUPPORT_DODGE
+		var hit := clampf(a.acc - target.dodge + tri * Defs.TRIANGLE_HIT + bond, 5.0, 99.0)
 		if rng.randf() * 100.0 >= hit:
 			fx("miss", target)
 			if target is Hero and rng.randf() < 0.1:
@@ -777,7 +785,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 		eff = Defs.LIGHT_VS_UNDEAD
 	dmg *= eff
 	var is_crit := false
-	if a.crit > 0.0 and rng.randf() * 100.0 < a.crit:
+	if a.crit > 0.0 and rng.randf() * 100.0 < a.crit + support_rank_near(a) * Defs.SUPPORT_CRIT:
 		dmg *= Defs.CRIT_MULT
 		is_crit = true
 		if a is Hero:
@@ -797,6 +805,7 @@ func _kill(target: Unit, killer: Unit) -> void:
 	target.alive = false
 	target.hp = 0.0
 	if target is Monster:
+		_bond_over(target)
 		_on_monster_killed(target, killer)
 	elif target is Lair:
 		_on_lair_destroyed(target)
@@ -863,6 +872,7 @@ func _on_lair_destroyed(l: Lair) -> void:
 	var names: Array[String] = []
 	for h in heroes_in:
 		h.lairs_cleared += 1
+		note(h, "Helped clear the %s." % l.display_name)
 		if h.title == "":
 			match l.type_id:
 				"goblin_camp": _give_title(h, "Goblinbane")
@@ -900,8 +910,19 @@ func _on_lair_destroyed(l: Lair) -> void:
 		if building_tiles[t] == l.id:
 			building_tiles.erase(t)
 
+## Heroes who brought something down together like each other a little more.
+func _bond_over(target: Unit) -> void:
+	var ids: Array = target.damage_by.keys().filter(func(id): return units.has(id) and units[id].alive)
+	for i in ids.size():
+		for j in range(i + 1, ids.size()):
+			_change_relation(ids[i], ids[j], Defs.SHARED_FIGHT_BOND)
+
 func _on_hero_killed(h: Hero, killer: Unit) -> void:
 	stats["hero_deaths"] += 1
+	note(h, "Fell to %s." % (("a " + killer.display_name) if killer is Monster else "misfortune"))
+	fallen.append({"name": h.full_name(), "class": h.class_title(), "type": h.type_id, "level": h.level,
+		"day": day_number(), "killer": killer.display_name if killer else "misfortune",
+		"kills": h.kills, "history": h.history.duplicate()})
 	chronicle("hero_died", {"hero": h.full_name(), "killer": killer.display_name if killer else "misfortune"})
 	_remove_hero_from_flags(h)
 	for o in heroes():
@@ -941,6 +962,15 @@ func _change_relation(a_id: int, b_id: int, amount: float) -> void:
 	b.change_relation(a_id, amount)
 	var key := "%d-%d" % [mini(a_id, b_id), maxi(a_id, b_id)]
 	var after := a.relation(b_id)
+	var rank_before := Defs.support_rank(before)
+	var rank_after := Defs.support_rank(after)
+	if rank_after > rank_before:
+		var letter: String = Defs.SUPPORT_LETTERS[rank_after]
+		note(a, "Support %s with %s." % [letter, b.display_name])
+		note(b, "Support %s with %s." % [letter, a.display_name])
+		if rank_after >= 2 and not announced_pairs.has(key + letter):
+			announced_pairs[key + letter] = true
+			chronicle("support_" + letter.to_lower(), {"a": a.display_name, "b": b.display_name})
 	if before < 50.0 and after >= 50.0 and not announced_pairs.has(key + "f"):
 		announced_pairs[key + "f"] = true
 		chronicle("friendship", {"a": a.display_name, "b": b.display_name})
@@ -957,9 +987,12 @@ func _check_titles(h: Hero) -> void:
 		_give_title(h, "the Butcher")
 	elif h.gold_earned >= 1000:
 		_give_title(h, "the Well-Paid")
+	elif h.rescues >= 3:
+		_give_title(h, "the Lifeline")
 
 func _give_title(h: Hero, title: String) -> void:
 	h.title = title
+	note(h, "Became known as %s %s." % [h.display_name, title])
 	chronicle("title", {"hero": h.display_name, "name": h.display_name, "title": title})
 
 # ---------------------------------------------------------------- per-unit updates
@@ -1082,6 +1115,85 @@ func _update_flags(dt: float) -> void:
 		elif f.type == "attack" and (t == null or not t.alive):
 			_close_flag(f)
 			gold += f.reward
+		elif f.type == "rescue":
+			_update_rescue(f, t)
+
+func rescue_flag_for(h: Unit) -> RewardFlag:
+	for f in active_flags():
+		if f.type == "rescue" and f.target_id == h.id:
+			return f
+	return null
+
+func _update_rescue(f: RewardFlag, t: Unit) -> void:
+	if t == null or not t.alive:
+		gold += f.reward
+		_close_flag(f)
+		return
+	var h: Hero = t
+	var home := h.inside_id != 0 or h.pos.distance_to(castle().pos) < Defs.RESCUE_HOME
+	if not f.presence.is_empty() and home:
+		_finish_rescue(f, h)
+	elif f.presence.is_empty() and home and h.hp_ratio() > 0.6:
+		# Made it back on their own before anyone arrived.
+		gold += f.reward
+		_close_flag(f)
+	elif day() >= f.expires_day:
+		if f.presence.is_empty():
+			gold += f.reward
+			_close_flag(f)
+		else:
+			_finish_rescue(f, h)
+
+## A rescuer has reached the wounded hero: patch them up and turn them for home.
+func reach_rescue(f: RewardFlag, rescuer: Hero, h: Hero) -> void:
+	if f.presence.has(rescuer.id):
+		return
+	f.presence[rescuer.id] = 1.0
+	if rescuer.potions > 0 and h.hp_ratio() < 0.7:
+		rescuer.potions -= 1
+		var amount := h.max_hp * Defs.RESCUE_POTION_HEAL
+		h.hp = minf(h.max_hp, h.hp + amount)
+		fx("heal", h, {"amount": int(amount)})
+	h.say(Chronicle.bark("rescued", {"hero": rescuer.display_name}, rng), 3.0)
+	if f.presence.size() == 1:
+		HeroAI.go_home(self, h, "Being helped home by %s." % rescuer.display_name)
+
+func _finish_rescue(f: RewardFlag, h: Hero) -> void:
+	var names: Array[String] = []
+	for hid in f.presence:
+		var r: Hero = units.get(hid)
+		if r != null and r.alive:
+			names.append(r.display_name)
+			r.rescues += 1
+			_change_relation(r.id, h.id, Defs.RESCUE_BOND)
+			note(r, "Rescued %s." % h.display_name)
+			_check_titles(r)
+	note(h, "Rescued by %s." % _join(names))
+	stats["rescues"] = stats.get("rescues", 0) + 1
+	var reward := f.reward
+	_pay_flag(f, f.presence)
+	if not names.is_empty():
+		chronicle("rescued", {"heroes": _join(names), "hero": h.display_name, "reward": reward})
+
+## Adds a line to a hero's history, for the roster.
+func note(h: Hero, text: String) -> void:
+	h.history.append("Day %d: %s" % [day_number(), text])
+	if h.history.size() > Defs.HISTORY_MAX:
+		h.history.remove_at(0)
+
+## The best support rank this hero has with an ally standing close by (0 = none).
+func support_rank_near(h: Unit) -> int:
+	if not (h is Hero):
+		return 0
+	var best := 0
+	for oid in h.relations:
+		var rel: float = h.relations[oid]
+		if rel < Defs.SUPPORT_RANKS[0]:
+			continue
+		var o: Unit = units.get(oid)
+		if o != null and o.alive and o.pos.distance_to(h.pos) <= Defs.SUPPORT_RANGE:
+			best = maxi(best, Defs.support_rank(rel))
+	return best
 
 func _finish_defend(f: RewardFlag) -> void:
 	if not f.active:
@@ -1226,6 +1338,7 @@ func give_item(h: Hero, item: String, source: String, uses := -1) -> void:
 	if rarity in ["promo", "legendary"]:
 		stats["rare_finds"] = stats.get("rare_finds", 0) + 1
 		chronicle("rare_find", {"hero": h.display_name, "item": Hero.item_name(item), "source": source})
+	note(h, "Found the %s." % Hero.item_name(item))
 	if h.equip_best() and rarity != "common":
 		h.say(Chronicle.bark("new_weapon", {"item": Hero.item_name(h.weapon_item)}, rng), 2.5)
 	HeroAI.try_promote(self, h)

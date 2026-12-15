@@ -4,7 +4,7 @@ extends Node3D
 ## calls on the World's public API.
 
 const PITCH := -35.0
-const FLAG_COLORS := {"attack": Color("e53e3e"), "explore": Color("3182ce"), "defend": Color("38a169"), "escort": Color("d69e2e")}
+const FLAG_COLORS := {"attack": Color("e53e3e"), "explore": Color("3182ce"), "defend": Color("38a169"), "escort": Color("d69e2e"), "rescue": Color("9f7aea")}
 
 var world: World
 var speed := 1.0
@@ -599,7 +599,7 @@ func _input(event: InputEvent) -> void:
 		hud.show_tab("bounties")
 		# With something suitable selected, post straight onto it.
 		var sel := world.get_unit(selected_id)
-		if sel != null and sel.alive and type in ["attack", "defend", "escort"] and world.can_place_flag(type, sel, sel.pos, 0) == "":
+		if sel != null and sel.alive and type in ["attack", "defend", "escort", "rescue"] and world.can_place_flag(type, sel, sel.pos, 0) == "":
 			post_flag(type, sel, sel.pos)
 		else:
 			set_mode("flag:" + type)
@@ -695,6 +695,7 @@ func _flag_target(type: String, mp: Vector2) -> Unit:
 			"attack": ok = u is Monster or u is Lair
 			"defend": ok = u is Building or u is Hero or u is Caravan
 			"escort": ok = u is Building and u.type_id == "village"
+			"rescue": ok = u is Hero
 		if ok:
 			var d := camera.unproject_position(ground_pos(u.pos) + Vector3(0, 0.4, 0)).distance_to(mp)
 			if d < best_d:

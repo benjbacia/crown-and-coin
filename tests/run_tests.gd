@@ -21,6 +21,7 @@ func _init() -> void:
 	test_loot_and_trading()
 	test_trainees_graduate()
 	test_weapon_durability()
+	test_hero_care()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 20)
 	else:
@@ -378,6 +379,64 @@ func test_weapon_durability() -> void:
 	f.equip_best()
 	check(f.weapon_item == "iron_axe" and f.weapon_uses == 5, "a worn spare keeps its wear when equipped")
 
+func test_hero_care() -> void:
+	print("hero care")
+	var w := new_world(12)
+	w.gold = 100000
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(15.0)
+	var hurt := w.recruit(hall)
+	var friend := w.recruit(hall)
+	check(hurt.history.size() == 1 and hurt.history[0].contains("Signed on"), "history starts with signing on")
+	# Rescue: a wounded hero far away, a bounty, a rescuer who walks them home.
+	var far := w.castle().pos + Vector2(18, 0)
+	far = Vector2(w.nearest_passable(Vector2i(far))) + Vector2(0.5, 0.5)
+	hurt.pos = far
+	hurt.hp = hurt.max_hp * 0.2
+	check(w.can_place_flag("rescue", hall, hall.pos, 100) != "", "rescue flags only go on heroes")
+	var f := w.place_flag("rescue", hurt, Vector2.ZERO, 300)
+	check(f != null and w.can_place_flag("rescue", hurt, hurt.pos, 100) != "", "one rescue bounty per hero")
+	friend.pos = far + Vector2(1.0, 0)
+	friend.potions = 1
+	var hp0 := hurt.hp
+	w.reach_rescue(f, friend, hurt)
+	check(hurt.hp > hp0 and friend.potions == 0, "the rescuer shares a potion")
+	check(hurt.goal == "rest", "the rescued hero heads home (%s)" % hurt.goal)
+	var gold0 := friend.gold
+	hurt.pos = w.castle().pos + Vector2(2, 0)
+	w._update_flags(0.1)
+	check(not f.active and friend.gold > gold0 and friend.rescues == 1, "the rescuer is paid once the hero is home")
+	check(friend.relation(hurt.id) >= Defs.RESCUE_BOND, "a rescue builds a bond")
+	check(hurt.history[-1].contains("Rescued by"), "the rescue goes in the history")
+	# Support bonds help in a fight.
+	friend.relations[hurt.id] = 90.0
+	hurt.relations[friend.id] = 90.0
+	friend.pos = hurt.pos + Vector2(1, 0)
+	check(w.support_rank_near(hurt) == 3, "an A support with a friend close by")
+	friend.pos = hurt.pos + Vector2(10, 0)
+	check(w.support_rank_near(hurt) == 0, "no support bonus when the friend is far away")
+	# Temple aura and training.
+	var temple := place_near_castle(w, "temple")
+	var trainer := place_near_castle(w, "training_yard")
+	w.run_for(15.0)
+	hurt.pos = temple.pos + Vector2(2.5, 0)
+	hurt.hp = hurt.max_hp * 0.5
+	hurt.last_hit_time = -100.0
+	hurt.inside_id = 0
+	var before := hurt.hp
+	HeroAI._update_needs(w, hurt, 1.0)
+	check(hurt.hp - before > hurt.max_hp * Defs.TEMPLE_REGEN * 0.9, "heroes heal faster near a temple (built %s, +%.1f)" % [temple.built, hurt.hp - before])
+	friend.gold = 500
+	friend.goal = "train"
+	friend.goal_target = trainer.id
+	var xp0 := friend.xp + Defs.xp_for_level(friend.level) * 0
+	var lvl0 := friend.level
+	HeroAI._enter(w, friend, trainer)
+	check(friend.gold == 500 - Defs.TRAIN_PRICE and (friend.xp > xp0 or friend.level > lvl0) and friend.trained_day == w.day_number(), "training costs gold and gives xp")
+	# The fallen are remembered.
+	w._kill(hurt, null)
+	check(w.fallen.size() == 1 and w.fallen[0]["name"] == hurt.full_name() and (w.fallen[0]["history"] as Array).size() > 2, "the fallen are remembered with their history")
+
 func test_soak(seeds: Array, days: int) -> void:
 	print("soak: %d seeds x %d days" % [seeds.size(), days])
 	for seed in seeds:
@@ -410,6 +469,11 @@ func test_soak(seeds: Array, days: int) -> void:
 			seed, w.day_number(), w.gold, w.heroes().size(), s["hero_deaths"], s["desertions"], s["monster_kills"],
 			s["lairs_cleared"], s["bounties_paid"], s["gold_paid"], s["hero_spending"], w.explored_fraction() * 100.0,
 			w.game_over, stuck_max, ms])
+		var best_bond := 0
+		for h in w.heroes():
+			for oid in h.relations:
+				best_bond = maxi(best_bond, Defs.support_rank(h.relations[oid]))
+		print("    rescues %d, training sessions %d, best support %s, fallen %d" % [s.get("rescues", 0), s.get("training", 0), Defs.SUPPORT_LETTERS[best_bond] if best_bond > 0 else "none", w.fallen.size()])
 		print("    villages found %d, rare finds %d, trades %d, promotions %d, heals %d, weapons broken %d, classes %s" % [
 			s["villages_visited"], s["rare_finds"], s["trades"], s["promotions"], s["heals"], s["weapons_broken"],
 			str(w.heroes().map(func(h): return h.type_id))])

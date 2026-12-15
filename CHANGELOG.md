@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: hero care
+
+- Rescue bounties (5): pay heroes to reach a wounded hero, share a potion, and see them safely home. When a hero is badly hurt far from town, you're told at once, and their card has a Rescue button.
+- Temples look after heroes: anyone nearby heals steadily, and badly hurt heroes rest at the temple, which heals faster than anywhere else.
+- Training: heroes can pay 50 gold once a day for a practice session at the Training Yard and earn experience safely.
+- Support bonds: heroes who fight together, drink together and rescue each other grow closer, reaching C, B and A supports. Bonded heroes fighting side by side get bonuses to hit, dodge and crits. The hero card shows each bond.
+- Every hero keeps a history of their notable moments, shown on their card and roster tooltip. The Heroes tab remembers the Fallen, with how and when they died.
+- New title: "the Lifeline", for heroes who keep saving others.
+
 ## Unreleased: Android and touch
 
 - An Android build (arm64 APK) from CI, next to the Windows build. macOS and Linux builds are paused for now.

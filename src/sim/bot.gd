@@ -21,7 +21,7 @@ func _build() -> void:
 	var have := {}
 	for b in w.buildings(false):
 		have[b.type_id] = true
-	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "temple", "archery_range", "trading_wagon", "guard_tower", "tavern", "mage_tower"]:
+	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "temple", "archery_range", "trading_wagon", "guard_tower", "tavern", "mage_tower", "training_yard"]:
 		if have.has(t):
 			continue
 		if w.gold < Defs.BUILDINGS[t]["cost"] + 250 or (have.size() > 2 and w.heroes().size() < 2):
@@ -52,6 +52,12 @@ func _recruit() -> void:
 			w.recruit(b, cls)
 
 func _bounties() -> void:
+	# A hero in trouble far from home comes first.
+	for h in w.heroes():
+		if h.hp_ratio() < Defs.TROUBLE_HP and h.pos.distance_to(w.castle().pos) > Defs.TROUBLE_DIST \
+				and h.inside_id == 0 and w.gold >= 150 and w.can_place_flag("rescue", h, h.pos, 150) == "":
+			w.place_flag("rescue", h, Vector2.ZERO, 150)
+			return
 	if w.active_flags().size() >= 3 or w.gold < 300:
 		return
 	var heroes := w.heroes()
