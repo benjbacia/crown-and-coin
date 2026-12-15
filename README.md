@@ -14,8 +14,9 @@ Download the latest build for your system from the [Releases](../../releases) pa
 artifacts of the latest "Test and build" run under Actions.
 
 - **Windows:** unzip and run `CrownAndCoin.exe`. SmartScreen may warn about an unknown publisher: choose *More info*, then *Run anyway*.
-- **macOS:** unzip and open *Crown & Coin*. The build is not notarized yet, so the first time, right-click the app and choose *Open*.
-- **Linux:** unzip and run `./CrownAndCoin.x86_64`.
+- **Android:** copy `CrownAndCoin-android.apk` to your phone or tablet and open it. Android will ask you to allow installing apps from that source the first time. The build is debug-signed, so it isn't on the Play Store yet.
+
+macOS and Linux builds are paused for now.
 
 ### Controls
 
@@ -36,6 +37,17 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | Hero gear | Select a hero: the card shows their weapon and uses left, their bag, and what promotes them |
 | Pause / speed | Space, [ and ] |
 | Cancel / deselect | Esc |
+
+### Touch controls (Android)
+
+| Action | How |
+| --- | --- |
+| Select, place a building or a flag | Tap |
+| Post a bounty | Double-tap empty ground for Explore, a monster or lair for Attack, a building or hero for Defend |
+| See what something is | Long-press it |
+| Cancel placing | Long-press anywhere |
+| Pan | Drag with one finger |
+| Zoom | Pinch |
 
 ## Developing
 

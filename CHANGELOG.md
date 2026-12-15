@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: Android and touch
+
+- An Android build (arm64 APK) from CI, next to the Windows build. macOS and Linux builds are paused for now.
+- Touch controls: tap to select or place, double-tap for bounties, long-press for a tooltip or to cancel placing, one-finger drag to pan, and pinch to zoom. Hints switch to touch wording when you're using a touch screen.
+
 ## Unreleased: classes, loot and a bigger kingdom
 
 - The full class roster: Myrmidon, Cavalier, Fighter, Knight, Archer, Mage, Monk, Shaman, Cleric, Troubadour, Thief, Pegasus Knight, Wyvern Rider, Pirate, Brigand and Dancer, plus three trainees (Recruit, Journeyman, Pupil) who graduate at level 10. Each has its own guild or hall, model and quirks: fliers cross water and mountains and fear arrows, pirates wade, brigands climb, healers patch up allies, dancers inspire them, thieves pilfer lairs.

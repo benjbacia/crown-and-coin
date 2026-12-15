@@ -393,13 +393,17 @@ func toggle_help() -> void:
 	help_panel.visible = not help_panel.visible
 
 func show_mode_hint(m: String) -> void:
+	var cancel := "Long-press to cancel" if game.touch_used else "Right-click to cancel"
 	if m == "":
 		hint_label.text = ""
 	elif m.begins_with("build:"):
-		hint_label.text = "Place the %s near the castle. Right-click to cancel, hold Shift to place several." % Defs.BUILDINGS[m.substr(6)]["name"]
+		hint_label.text = ("Place the %s near the castle. %s." % [Defs.BUILDINGS[m.substr(6)]["name"], cancel]) + ("" if game.touch_used else " Hold Shift to place several.")
 	else:
 		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the castle for it."}
-		hint_label.text = "%s flag: %s Right-click to cancel." % [Defs.FLAG_TYPES[m.substr(5)]["name"], tips[m.substr(5)]]
+		var tip: String = tips[m.substr(5)]
+		if game.touch_used:
+			tip = tip.replace("Click", "Tap")
+		hint_label.text = "%s flag: %s %s." % [Defs.FLAG_TYPES[m.substr(5)]["name"], tip, cancel]
 
 func set_speed_buttons(s: float) -> void:
 	for k in speed_buttons:
@@ -490,7 +494,8 @@ func _selection_text() -> String:
 		return t
 	var u := world.get_unit(game.selected_id)
 	if u == null or not u.alive:
-		return "[b]Your Majesty[/b]\nYou can't command heroes. Post bounties and they'll decide whether you're worth their time.\n\n[color=#b9a98a]Press F1 for hotkeys. Double-click the map to post a bounty.[/color]"
+		var how := "Double-tap the map to post a bounty. Long-press anything to learn what it is." if game.touch_used else "Press F1 for hotkeys. Double-click the map to post a bounty."
+		return "[b]Your Majesty[/b]\nYou can't command heroes. Post bounties and they'll decide whether you're worth their time.\n\n[color=#b9a98a]%s[/color]" % how
 	if u is Hero:
 		var h: Hero = u
 		var traits: Array[String] = []
