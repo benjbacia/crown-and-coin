@@ -2,7 +2,7 @@
 
 ## Build 1: vertical slice (January 2027)
 
-The first playable version of the core loop, with placeholder art.
+The first playable version of the core loop, shown as an isometric 3D world in the style of classic RTS games, with placeholder models.
 
 - A procedurally generated map with a castle, two villages and three monster lairs drawn from four kinds (goblin camp, wolf den, old crypt, outlaw hideout), under fog of war.
 - Six buildings: Fencing Hall, Cavalry Stable, Fighters' Guild, Market, Tavern and Guard Tower.
@@ -15,4 +15,4 @@ The first playable version of the core loop, with placeholder art.
 - Lairs grow stronger every few days once discovered and left alone, raid villages at night, and new lairs appear over time.
 - Taxes: village income and a cut of heroes' loot. High taxes cost hero loyalty, and disloyal heroes leave.
 - The Royal Chronicle records your reign in a dry, slightly disappointed voice.
-- Day and night cycle, speed controls (pause, 1x, 2x, 4x).
+- Isometric 3D view with shadows, a day and night cycle, a camera you can pan, zoom and rotate in 90-degree steps, and speed controls (pause, 1x, 2x, 4x).

@@ -25,7 +25,7 @@ const ENTRIES := {
 		"Scouts report the {lair} is expanding. Its residents seem to like the neighbourhood.",
 	],
 	"lair_appeared": [
-		"A {lair} has appeared in the wilds. Nature abhors a vacuum, and so do monsters.",
+		"Scouts report a new lair, the {lair}. Nature abhors a vacuum, and so do monsters.",
 		"Word arrives of a new {lair}. Somebody should probably do something.",
 	],
 	"hero_died": [

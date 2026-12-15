@@ -47,6 +47,11 @@ jobs:
       - name: Run tests (with 20-day soak)
         run: godot --headless --path . -s tests/run_tests.gd -- --soak
 
+      - name: Run 3D view checks (virtual display)
+        run: |
+          sudo apt-get install -y -qq xvfb >/dev/null
+          xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --resolution 1600x900 -s tests/test_view.gd
+
       - name: Export desktop builds
         run: |
           mkdir -p build/windows build/macos build/linux
