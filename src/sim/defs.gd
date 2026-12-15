@@ -341,6 +341,18 @@ const FLAG_TYPES := {
 	"rescue": {"name": "Rescue", "default_reward": 120, "days": 1.5, "desc": "Pay heroes to reach a wounded hero, patch them up and see them safely home. Lasts a day and a half."},
 }
 
+# ---------------------------------------------------------------- the monarch in the field
+
+const MONARCH := {"hp": 70, "hp_up": 7, "atk": 10, "atk_up": 1.2, "def": 4, "def_up": 0.6, "acc": 88, "dodge": 12,
+	"crit": 6, "speed": 2.6, "cooldown": 1.0, "weapon": "sword"}
+const MONARCH_AURA := 6.0        # tiles: heroes this close fight harder
+const MONARCH_HIT := 8.0
+const MONARCH_DODGE := 6.0
+const MONARCH_MORALE := 2.0      # morale per second for heroes in the aura
+const MONARCH_LOYALTY := 4.0     # loyalty for each hero who shares a kill with the monarch
+const MONARCH_HEAL := 0.05       # share of max HP per second inside the castle
+const MONARCH_AUTO_RANGE := 3.5  # an idle monarch defends themself against monsters this close
+
 # ---------------------------------------------------------------- hero care
 
 const TROUBLE_HP := 0.3          # below this share of HP, far from town, the crown hears about it

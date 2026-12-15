@@ -444,7 +444,7 @@ func refresh() -> void:
 	_update_bounties()
 	if world.game_over and not game_over_panel.visible:
 		game_over_panel.visible = true
-		game_over_label.text = "  The castle has fallen on day %d.  " % world.day_number()
+		game_over_label.text = "  %s  " % (world.game_over_reason if world.game_over_reason != "" else "The reign has ended on day %d." % world.day_number())
 
 func _thousands(n: int) -> String:
 	var s := str(absi(n))
@@ -456,6 +456,7 @@ func _thousands(n: int) -> String:
 
 func _icon_key_for(u: Unit) -> String:
 	if u is Hero: return "hero:" + u.type_id
+	if u is Monarch: return "hero:monarch"
 	if u is Monster: return "monster:" + u.type_id
 	if u is Building: return "building:" + u.type_id
 	if u is Lair: return "lair:" + u.type_id
@@ -522,6 +523,13 @@ func _selection_text() -> String:
 		if not h.history.is_empty():
 			t += "\n[color=#b9a98a]%s[/color]" % "  ·  ".join(h.history.slice(maxi(0, h.history.size() - 2)))
 		return t
+	if u is Monarch:
+		var m: Monarch = u
+		var what := "Riding home." if m.returning else ("In battle." if m.order_target_id != 0 else ("On the march." if m.order_pos.x >= 0.0 else "Awaiting orders."))
+		var how := "Tap the map to walk, tap a monster to attack." if game.touch_used else "Right-click to walk, right-click a monster to attack."
+		return "[b]Your Majesty[/b]   [color=#d9b25f]Lv %d Monarch[/color]\nHP %s %d/%d   XP %s\nAtk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Kills %d\nHeroes within %d tiles fight harder and take heart. If Your Majesty falls, the reign ends.\n[color=#b9a98a]%s %s[/color]" % [
+			m.level, _bar(m.hp, m.max_hp, "#48bb78"), m.hp, m.max_hp, _bar(m.xp, Defs.xp_for_level(m.level), "#63b3ed", 8),
+			m.atk, m.def, m.acc, m.dodge, m.crit, m.kills, int(Defs.MONARCH_AURA), what, how]
 	if u is Monster:
 		return "[b]%s[/b]   [color=#fc8181]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.atk, "Raiding!" if u.raiding else ""]
 	if u is Lair:
@@ -554,7 +562,8 @@ func _selection_text() -> String:
 	return ""
 
 func _update_actions() -> void:
-	var sig := "%d-%d-%d" % [game.selected_id, game.selected_flag_id, world.gold / 50]
+	var mon0 := world.monarch()
+	var sig := "%d-%d-%d-%s-%d" % [game.selected_id, game.selected_flag_id, world.gold / 50, mon0.inside if mon0 else false, int(mon0.hp_ratio() * 2) if mon0 else 0]
 	if sig == _actions_sig:
 		return
 	_actions_sig = sig
@@ -582,6 +591,15 @@ func _update_actions() -> void:
 	if u != null and u.alive and (u is Building or u is Hero or u is Caravan):
 		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold." % Defs.FLAG_TYPES["defend"]["default_reward"],
 			func(): game.post_flag("defend", u, u.pos), world.gold >= Defs.FLAG_TYPES["defend"]["default_reward"])
+	var mon := world.monarch()
+	if mon != null and ((u is Building and u.type_id == "castle" and mon.inside) or u == mon):
+		var key := Hotkeys.name_of(Hotkeys.MONARCH)
+		if mon.inside:
+			var why := "" if mon.hp >= mon.max_hp * 0.5 else "Your Majesty is still recovering."
+			_action("ride_out", "Ride out  (%s)" % key, "Leave the castle in person. You control Your Majesty directly, and heroes nearby fight harder and take heart. If Your Majesty falls, the reign ends.%s" % ("" if why == "" else "\n\n" + why),
+				func(): game.monarch_key(); _actions_sig = "", why == "")
+		else:
+			_action("ride_home", "Ride home  (%s)" % key, "Back to the safety of the castle, where Your Majesty heals.", func(): world.recall_monarch(); _actions_sig = "", true)
 	if u is Hero and u.alive:
 		var rwhy := world.can_place_flag("rescue", u, u.pos, Defs.FLAG_TYPES["rescue"]["default_reward"])
 		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["rescue"]), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s" % [

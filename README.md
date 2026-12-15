@@ -29,6 +29,7 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | Zoom | Mouse wheel |
 | Select | Left-click a hero, building, monster, lair or flag |
 | Next hero / back to the castle | Tab / H |
+| Ride out in person | M rides out (or the castle's Ride out button). Right-click to walk or attack; M again to ride home |
 | Build | Z X C V B N (Fencing Hall, Cavalry Stable, Fighters' Guild, Market, Tavern, Guard Tower), or any building from the Build tab, then click near the castle. Hold Shift to place several |
 | Post a bounty | 1 Attack, 2 Explore, 3 Defend, 4 Escort, 5 Rescue, then click the target. With a valid target already selected, the key posts it at once |
 | Quick bounties | Double-click empty ground for Explore, a monster or lair for Attack, a building, hero or caravan for Defend |
@@ -45,6 +46,7 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | Select, place a building or a flag | Tap |
 | Post a bounty | Double-tap empty ground for Explore, a monster or lair for Attack, a building or hero for Defend |
 | See what something is | Long-press it |
+| Command Your Majesty | With Your Majesty selected, tap the ground to walk or a monster to attack |
 | Cancel placing | Long-press anywhere |
 | Pan | Drag with one finger |
 | Zoom | Pinch |

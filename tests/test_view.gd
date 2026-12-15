@@ -69,6 +69,7 @@ func _process(_d: float) -> bool:
 		main._input(key)
 		_check(w.heroes().size() == heroes_before + 1, "R recruits at the selected guild")
 		_touch_checks(w, c, lair)
+		_monarch_checks(w, c)
 		print("view checks: %d failures" % failures)
 		quit(1 if failures > 0 else 0)
 	return false
@@ -125,6 +126,37 @@ func _touch_checks(w: World, c: Building, lair: Lair) -> void:
 	_finger(0, Vector2(600, 400), false)
 	_check(main.cam_size < size0 * 0.75, "pinching out zooms in (%.1f -> %.1f)" % [size0, main.cam_size])
 	_check(main.selected_id == 0, "a pinch doesn't click")
+
+func _monarch_checks(w: World, c: Building) -> void:
+	var m := w.monarch()
+	main.touch_used = false
+	main.set_mode("")
+	main.selected_id = 0
+	main.monarch_key()
+	_check(not m.inside and main.selected_id == m.id, "M rides out and selects Your Majesty")
+	main._sync_units(0.1)
+	main.focus(m.pos)
+	main._update_camera(0.0)
+	var dest: Vector2 = m.pos + Vector2(3, 2)
+	var sp: Vector2 = main.camera.unproject_position(main.ground_pos(dest))
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_RIGHT
+	press.pressed = true
+	press.position = sp
+	main._unhandled_input(press)
+	var release := press.duplicate()
+	release.pressed = false
+	main._unhandled_input(release)
+	_check(m.order_pos.distance_to(dest) < 0.5, "right-click orders Your Majesty to walk (%s)" % m.order_pos)
+	# Touch: tap the ground to walk.
+	var dest2: Vector2 = m.pos + Vector2(-2, 3)
+	var sp2: Vector2 = main.camera.unproject_position(main.ground_pos(dest2))
+	main.anim_time += 2.0
+	_finger(0, sp2, true)
+	_finger(0, sp2, false)
+	_check(m.order_pos.distance_to(dest2) < 0.5 and main.selected_id == m.id, "a tap orders Your Majesty to walk")
+	main.monarch_key()
+	_check(m.returning, "M again sends Your Majesty home")
 
 func _finger(i: int, p: Vector2, down: bool) -> void:
 	var e := InputEventScreenTouch.new()
