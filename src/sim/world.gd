@@ -703,15 +703,19 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 	if not (target is Building or target is Lair):
 		var hit := clampf(a.acc - target.dodge + tri * Defs.TRIANGLE_HIT, 5.0, 99.0)
 		if rng.randf() * 100.0 >= hit:
+			fx("miss", target)
 			if target is Hero and rng.randf() < 0.1:
 				target.say(Chronicle.bark("dodge", {}, rng), 1.5)
 			return
 	var dmg := maxf(1.0, amount * (1.0 + tri * Defs.TRIANGLE_DAMAGE) - target.def * 0.5) * rng.randf_range(0.85, 1.15)
+	var is_crit := false
 	if a.crit > 0.0 and rng.randf() * 100.0 < a.crit:
 		dmg *= Defs.CRIT_MULT
+		is_crit = true
 		if a is Hero:
 			a.say(Chronicle.bark("crit", {}, rng), 1.5)
 	target.hp -= dmg
+	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan})
 	target.last_attacker_id = a.id
 	target.last_hit_time = time
 	if a is Hero:
@@ -1037,6 +1041,17 @@ func _cleanup() -> void:
 			units.erase(id)
 
 var graveyard: Array = []
+
+## Presentation events for the view (damage numbers, level-ups). The sim never reads these.
+## Each is {kind:String, id:int, pos:Vector2, ...}. Capped so a headless run doesn't grow it forever.
+var fx_events: Array = []
+
+func fx(kind: String, u: Unit, extra := {}) -> void:
+	var e := {"kind": kind, "id": u.id, "pos": u.pos, "time": time}
+	e.merge(extra)
+	fx_events.append(e)
+	if fx_events.size() > 200:
+		fx_events = fx_events.slice(fx_events.size() - 100)
 
 # ---------------------------------------------------------------- chronicle
 

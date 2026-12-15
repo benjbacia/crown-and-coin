@@ -95,6 +95,10 @@ func test_flags_cost_gold_and_cancel_keeps_it() -> void:
 	var bodyguard := w.place_flag("defend", vip, Vector2.ZERO, 150)
 	check(bodyguard != null, "defend flag can go on a hero")
 	check(HeroAI._score_flag(w, vip, bodyguard).is_empty(), "a hero won't take a bounty to guard themselves")
+	w.fx_events.clear()
+	HeroAI.gain_xp(w, vip, Defs.xp_for_level(vip.level))
+	var lv: Array = w.fx_events.filter(func(e: Dictionary) -> bool: return e["kind"] == "level_up")
+	check(lv.size() == 1 and not (lv[0]["gains"] as Dictionary).is_empty(), "levelling up reports the stat gains for the view")
 	check(not HeroAI._score_flag(w, guard, bodyguard).is_empty(), "another hero will consider guarding them")
 	check(w.place_flag("escort", w.castle(), Vector2.ZERO, 100) == null, "escort needs a village")
 	var v: Building = w.buildings_of("village")[0]

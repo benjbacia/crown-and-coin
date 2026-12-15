@@ -1,13 +1,22 @@
 class_name Models
-## Placeholder 3D models built from primitives, for the isometric RTS look.
+## 3D models built in code from primitives, wearing generated textures (see Tex).
+## The look: chunky, readable late-90s RTS models with team-coloured trim. Allies wear
+## blue and monsters wear red, a nod to the classic tactics-RPG map palette.
 ## One world unit = one map tile. Everything faces +Z by default.
-## These get replaced by real models in the art pass.
 
-const KINGDOM := Color("2f6fd6")   # team colour for the crown
-const CLASS_COLORS := {
-	"myrmidon": Color("3b82f6"),
-	"cavalier": Color("2f9e57"),
-	"fighter": Color("d9482b"),
+const KINGDOM := Color("2f6fd6")      # team colour for the crown (allied blue)
+const KINGDOM_DARK := Color("1d3f8a")
+const ENEMY := Color("c8322a")        # monsters (enemy red)
+const ENEMY_DARK := Color("7a1712")
+const GOLD := Color("e8b83a")
+const SKIN := Color("f1c27d")
+const STEEL := Color("c9d1db")
+const LEATHER := Color("5a3a1e")
+const WOOD := Color("6b4a22")
+const CLASS_ACCENT := {
+	"myrmidon": Color("8fd3ff"),
+	"cavalier": Color("7ee0a0"),
+	"fighter": Color("f0a35e"),
 }
 
 static var _mats: Dictionary = {}
@@ -18,7 +27,7 @@ static func mat(c: Color, unshaded := false) -> StandardMaterial3D:
 		return _mats[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
-	m.roughness = 0.85
+	m.roughness = 0.7
 	if c.a < 1.0:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if unshaded:
@@ -26,10 +35,40 @@ static func mat(c: Color, unshaded := false) -> StandardMaterial3D:
 	_mats[key] = m
 	return m
 
-static func part(parent: Node3D, mesh: Mesh, c: Color, pos: Vector3, rot_deg := Vector3.ZERO, scl := Vector3.ONE) -> MeshInstance3D:
+static func metal(c: Color) -> StandardMaterial3D:
+	var key := "metal-%s" % c.to_html()
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.metallic = 0.6
+	m.roughness = 0.35
+	_mats[key] = m
+	return m
+
+static func glow(c: Color, energy := 2.0) -> StandardMaterial3D:
+	var key := "glow-%s-%s" % [c.to_html(), energy]
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.emission_enabled = true
+	m.emission = c
+	m.emission_energy_multiplier = energy
+	_mats[key] = m
+	return m
+
+static func tex(name: String, tint := Color.WHITE, scale := 1.0) -> StandardMaterial3D:
+	return Tex.mat(name, tint, scale)
+
+## Adds a mesh to parent. `look` is a Color or a Material.
+static func part(parent: Node3D, mesh: Mesh, look: Variant, pos: Vector3, rot_deg := Vector3.ZERO, scl := Vector3.ONE) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = mat(c)
+	if look is Material:
+		mi.material_override = look
+	else:
+		mi.material_override = mat(look)
 	mi.position = pos
 	mi.rotation_degrees = rot_deg
 	mi.scale = scl
@@ -50,12 +89,12 @@ static func cyl(top: float, bottom: float, h: float, sides := 10) -> CylinderMes
 	m.rings = 1
 	return m
 
-static func sphere(r: float) -> SphereMesh:
+static func sphere(r: float, segs := 10) -> SphereMesh:
 	var m := SphereMesh.new()
 	m.radius = r
 	m.height = r * 2
-	m.radial_segments = 10
-	m.rings = 6
+	m.radial_segments = segs
+	m.rings = maxi(segs / 2, 4)
 	return m
 
 static func prism(x: float, y: float, z: float) -> PrismMesh:
@@ -63,189 +102,480 @@ static func prism(x: float, y: float, z: float) -> PrismMesh:
 	m.size = Vector3(x, y, z)
 	return m
 
+static func _shadowless(mi: MeshInstance3D) -> MeshInstance3D:
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+# ---------------------------------------------------------------- merged meshes (for MultiMesh flora)
+
+## Merges [Mesh, Color, Transform3D] entries into one vertex-coloured ArrayMesh.
+static func _merge(entries: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for e: Array in entries:
+		var m: Mesh = e[0]
+		var c: Color = e[1]
+		var xf: Transform3D = e[2]
+		var arr := m.surface_get_arrays(0)
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var order: PackedInt32Array = idx if idx.size() > 0 else PackedInt32Array(range(vs.size()))
+		for i in order:
+			# Slight top-light baked into vertex colour for a pre-rendered look.
+			var n := (xf.basis * ns[i]).normalized()
+			st.set_color(c.lightened(maxf(n.y, 0.0) * 0.12).darkened(maxf(-n.y, 0.0) * 0.3))
+			st.set_normal(n)
+			st.add_vertex(xf * vs[i])
+	return st.commit()
+
+static var _flora: Dictionary = {}
+
+static func pine_mesh() -> Mesh:
+	if not _flora.has("pine"):
+		var e: Array = [[cyl(0.05, 0.07, 0.3, 6), Color("5b3a1b"), Transform3D(Basis(), Vector3(0, 0.15, 0))]]
+		var tiers := [[0.38, 0.5, 0.45], [0.3, 0.45, 0.72], [0.2, 0.38, 0.97]]
+		for t: Array in tiers:
+			var tr: float = t[0]
+			var th: float = t[1]
+			var ty: float = t[2]
+			e.append([cyl(0.0, tr, th, 8), Color("23502a"), Transform3D(Basis(), Vector3(0, ty, 0))])
+		_flora["pine"] = _merge(e)
+	return _flora["pine"]
+
+static func broadleaf_mesh() -> Mesh:
+	if not _flora.has("broad"):
+		var e: Array = [[cyl(0.05, 0.08, 0.45, 6), Color("5b3a1b"), Transform3D(Basis(), Vector3(0, 0.22, 0))]]
+		for b: Array in [[Vector3(0, 0.62, 0), 0.3], [Vector3(0.16, 0.55, 0.08), 0.22], [Vector3(-0.14, 0.56, -0.06), 0.23], [Vector3(0.02, 0.78, -0.04), 0.2]]:
+			var bp: Vector3 = b[0]
+			var br: float = b[1]
+			e.append([sphere(br, 8), Color("3f6e26"), Transform3D(Basis(), bp)])
+		_flora["broad"] = _merge(e)
+	return _flora["broad"]
+
+static func bush_mesh() -> Mesh:
+	if not _flora.has("bush"):
+		var e: Array = []
+		for b: Array in [[Vector3(0, 0.06, 0), 0.12], [Vector3(0.1, 0.05, 0.04), 0.09], [Vector3(-0.08, 0.05, -0.03), 0.1]]:
+			var bp: Vector3 = b[0]
+			var br: float = b[1]
+			e.append([sphere(br, 7), Color("4a6a26"), Transform3D(Basis(), bp)])
+		_flora["bush"] = _merge(e)
+	return _flora["bush"]
+
+static func boulder_mesh() -> Mesh:
+	if not _flora.has("rock"):
+		var e: Array = [
+			[sphere(0.16, 6), Color("8a857c"), Transform3D(Basis().scaled(Vector3(1.2, 0.7, 1.0)), Vector3(0, 0.05, 0))],
+			[sphere(0.1, 5), Color("77726a"), Transform3D(Basis().scaled(Vector3(1.0, 0.8, 1.1)), Vector3(0.14, 0.03, 0.06))],
+		]
+		_flora["rock"] = _merge(e)
+	return _flora["rock"]
+
 # ---------------------------------------------------------------- people
 
-static func _person(root: Node3D, tunic: Color, skin: Color, y0 := 0.0, scale := 1.0) -> void:
-	var s := scale
-	part(root, box(0.07 * s, 0.22 * s, 0.08 * s), Color("4a3826"), Vector3(-0.06 * s, y0 + 0.11 * s, 0))
-	part(root, box(0.07 * s, 0.22 * s, 0.08 * s), Color("4a3826"), Vector3(0.06 * s, y0 + 0.11 * s, 0))
-	part(root, cyl(0.1 * s, 0.14 * s, 0.3 * s), tunic, Vector3(0, y0 + 0.37 * s, 0))
-	part(root, sphere(0.09 * s), skin, Vector3(0, y0 + 0.6 * s, 0))
+## A chunky figure with arms. Returns the right-hand position for a weapon.
+static func _figure(root: Node3D, body: Color, trim: Color, skin: Color, y0 := 0.0, s := 1.0, bulk := 1.0) -> Vector3:
+	var legs := LEATHER.darkened(0.2)
+	part(root, box(0.075 * s, 0.22 * s, 0.085 * s), legs, Vector3(-0.055 * s, y0 + 0.11 * s, 0))
+	part(root, box(0.075 * s, 0.22 * s, 0.085 * s), legs, Vector3(0.055 * s, y0 + 0.11 * s, 0))
+	part(root, box(0.08 * s, 0.04 * s, 0.11 * s), LEATHER, Vector3(-0.055 * s, y0 + 0.02 * s, 0.015 * s))
+	part(root, box(0.08 * s, 0.04 * s, 0.11 * s), LEATHER, Vector3(0.055 * s, y0 + 0.02 * s, 0.015 * s))
+	part(root, cyl(0.1 * s * bulk, 0.13 * s * bulk, 0.28 * s, 8), body, Vector3(0, y0 + 0.36 * s, 0))
+	part(root, cyl(0.135 * s * bulk, 0.135 * s * bulk, 0.04 * s, 8), trim, Vector3(0, y0 + 0.235 * s, 0))  # belt
+	var arm_x := 0.14 * s * bulk
+	part(root, box(0.06 * s, 0.24 * s, 0.07 * s), body.darkened(0.1), Vector3(-arm_x, y0 + 0.38 * s, 0.01), Vector3(12, 0, 8))
+	part(root, box(0.06 * s, 0.24 * s, 0.07 * s), body.darkened(0.1), Vector3(arm_x, y0 + 0.38 * s, 0.03), Vector3(-25, 0, -8))
+	part(root, sphere(0.035 * s, 6), skin, Vector3(-arm_x - 0.01, y0 + 0.26 * s, 0.03))
+	part(root, sphere(0.035 * s, 6), skin, Vector3(arm_x + 0.01, y0 + 0.27 * s, 0.09))
+	part(root, sphere(0.085 * s, 10), skin, Vector3(0, y0 + 0.6 * s, 0))
+	return Vector3(arm_x + 0.01, y0 + 0.27 * s, 0.09)
 
-static func _sword(root: Node3D, at: Vector3) -> void:
-	part(root, box(0.03, 0.34, 0.06), Color("dfe6ee"), at + Vector3(0, 0.17, 0), Vector3(0, 0, -15))
-	part(root, box(0.14, 0.03, 0.04), Color("8a6a2a"), at)
+static func _sword(root: Node3D, hand: Vector3, curved := false) -> void:
+	var tilt := Vector3(55, 0, -10) if curved else Vector3(60, 0, 0)
+	var holder := Node3D.new()
+	holder.position = hand
+	holder.rotation_degrees = tilt
+	root.add_child(holder)
+	part(holder, box(0.025, 0.36, 0.055), metal(STEEL), Vector3(0, 0.2, 0), Vector3(0, 0, 6 if curved else 0))
+	part(holder, box(0.12, 0.025, 0.04), metal(GOLD), Vector3(0, 0.02, 0))
+	part(holder, box(0.03, 0.08, 0.03), LEATHER, Vector3(0, -0.03, 0))
 
-static func _lance(root: Node3D, at: Vector3) -> void:
-	part(root, cyl(0.02, 0.025, 1.1, 6), Color("8a6a2a"), at, Vector3(70, 0, 0))
-	part(root, cyl(0.0, 0.05, 0.16, 6), Color("dfe6ee"), at + Vector3(0, 0.19, 0.52), Vector3(70, 0, 0))
+static func _lance(root: Node3D, hand: Vector3) -> void:
+	var holder := Node3D.new()
+	holder.position = hand
+	holder.rotation_degrees = Vector3(72, 0, 0)
+	root.add_child(holder)
+	part(holder, cyl(0.02, 0.03, 1.15, 6), WOOD, Vector3(0, 0.3, 0))
+	part(holder, cyl(0.0, 0.045, 0.2, 6), metal(STEEL), Vector3(0, 0.97, 0))
+	part(holder, box(0.02, 0.12, 0.09), KINGDOM, Vector3(0, 0.78, 0.05))  # pennant
 
-static func _axe(root: Node3D, at: Vector3) -> void:
-	part(root, cyl(0.022, 0.022, 0.5, 6), Color("6b4a22"), at + Vector3(0, 0.2, 0), Vector3(0, 0, -10))
-	part(root, box(0.04, 0.16, 0.18), Color("aeb6bf"), at + Vector3(0.04, 0.42, 0.06))
+static func _axe(root: Node3D, hand: Vector3, size := 1.0) -> void:
+	var holder := Node3D.new()
+	holder.position = hand
+	holder.rotation_degrees = Vector3(20, 0, -15)
+	root.add_child(holder)
+	part(holder, cyl(0.022, 0.022, 0.55 * size, 6), WOOD, Vector3(0, 0.15 * size, 0))
+	part(holder, box(0.03, 0.2 * size, 0.2 * size), metal(STEEL.darkened(0.1)), Vector3(0, 0.36 * size, 0.08 * size))
+	part(holder, box(0.035, 0.06 * size, 0.06 * size), metal(STEEL.darkened(0.3)), Vector3(0, 0.36 * size, -0.03))
+
+static func _shield(root: Node3D, at: Vector3, c: Color, r := 0.11) -> void:
+	part(root, cyl(r, r, 0.03, 10), c, at, Vector3(90, 0, 90))
+	part(root, cyl(r * 0.3, r * 0.3, 0.04, 8), metal(GOLD), at + Vector3(-0.01, 0, 0), Vector3(90, 0, 90))
+
+static func _base_ring(root: Node3D, c: Color, r := 0.25) -> void:
+	_shadowless(part(root, cyl(r, r, 0.015, 20), Color(c, 0.6), Vector3(0, 0.01, 0)))
 
 static func hero(cls: String) -> Node3D:
 	var root := Node3D.new()
-	var c: Color = CLASS_COLORS.get(cls, KINGDOM)
-	var skin := Color("f1c27d")
+	var accent: Color = CLASS_ACCENT.get(cls, GOLD)
 	match cls:
 		"cavalier":
-			# Horse
-			part(root, box(0.26, 0.24, 0.62), Color("7a4b26"), Vector3(0, 0.42, 0))
-			for p in [Vector3(-0.09, 0.15, 0.22), Vector3(0.09, 0.15, 0.22), Vector3(-0.09, 0.15, -0.22), Vector3(0.09, 0.15, -0.22)]:
-				part(root, box(0.07, 0.3, 0.07), Color("5b3618"), p)
-			part(root, box(0.14, 0.26, 0.14), Color("7a4b26"), Vector3(0, 0.62, 0.32), Vector3(-30, 0, 0))
-			part(root, box(0.28, 0.06, 0.4), c, Vector3(0, 0.56, -0.02))  # saddle cloth
-			part(root, cyl(0.08, 0.11, 0.26), c, Vector3(0, 0.76, -0.04))
-			part(root, sphere(0.08), skin, Vector3(0, 0.96, -0.04))
-			part(root, cyl(0.06, 0.09, 0.08), Color("c9ced6"), Vector3(0, 1.04, -0.04))
-			_lance(root, Vector3(0.16, 0.78, 0.0))
+			var horse := Color("7a4b26")
+			part(root, box(0.24, 0.24, 0.58), horse, Vector3(0, 0.44, 0))
+			part(root, sphere(0.13, 8), horse, Vector3(0, 0.45, -0.25), Vector3.ZERO, Vector3(0.95, 0.95, 0.9))
+			part(root, sphere(0.13, 8), horse, Vector3(0, 0.45, 0.25), Vector3.ZERO, Vector3(0.95, 0.95, 0.9))
+			for p: Vector3 in [Vector3(-0.08, 0.17, 0.22), Vector3(0.08, 0.17, 0.22), Vector3(-0.08, 0.17, -0.22), Vector3(0.08, 0.17, -0.22)]:
+				part(root, box(0.065, 0.34, 0.065), horse.darkened(0.25), p)
+				part(root, box(0.07, 0.05, 0.075), Color("2a1d10"), p - Vector3(0, 0.15, 0))
+			part(root, box(0.12, 0.3, 0.13), horse, Vector3(0, 0.64, 0.33), Vector3(-35, 0, 0))   # neck
+			part(root, box(0.11, 0.11, 0.24), horse, Vector3(0, 0.76, 0.46), Vector3(15, 0, 0))   # head
+			part(root, box(0.04, 0.26, 0.1), Color("2a1d10"), Vector3(0, 0.7, 0.3), Vector3(-35, 0, 0))  # mane
+			part(root, box(0.05, 0.25, 0.06), Color("2a1d10"), Vector3(0, 0.42, -0.34), Vector3(25, 0, 0))  # tail
+			part(root, box(0.3, 0.05, 0.36), KINGDOM, Vector3(0, 0.57, -0.02))  # caparison
+			part(root, box(0.31, 0.14, 0.02), KINGDOM, Vector3(0, 0.5, 0.17))
+			part(root, box(0.32, 0.03, 0.37), metal(GOLD), Vector3(0, 0.6, -0.02))
+			# Rider in plate.
+			part(root, cyl(0.085, 0.11, 0.26, 8), metal(STEEL), Vector3(0, 0.76, -0.04))
+			part(root, box(0.26, 0.06, 0.1), metal(KINGDOM), Vector3(0, 0.86, -0.04))   # pauldrons
+			part(root, sphere(0.075, 8), SKIN, Vector3(0, 0.96, -0.04))
+			part(root, cyl(0.07, 0.085, 0.1, 8), metal(STEEL), Vector3(0, 1.02, -0.04))
+			part(root, box(0.02, 0.08, 0.1), accent, Vector3(0, 1.1, -0.06))   # plume
+			_shield(root, Vector3(-0.15, 0.74, 0.0), KINGDOM)
+			_lance(root, Vector3(0.15, 0.74, 0.0))
 		"fighter":
-			_person(root, c, skin, 0.0, 1.12)
-			part(root, box(0.36, 0.08, 0.12), Color("6b4a22"), Vector3(0, 0.52, 0))  # belt/shoulders
-			_axe(root, Vector3(0.2, 0.15, 0.08))
+			var hand := _figure(root, KINGDOM, LEATHER, SKIN, 0.0, 1.12, 1.3)
+			part(root, box(0.4, 0.08, 0.14), LEATHER, Vector3(0, 0.56, 0))  # shoulder strap
+			part(root, box(0.2, 0.035, 0.18), accent, Vector3(0, 0.72, 0))  # headband
+			part(root, box(0.1, 0.05, 0.04), Color("6b3a1a"), Vector3(0, 0.62, 0.08))  # beard
+			_axe(root, hand, 1.2)
 		_:
-			_person(root, c, skin)
-			part(root, box(0.2, 0.05, 0.05), Color("2a2a2a"), Vector3(0, 0.66, 0))  # headband
-			_sword(root, Vector3(0.17, 0.32, 0.08))
-	# Team colour disc under every hero so they read at a glance.
-	var disc := part(root, cyl(0.24, 0.24, 0.02, 16), Color(KINGDOM, 0.55), Vector3(0, 0.01, 0))
-	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var hand2 := _figure(root, KINGDOM, GOLD, SKIN)
+			part(root, box(0.17, 0.09, 0.17), Color("2b1d14"), Vector3(0, 0.66, -0.02))  # hair
+			part(root, cyl(0.03, 0.04, 0.12, 6), Color("2b1d14"), Vector3(0, 0.74, -0.06))  # topknot
+			part(root, box(0.22, 0.2, 0.02), accent, Vector3(0, 0.38, -0.12), Vector3(8, 0, 0))  # sash
+			_sword(root, hand2, true)
+	_base_ring(root, KINGDOM)
 	return root
 
 static func monster(type_id: String) -> Node3D:
 	var root := Node3D.new()
 	match type_id:
 		"goblin":
-			_person(root, Color("6b8e23"), Color("7fbf3f"), 0.0, 0.8)
-			part(root, box(0.04, 0.12, 0.05), Color("7fbf3f"), Vector3(-0.1, 0.5, 0), Vector3(0, 0, 50))
-			part(root, box(0.04, 0.12, 0.05), Color("7fbf3f"), Vector3(0.1, 0.5, 0), Vector3(0, 0, -50))
-			_axe(root, Vector3(0.15, 0.1, 0.06))
+			var gskin := Color("7fae3a")
+			var hand := _figure(root, ENEMY_DARK, LEATHER, gskin, 0.0, 0.8, 1.1)
+			part(root, box(0.04, 0.14, 0.05), gskin, Vector3(-0.1, 0.5, 0), Vector3(0, 0, 60))
+			part(root, box(0.04, 0.14, 0.05), gskin, Vector3(0.1, 0.5, 0), Vector3(0, 0, -60))
+			part(root, box(0.025, 0.025, 0.02), glow(Color("ffdd33"), 1.5), Vector3(-0.03, 0.49, 0.065))
+			part(root, box(0.025, 0.025, 0.02), glow(Color("ffdd33"), 1.5), Vector3(0.03, 0.49, 0.065))
+			_axe(root, hand, 0.8)
 		"wolf":
-			part(root, box(0.2, 0.2, 0.5), Color("7d7f86"), Vector3(0, 0.3, 0))
-			part(root, box(0.16, 0.16, 0.2), Color("8d9098"), Vector3(0, 0.38, 0.3))
-			part(root, box(0.08, 0.07, 0.12), Color("5d6068"), Vector3(0, 0.34, 0.44))
-			for p in [Vector3(-0.07, 0.1, 0.17), Vector3(0.07, 0.1, 0.17), Vector3(-0.07, 0.1, -0.17), Vector3(0.07, 0.1, -0.17)]:
-				part(root, box(0.06, 0.2, 0.06), Color("5d6068"), p)
-			part(root, box(0.05, 0.05, 0.22), Color("7d7f86"), Vector3(0, 0.38, -0.33), Vector3(-30, 0, 0))
+			var fur := Color("6f7179")
+			part(root, box(0.19, 0.2, 0.46), fur, Vector3(0, 0.3, 0))
+			part(root, box(0.22, 0.23, 0.2), fur.lightened(0.1), Vector3(0, 0.33, 0.16))   # ruff
+			part(root, box(0.15, 0.14, 0.17), fur.lightened(0.05), Vector3(0, 0.38, 0.32))
+			part(root, box(0.08, 0.07, 0.13), fur.darkened(0.2), Vector3(0, 0.34, 0.45))
+			part(root, prism(0.05, 0.08, 0.03), fur.darkened(0.2), Vector3(-0.05, 0.49, 0.29))
+			part(root, prism(0.05, 0.08, 0.03), fur.darkened(0.2), Vector3(0.05, 0.49, 0.29))
+			part(root, box(0.02, 0.02, 0.02), glow(Color("ff4422"), 2.0), Vector3(-0.04, 0.41, 0.41))
+			part(root, box(0.02, 0.02, 0.02), glow(Color("ff4422"), 2.0), Vector3(0.04, 0.41, 0.41))
+			for p: Vector3 in [Vector3(-0.065, 0.1, 0.16), Vector3(0.065, 0.1, 0.16), Vector3(-0.065, 0.1, -0.16), Vector3(0.065, 0.1, -0.16)]:
+				part(root, box(0.055, 0.2, 0.06), fur.darkened(0.25), p)
+			part(root, box(0.05, 0.05, 0.24), fur, Vector3(0, 0.36, -0.32), Vector3(-35, 0, 0))
 		"skeleton":
-			_person(root, Color("e8e4d8"), Color("f4f1e6"))
-			part(root, box(0.03, 0.03, 0.03), Color("200000"), Vector3(-0.035, 0.62, 0.08))
-			part(root, box(0.03, 0.03, 0.03), Color("200000"), Vector3(0.035, 0.62, 0.08))
-			_lance(root, Vector3(0.15, 0.4, 0.0))
+			var bone := Color("e8e2d0")
+			var hand := _figure(root, Color("3c3a44"), ENEMY, bone, 0.0, 1.0, 0.85)
+			part(root, box(0.03, 0.025, 0.02), glow(Color("ff3322"), 2.5), Vector3(-0.03, 0.61, 0.075))
+			part(root, box(0.03, 0.025, 0.02), glow(Color("ff3322"), 2.5), Vector3(0.03, 0.61, 0.075))
+			for i in 3:
+				part(root, box(0.2, 0.02, 0.02), bone, Vector3(0, 0.33 + i * 0.06, 0.1))  # ribs
+			part(root, cyl(0.07, 0.095, 0.08, 8), metal(Color("6b6f78")), Vector3(0, 0.67, 0))  # rusty helm
+			_shield(root, Vector3(-0.15, 0.37, 0.03), ENEMY_DARK, 0.09)
+			_lance(root, hand)
 		"cutthroat":
-			_person(root, Color("6b4a2b"), Color("e0ac69"))
-			part(root, cyl(0.03, 0.11, 0.14), Color("1e1e1e"), Vector3(0, 0.68, 0))  # hood
-			_sword(root, Vector3(0.17, 0.32, 0.08))
-	var disc := part(root, cyl(0.22, 0.22, 0.02, 16), Color(0.85, 0.15, 0.1, 0.5), Vector3(0, 0.01, 0))
-	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var hand := _figure(root, Color("4a3a2a"), ENEMY, Color("e0ac69"))
+			part(root, cyl(0.04, 0.115, 0.17, 8), ENEMY_DARK, Vector3(0, 0.68, -0.01))  # hood
+			part(root, box(0.15, 0.05, 0.02), Color("1e1e1e"), Vector3(0, 0.57, 0.08))   # mask
+			part(root, box(0.24, 0.26, 0.02), ENEMY_DARK, Vector3(0, 0.38, -0.12), Vector3(8, 0, 0))  # cloak
+			_sword(root, hand)
+	_base_ring(root, ENEMY, 0.22)
 	return root
 
 static func caravan() -> Node3D:
 	var root := Node3D.new()
-	part(root, box(0.5, 0.2, 0.8), Color("8a5a2b"), Vector3(0, 0.3, 0))
-	part(root, cyl(0.28, 0.28, 0.8, 10), Color("efe6d0"), Vector3(0, 0.42, 0), Vector3(90, 0, 0), Vector3(1, 1, 0.8))
-	for p in [Vector3(-0.27, 0.13, 0.25), Vector3(0.27, 0.13, 0.25), Vector3(-0.27, 0.13, -0.25), Vector3(0.27, 0.13, -0.25)]:
-		part(root, cyl(0.12, 0.12, 0.05, 10), Color("3a2a1a"), p, Vector3(0, 0, 90))
-	part(root, box(0.2, 0.3, 0.35), Color("7a4b26"), Vector3(0, 0.3, 0.65))
+	part(root, box(0.46, 0.16, 0.8), tex("planks", Color.WHITE, 2.0), Vector3(0, 0.3, 0))
+	part(root, cyl(0.26, 0.26, 0.78, 12), Color("efe6d0"), Vector3(0, 0.44, -0.02), Vector3(90, 0, 0), Vector3(1, 1, 0.85))
+	for z: float in [-0.3, 0.0, 0.3]:
+		part(root, cyl(0.27, 0.27, 0.03, 12), KINGDOM, Vector3(0, 0.44, z), Vector3(90, 0, 0), Vector3(1, 1, 0.85))
+	for p: Vector3 in [Vector3(-0.26, 0.13, 0.25), Vector3(0.26, 0.13, 0.25), Vector3(-0.26, 0.13, -0.25), Vector3(0.26, 0.13, -0.25)]:
+		part(root, cyl(0.12, 0.12, 0.04, 12), Color("3a2a1a"), p, Vector3(0, 0, 90))
+		part(root, cyl(0.03, 0.03, 0.05, 6), metal(Color("8a8a8a")), p, Vector3(0, 0, 90))
+	# Ox
+	part(root, box(0.2, 0.2, 0.36), Color("8a6a4a"), Vector3(0, 0.3, 0.65))
+	part(root, box(0.13, 0.13, 0.14), Color("8a6a4a"), Vector3(0, 0.33, 0.88))
+	part(root, box(0.24, 0.025, 0.025), Color("e8e0c8"), Vector3(0, 0.42, 0.86))
+	for p: Vector3 in [Vector3(-0.07, 0.1, 0.55), Vector3(0.07, 0.1, 0.55), Vector3(-0.07, 0.1, 0.76), Vector3(0.07, 0.1, 0.76)]:
+		part(root, box(0.05, 0.2, 0.05), Color("5e4630"), p)
+	part(root, box(0.04, 0.04, 0.3), WOOD, Vector3(0, 0.28, 0.45))
 	return root
 
 # ---------------------------------------------------------------- buildings
 
-static func _house(root: Node3D, at: Vector3, w: float, h: float, d: float, wall: Color, roof: Color) -> void:
-	part(root, box(w, h, d), wall, at + Vector3(0, h / 2, 0))
-	part(root, prism(w + 0.08, h * 0.6, d + 0.08), roof, at + Vector3(0, h + h * 0.3, 0))
-	part(root, box(w * 0.22, h * 0.5, 0.02), Color("3c2a14"), at + Vector3(0, h * 0.25, d / 2 + 0.01))
+## Timber-framed house: plaster walls, dark beams, windows, door, textured roof and chimney.
+static func _house(root: Node3D, at: Vector3, w: float, h: float, d: float, wall_tex: String, roof: Material, chimney := true) -> void:
+	part(root, box(w, h, d), tex(wall_tex, Color.WHITE, 2.0), at + Vector3(0, h / 2, 0))
+	part(root, box(w + 0.03, 0.06, d + 0.03), tex("stone", Color.WHITE, 3.0), at + Vector3(0, 0.03, 0))  # plinth
+	var beam := Color("3d2814")
+	if wall_tex == "plaster":
+		for x: float in [-w / 2 + 0.02, w / 2 - 0.02]:
+			for z: float in [-d / 2, d / 2]:
+				part(root, box(0.04, h, 0.04), beam, at + Vector3(x, h / 2, z))
+		part(root, box(w + 0.02, 0.035, 0.02), beam, at + Vector3(0, h * 0.55, d / 2 + 0.005))
+		part(root, box(0.02, 0.035, d + 0.02), beam, at + Vector3(w / 2 + 0.005, h * 0.55, 0))
+	# Windows (dark glass with a warm frame) and door, on the two sides the camera sees.
+	var win := Color("1c2a3a")
+	for x: float in [-w * 0.3, w * 0.3]:
+		part(root, box(0.09, 0.11, 0.02), win, at + Vector3(x, h * 0.72, d / 2 + 0.012))
+		part(root, box(0.11, 0.02, 0.03), beam, at + Vector3(x, h * 0.64, d / 2 + 0.014))
+	part(root, box(0.02, 0.11, 0.09), win, at + Vector3(w / 2 + 0.012, h * 0.72, 0))
+	part(root, box(w * 0.2, h * 0.45, 0.03), tex("planks", Color(0.8, 0.7, 0.6), 4.0), at + Vector3(0, h * 0.225, d / 2 + 0.012))
+	part(root, prism(w + 0.12, h * 0.65, d + 0.1), roof, at + Vector3(0, h + h * 0.325, 0))
+	part(root, box(0.05, 0.03, d + 0.14), beam, at + Vector3(0, h + h * 0.65, 0))   # ridge beam
+	if chimney:
+		part(root, box(0.1, h * 0.6, 0.1), tex("stone", Color.WHITE, 4.0), at + Vector3(w * 0.28, h + h * 0.45, -d * 0.2))
 
-static func _tower(root: Node3D, at: Vector3, r: float, h: float, wall: Color, roof: Color) -> void:
-	part(root, cyl(r, r * 1.08, h, 12), wall, at + Vector3(0, h / 2, 0))
-	part(root, cyl(0.0, r * 1.3, r * 1.6, 12), roof, at + Vector3(0, h + r * 0.8, 0))
+static func _round_tower(root: Node3D, at: Vector3, r: float, h: float, roof: Color, crenel := true) -> void:
+	part(root, cyl(r, r * 1.1, h, 14), tex("stone", Color.WHITE, 2.0), at + Vector3(0, h / 2, 0))
+	part(root, cyl(r * 1.12, r * 1.12, 0.06, 14), tex("stone", Color(0.85, 0.85, 0.85), 3.0), at + Vector3(0, h, 0))
+	if crenel:
+		for i in 8:
+			var a := TAU * i / 8.0
+			part(root, box(0.07, 0.09, 0.07), tex("stone", Color.WHITE, 4.0), at + Vector3(cos(a) * r * 1.05, h + 0.07, sin(a) * r * 1.05), Vector3(0, -rad_to_deg(a), 0))
+	part(root, cyl(0.0, r * 1.05, r * 1.7, 14), tex("roof_neutral", roof, 2.0), at + Vector3(0, h + 0.05 + r * 0.85, 0))
+	part(root, box(0.05, 0.08, 0.02), Color("1c2a3a"), at + Vector3(0, h * 0.65, r * 1.05))
+	part(root, sphere(0.035, 6), metal(GOLD), at + Vector3(0, h + 0.05 + r * 1.7, 0))
+
+static func _wall(root: Node3D, a: Vector3, b: Vector3, h: float, thick := 0.16) -> void:
+	var mid := (a + b) / 2.0
+	var len := a.distance_to(b)
+	var yaw := rad_to_deg(atan2(b.x - a.x, b.z - a.z))
+	var seg := Node3D.new()
+	seg.position = mid
+	seg.rotation_degrees = Vector3(0, yaw, 0)
+	root.add_child(seg)
+	part(seg, box(thick, h, len), tex("stone", Color.WHITE, 2.5), Vector3(0, h / 2, 0))
+	var n := int(len / 0.16)
+	for i in n:
+		if i % 2 == 0:
+			part(seg, box(thick + 0.02, 0.08, 0.08), tex("stone", Color.WHITE, 4.0), Vector3(0, h + 0.04, -len / 2 + (i + 0.5) * len / n))
 
 static func _banner(root: Node3D, at: Vector3, c: Color, h := 0.6) -> void:
-	part(root, cyl(0.015, 0.015, h, 5), Color("3c2a14"), at + Vector3(0, h / 2, 0))
-	part(root, box(0.02, 0.16, 0.26), c, at + Vector3(0, h - 0.1, 0.13))
+	part(root, cyl(0.014, 0.014, h, 5), WOOD, at + Vector3(0, h / 2, 0))
+	part(root, sphere(0.025, 6), metal(GOLD), at + Vector3(0, h + 0.02, 0))
+	part(root, box(0.015, 0.18, 0.26), c, at + Vector3(0, h - 0.11, 0.13))
+	part(root, box(0.017, 0.03, 0.26), metal(GOLD), at + Vector3(0, h - 0.19, 0.13))
+
+static func _sign(root: Node3D, at: Vector3, c: Color) -> void:
+	part(root, box(0.02, 0.02, 0.18), WOOD, at + Vector3(0, 0.1, 0.09))
+	part(root, box(0.16, 0.14, 0.02), c, at + Vector3(0, 0.0, 0.17))
+	part(root, box(0.18, 0.16, 0.015), metal(GOLD), at + Vector3(0, 0.0, 0.16))
 
 static func building(type_id: String, size: int) -> Node3D:
 	var root := Node3D.new()
 	var s := float(size)
-	var stone := Color("b8b2a6")
-	var plaster := Color("e3d5b8")
+	var team_roof := tex("roof_neutral", KINGDOM.lightened(0.15), 2.0)
+	var clay_roof := tex("roof_tiles", Color.WHITE, 2.0)
+	var thatch := tex("thatch", Color.WHITE, 2.0)
 	match type_id:
 		"castle":
-			var wall_h := 0.7
-			for side in [Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(-1, 0, 0)]:
-				var horiz: bool = side.z != 0.0
-				part(root, box(s * 0.9 if horiz else 0.18, wall_h, 0.18 if horiz else s * 0.9), stone, side * s * 0.42 + Vector3(0, wall_h / 2, 0))
-			for c in [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1)]:
-				_tower(root, c * s * 0.42, 0.26, 1.2, stone.darkened(0.05), KINGDOM)
-			part(root, box(1.3, 1.5, 1.3), stone.lightened(0.05), Vector3(0, 0.75, -0.1))
-			part(root, prism(1.4, 0.7, 1.4), KINGDOM, Vector3(0, 1.85, -0.1))
-			part(root, box(0.36, 0.5, 0.05), Color("2d2014"), Vector3(0, 0.25, s * 0.42 + 0.1))
-			_banner(root, Vector3(0, 2.1, -0.1), Color("f6d55c"), 0.7)
+			var e := s * 0.44
+			var wall_h := 0.6
+			var corners: Array[Vector3] = [Vector3(-e, 0, -e), Vector3(e, 0, -e), Vector3(e, 0, e), Vector3(-e, 0, e)]
+			_wall(root, corners[0], corners[1], wall_h)
+			_wall(root, corners[1], corners[2], wall_h)
+			_wall(root, corners[3], corners[0], wall_h)
+			# Front wall split around the gatehouse.
+			_wall(root, corners[2], Vector3(0.28, 0, e), wall_h)
+			_wall(root, Vector3(-0.28, 0, e), corners[3], wall_h)
+			for c in corners:
+				_round_tower(root, c, 0.24, 1.05, KINGDOM)
+			# Gatehouse
+			part(root, box(0.56, 0.85, 0.3), tex("stone", Color.WHITE, 2.0), Vector3(0, 0.425, e))
+			part(root, box(0.26, 0.4, 0.03), tex("planks", Color(0.7, 0.55, 0.4), 4.0), Vector3(0, 0.2, e + 0.16))
+			part(root, box(0.3, 0.04, 0.035), metal(Color("555555")), Vector3(0, 0.42, e + 0.16))
+			for x: float in [-0.22, -0.07, 0.07, 0.22]:
+				part(root, box(0.08, 0.09, 0.3), tex("stone", Color.WHITE, 4.0), Vector3(x, 0.9, e))
+			_banner(root, Vector3(-0.2, 0.85, e + 0.12), KINGDOM, 0.45)
+			_banner(root, Vector3(0.2, 0.85, e + 0.12), KINGDOM, 0.45)
+			# Keep
+			part(root, box(1.2, 1.3, 1.0), tex("stone", Color(1.05, 1.03, 1.0), 2.0), Vector3(0, 0.65, -0.25))
+			part(root, prism(1.3, 0.65, 1.1), team_roof, Vector3(0, 1.62, -0.25))
+			for x: float in [-0.35, 0.0, 0.35]:
+				part(root, box(0.1, 0.18, 0.02), Color("1c2a3a"), Vector3(x, 1.0, 0.26))
+				part(root, box(0.12, 0.04, 0.03), metal(GOLD), Vector3(x, 1.1, 0.26))
+			_round_tower(root, Vector3(0.45, 0, -0.6), 0.2, 1.9, KINGDOM)
+			_banner(root, Vector3(0.45, 2.35, -0.6), GOLD, 0.6)
+			# Courtyard paving
+			_shadowless(part(root, box(s * 0.8, 0.02, s * 0.8), tex("cobble", Color.WHITE, 3.0), Vector3(0, 0.01, 0)))
 		"village":
-			_house(root, Vector3(-0.45, 0, 0.35), 0.55, 0.4, 0.5, plaster, Color("9a5b20"))
-			_house(root, Vector3(0.45, 0, -0.1), 0.6, 0.45, 0.55, plaster, Color("a8642a"))
-			_house(root, Vector3(-0.2, 0, -0.55), 0.5, 0.35, 0.45, plaster, Color("8e4f1a"))
-			part(root, cyl(0.12, 0.14, 0.2), stone, Vector3(0.35, 0.1, 0.6))  # well
+			_house(root, Vector3(-0.45, 0, 0.35), 0.55, 0.38, 0.48, "plaster", thatch)
+			_house(root, Vector3(0.45, 0, -0.1), 0.6, 0.44, 0.52, "plaster", clay_roof)
+			_house(root, Vector3(-0.25, 0, -0.55), 0.5, 0.34, 0.44, "plaster", thatch, false)
+			part(root, cyl(0.12, 0.13, 0.16, 10), tex("stone", Color.WHITE, 4.0), Vector3(0.35, 0.08, 0.6))  # well
+			part(root, cyl(0.09, 0.09, 0.02, 10), Color("1d4a6a"), Vector3(0.35, 0.15, 0.6))
+			part(root, prism(0.3, 0.12, 0.3), clay_roof, Vector3(0.35, 0.4, 0.6))
+			for x: float in [0.22, 0.48]:
+				part(root, box(0.02, 0.26, 0.02), WOOD, Vector3(x, 0.23, 0.6))
+			# Hay bales and fence
+			part(root, cyl(0.07, 0.07, 0.12, 8), Color("d4b45a"), Vector3(0.75, 0.07, 0.55), Vector3(0, 0, 90))
+			for z in 5:
+				part(root, box(0.025, 0.14, 0.025), WOOD, Vector3(-0.85, 0.07, -0.1 + z * 0.15))
+			part(root, box(0.02, 0.02, 0.65), WOOD, Vector3(-0.85, 0.11, 0.2))
 		"fencing_hall":
-			_house(root, Vector3.ZERO, s * 0.8, 0.8, s * 0.7, plaster, CLASS_COLORS["myrmidon"])
-			_sword(root, Vector3(0, 0.55, s * 0.36))
-			_banner(root, Vector3(s * 0.35, 0, s * 0.3), KINGDOM)
+			_house(root, Vector3(0, 0, -0.05), s * 0.8, 0.75, s * 0.62, "plaster", team_roof)
+			_sign(root, Vector3(s * 0.26, 0.55, s * 0.26), KINGDOM)
+			_sword(root, Vector3(-0.15, 0.25, s * 0.28))
+			# Practice yard with a straw dummy
+			part(root, cyl(0.02, 0.02, 0.4, 5), WOOD, Vector3(-0.6, 0.2, 0.65))
+			part(root, cyl(0.07, 0.08, 0.22, 8), Color("cfae62"), Vector3(-0.6, 0.32, 0.65))
+			part(root, box(0.3, 0.03, 0.03), WOOD, Vector3(-0.6, 0.35, 0.65))
+			_banner(root, Vector3(s * 0.38, 0, s * 0.32), KINGDOM)
 		"cavalry_stable":
-			_house(root, Vector3(-0.2, 0, 0), s * 0.55, 0.7, s * 0.8, Color("b98a52"), CLASS_COLORS["cavalier"])
-			for z in [-0.6, -0.2, 0.2, 0.6]:
-				part(root, box(0.05, 0.3, 0.05), Color("6b4a22"), Vector3(0.85, 0.15, z))
-			part(root, box(0.04, 0.04, 1.3), Color("6b4a22"), Vector3(0.85, 0.27, 0))
+			_house(root, Vector3(-0.25, 0, -0.1), s * 0.5, 0.6, s * 0.75, "planks", team_roof, false)
+			# Open stalls with hay
+			part(root, box(0.5, 0.02, 1.2), tex("planks", Color.WHITE, 3.0), Vector3(0.35, 0.5, -0.1))
+			for z: float in [-0.65, -0.1, 0.45]:
+				part(root, box(0.04, 0.5, 0.04), WOOD, Vector3(0.58, 0.25, z))
+				part(root, cyl(0.07, 0.07, 0.12, 8), Color("d4b45a"), Vector3(0.35, 0.07, z + 0.2), Vector3(0, 0, 90))
+			# Paddock fence
+			for z: float in [-0.75, -0.35, 0.05, 0.45, 0.85]:
+				part(root, box(0.04, 0.24, 0.04), WOOD, Vector3(0.88, 0.12, z))
+			part(root, box(0.03, 0.03, 1.65), WOOD, Vector3(0.88, 0.2, 0.05))
+			part(root, box(0.03, 0.03, 1.65), WOOD, Vector3(0.88, 0.1, 0.05))
+			part(root, box(0.03, 0.03, 0.35), WOOD, Vector3(0.72, 0.2, 0.85), Vector3(0, 90, 0))
+			_banner(root, Vector3(-0.7, 0, 0.6), KINGDOM)
 		"fighters_guild":
-			_house(root, Vector3.ZERO, s * 0.85, 0.75, s * 0.75, stone, CLASS_COLORS["fighter"])
-			_axe(root, Vector3(0.0, 0.35, s * 0.39))
-			_banner(root, Vector3(-s * 0.35, 0, s * 0.3), KINGDOM)
+			_house(root, Vector3(0, 0, -0.05), s * 0.82, 0.7, s * 0.66, "stone", team_roof)
+			_sign(root, Vector3(-s * 0.26, 0.55, s * 0.28), KINGDOM)
+			_axe(root, Vector3(0.18, 0.3, s * 0.3), 1.0)
+			# Chopping block and logs
+			part(root, cyl(0.1, 0.11, 0.12, 10), tex("planks", Color.WHITE, 4.0), Vector3(0.6, 0.06, 0.7))
+			for i in 3:
+				part(root, cyl(0.05, 0.05, 0.3, 8), Color("7a5130"), Vector3(-0.55, 0.05 + i * 0.07, 0.7 - i * 0.03), Vector3(0, 0, 90))
+			_banner(root, Vector3(-s * 0.4, 0, s * 0.32), KINGDOM)
 		"market":
+			var awnings: Array[Color] = [Color("d63a3a"), Color("f0c43c"), KINGDOM]
 			for i in 3:
 				var x := -0.55 + i * 0.55
-				var awn: Color = [Color("e53e3e"), Color("f6d55c"), Color("3182ce")][i]
-				part(root, box(0.4, 0.3, 0.35), Color("8a6a2a"), Vector3(x, 0.15, 0.2))
-				part(root, box(0.48, 0.04, 0.48), awn, Vector3(x, 0.55, 0.2), Vector3(12, 0, 0))
-				for px in [-0.2, 0.2]:
-					part(root, box(0.03, 0.55, 0.03), Color("6b4a22"), Vector3(x + px, 0.27, 0.42))
-			_house(root, Vector3(0, 0, -0.55), 1.4, 0.5, 0.5, plaster, Color("d69e2e"))
+				part(root, box(0.42, 0.26, 0.3), tex("planks", Color.WHITE, 3.0), Vector3(x, 0.13, 0.25))
+				for j in 3:
+					part(root, sphere(0.04, 6), [Color("e05030"), Color("f0d040"), Color("70b040")][j], Vector3(x - 0.12 + j * 0.12, 0.29, 0.25))
+				for k in 4:
+					part(root, box(0.12, 0.03, 0.5), awnings[i] if k % 2 == 0 else Color("f2ead8"), Vector3(x - 0.18 + k * 0.12, 0.56, 0.25), Vector3(14, 0, 0))
+				for px: float in [-0.21, 0.21]:
+					part(root, box(0.03, 0.56, 0.03), WOOD, Vector3(x + px, 0.28, 0.48))
+			_house(root, Vector3(0, 0, -0.55), 1.4, 0.48, 0.5, "plaster", clay_roof)
+			part(root, box(0.2, 0.15, 0.15), tex("planks", Color.WHITE, 4.0), Vector3(0.8, 0.075, 0.7))
+			part(root, cyl(0.07, 0.07, 0.16, 8), Color("8a5a2b"), Vector3(0.62, 0.08, 0.75))
 		"tavern":
-			_house(root, Vector3.ZERO, s * 0.8, 1.0, s * 0.7, Color("c9a77c"), Color("7b341e"))
-			part(root, box(0.18, 0.6, 0.18), stone, Vector3(0.45, 1.3, -0.3))
-			part(root, box(0.3, 0.2, 0.03), Color("6b4a22"), Vector3(0.55, 0.7, s * 0.36))
+			_house(root, Vector3(0, 0, -0.05), s * 0.8, 0.5, s * 0.66, "stone", thatch, false)
+			part(root, box(s * 0.78, 0.38, s * 0.64), tex("plaster", Color.WHITE, 2.0), Vector3(0, 0.69, -0.05))
+			part(root, prism(s * 0.88, 0.45, s * 0.74), thatch, Vector3(0, 1.1, -0.05))
+			part(root, box(0.16, 0.7, 0.16), tex("stone", Color.WHITE, 4.0), Vector3(0.5, 1.05, -0.4))
+			for x: float in [-0.4, 0.0, 0.4]:
+				part(root, box(0.1, 0.12, 0.02), glow(Color("ffb347"), 0.8), Vector3(x, 0.72, s * 0.28 + 0.01))
+			_sign(root, Vector3(0.6, 0.6, s * 0.28), Color("7b341e"))
+			part(root, cyl(0.08, 0.08, 0.14, 10), Color("8a5a2b"), Vector3(-0.65, 0.07, 0.7))
+			part(root, cyl(0.08, 0.08, 0.14, 10), Color("8a5a2b"), Vector3(-0.48, 0.07, 0.78))
 		"guard_tower":
-			_tower(root, Vector3.ZERO, 0.3, 1.7, stone, Color("4a5568"))
-			_banner(root, Vector3(0, 2.3, 0), KINGDOM, 0.4)
+			part(root, box(0.62, 0.18, 0.62), tex("stone", Color.WHITE, 3.0), Vector3(0, 0.09, 0))
+			part(root, cyl(0.24, 0.3, 1.6, 12), tex("stone", Color.WHITE, 2.0), Vector3(0, 0.88, 0))
+			part(root, cyl(0.36, 0.3, 0.14, 12), tex("stone", Color(0.9, 0.9, 0.9), 3.0), Vector3(0, 1.72, 0))
+			for i in 8:
+				var a := TAU * i / 8.0
+				part(root, box(0.09, 0.12, 0.09), tex("stone", Color.WHITE, 4.0), Vector3(cos(a) * 0.32, 1.85, sin(a) * 0.32), Vector3(0, -rad_to_deg(a), 0))
+			for i in 4:
+				var a := TAU * i / 4.0 + PI / 4
+				part(root, box(0.03, 0.4, 0.03), WOOD, Vector3(cos(a) * 0.22, 2.0, sin(a) * 0.22))
+			part(root, cyl(0.0, 0.36, 0.38, 4), team_roof, Vector3(0, 2.38, 0), Vector3(0, 45, 0))
+			part(root, box(0.05, 0.12, 0.02), Color("1c2a3a"), Vector3(0, 1.1, 0.27))
+			_banner(root, Vector3(0, 2.55, 0), KINGDOM, 0.4)
 	return root
 
 static func lair(type_id: String) -> Node3D:
 	var root := Node3D.new()
 	match type_id:
 		"goblin_camp":
-			for p in [Vector3(-0.5, 0, -0.3), Vector3(0.5, 0, -0.2), Vector3(0, 0, 0.45)]:
-				part(root, cyl(0.0, 0.42, 0.8, 7), Color("7b5e2b"), p + Vector3(0, 0.4, 0))
-			part(root, cyl(0.12, 0.16, 0.12, 8), Color("ff7a1a"), Vector3(0, 0.06, -0.1))
-			_banner(root, Vector3(0.7, 0, 0.6), Color("b91c1c"), 1.0)
+			var hide := Color("8a6a3e")
+			for p: Vector3 in [Vector3(-0.5, 0, -0.3), Vector3(0.5, 0, -0.2), Vector3(0, 0, 0.45)]:
+				part(root, cyl(0.0, 0.4, 0.75, 7), hide, p + Vector3(0, 0.375, 0))
+				part(root, cyl(0.0, 0.08, 0.2, 5), WOOD, p + Vector3(0, 0.8, 0))  # poles poking out
+				part(root, box(0.16, 0.22, 0.02), Color("1a120a"), p + Vector3(0, 0.11, 0.33))
+			# Palisade
+			for i in 14:
+				var a := TAU * i / 14.0
+				if i == 3 or i == 4:
+					continue
+				part(root, cyl(0.0, 0.045, 0.45, 5), WOOD, Vector3(cos(a) * 0.95, 0.22, sin(a) * 0.95))
+			# Campfire
+			for i in 6:
+				var a := TAU * i / 6.0
+				part(root, box(0.06, 0.05, 0.06), tex("rock", Color.WHITE, 4.0), Vector3(cos(a) * 0.14, 0.025, -0.05 + sin(a) * 0.14))
+			part(root, cyl(0.0, 0.08, 0.2, 6), glow(Color("ff8a1a"), 3.0), Vector3(0, 0.1, -0.05))
+			part(root, cyl(0.0, 0.04, 0.12, 5), glow(Color("ffe066"), 3.0), Vector3(0, 0.1, -0.05))
+			_banner(root, Vector3(0.75, 0, 0.55), ENEMY, 1.0)
+			part(root, sphere(0.05, 6), Color("e8e2d0"), Vector3(0.75, 1.05, 0.55))  # skull on the pole
 		"wolf_den":
-			part(root, sphere(0.9), Color("6f675d"), Vector3(0, 0.0, 0), Vector3.ZERO, Vector3(1.0, 0.7, 0.9))
-			part(root, sphere(0.35), Color("120c08"), Vector3(0, 0.15, 0.62), Vector3.ZERO, Vector3(1, 0.8, 0.4))
-			part(root, box(0.08, 0.3, 0.08), Color("e8e4d8"), Vector3(0.6, 0.1, 0.6), Vector3(0, 0, 70))
+			var rock := tex("rock", Color.WHITE, 1.5)
+			part(root, sphere(0.85, 10), rock, Vector3(0, 0.0, -0.1), Vector3.ZERO, Vector3(1.1, 0.75, 0.9))
+			part(root, sphere(0.45, 8), rock, Vector3(0.6, 0.0, 0.35), Vector3.ZERO, Vector3(1.0, 0.8, 1.0))
+			part(root, sphere(0.38, 8), rock, Vector3(-0.65, 0.0, 0.3), Vector3.ZERO, Vector3(1.0, 0.9, 1.0))
+			part(root, sphere(0.3, 8), Color("0e0a06"), Vector3(0, 0.15, 0.6), Vector3.ZERO, Vector3(1.1, 0.85, 0.35))
+			for p: Vector3 in [Vector3(0.35, 0.03, 0.85), Vector3(-0.3, 0.03, 0.9), Vector3(0.1, 0.03, 1.0)]:
+				part(root, box(0.04, 0.04, 0.2), Color("e8e2d0"), p, Vector3(0, p.x * 200.0, 0))
+			part(root, box(0.02, 0.02, 0.02), glow(Color("ff4422"), 3.0), Vector3(-0.05, 0.2, 0.66))
+			part(root, box(0.02, 0.02, 0.02), glow(Color("ff4422"), 3.0), Vector3(0.05, 0.2, 0.66))
 		"old_crypt":
-			part(root, box(1.4, 0.9, 1.2), Color("6b7280"), Vector3(0, 0.45, 0))
-			part(root, prism(1.5, 0.5, 1.3), Color("4b5563"), Vector3(0, 1.15, 0))
-			part(root, box(0.4, 0.6, 0.04), Color("0b0b12"), Vector3(0, 0.3, 0.61))
-			part(root, box(0.06, 0.5, 0.06), Color("d1d5db"), Vector3(0, 1.6, 0))
-			part(root, box(0.3, 0.06, 0.06), Color("d1d5db"), Vector3(0, 1.7, 0))
+			var ds := tex("dark_stone", Color.WHITE, 2.0)
+			part(root, box(1.5, 0.12, 1.3), ds, Vector3(0, 0.06, 0))
+			part(root, box(1.2, 0.85, 1.0), ds, Vector3(0, 0.55, -0.05))
+			part(root, prism(1.35, 0.5, 1.15), tex("dark_stone", Color(0.8, 0.8, 0.85), 2.0), Vector3(0, 1.22, -0.05))
+			for x: float in [-0.45, -0.18, 0.18, 0.45]:
+				part(root, cyl(0.06, 0.07, 0.8, 8), tex("dark_stone", Color(1.2, 1.2, 1.25), 4.0), Vector3(x, 0.52, 0.52))
+			part(root, box(0.3, 0.55, 0.04), Color("06060c"), Vector3(0, 0.39, 0.46))
+			part(root, box(0.26, 0.08, 0.02), glow(Color("7cff9a"), 1.2), Vector3(0, 0.75, 0.48))  # eerie light
+			part(root, box(0.06, 0.45, 0.06), Color("bfc4cc"), Vector3(0, 1.65, -0.05))
+			part(root, box(0.26, 0.06, 0.06), Color("bfc4cc"), Vector3(0, 1.75, -0.05))
+			for p: Vector3 in [Vector3(-0.85, 0, 0.6), Vector3(0.85, 0, 0.55), Vector3(0.75, 0, -0.6)]:
+				part(root, box(0.16, 0.26, 0.06), ds, p + Vector3(0, 0.13, 0), Vector3(-8, p.x * 20.0, 0))  # gravestones
 		"outlaw_hideout":
-			_house(root, Vector3.ZERO, 1.2, 0.6, 1.0, Color("6b4f2a"), Color("4a3519"))
-			_banner(root, Vector3(0.6, 0, 0.5), Color("111111"), 1.1)
-			for p in [Vector3(-0.7, 0, 0.6), Vector3(-0.8, 0, -0.4)]:
-				part(root, cyl(0.12, 0.14, 0.3, 8), Color("7a5a33"), p + Vector3(0, 0.15, 0))
+			_house(root, Vector3(0, 0, -0.1), 1.1, 0.55, 0.85, "planks", tex("thatch", Color(0.6, 0.55, 0.5), 2.0))
+			_banner(root, Vector3(0.65, 0, 0.55), ENEMY_DARK, 1.1)
+			for p: Vector3 in [Vector3(-0.7, 0, 0.6), Vector3(-0.8, 0, -0.4), Vector3(-0.55, 0, 0.75)]:
+				part(root, cyl(0.1, 0.12, 0.26, 10), tex("planks", Color.WHITE, 4.0), p + Vector3(0, 0.13, 0))
+			part(root, box(0.3, 0.2, 0.2), tex("planks", Color(0.8, 0.7, 0.6), 4.0), Vector3(0.3, 0.1, 0.6))
+			part(root, box(0.04, 0.04, 0.04), metal(GOLD), Vector3(0.3, 0.21, 0.71))
+			# Lookout platform
+			for p: Vector3 in [Vector3(0.75, 0, -0.55), Vector3(0.95, 0, -0.55), Vector3(0.75, 0, -0.75), Vector3(0.95, 0, -0.75)]:
+				part(root, box(0.04, 0.8, 0.04), WOOD, p + Vector3(0, 0.4, 0))
+			part(root, box(0.3, 0.04, 0.3), tex("planks", Color.WHITE, 4.0), Vector3(0.85, 0.8, -0.65))
 	return root
 
 static func flag(c: Color) -> Node3D:
 	var root := Node3D.new()
-	part(root, cyl(0.025, 0.025, 1.2, 6), Color("3c2a14"), Vector3(0, 0.6, 0))
-	part(root, box(0.02, 0.3, 0.45), c, Vector3(0, 1.0, 0.22))
-	part(root, sphere(0.05), Color("f6d55c"), Vector3(0, 1.22, 0))
+	part(root, cyl(0.025, 0.03, 1.2, 6), WOOD, Vector3(0, 0.6, 0))
+	part(root, box(0.02, 0.32, 0.46), c, Vector3(0, 1.0, 0.23))
+	part(root, box(0.022, 0.05, 0.46), metal(GOLD), Vector3(0, 0.86, 0.23))
+	part(root, sphere(0.055, 8), metal(GOLD), Vector3(0, 1.24, 0))
+	part(root, cyl(0.12, 0.15, 0.06, 8), tex("stone", Color.WHITE, 4.0), Vector3(0, 0.03, 0))
 	return root
