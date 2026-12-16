@@ -53,6 +53,7 @@ var tip_pos := Vector2(-1, -1)  # where a long-press tooltip is pinned
 var pinch_dist := 0.0
 var pinch_mid := Vector2.ZERO
 var anim_time := 0.0
+const ATTACK_ANIM := 0.45   # seconds a hero's weapon swing takes, from the blow
 
 var bot: Bot = null          # --demo: let the scripted monarch play
 var screenshot_path := ""    # --screenshot=path: save a frame and quit
@@ -109,6 +110,8 @@ func _ready() -> void:
 	for a in args:
 		if a == "--demo":
 			bot = Bot.new(world)
+		elif a == "--gothic":
+			HeroModels.gothic = true   # preview the prototype gothic hero look
 		elif a == "--ride-out":
 			world.ride_out()
 		elif a.begins_with("--advance="):
@@ -552,9 +555,18 @@ func _sync_units(delta: float) -> void:
 			continue
 		var target := ground_pos(u.pos)
 		var moved := Vector2(target.x - n.position.x, target.z - n.position.z)
-		if moved.length() > 0.002:
+		var moving := moved.length() > 0.002
+		if moving:
 			var face := atan2(moved.x, moved.y)
 			n.rotation.y = lerp_angle(n.rotation.y, face, minf(1.0, delta * 12.0))
+		if n.has_meta("rig"):
+			# Heroes and the monarch are jointed: walk, idle and swing their weapons.
+			var swing := -1.0
+			if not moving and u.cooldown > 0.0 and u.cd_timer > u.cooldown - ATTACK_ANIM:
+				swing = clampf((u.cd_timer - (u.cooldown - ATTACK_ANIM)) / ATTACK_ANIM, 0.0, 1.0)
+				swing = 1.0 - swing   # cd_timer counts down from the moment of the attack
+			target.y += HeroRig.animate(n, moving, swing, anim_time, float(u.id) * 0.37)
+		elif moving:
 			target.y += absf(sin(anim_time * 14.0 + u.id)) * 0.05
 		elif u.cd_timer > u.cooldown - 0.25:
 			target += n.transform.basis.z * 0.08   # a quick lunge when attacking

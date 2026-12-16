@@ -396,17 +396,31 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 		_royal(body_root, j)
 	if g.has("body"):
 		_body_piece(body_root, j, String(g["body"]), ctx)
+	var layers := {}
 	if g.has("head"):
+		var h0 := body_root.get_child_count()
 		_head_piece(body_root, j, String(g["head"]), ctx)
 		if gothic:
 			GothicGarb.head_after(body_root, j, String(g["head"]), base_cls)
+		layers["head"] = [h0, body_root.get_child_count()]
 	if g.has("extra") and mount == "":
+		var e0 := body_root.get_child_count()
 		_extra_piece(body_root, j, String(g["extra"]), ctx)
 		if gothic:
 			GothicGarb.extra_after(body_root, j, String(g["extra"]), base_cls)
+		layers["extra"] = [e0, body_root.get_child_count()]
+	var w0 := body_root.get_child_count()
 	_weapon(body_root, j, cls, weapon, ctx)
+	layers["weapon"] = [w0, body_root.get_child_count()]
 	if promoted:
 		_promoted(body_root, j, ctx)
+	var wtype: String = Defs.WEAPONS.get(weapon, {}).get("type", "")
+	if cls == "monarch":
+		wtype = "sword"
+	elif wtype == "":
+		var ws: Array = Defs.HERO_CLASSES.get(cls, {}).get("weapons", [])
+		wtype = String(ws[0]) if not ws.is_empty() else ""
+	HeroRig.build(root, body_root, j, layers, mount, wtype, base_cls)
 	bake_scales(root)
 	return root
 
