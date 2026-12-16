@@ -25,6 +25,7 @@ var sun: DirectionalLight3D
 var env: Environment
 var unit_nodes := {}      # unit id -> Node3D
 var flag_nodes := {}      # flag id -> Node3D
+var mission_nodes := {}   # side mission key -> its notice post
 var ring: MeshInstance3D
 var ghost: MeshInstance3D
 var hud: Hud
@@ -344,6 +345,7 @@ func _process(delta: float) -> void:
 	_update_daylight()
 	_sync_units(delta)
 	_sync_flags()
+	_sync_missions()
 	_update_ring()
 	_update_ghost()
 	_update_hover()
@@ -584,7 +586,7 @@ func _make_model(u: Unit) -> Node3D:
 		return Models.hero("monarch")
 	if u is Monster:
 		var mm := Models.monster(u.type_id)
-		if u.elite:
+		if u.marked():
 			Models.elite_mark(mm)
 		return mm
 	if u is Treasure:
@@ -618,7 +620,7 @@ func _sync_units(delta: float) -> void:
 			n = _make_node(u)
 			n.set_meta("look", _look(u))
 			if not (u is Building or u is Lair):
-				n.scale = Vector3.ONE * (1.35 * (1.4 if u is Monster and u.elite else 1.0))
+				n.scale = Vector3.ONE * (1.35 * (1.4 if u is Monster and u.marked() else 1.0))
 			add_child(n)
 			n.position = ground_pos(u.pos)
 			if u is Building or u is Lair:
@@ -660,6 +662,39 @@ func _sync_flags() -> void:
 			flag_nodes[f.id] = n
 		n.position = ground_pos(f.tile + Vector2(0.45, -0.45))
 		n.rotation.y = sin(anim_time * 2.0 + f.id) * 0.2
+
+## A notice post stands wherever an open side mission is: at the spot to find, or beside its
+## lair or village. Named monsters wear their own mark instead.
+func _sync_missions() -> void:
+	var open := {}
+	for m: Dictionary in Missions.active(world):
+		var p: Vector2 = m["pos"]
+		if p.x < 0.0 or Defs.side_mission(String(m["key"]))["kind"] == "slay":
+			continue
+		open[m["key"]] = true
+		var n: Node3D = mission_nodes.get(m["key"])
+		if n == null:
+			n = Models.mission_marker()
+			Models.outline(n, 0.016)
+			add_child(n)
+			mission_nodes[m["key"]] = n
+		var beside := int(m["target_id"]) != 0 or int(m["village_id"]) != 0
+		n.position = ground_pos(p + (Vector2(1.6, 1.6) if beside else Vector2.ZERO))
+		n.rotation.y = 0.6 + sin(anim_time * 1.5) * 0.15
+	for key in mission_nodes.keys():
+		if not open.has(key):
+			mission_nodes[key].queue_free()
+			mission_nodes.erase(key)
+
+## Opens a side mission's letter and looks at where it is.
+func open_mission(key: String) -> void:
+	var m := Missions.find(world, key)
+	if m.is_empty():
+		return
+	var p: Vector2 = m["pos"]
+	if p.x >= 0.0:
+		focus(p)
+	hud.story_panel.open_mission(m)
 
 func _update_ring() -> void:
 	var u := world.get_unit(selected_id)

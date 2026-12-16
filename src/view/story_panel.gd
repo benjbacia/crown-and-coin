@@ -1,7 +1,7 @@
 class_name StoryPanel
 extends Control
 ## The act briefing: when an act begins, the Chronicler sets the scene. Pauses the campaign
-## until the Captain is ready.
+## until the Captain is ready. Side missions use the same page for their letters.
 
 var game   # main.gd
 var title: Label
@@ -49,7 +49,6 @@ func _ready() -> void:
 	body.add_theme_color_override("font_color", UITheme.INK)
 	col.add_child(body)
 	go_btn = Button.new()
-	go_btn.text = "To work"
 	go_btn.custom_minimum_size = Vector2(0, 44)
 	go_btn.add_theme_font_size_override("font_size", 17)
 	go_btn.pressed.connect(close)
@@ -61,6 +60,22 @@ func open() -> void:
 	title.text = "Act %s: %s" % [roman(w.act), w.act_data()["title"]]
 	place.text = "In %s" % w.act_data()["place"]
 	body.text = Defs.act_text(w.act, "intro")
+	go_btn.text = "To work"
+	_show()
+
+## Shows a side mission's letter: its story, what it asks and what it pays.
+func open_mission(m: Dictionary) -> void:
+	var w: World = game.world
+	var d := Defs.side_mission(String(m["key"]))
+	var left := Missions.days_left(w, m)
+	var status := "Done" if m["state"] == "done" else ("Failed" if m["state"] == "failed" else ("No hurry" if left < 0 else ("Last day" if left <= 1 else "%d days left" % left)))
+	title.text = String(d["title"])
+	place.text = "A side mission from %s  ·  %s" % [Missions.giver(w, m), status]
+	body.text = Missions.letter(w, m)
+	go_btn.text = "Back to the map"
+	_show()
+
+func _show() -> void:
 	_speed_before = game.speed if game.speed > 0.0 else 1.0
 	game.set_speed(0.0)
 	game.set_mode("")

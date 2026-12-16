@@ -59,6 +59,7 @@ var ending: String = ""                  # how the campaign ended: "slay", "pay"
 var story: Dictionary = {}               # campaign flags carried between acts, e.g. {"ysolde": true}
 var campaign: Dictionary = {}            # totals from the acts already won: days and the main stats
 var last_interest_day: int = 1
+var missions: Array = []                 # side missions offered this act (see Missions)
 var briefed: bool = false                # the act's briefing has been read
 var next_warband_day: int = Defs.WARBAND_START_DAY
 var next_collector_time: float = 0.0     # when a fallen collector's replacement can be hired
@@ -959,6 +960,7 @@ func tick(dt: float) -> void:
 		fog_timer = 0.5
 		_update_fog()
 		_staff_collectors()
+		Missions.update(self)
 	_cleanup()
 
 func run_for(seconds: float) -> void:
@@ -1028,18 +1030,20 @@ func _new_day() -> void:
 		_hide_chest(true)
 	_share_items()
 	Party.daily(self)
+	Missions.daily(self)
 	if act_data().get("rule", "") == "lances":
 		_lances_poach()
 	_charge_interest()
 
 ## The Gilded Lances take any Attack bounty that has sat untaken for a few days: they clear the
-## target themselves and keep the reward. Never the act's boss, its stronghold or a warband.
+## target themselves and keep the reward. Never the act's boss, its stronghold, a warband or a
+## side mission's target.
 func _lances_poach() -> void:
 	for f in active_flags():
 		if f.type != "attack" or not f.assigned.is_empty() or day() - f.created_day < Defs.LANCES_POACH_DAYS:
 			continue
 		var t := get_unit(f.target_id)
-		if t == null or not t.alive or t.id == boss_id or t.id == hold_id:
+		if t == null or not t.alive or t.id == boss_id or t.id == hold_id or Missions.is_target(self, t.id):
 			continue
 		if not (t is Lair or (t is Monster and not t.warband)):
 			continue
@@ -1337,6 +1341,7 @@ func _share_spoils(target: Unit, gold_amount: int, xp_amount: int) -> Array[Hero
 
 func _on_monster_killed(m: Monster, killer: Unit) -> void:
 	stats["monster_kills"] += 1
+	Missions.on_monster_killed(self, m)
 	if is_boss(m):
 		_on_boss_slain(m, killer)
 	var lair: Lair = units.get(m.lair_id)
@@ -1434,17 +1439,21 @@ func can_settle(kind: String) -> String:
 		"hire":
 			if story_hero("elowen") == null:
 				return "Only Princess Elowen can tear up the old contract, and she isn't with the company."
-			if gold < Defs.DEBT_HIRE:
-				return "Hiring the Hoard-Mother takes %d gold." % Defs.DEBT_HIRE
+			if gold < hire_cost():
+				return "Hiring the Hoard-Mother takes %d gold." % hire_cost()
 		_:
 			return "Unknown terms."
 	return ""
+
+## What hiring Morvaunt costs: less with Elowen's charter in hand (the side mission "Elowen's Charter").
+func hire_cost() -> int:
+	return Defs.DEBT_HIRE - (Defs.CHARTER_DISCOUNT if bool(story.get("charter", false)) else 0)
 
 ## Pays or hires the dragon, ending the campaign. Returns true if it worked.
 func settle(kind: String) -> bool:
 	if can_settle(kind) != "":
 		return false
-	spend("debt", Defs.DEBT_PAY if kind == "pay" else Defs.DEBT_HIRE)
+	spend("debt", Defs.DEBT_PAY if kind == "pay" else hire_cost())
 	var d := boss()
 	for f in active_flags():
 		if f.target_id == d.id:
@@ -1502,7 +1511,10 @@ func add_story_hero(j: Dictionary) -> Hero:
 	h.think_timer = rng.randf() * 0.5
 	h.set_meta("story", String(j["key"]))
 	units[h.id] = h
-	chronicle("joins_" + String(j["key"]), {"hero": h.display_name})
+	var joined := "joins_" + String(j["key"])
+	if j["key"] == "ysolde" and bool(story.get("ysolde_by_letter", false)):
+		joined += "_letter"   # she came over for the letter, not for a clean record
+	chronicle(joined, {"hero": h.display_name})
 	note(h, "Joined the company in %s." % act_data()["place"])
 	return h
 
@@ -1512,10 +1524,15 @@ static func next_act(prev: World) -> World:
 	var w := World.new()
 	w.story = prev.story.duplicate(true)
 	if prev.act == 3:
-		w.story["ysolde"] = int(prev.stats.get("villages_lost", 0)) == 0
+		# Ysolde joins if every village was kept standing. With the letter delivered (the side
+		# mission "A Letter for Ysolde") she forgives one.
+		var lost := int(prev.stats.get("villages_lost", 0))
+		var letter := bool(prev.story.get("ysolde_letter", false))
+		w.story["ysolde"] = lost == 0 or (letter and lost <= Defs.YSOLDE_LETTER_VILLAGES)
+		w.story["ysolde_by_letter"] = lost > 0 and bool(w.story["ysolde"])
 	var totals := prev.campaign.duplicate()
 	totals["days"] = int(totals.get("days", 0)) + prev.day_number()
-	for k in ["monster_kills", "lairs_cleared", "hero_deaths", "bounties_paid", "recruits"]:
+	for k in ["monster_kills", "lairs_cleared", "hero_deaths", "bounties_paid", "recruits", "missions_done"]:
 		totals[k] = int(totals.get(k, 0)) + int(prev.stats.get(k, 0))
 	w.campaign = totals
 	w.setup(prev.seed_value + 7919 * (prev.act + 1), prev.act + 1)
@@ -1834,7 +1851,8 @@ func _kingdom_targets() -> Array:
 
 func _update_monster(m: Monster, dt: float) -> void:
 	var home := get_unit(m.lair_id)
-	var home_pos: Vector2 = home.pos if home != null else m.wander_to
+	# A monster with no lair keeps to its post if it has one (side-mission bands), else to where it stands.
+	var home_pos: Vector2 = home.pos if home != null else (m.home if m.home.x >= 0.0 else m.wander_to)
 	var lord := is_boss(m)
 	if lord:
 		home_pos = m.home
@@ -1930,6 +1948,7 @@ func _update_caravan(c: Caravan, dt: float) -> void:
 		chronicle("escort_done", {"village": dest.display_name, "heroes": _join(names) if names.size() > 0 else "nobody in particular", "trade": trade})
 		c.alive = false
 		_pay_flag(f, weights)
+		Missions.on_escort(self, dest)
 
 func _update_flags(dt: float) -> void:
 	for f in active_flags():
@@ -2820,6 +2839,11 @@ func _share_items() -> void:
 
 func chronicle(key: String, data: Dictionary) -> void:
 	var text := Chronicle.entry(key, data, rng)
+	log_entries.append({"day": day_number(), "text": text})
+	logged.emit(text)
+
+## A Chronicle entry that is already written out, for one-off story text (side missions).
+func chronicle_text(text: String) -> void:
 	log_entries.append({"day": day_number(), "text": text})
 	logged.emit(text)
 
