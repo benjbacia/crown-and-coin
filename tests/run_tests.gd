@@ -39,6 +39,7 @@ func _init() -> void:
 	test_monarch()
 	test_seasons_and_villages()
 	test_save_and_load()
+	test_save_slots()
 	test_gear()
 	test_first_level()
 	if soak:
@@ -557,6 +558,57 @@ func test_save_and_load() -> void:
 	SaveGame.delete(path)
 	check(not SaveGame.exists(path), "saves can be deleted")
 
+func test_save_slots() -> void:
+	print("save slots")
+	SaveGame.dir = "user://test_saves/"
+	SaveGame.legacy_path = "user://test_legacy.save"
+	for s: String in SaveGame.SLOTS:
+		SaveGame.delete(SaveGame.slot_path(s))
+	check(SaveGame.latest_slot() == "", "no saves, nothing to continue")
+	# A save from before slots becomes the autosave.
+	var w := new_world(21)
+	w.run_for(Defs.DAY_LENGTH * 1.5)
+	SaveGame.save(w, SaveGame.legacy_path)
+	var slots := SaveGame.list_slots()
+	check(not SaveGame.exists(SaveGame.legacy_path) and not (slots[0]["header"] as Dictionary).is_empty(), "the old single save moves into the autosave")
+	check(SaveGame.latest_slot() == SaveGame.AUTO, "Continue picks up the old campaign")
+	# Headers describe a slot without loading it.
+	w.gold = 1234
+	check(SaveGame.save_slot(w, "2"), "a campaign saves to slot 2")
+	var h := SaveGame.read_header(SaveGame.slot_path("2"))
+	check(int(h.get("day", 0)) == w.day_number() and int(h.get("gold", 0)) == 1234 and int(h.get("heroes", -1)) == w.heroes().size(), "the slot header has the day, war chest and heroes (%s)" % h)
+	check(SlotList.describe(h).begins_with("Day 2"), "a slot row reads like a campaign (%s)" % SlotList.describe(h))
+	check(SlotList.describe({}) == "Empty", "an empty slot says so")
+	var w2 := SaveGame.load_slot("2")
+	check(w2 != null and w2.gold == 1234 and w2.time == w.time, "slot 2 loads back")
+	# The newest unfinished campaign is the one to continue.
+	var auto := SaveGame.slot_path(SaveGame.AUTO)
+	var fa := FileAccess.open(auto, FileAccess.READ)
+	fa.get_var()
+	var body: Dictionary = fa.get_var()
+	fa.close()
+	var old_header := SaveGame.header_for(w)
+	old_header["saved_at"] = int(old_header["saved_at"]) - 600
+	var fw := FileAccess.open(auto, FileAccess.WRITE)
+	fw.store_var(old_header)
+	fw.store_var(body)
+	fw.close()
+	check(SaveGame.latest_slot() == "2", "Continue picks the most recent save")
+	w.game_over = true
+	SaveGame.save_slot(w, "3")
+	check(SaveGame.latest_slot() == "2", "a finished campaign isn't offered to continue")
+	check(bool(SaveGame.read_header(SaveGame.slot_path("3")).get("game_over", false)), "the header knows a campaign is over")
+	# Junk in a slot doesn't break the menu.
+	var junk := FileAccess.open(SaveGame.slot_path("1"), FileAccess.WRITE)
+	junk.store_string("not a save")
+	junk.close()
+	check(SaveGame.load_slot("1") == null and SaveGame.list_slots().size() == SaveGame.SLOTS.size(), "a broken slot loads as nothing and still lists")
+	for s: String in SaveGame.SLOTS:
+		SaveGame.delete(SaveGame.slot_path(s))
+	check(SaveGame.latest_slot() == "", "deleted slots are empty")
+	SaveGame.dir = SaveGame.DIR
+	SaveGame.legacy_path = "user://reign.save"
+
 func test_gear() -> void:
 	print("gear")
 	# Data: every class (and trainee) has a body and head slot, and every family exists.
@@ -648,6 +700,7 @@ func test_gear() -> void:
 	k2.gear_slots.clear()
 	SaveGame.save(w, path)
 	var f1 := FileAccess.open(path, FileAccess.READ)
+	f1.get_var()   # the header; version 1 saves had none
 	var data: Dictionary = f1.get_var()
 	f1.close()
 	data["version"] = 1

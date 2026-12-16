@@ -40,7 +40,8 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | Recruit | Select a finished guild, press R, or pick a class button on its card |
 | Hero gear | Select a hero: the card shows their weapon and uses left, their bag, and what promotes them |
 | Pause / speed | Space, [ and ] |
-| Save | Automatic: every in-game day and when you close the game. F1 has a button to abandon the campaign and start fresh |
+| Menu | Esc (with nothing selected) or the Menu button: save to one of three slots, load a campaign, start a new one, or go back to the title screen |
+| Save | Automatic too: the autosave is written every in-game day, when you go back to the title screen, and when you close the game |
 | Cancel / deselect | Esc |
 
 ### Touch controls (Android)
@@ -52,6 +53,7 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | See what something is | Long-press it |
 | Command the Captain | With the Captain selected, tap the ground to walk or a monster to attack |
 | Cancel placing | Long-press anywhere |
+| Game menu | The Menu button, or the back button |
 | Pan | Drag with one finger |
 | Zoom | Pinch |
 

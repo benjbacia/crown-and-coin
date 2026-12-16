@@ -56,24 +56,43 @@ var anim_time := 0.0
 var bot: Bot = null          # --demo: let the scripted monarch play
 var screenshot_path := ""    # --screenshot=path: save a frame and quit
 var screenshot_timer := 2.0
-var persist := false         # autosave and continue the reign (the real game, not tests or demos)
+var persist := false         # autosave and continue the campaign (the real game, not tests or demos)
 var saved_day := 0
+var attract := false         # the title screen's backdrop: the bot plays, no HUD, no input, no saves
 
 func _ready() -> void:
 	touch_used = OS.has_feature("mobile")
 	var seed := randi() % 100000
 	var args := OS.get_cmdline_user_args()
+	if GameLaunch.args_used and get_tree().current_scene == self:
+		args = PackedStringArray()   # options were for the first scene; this one came from the menus
+	if get_tree().current_scene == self:
+		GameLaunch.args_used = true
 	for a in args:
 		if a.begins_with("--seed="):
 			seed = int(a.substr(7))
-	persist = (args.is_empty() or args.has("--continue")) and get_tree().current_scene == self
+	var launch := GameLaunch.take()
+	if attract:
+		args = PackedStringArray(["--demo", "--advance=150"])
+	persist = not attract and get_tree().current_scene == self and (args.is_empty() or args.has("--continue") or not launch.is_empty())
 	var resumed := false
-	if persist and SaveGame.exists():
-		world = SaveGame.load_world()
+	var load_slot := ""
+	if launch.get("mode", "") == "load":
+		load_slot = launch["slot"]
+	elif launch.is_empty() and persist:
+		load_slot = SaveGame.latest_slot()   # run straight into the game: carry on the latest campaign
+	if load_slot != "":
+		world = SaveGame.load_slot(load_slot)
 		resumed = world != null and not world.game_over
+		if not resumed and launch.get("mode", "") == "load":
+			show_toast("That campaign couldn't be loaded, so here's a new one.")
 	if not resumed:
+		if int(launch.get("seed", -1)) >= 0:
+			seed = int(launch["seed"])
 		world = World.new()
 		world.setup(seed)
+		if persist:
+			SaveGame.save_slot(world, SaveGame.AUTO)   # so Continue finds the new campaign
 	saved_day = world.day_number()
 	for a in args:
 		if a == "--demo":
@@ -124,6 +143,12 @@ func _ready() -> void:
 	hud = Hud.new(self)
 	add_child(hud)
 	hud.build()
+	if attract:
+		hud.visible = false
+		overlay_layer.visible = false
+		set_process_input(false)
+		set_process_unhandled_input(false)
+		cam_size = 16.0
 
 	if args.has("--follow") and not world.heroes().is_empty():
 		var h: Hero = world.heroes()[0]
@@ -136,6 +161,7 @@ func _ready() -> void:
 		var mon := world.monarch()
 		focus(mon.pos if mon != null and not mon.inside else world.castle().pos)
 		show_toast("Welcome back, Captain. Day %d of the campaign." % world.day_number())
+		saved_day = world.day_number()
 	if args.has("--close"):
 		cam_size = 9.0
 	_update_camera(0.0)
@@ -236,6 +262,8 @@ func _process(delta: float) -> void:
 		fog_timer = 0.5
 		terrain.refresh()
 	toast_timer -= delta
+	if attract:
+		cam_yaw_goal += delta * 2.5
 	_autosave()
 	_touch_hold(delta)
 	_pan_keys(delta)
@@ -254,29 +282,65 @@ func _process(delta: float) -> void:
 			get_viewport().get_texture().get_image().save_png(screenshot_path)
 			get_tree().quit()
 
-## Saves once a day, and wipes the save when the reign ends.
+## Saves to the autosave once a day, and clears it when the campaign ends, so Continue never
+## offers a finished one. Slots the player saved by hand are left alone.
 func _autosave() -> void:
 	if not persist:
 		return
 	if world.game_over:
-		if SaveGame.exists():
-			SaveGame.delete()
+		var auto := SaveGame.slot_path(SaveGame.AUTO)
+		if SaveGame.exists(auto):
+			SaveGame.delete(auto)
 		return
 	if world.day_number() != saved_day:
 		saved_day = world.day_number()
-		SaveGame.save(world)
+		SaveGame.save_slot(world, SaveGame.AUTO)
+
+## Writes the autosave now, if this is a real campaign still being fought.
+func autosave_now() -> void:
+	if persist and world != null and not world.game_over:
+		SaveGame.save_slot(world, SaveGame.AUTO)
 
 func _notification(what: int) -> void:
-	if not persist or world == null or world.game_over:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and hud != null and not attract:
+		# Android's back button opens the game menu, or closes whatever is open.
+		if hud.help_panel.visible:
+			hud.toggle_help()
+		elif mode != "":
+			set_mode("")
+		else:
+			hud.toggle_menu()
 		return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		SaveGame.save(world)
+		autosave_now()
 
-## Abandons this reign and starts a fresh one.
+## Saves this campaign into one of the player's slots.
+func save_to(slot: String) -> bool:
+	var ok := SaveGame.save_slot(world, slot)
+	show_toast(("Saved to %s." % SaveGame.slot_name(slot)) if ok else "The campaign couldn't be saved.")
+	return ok
+
+## Leaves for the title screen, saving first.
+func to_main_menu() -> void:
+	autosave_now()
+	persist = false
+	GameLaunch.to_menu(get_tree())
+
+## Saves, then closes the game.
+func quit_game() -> void:
+	autosave_now()
+	persist = false
+	get_tree().quit()
+
+## Abandons this campaign and starts a fresh one.
 func new_reign() -> void:
-	SaveGame.delete()
 	persist = false   # don't let the closing scene save over the fresh start
-	get_tree().reload_current_scene()
+	GameLaunch.new_campaign(get_tree())
+
+## Loads a saved campaign in place of this one. Progress since the last save is left behind.
+func load_from(slot: String) -> void:
+	persist = false
+	GameLaunch.load_campaign(get_tree(), slot)
 
 func _cam_axes() -> Array:
 	var yaw := deg_to_rad(cam_yaw)
@@ -285,6 +349,8 @@ func _cam_axes() -> Array:
 	return [right, fwd]
 
 func _pan_keys(delta: float) -> void:
+	if hud.menu_open():
+		return
 	var dir := Vector2.ZERO
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): dir.x -= 1
 	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): dir.x += 1
@@ -724,14 +790,22 @@ func _input(event: InputEvent) -> void:
 	var k: int = event.keycode
 	var shift: bool = event.shift_pressed
 	var handled := true
+	if hud.menu_open():
+		# The game menu takes the keyboard while it's up; only Esc (close) gets through.
+		if k == KEY_ESCAPE:
+			hud.toggle_menu()
+			get_viewport().set_input_as_handled()
+		return
 	if k == KEY_ESCAPE:
 		if hud.help_panel.visible:
 			hud.toggle_help()
 		elif mode != "":
 			set_mode("")
-		else:
+		elif selected_id != 0 or selected_flag_id != 0:
 			selected_id = 0
 			selected_flag_id = 0
+		else:
+			hud.toggle_menu()
 	elif k == Hotkeys.HELP:
 		hud.toggle_help()
 	elif k == Hotkeys.PAUSE:

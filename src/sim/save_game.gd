@@ -1,17 +1,36 @@
 class_name SaveGame
-## Saves and loads a whole reign. Everything the simulation holds is plain data plus a few
+## Saves and loads a whole campaign. Everything the simulation holds is plain data plus a few
 ## object graphs (units, flags), so we walk each object's script variables and store them with
 ## store_var, which keeps Vector2s, int-keyed dictionaries and packed arrays intact.
 ## Terrain is saved too; only the pathfinding grids are rebuilt on load.
+##
+## Campaigns live in slots: one autosave, written every day and on close, and a few slots the
+## player saves to by hand. Each file starts with a small header (day, war chest, heroes, when
+## it was saved) so menus can list the slots without loading every world.
 
-const PATH := "user://reign.save"
-const VERSION := 2
-## Version 1 saves stored a single gear number (0 to 3) per hero; they load with real pieces.
+const DIR := "user://saves/"
+## Where slots live. Tests point this somewhere else so they never touch real campaigns.
+static var dir := DIR
+## The legacy save to migrate; tests point this elsewhere too.
+static var legacy_path := "user://reign.save"
+const AUTO := "auto"
+const SLOTS := [AUTO, "1", "2", "3"]
+## Kept so old callers and tests that pass no path still write somewhere sensible.
+const PATH := "user://saves/auto.save"
+## Version 3 adds the header. Version 1 saves stored a single gear number (0 to 3) per hero;
+## they load with real pieces.
+const VERSION := 3
 const OLDEST := 1
 
 ## World variables that are rebuilt rather than saved.
 const SKIP := ["rng", "astar", "units", "flags", "graveyard", "move_grids", "fx_events"]
 
+
+static func slot_path(slot: String) -> String:
+	return dir + slot + ".save"
+
+static func slot_name(slot: String) -> String:
+	return "Autosave" if slot == AUTO else "Slot " + slot
 
 static func exists(path := PATH) -> bool:
 	return FileAccess.file_exists(path)
@@ -20,9 +39,81 @@ static func delete(path := PATH) -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path) if path.begins_with("user://") else path)
 
+static func save_slot(w: World, slot: String) -> bool:
+	migrate_legacy()
+	return save(w, slot_path(slot))
+
+static func load_slot(slot: String) -> World:
+	migrate_legacy()
+	return load_world(slot_path(slot))
+
+## Moves the one save that builds before slots kept into the autosave, once.
+static func migrate_legacy() -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	if FileAccess.file_exists(legacy_path) and not FileAccess.file_exists(slot_path(AUTO)):
+		DirAccess.rename_absolute(legacy_path, slot_path(AUTO))
+
+## What a menu shows for a campaign: its day, war chest, heroes and when it was saved.
+static func header_for(w: World) -> Dictionary:
+	return {
+		"version": VERSION,
+		"day": w.day_number(),
+		"season": String(w.season_data().get("name", "")),
+		"gold": w.gold,
+		"heroes": w.heroes().size(),
+		"has_hold": w.hold_id != 0,
+		"game_over": w.game_over,
+		"victory": w.victory,
+		"saved_at": int(Time.get_unix_time_from_system()),
+	}
+
+## The header of the save at path, or {} if there is none or it can't be read.
+## Saves from before headers get one worked out from their world data.
+static func read_header(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var first = f.get_var()
+	f.close()
+	if typeof(first) != TYPE_DICTIONARY:
+		return {}
+	var d: Dictionary = first
+	if d.has("world"):
+		var wd: Dictionary = d["world"]
+		var time: float = wd.get("time", 0.0)
+		return {
+			"version": int(d.get("version", 0)), "day": int(time / Defs.DAY_LENGTH) + 1, "season": "",
+			"gold": int(wd.get("gold", 0)), "heroes": -1, "has_hold": int(wd.get("hold_id", 0)) != 0,
+			"game_over": bool(wd.get("game_over", false)), "victory": bool(wd.get("victory", false)),
+			"saved_at": FileAccess.get_modified_time(path),
+		}
+	return d
+
+## Every slot, in order: {slot, name, path, header}. An empty slot has an empty header.
+static func list_slots() -> Array:
+	migrate_legacy()
+	var out: Array = []
+	for s: String in SLOTS:
+		var p := slot_path(s)
+		out.append({"slot": s, "name": slot_name(s), "path": p, "header": read_header(p)})
+	return out
+
+## The slot of the most recently saved campaign that's still being fought, or "" if none.
+static func latest_slot() -> String:
+	var best := ""
+	var best_time := -1
+	for e: Dictionary in list_slots():
+		var h: Dictionary = e["header"]
+		if h.is_empty() or bool(h.get("game_over", false)):
+			continue
+		var t := int(h.get("saved_at", 0))
+		if t > best_time:
+			best_time = t
+			best = e["slot"]
+	return best
+
 static func save(w: World, path := PATH) -> bool:
 	var data := {
-		"version": VERSION,
 		"world": _props(w, SKIP),
 		"rng_seed": w.rng.seed,
 		"rng_state": w.rng.state,
@@ -30,11 +121,13 @@ static func save(w: World, path := PATH) -> bool:
 		"graveyard": w.graveyard.map(func(u): return _unit_data(u)),
 		"flags": w.flags.values().map(func(f): return _props(f, [])),
 	}
-	# Write to a temp file first, so a crash mid-save never eats the reign.
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	# Write to a temp file first, so a crash mid-save never eats the campaign.
 	var tmp := path + ".tmp"
 	var f := FileAccess.open(tmp, FileAccess.WRITE)
 	if f == null:
 		return false
+	f.store_var(header_for(w))
 	f.store_var(data)
 	f.close()
 	var dir := DirAccess.open(tmp.get_base_dir())
@@ -47,12 +140,21 @@ static func load_world(path := PATH) -> World:
 	if f == null:
 		return null
 	var raw = f.get_var()
-	f.close()
 	if typeof(raw) != TYPE_DICTIONARY:
+		f.close()
 		return null
-	var data: Dictionary = raw
-	var version := int(data.get("version", 0))
-	if version < OLDEST or version > VERSION:
+	var first: Dictionary = raw
+	var data: Dictionary = first
+	var version := int(first.get("version", 0))
+	if not first.has("world"):
+		# Version 3 and later: the header comes first, then the world.
+		var body = f.get_var()
+		if typeof(body) != TYPE_DICTIONARY:
+			f.close()
+			return null
+		data = body
+	f.close()
+	if version < OLDEST or version > VERSION or not data.has("world"):
 		return null
 	var w := World.new()
 	_apply(w, data["world"])
