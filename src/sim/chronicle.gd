@@ -4,7 +4,7 @@ class_name Chronicle
 
 const ENTRIES := {
 	"reign_begins": [
-		"The Captain takes command of the Tin Crown Company: a fort, a contract and a war chest best described as 'aspirational'.",
+		"The Captain takes command of the Broken Bell Company: a fort, a contract and a war chest best described as 'aspirational'.",
 		"A new campaign begins. The war chest has been counted twice, in the hope it would grow.",
 	],
 	"built": [
@@ -248,8 +248,8 @@ const ENTRIES := {
 	],
 	# The campaign's later acts.
 	"act_begins": [
-		"Act {act}: {title}. The Tin Crown Company makes camp in {place}. The quartermaster counts the tents twice and gets a different answer each time.",
-		"Act {act}: {title}. The company arrives in {place}, sets up its fort, and hangs the battered tin crown over the gate for luck.",
+		"Act {act}: {title}. The Broken Bell Company makes camp in {place}. The quartermaster counts the tents twice and gets a different answer each time.",
+		"Act {act}: {title}. The company arrives in {place}, sets up its fort, and hangs the cracked bell over the gate for luck.",
 	],
 	"veterans": [
 		"{heroes} marched with the Captain from the last campaign. They have opinions about how things were done there.",
@@ -322,7 +322,7 @@ const ENTRIES := {
 		"{hero} has seen off {elite}. The {loot} it was carrying now belongs to someone with better manners.",
 	],
 	"debt_hire": [
-		"{boss} has signed on with the Tin Crown Company. Her first request is a larger door at the fort.",
+		"{boss} has signed on with the Broken Bell Company. Her first request is a larger door at the fort.",
 	],
 }
 

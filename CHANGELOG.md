@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: the Broken Bell Company, and a proper welcome
+
+- The company has a new name: **the Broken Bell Company**. It replaces the Tin Crown Company in the act briefings, the Chronicle, the endings and the main menu. Old Hask still keeps his battered tin crown; that one is his.
+- **Act I opens with a spoken scene.** Before the briefing, the Crown's envoy Orrin Vell reads out the contract and Hask Tinwright, the quartermaster, explains how the job really works, each with a portrait. Continue steps through it; Skip or Esc jumps to the briefing.
+- For developers: scenes live in `src/sim/scenes.gd`, keyed by act, so later acts can get one by adding lines.
+
 ## Unreleased: restless heroes, mages in the field
 
 - **Restlessness.** A hero with nothing to do in town slowly gets itchy feet. Once bored enough they go and find the edge of the map, from further away than before, and if there's nothing left to discover nearby they go for a look around outside town anyway. Cavaliers and Mages bore quickly, Knights and Dancers slowly, and Lazy heroes take their time. Time spent out of town wears it off. Nobody strolls off while monsters are at the gates.
