@@ -1141,7 +1141,7 @@ func _send_warband() -> void:
 	h.level = hold_level
 	stats["warbands"] = int(stats.get("warbands", 0)) + 1
 	chronicle("warband", {"lair": h.display_name, "count": n, "target": target.display_name})
-	fx("alert", target, {"text": "A warband of %d marches from %s on %s!" % [n, h.display_name, target.display_name]})
+	fx("alert", target, {"text": "A warband of %d marches from %s on %s!" % [n, h.display_name, target.display_name], "tag": "warband"})
 
 ## Warbands go for the nearest village or building to where they stand; the castle is the last stop.
 func _warband_target(from: Vector2) -> Building:
