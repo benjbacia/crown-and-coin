@@ -384,12 +384,12 @@ static func _effectiveness(h: Hero, m: Monster) -> int:
 	var e := Defs.triangle(h.weapon, m.weapon)
 	if h.weapon == "bow" and m.is_flying():
 		e += 2
-	if h.weapon == "light" and m.type_id == "skeleton":
+	if h.weapon == "light" and Defs.is_undead(m.type_id):
 		e += 2
 	return e
 
 static func _unholy(m: Monster) -> bool:
-	return m.type_id == "skeleton" or m.weapon == "dark"
+	return Defs.is_undead(m.type_id) or m.weapon == "dark"
 
 static func _worthy(h: Hero, m: Monster) -> bool:
 	return m.level >= int(ceil(h.level * Defs.WORTHY_FRACTION)) or m.max_hp >= h.max_hp * 0.6
