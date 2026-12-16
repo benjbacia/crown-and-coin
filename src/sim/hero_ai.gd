@@ -84,7 +84,7 @@ static func _update_restless(w: World, h: Hero, dt: float) -> void:
 		return
 	if h.inside_id == 0 and h.pos.distance_to(c.pos) > Defs.HOME_RANGE:
 		h.restless = maxf(0.0, h.restless - dt / Defs.RESTLESS_COOL)
-	elif not (h.goal in ["flag", "hunt", "wander", "visit", "study", "follow", "flee"]):
+	elif not (h.goal in ["flag", "hunt", "wander", "visit", "study", "follow", "flee", "open", "rob"]):
 		var rate: float = h.temperament().get("restless", 1.0)
 		if h.has_trait("curious"):
 			rate *= 1.3
