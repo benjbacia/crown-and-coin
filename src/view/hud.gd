@@ -474,7 +474,7 @@ func _thousands(n: int) -> String:
 	return ("-" if n < 0 else "") + s + out
 
 func _icon_key_for(u: Unit) -> String:
-	if u is Hero: return "hero:" + u.type_id
+	if u is Hero: return Icons.hero_key(u)
 	if u is Monarch: return "hero:monarch"
 	if u is Monster: return "monster:" + u.type_id
 	if u is Building: return "building:" + u.type_id
@@ -497,7 +497,7 @@ func _update_card() -> void:
 	if key != _portrait_key:
 		_portrait_key = key
 		portrait.texture = icons.get_icon(key)
-		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if key.begins_with("portrait:") else CanvasItem.TEXTURE_FILTER_LINEAR
+		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	info.text = _selection_text()
 
 func _bar(value: float, max_value: float, color: String, width := 14) -> String:

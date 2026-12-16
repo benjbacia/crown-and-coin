@@ -144,9 +144,10 @@ func _speech(p: Vector2, h: Hero, font: Font) -> void:
 	draw_rect(r, Color("2a4a8a"), false, 2.0)
 	var pr := Rect2(r.position + Vector2(3, 3), Vector2(pw - 2, 24))
 	draw_rect(pr, Color("2f6fd6"))
-	var tex: Texture2D = game.hud.icons.get_icon("portrait:hero:" + h.type_id)
+	var tex: Texture2D = game.hud.icons.get_icon("portrait:" + Icons.hero_key(h))
 	if tex != null:
-		draw_texture_rect_region(tex, pr, Rect2(Vector2(6, 2), Vector2(36, 31)))
+		var ts := Vector2(Icons.PORTRAIT_SIZE)
+		draw_texture_rect_region(tex, pr, Rect2(ts * Vector2(0.1, 0.05), ts * Vector2(0.8, 0.62)))
 	draw_rect(pr, Color("e8b83a"), false, 1.0)
 	# Name tab
 	var name_size := font.get_string_size(h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
