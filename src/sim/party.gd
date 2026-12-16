@@ -280,7 +280,7 @@ static func charter(w: World, tavern: Building) -> Dictionary:
 	if can_charter(w, tavern) != "":
 		return {}
 	var pick := charter_pick(w, tavern)
-	w.gold -= Defs.PARTY_CHARTER_COST
+	w.spend("charters", Defs.PARTY_CHARTER_COST)
 	for i in pick.size():
 		for j in range(i + 1, pick.size()):
 			w._change_relation(pick[i].id, pick[j].id, Defs.PARTY_CHARTER_BOND)

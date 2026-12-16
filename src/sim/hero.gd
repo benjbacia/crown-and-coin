@@ -164,9 +164,9 @@ func gifted_stat() -> String:
 func recompute_stats() -> void:
 	var ratio := hp_ratio()
 	var promo: Dictionary = class_data()["promotion"] if promoted else {}
-	var hp_mult := 1.0 + 0.12 * growth("hp") * (level - 1)
+	var hp_mult := 1.0 + Defs.LEVEL_GROWTH * growth("hp") * (level - 1)
 	var atk_g := growth("atk") if base_stat("atk") > 0.0 else 1.0
-	var atk_mult := 1.0 + 0.12 * atk_g * (level - 1)
+	var atk_mult := 1.0 + Defs.LEVEL_GROWTH * atk_g * (level - 1)
 	max_hp = round((base_stat("hp") + promo.get("hp", 0)) * hp_mult * (1.0 + gear_bonus("hp_pct") + skill_bonus("hp_pct")))
 	hp = max_hp * ratio
 	var wd: Dictionary = Defs.WEAPONS.get(weapon_item, {})
