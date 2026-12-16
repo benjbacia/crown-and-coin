@@ -36,6 +36,7 @@ var history: Array[String] = []  # notable moments, oldest first, for the roster
 var trained_day: int = -1        # one practice session a day
 var rescues: int = 0             # times this hero saved someone
 var trouble_day: int = -1        # last day the crown was told this hero was in trouble
+var motive_fed_day: int = -1     # last day something fed this hero's motive (see HeroAI.feel)
 
 ## Memory: place key -> fear (0..1). Near-death experiences make a place scarier.
 var fears: Dictionary = {}
@@ -60,6 +61,21 @@ var last_pos: Vector2 = Vector2.ZERO
 
 func class_data() -> Dictionary:
 	return Defs.HERO_CLASSES[type_id]
+
+## What this hero's class wants out of life: an entry of Defs.TEMPERAMENTS.
+func temperament() -> Dictionary:
+	return Defs.TEMPERAMENTS.get(class_data().get("temperament", ""), {})
+
+func motive() -> String:
+	return temperament().get("motive", "")
+
+## How much this hero's temperament likes doing `act` right now (1.0 = no opinion).
+func act_mult(act: String, night := false) -> float:
+	var tm := temperament()
+	var m: float = tm.get("acts", {}).get(act, 1.0)
+	var key := "night_acts" if night else "day_acts"
+	m *= float(tm.get(key, {}).get(act, 1.0))
+	return m
 
 func has_trait(t: String) -> bool:
 	return traits.has(t)
@@ -426,11 +442,12 @@ func power() -> float:
 	return (atk / cooldown) * (max_hp + def * 10.0) / 100.0 * (acc / 80.0) * (1.0 + dodge / 100.0)
 
 func flee_threshold() -> float:
+	var base := 0.3
 	if has_trait("coward"):
-		return 0.5
-	if has_trait("brave"):
-		return 0.15
-	return 0.3
+		base = 0.5
+	elif has_trait("brave"):
+		base = 0.15
+	return clampf(base + float(temperament().get("flee", 0.0)), 0.1, 0.6)
 
 func relation(other_id: int) -> float:
 	return relations.get(other_id, 0.0)

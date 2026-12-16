@@ -2,6 +2,8 @@ class_name HeroAI
 ## Utility AI for heroes. Each hero scores what it could do right now (bounties, hunting,
 ## resting, shopping, drinking, wandering) through the lens of its class, traits, needs,
 ## memories and friendships, then commits to the best option for a while.
+## A class's temperament (Defs.TEMPERAMENTS) colours all of it: what it likes doing, what it
+## hunts, where it loiters, and which events feed its motive (see feel()).
 
 const SWITCH_MARGIN := 1.25
 
@@ -100,14 +102,17 @@ static func think(w: World, h: Hero) -> void:
 
 	var risk := _risk_weight(h)
 	var health := h.hp_ratio()
+	var tm := h.temperament()
+	var night := w.is_night()
 
-	# Hunt: look for trouble nearby without being paid for it.
-	var prey := w.nearest(h.pos, w.monsters().filter(func(m): return w.is_explored(Vector2i(m.pos))), h.sight * 2.0)
-	if prey != null and h.can_fight():
+	# Hunt: look for trouble without being paid for it, the kind of trouble this hero likes.
+	var hunt := _pick_prey(w, h) if h.can_fight() else {}
+	if not hunt.is_empty():
+		var prey: Monster = hunt["prey"]
 		var danger := w.estimate_danger(prey.pos, h)
-		var s := 0.3 + (0.6 if h.has_trait("glory_hound") else 0.0) + (0.15 if h.has_trait("brave") else 0.0)
+		var s := 0.3 + float(hunt["bonus"]) + (0.6 if h.has_trait("glory_hound") else 0.0) + (0.15 if h.has_trait("brave") else 0.0)
 		s = s * health - danger * risk * 0.4 - h.pos.distance_to(prey.pos) / 60.0
-		options.append({"goal": "hunt", "target": prey.id, "score": s, "why": "Hunting a %s for the fun of it." % prey.display_name})
+		options.append({"goal": "hunt", "target": prey.id, "score": s, "why": hunt["why"]})
 
 	# Rest.
 	var fat := h.fatigue / 100.0
@@ -138,11 +143,12 @@ static func think(w: World, h: Hero) -> void:
 		options.append({"goal": "drink", "target": tavern.id, "score": s, "why": "Thirsty."})
 
 	# Wander into the unknown.
-	if h.has_trait("curious") or h.is_mounted():
+	if h.has_trait("curious") or h.is_mounted() or h.act_mult("wander") > 1.0:
 		var p := w.random_frontier(h.pos)
 		if p.x >= 0.0:
 			var s := 0.4 + (0.25 if h.has_trait("curious") else 0.0)
-			options.append({"goal": "wander", "pos": p, "score": s * health, "why": "Wondering what's over the next hill."})
+			s = s * health - w.estimate_danger(p, h) * risk * 0.4
+			options.append({"goal": "wander", "pos": p, "score": s, "why": "Wondering what's over the next hill."})
 
 	# Support classes look after the others.
 	if h.role() != "fighter":
@@ -186,6 +192,22 @@ static func think(w: World, h: Hero) -> void:
 
 	options.append({"goal": "patrol", "score": 0.25, "why": "Loitering near town."})
 
+	# Temperament: what this kind of hero likes doing, and how they think about it.
+	var thoughts: Dictionary = tm.get("thoughts", {})
+	for o in options:
+		var g: String = o["goal"]
+		if g == "flag":
+			continue
+		var sc: float = o["score"]
+		if sc > 0.0:
+			o["score"] = sc * h.act_mult(g, night)
+		if thoughts.has(g) and _thought_fits(w, h, o):
+			var t: String = thoughts[g]
+			if t.contains("%s"):
+				var b := w.get_unit(o.get("target", 0))
+				t = t % (b.display_name if b != null else "town")
+			o["why"] = t
+
 	var best: Dictionary = options[0]
 	for o in options:
 		if o["score"] > best["score"]:
@@ -220,11 +242,101 @@ static func _matching(options: Array, h: Hero) -> Dictionary:
 	return {}
 
 static func _risk_weight(h: Hero) -> float:
+	var r: float = h.temperament().get("risk", 1.0)
 	if h.has_trait("coward"):
-		return 1.8
+		return 1.8 * r
 	if h.has_trait("brave"):
-		return 0.5
-	return 1.0
+		return 0.5 * r
+	return r
+
+## A temperament's thought only fits if the option is the kind they have in mind: praying needs
+## a temple, a book needs the guild, sleeping off the daylight needs daylight.
+static func _thought_fits(w: World, h: Hero, o: Dictionary) -> bool:
+	if o["goal"] != "rest":
+		return true
+	var b := w.get_unit(o.get("target", 0)) as Building
+	if b == null:
+		return false
+	match String(h.temperament().get("rest_at", "")):
+		"temple":
+			return b.type_id == "temple"
+		"guild":
+			return b.id == h.guild_id
+	return not w.is_night()
+
+## What this hero would hunt for its own reasons, chosen by its temperament's "prey" style.
+## Returns {} or {"prey": Monster, "bonus": score bonus, "why": thought}.
+static func _pick_prey(w: World, h: Hero) -> Dictionary:
+	var style: String = h.temperament().get("prey", "nearest")
+	var castle := w.castle()
+	var reach := h.sight * 2.0
+	var best: Monster = null
+	var best_v := -INF
+	for u in w.monsters():
+		var m := u as Monster
+		if m == null or w.is_boss(m) or not w.is_explored(Vector2i(m.pos)):
+			continue
+		var d := h.pos.distance_to(m.pos)
+		var home := castle != null and m.pos.distance_to(castle.pos) < Defs.HOME_RANGE
+		if d > reach and not (style == "home" and home):
+			continue
+		var v := -d / 10.0
+		match style:
+			"strongest":
+				# The toughest thing about, short of the obviously suicidal.
+				v += m.level + m.max_hp / 40.0 - maxf(0.0, m.level - h.level - 1) * 3.0
+			"weakest":
+				v += (1.0 - m.hp_ratio()) * 3.0 - m.level * 0.5
+			"effective":
+				v += _effectiveness(h, m) * 2.0
+			"holy":
+				v += 3.0 if _unholy(m) else 0.0
+			"home":
+				v += 3.0 if home else -2.0
+		if v > best_v:
+			best_v = v
+			best = m
+	if best == null:
+		return {}
+	var n := best.display_name
+	match style:
+		"strongest":
+			if _worthy(h, best):
+				return {"prey": best, "bonus": 0.3, "why": "That %s looks like a fair fight. Finally." % n}
+			return {"prey": best, "bonus": -0.15, "why": "Nothing worthy about, so a %s will have to do." % n}
+		"weakest":
+			var hurt := 1.0 - best.hp_ratio()
+			if hurt > 0.3:
+				return {"prey": best, "bonus": 0.4 * hurt, "why": "That %s is already half beaten. Easy pickings." % n}
+			return {"prey": best, "bonus": -0.2, "why": "Picking a fight with a %s. Not their usual style." % n}
+		"effective":
+			if _effectiveness(h, best) > 0:
+				return {"prey": best, "bonus": 0.3, "why": "A %s. Exactly what a %s is for." % [n, h.weapon]}
+			return {"prey": best, "bonus": -0.15, "why": "Taking a shot at a %s." % n}
+		"holy":
+			if _unholy(best):
+				return {"prey": best, "bonus": 0.55, "why": "The %s must be laid to rest." % n}
+			return {"prey": best, "bonus": -0.1, "why": "Hunting a %s, for want of anything unholier." % n}
+		"home":
+			if castle != null and best.pos.distance_to(castle.pos) < Defs.HOME_RANGE:
+				return {"prey": best, "bonus": 0.7, "why": "A %s is too close to town for comfort." % n}
+			return {"prey": best, "bonus": -0.3, "why": "Off to see off a %s, though it's a long way from town." % n}
+	return {"prey": best, "bonus": 0.0, "why": "Hunting a %s for the fun of it." % n}
+
+## How well this hero's weapon does against a monster: >0 good, <0 bad.
+static func _effectiveness(h: Hero, m: Monster) -> int:
+	var e := Defs.triangle(h.weapon, m.weapon)
+	if h.weapon == "bow" and m.is_flying():
+		e += 2
+	if h.weapon == "light" and m.type_id == "skeleton":
+		e += 2
+	return e
+
+static func _unholy(m: Monster) -> bool:
+	return m.type_id == "skeleton" or m.weapon == "dark"
+
+static func _worthy(h: Hero, m: Monster) -> bool:
+	return m.level >= int(ceil(h.level * Defs.WORTHY_FRACTION)) or m.max_hp >= h.max_hp * 0.6
 
 static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 	if f.target_id == h.id:
@@ -250,7 +362,7 @@ static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 	if f.type == "rescue":
 		pref = 1.1 + (0.6 if h.role() == "healer" else 0.0) + (0.5 if h.relation(f.target_id) > 30.0 else 0.0) \
 			+ (0.3 if h.has_trait("loyal") or h.has_trait("brave") else 0.0) - (0.6 if h.relation(f.target_id) < -30.0 else 0.0)
-	var greed := 1.5 if h.has_trait("greedy") else 1.0
+	var greed: float = (1.5 if h.has_trait("greedy") else 1.0) * float(h.temperament().get("greed", 1.0))
 	var wealth := 1.0 / (1.0 + h.gold / 500.0)
 	var loyal := 0.6 + h.loyalty / 100.0 * 0.8
 	var health := h.hp_ratio()
@@ -296,6 +408,15 @@ static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 	return {"goal": "flag", "flag": f.id, "target": f.target_id, "score": s, "why": why, "why_not": why_not}
 
 static func _rest_building(w: World, h: Hero) -> Building:
+	match String(h.temperament().get("rest_at", "")):
+		"temple":
+			var shrine := w.nearest(h.pos, w.buildings_of("temple").filter(func(b): return b.built)) as Building
+			if shrine != null:
+				return shrine
+		"guild":
+			var hall := w.get_unit(h.guild_id) as Building
+			if hall != null and hall.alive and hall.built:
+				return hall
 	if h.hp_ratio() < 0.5:
 		var temple := w.nearest(h.pos, w.buildings_of("temple").filter(func(b): return b.built))
 		if temple != null:
@@ -344,9 +465,28 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 		"patrol":
 			h.goal_pos = _patrol_point(w, h)
 
+## Where this hero loiters, by its temperament's "patrol" style.
 static func _patrol_point(w: World, h: Hero) -> Vector2:
 	var c := w.castle().pos
 	var p := c + Vector2(w.rng.randf_range(-6, 6), w.rng.randf_range(-6, 6))
+	match String(h.temperament().get("patrol", "town")):
+		"works":
+			# Walk the rounds: a different building each time.
+			var works := w.buildings().filter(func(b): return b.built and b.type_id != "village" and b.pos.distance_to(c) < Defs.HOME_RANGE)
+			if not works.is_empty():
+				var b: Building = works[w.rng.randi() % works.size()]
+				p = b.pos + Vector2.from_angle(w.rng.randf() * TAU) * (b.radius + 1.5)
+		"range":
+			p = c + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(7.0, 11.0)
+		"temple":
+			var t := w.nearest(h.pos, w.buildings_of("temple").filter(func(b): return b.built)) as Building
+			if t != null:
+				p = t.pos + Vector2.from_angle(w.rng.randf() * TAU) * (t.radius + 1.5)
+		"crowd":
+			var crowd := w.heroes().filter(func(o): return o != h and o.inside_id == 0 and o.pos.distance_to(c) < Defs.HOME_RANGE)
+			if not crowd.is_empty():
+				var o: Hero = crowd[w.rng.randi() % crowd.size()]
+				p = o.pos + Vector2.from_angle(w.rng.randf() * TAU) * 2.0
 	return Vector2(w.nearest_passable(Vector2i(p))) + Vector2(0.5, 0.5)
 
 static func _start_flee(w: World, h: Hero) -> void:
@@ -415,10 +555,12 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 				_enter(w, h, b)
 		"wander":
 			if w.move_unit(h, h.goal_pos, dt, 0.6) or w.is_explored(Vector2i(h.goal_pos)) and h.pos.distance_to(h.goal_pos) < h.sight - 1.0:
+				feel(w, h, "discover")
 				_reset(h)
 		"patrol":
 			if w.move_unit(h, h.goal_pos, dt, 0.5):
-				h.goal_pos = _patrol_point(w, h) if w.rng.randf() < 0.02 else h.goal_pos
+				var restless := String(h.temperament().get("patrol", "town")) in ["works", "range", "crowd"]
+				h.goal_pos = _patrol_point(w, h) if w.rng.randf() < (0.06 if restless else 0.02) else h.goal_pos
 		_:
 			pass
 
@@ -611,6 +753,7 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 			w.stats["training"] = w.stats.get("training", 0) + 1
 			h.trained_day = w.day_number()
 			gain_xp(w, h, Defs.train_xp(h.level))
+			feel(w, h, "learn")
 			h.thought = "Drilling at the %s." % b.display_name
 		"drink":
 			h.busy_timer = 5.0
@@ -655,6 +798,34 @@ static func _leave(w: World, h: Hero, b: Unit) -> void:
 	_reset(h)
 
 # ---------------------------------------------------------------- events
+
+## Something happened that this hero's temperament cares about (see Defs.TEMPERAMENTS "joys"):
+## a lift in morale, and a day that counts toward their loyalty at dawn.
+static func feel(w: World, h: Hero, joy: String) -> void:
+	var tm := h.temperament()
+	if not h.alive or not (tm.get("joys", []) as Array).has(joy):
+		return
+	h.morale = minf(100.0, h.morale + Defs.MOTIVE_MORALE)
+	var first := h.motive_fed_day != w.day_number()
+	h.motive_fed_day = w.day_number()
+	w.stats["motives_fed"] = w.stats.get("motives_fed", 0) + 1
+	if w.rng.randf() < Defs.MOTIVE_BARK_CHANCE * (2.0 if first else 1.0):
+		h.say(Chronicle.bark("joy_" + String(h.class_data().get("temperament", "")), {}, w.rng), 2.5)
+
+## A hero landed the killing blow: which of their joys that was.
+static func on_kill(w: World, h: Hero, m: Monster) -> void:
+	feel(w, h, "kill")
+	if _worthy(h, m) or w.is_boss(m):
+		feel(w, h, "worthy_kill")
+	if _effectiveness(h, m) > 0:
+		feel(w, h, "clean_kill")
+	if _unholy(m):
+		feel(w, h, "smite")
+	if w.is_night():
+		feel(w, h, "night_kill")
+	var c := w.castle()
+	if c != null and m.pos.distance_to(c.pos) < Defs.HOME_RANGE:
+		feel(w, h, "guard")
 
 static func on_hurt(w: World, h: Hero) -> void:
 	if h.hp > 0.0 and h.hp < h.max_hp * 0.15 and not h.has_meta("near_death_flag"):
@@ -808,6 +979,7 @@ static func _support(w: World, h: Hero, ally: Hero, dt: float) -> void:
 		if w.rng.randf() < 0.15:
 			h.say(Chronicle.bark("heal", {}, w.rng), 1.5)
 		gain_xp(w, h, maxi(Defs.HEAL_XP_MIN, int(round(amount * Defs.HEAL_XP_PER_HP))))
+		feel(w, h, "heal")
 	else:
 		var strength := 1.0 + h.gear_bonus("dance")
 		_refresh(w, h, ally, strength)
@@ -862,6 +1034,7 @@ static func _refresh(w: World, h: Hero, ally: Hero, strength: float) -> void:
 	ally.morale = minf(100.0, ally.morale + 20.0 * strength)
 	ally.set_meta("danced_at", w.time)
 	w.fx("dance", ally, {})
+	feel(w, h, "dance")
 	w._change_relation(h.id, ally.id, 3.0)
 
 ## What the market would sell this hero right now: steel if affordable, else iron, or "".

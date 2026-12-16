@@ -671,6 +671,9 @@ func _selection_text() -> String:
 		t += "HP %s %d/%d   XP %s\n" % [_bar(h.hp, h.max_hp, "#48bb78"), h.hp, h.max_hp, _bar(h.xp, Defs.xp_for_level(h.level), "#63b3ed", 8)]
 		t += "Atk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Gold %d  Potions %d\n" % [h.atk, h.def, h.acc, h.dodge, h.crit, h.gold, h.potions]
 		t += _armour_line(h) + "\n"
+		var tm := h.temperament()
+		if not tm.is_empty():
+			t += "Lives for: [hint=\"%s\"][color=#d9b25f]%s[/color][/hint]   " % [tm["desc"], tm["motive"]]
 		t += "Traits: %s   Morale %d  Loyalty %d  Fatigue %d\n" % [", ".join(traits), h.morale, h.loyalty, h.fatigue]
 		t += _gear_line(h) + "\n"
 		if friends.size() > 0:
@@ -925,6 +928,9 @@ static func class_blurb(cid: String) -> String:
 		"fly": bits.append("Flies over water and mountains. Weak to bows.")
 		"wade": bits.append("Wades through water.")
 		"climb": bits.append("Climbs mountains.")
+	var tm: Dictionary = Defs.TEMPERAMENTS.get(c.get("temperament", ""), {})
+	if not tm.is_empty():
+		bits.append("Lives for %s: %s" % [String(tm["motive"]).to_lower(), tm["desc"]])
 	if c.has("promotion"):
 		bits.append("Promotes to %s." % c["promotion"]["name"])
 	if c.has("trainee"):

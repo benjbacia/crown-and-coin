@@ -44,10 +44,11 @@ const DANCE_XP := 6
 
 ## Hero classes. "move": foot (default), fly (ignores terrain), wade (crosses water), climb (crosses mountains).
 ## "role": fighter (default), healer (staff, heals instead of fighting) or dancer (refreshes other heroes).
+## "temperament" names an entry of TEMPERAMENTS: what the class wants out of life.
 ## "promotion" applies when the hero uses a matching promotion item at PROMOTION_LEVEL or higher.
 const HERO_CLASSES := {
 	"myrmidon": {
-		"name": "Myrmidon", "weapons": ["sword"], "guild": "fencing_hall", "weapon": "sword",
+		"temperament": "duelist", "name": "Myrmidon", "weapons": ["sword"], "guild": "fencing_hall", "weapon": "sword",
 		"hp": 52, "atk": 9, "def": 2, "speed": 2.8, "range": 1.3, "cooldown": 0.7, "sight": 5,
 		"acc": 100, "dodge": 30, "crit": 15, "cost": 220,
 		"prefs": {"attack": 1.3, "explore": 0.8, "defend": 0.8, "escort": 0.9},
@@ -55,7 +56,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Swordmaster", "hp": 10, "atk": 3, "def": 2, "acc": 5, "dodge": 5, "crit": 10, "speed": 0.2},
 	},
 	"cavalier": {
-		"name": "Cavalier", "weapons": ["lance"], "guild": "cavalry_stable", "weapon": "lance", "mounted": true,
+		"temperament": "errant", "name": "Cavalier", "weapons": ["lance"], "guild": "cavalry_stable", "weapon": "lance", "mounted": true,
 		"hp": 68, "atk": 11, "def": 4, "speed": 3.5, "range": 1.6, "cooldown": 1.1, "sight": 7,
 		"acc": 92, "dodge": 12, "crit": 5, "cost": 260,
 		"prefs": {"attack": 1.0, "explore": 1.3, "defend": 1.0, "escort": 1.5},
@@ -63,7 +64,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Paladin", "weapons": ["lance", "sword"], "hp": 15, "atk": 3, "def": 3, "acc": 5, "dodge": 3, "crit": 2, "speed": 0.3},
 	},
 	"fighter": {
-		"name": "Fighter", "weapons": ["axe"], "guild": "fighters_guild", "weapon": "axe",
+		"temperament": "sellsword", "name": "Fighter", "weapons": ["axe"], "guild": "fighters_guild", "weapon": "axe",
 		"hp": 88, "atk": 14, "def": 3, "speed": 2.2, "range": 1.3, "cooldown": 1.3, "sight": 5,
 		"acc": 85, "dodge": 5, "crit": 6, "cost": 200,
 		"prefs": {"attack": 1.3, "explore": 0.6, "defend": 1.2, "escort": 0.9},
@@ -71,7 +72,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Warrior", "weapons": ["axe", "bow"], "hp": 20, "atk": 5, "def": 2, "acc": 10, "dodge": 0, "crit": 5, "speed": 0.0},
 	},
 	"knight": {
-		"name": "Knight", "weapons": ["lance"], "guild": "barracks", "weapon": "lance",
+		"temperament": "warden", "name": "Knight", "weapons": ["lance"], "guild": "barracks", "weapon": "lance",
 		"hp": 95, "atk": 11, "def": 9, "speed": 1.6, "range": 1.5, "cooldown": 1.3, "sight": 4,
 		"acc": 85, "dodge": 0, "crit": 2, "cost": 240,
 		"prefs": {"attack": 0.9, "explore": 0.3, "defend": 1.8, "escort": 1.1},
@@ -79,7 +80,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "General", "weapons": ["lance", "axe"], "hp": 20, "atk": 3, "def": 5, "acc": 5, "dodge": 0, "crit": 2, "speed": 0.2},
 	},
 	"archer": {
-		"name": "Archer", "weapons": ["bow"], "guild": "archery_range", "weapon": "bow",
+		"temperament": "marksman", "name": "Archer", "weapons": ["bow"], "guild": "archery_range", "weapon": "bow",
 		"hp": 48, "atk": 9, "def": 2, "speed": 2.5, "range": 4.5, "cooldown": 1.2, "sight": 7,
 		"acc": 95, "dodge": 10, "crit": 4, "cost": 220,
 		"prefs": {"attack": 1.2, "explore": 0.8, "defend": 1.3, "escort": 1.0},
@@ -87,7 +88,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Sniper", "hp": 10, "atk": 3, "def": 2, "acc": 10, "dodge": 3, "crit": 10, "range": 1.0},
 	},
 	"mage": {
-		"name": "Mage", "weapons": ["anima"], "guild": "mage_tower", "weapon": "anima",
+		"temperament": "scholar", "name": "Mage", "weapons": ["anima"], "guild": "mage_tower", "weapon": "anima",
 		"hp": 42, "atk": 12, "def": 1, "speed": 2.3, "range": 3.5, "cooldown": 1.4, "sight": 6,
 		"acc": 90, "dodge": 8, "crit": 3, "cost": 260,
 		"prefs": {"attack": 1.3, "explore": 0.7, "defend": 1.0, "escort": 0.8},
@@ -95,7 +96,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Sage", "weapons": ["anima", "staff"], "hp": 10, "atk": 4, "def": 2, "acc": 5, "dodge": 3, "crit": 5},
 	},
 	"monk": {
-		"name": "Monk", "weapons": ["light"], "guild": "temple", "weapon": "light",
+		"temperament": "zealot", "name": "Monk", "weapons": ["light"], "guild": "temple", "weapon": "light",
 		"hp": 46, "atk": 10, "def": 2, "speed": 2.4, "range": 3.0, "cooldown": 1.2, "sight": 5,
 		"acc": 95, "dodge": 10, "crit": 2, "cost": 240,
 		"prefs": {"attack": 1.2, "explore": 0.6, "defend": 1.2, "escort": 0.9},
@@ -103,7 +104,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Lightbringer", "weapons": ["light", "staff"], "hp": 12, "atk": 3, "def": 2, "acc": 5, "dodge": 3, "crit": 3},
 	},
 	"shaman": {
-		"name": "Shaman", "weapons": ["dark"], "guild": "hedge_lodge", "weapon": "dark",
+		"temperament": "nightstalker", "name": "Shaman", "weapons": ["dark"], "guild": "hedge_lodge", "weapon": "dark",
 		"hp": 48, "atk": 15, "def": 2, "speed": 2.0, "range": 3.0, "cooldown": 1.8, "sight": 5,
 		"acc": 80, "dodge": 3, "crit": 6, "cost": 250,
 		"prefs": {"attack": 1.4, "explore": 0.5, "defend": 0.9, "escort": 0.7},
@@ -111,7 +112,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Druid", "weapons": ["dark", "staff"], "hp": 12, "atk": 5, "def": 2, "acc": 8, "dodge": 2, "crit": 4},
 	},
 	"cleric": {
-		"name": "Cleric", "weapons": ["staff"], "guild": "temple", "weapon": "staff", "role": "healer",
+		"temperament": "mercy", "name": "Cleric", "weapons": ["staff"], "guild": "temple", "weapon": "staff", "role": "healer",
 		"hp": 40, "atk": 0, "def": 1, "speed": 2.4, "range": 3.0, "cooldown": 2.0, "sight": 5, "heal": 22,
 		"acc": 0, "dodge": 15, "crit": 0, "cost": 230,
 		"prefs": {"attack": 0.9, "explore": 0.3, "defend": 1.3, "escort": 1.0},
@@ -119,7 +120,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Bishop", "weapons": ["staff", "light"], "hp": 12, "atk": 8, "def": 2, "acc": 90, "dodge": 5, "heal": 12, "weapon": "light"},
 	},
 	"troubadour": {
-		"name": "Troubadour", "weapons": ["staff"], "guild": "temple", "weapon": "staff", "role": "healer", "mounted": true,
+		"temperament": "errant", "name": "Troubadour", "weapons": ["staff"], "guild": "temple", "weapon": "staff", "role": "healer", "mounted": true,
 		"hp": 44, "atk": 0, "def": 2, "speed": 3.3, "range": 3.0, "cooldown": 2.2, "sight": 6, "heal": 18,
 		"acc": 0, "dodge": 18, "crit": 0, "cost": 260,
 		"prefs": {"attack": 0.9, "explore": 0.6, "defend": 1.1, "escort": 1.4},
@@ -127,7 +128,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Valkyrie", "weapons": ["staff", "anima"], "hp": 14, "atk": 9, "def": 3, "acc": 90, "dodge": 5, "heal": 10, "speed": 0.2, "weapon": "anima"},
 	},
 	"thief": {
-		"name": "Thief", "weapons": ["sword"], "guild": "thieves_den", "weapon": "sword",
+		"temperament": "scoundrel", "name": "Thief", "weapons": ["sword"], "guild": "thieves_den", "weapon": "sword",
 		"hp": 44, "atk": 7, "def": 1, "speed": 3.2, "range": 1.2, "cooldown": 0.6, "sight": 8,
 		"acc": 95, "dodge": 35, "crit": 8, "cost": 180,
 		"prefs": {"attack": 0.9, "explore": 1.6, "defend": 0.5, "escort": 0.7},
@@ -135,7 +136,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Assassin", "hp": 10, "atk": 4, "def": 1, "acc": 5, "dodge": 5, "crit": 15},
 	},
 	"pegasus_knight": {
-		"name": "Pegasus Knight", "weapons": ["lance"], "guild": "aerie", "weapon": "lance", "move": "fly", "flying": true,
+		"temperament": "errant", "name": "Pegasus Knight", "weapons": ["lance"], "guild": "aerie", "weapon": "lance", "move": "fly", "flying": true,
 		"hp": 50, "atk": 9, "def": 2, "speed": 3.6, "range": 1.5, "cooldown": 1.0, "sight": 8,
 		"acc": 92, "dodge": 28, "crit": 4, "cost": 300,
 		"prefs": {"attack": 0.9, "explore": 1.6, "defend": 1.0, "escort": 1.3},
@@ -143,7 +144,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Sky Knight", "weapons": ["lance", "sword"], "hp": 12, "atk": 3, "def": 2, "acc": 5, "dodge": 5, "crit": 3, "speed": 0.3},
 	},
 	"wyvern_rider": {
-		"name": "Wyvern Rider", "weapons": ["lance"], "guild": "wyvern_roost", "weapon": "lance", "move": "fly", "flying": true,
+		"temperament": "duelist", "name": "Wyvern Rider", "weapons": ["lance"], "guild": "wyvern_roost", "weapon": "lance", "move": "fly", "flying": true,
 		"hp": 78, "atk": 13, "def": 7, "speed": 3.0, "range": 1.6, "cooldown": 1.3, "sight": 7,
 		"acc": 85, "dodge": 5, "crit": 4, "cost": 340,
 		"prefs": {"attack": 1.3, "explore": 1.0, "defend": 1.0, "escort": 1.0},
@@ -151,7 +152,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Dragoon", "weapons": ["lance", "axe"], "hp": 18, "atk": 4, "def": 4, "acc": 5, "dodge": 2, "crit": 4, "speed": 0.2},
 	},
 	"pirate": {
-		"name": "Pirate", "weapons": ["axe"], "guild": "mercenary_camp", "weapon": "axe", "move": "wade",
+		"temperament": "sellsword", "name": "Pirate", "weapons": ["axe"], "guild": "mercenary_camp", "weapon": "axe", "move": "wade",
 		"hp": 84, "atk": 13, "def": 3, "speed": 2.4, "range": 1.3, "cooldown": 1.2, "sight": 5,
 		"acc": 82, "dodge": 10, "crit": 8, "cost": 190,
 		"prefs": {"attack": 1.2, "explore": 1.0, "defend": 0.7, "escort": 1.0},
@@ -159,7 +160,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Berserker", "hp": 16, "atk": 5, "def": 2, "acc": 5, "dodge": 3, "crit": 15},
 	},
 	"brigand": {
-		"name": "Brigand", "weapons": ["axe"], "guild": "mercenary_camp", "weapon": "axe", "move": "climb",
+		"temperament": "brute", "name": "Brigand", "weapons": ["axe"], "guild": "mercenary_camp", "weapon": "axe", "move": "climb",
 		"hp": 92, "atk": 15, "def": 2, "speed": 2.3, "range": 1.3, "cooldown": 1.4, "sight": 5,
 		"acc": 78, "dodge": 4, "crit": 5, "cost": 180,
 		"prefs": {"attack": 1.4, "explore": 0.8, "defend": 0.6, "escort": 0.6},
@@ -167,28 +168,28 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Marauder", "hp": 18, "atk": 6, "def": 3, "acc": 8, "dodge": 2, "crit": 6},
 	},
 	"dancer": {
-		"name": "Dancer", "weapons": [], "guild": "tavern", "weapon": "none", "role": "dancer",
+		"temperament": "performer", "name": "Dancer", "weapons": [], "guild": "tavern", "weapon": "none", "role": "dancer",
 		"hp": 38, "atk": 0, "def": 1, "speed": 2.8, "range": 2.0, "cooldown": 1.0, "sight": 6,
 		"acc": 0, "dodge": 35, "crit": 0, "cost": 200,
 		"prefs": {"attack": 0.6, "explore": 0.5, "defend": 1.0, "escort": 1.0},
 		"trait_bias": ["show_off", "loyal", "drunkard"],
 	},
 	"recruit": {
-		"name": "Recruit", "weapons": ["lance"], "guild": "training_yard", "weapon": "lance", "trainee": "knight",
+		"temperament": "warden", "name": "Recruit", "weapons": ["lance"], "guild": "training_yard", "weapon": "lance", "trainee": "knight",
 		"hp": 40, "atk": 6, "def": 3, "speed": 2.3, "range": 1.4, "cooldown": 1.1, "sight": 5,
 		"acc": 85, "dodge": 10, "crit": 1, "cost": 90,
 		"prefs": {"attack": 1.0, "explore": 0.9, "defend": 1.2, "escort": 1.0},
 		"trait_bias": ["loyal", "brave", "curious"],
 	},
 	"journeyman": {
-		"name": "Journeyman", "weapons": ["axe"], "guild": "training_yard", "weapon": "axe", "trainee": "fighter",
+		"temperament": "sellsword", "name": "Journeyman", "weapons": ["axe"], "guild": "training_yard", "weapon": "axe", "trainee": "fighter",
 		"hp": 48, "atk": 7, "def": 1, "speed": 2.2, "range": 1.3, "cooldown": 1.2, "sight": 5,
 		"acc": 78, "dodge": 6, "crit": 3, "cost": 80,
 		"prefs": {"attack": 1.1, "explore": 0.8, "defend": 1.0, "escort": 1.0},
 		"trait_bias": ["greedy", "brave", "drunkard"],
 	},
 	"pupil": {
-		"name": "Pupil", "weapons": ["anima"], "guild": "training_yard", "weapon": "anima", "trainee": "mage",
+		"temperament": "scholar", "name": "Pupil", "weapons": ["anima"], "guild": "training_yard", "weapon": "anima", "trainee": "mage",
 		"hp": 32, "atk": 7, "def": 0, "speed": 2.3, "range": 3.0, "cooldown": 1.4, "sight": 5,
 		"acc": 85, "dodge": 8, "crit": 1, "cost": 90,
 		"prefs": {"attack": 1.1, "explore": 0.8, "defend": 0.9, "escort": 0.8},
@@ -702,6 +703,79 @@ const TRAITS := {
 	"show_off": {"name": "Show-off", "desc": "Spends on shiny gear, and likes it to show."},
 	"curious": {"name": "Curious", "desc": "Can't resist the unexplored."},
 }
+## Temperaments: what each class wants out of life, and so how it spends a day off.
+## "motive" and "desc" show on the hero panel and the hire tooltip.
+## "acts": score multipliers on HeroAI options (hunt, rest, shop, drink, wander, visit, trade,
+##   train, support, patrol). Anything not listed is 1.0.
+## "greed": multiplies the money a bounty is worth to them. "risk": multiplies how much danger
+##   puts them off. "flee": added to the hp fraction at which they run.
+## "prey": how they choose what to hunt: nearest, strongest (a worthy foe), weakest (easy
+##   pickings), effective (what their weapon is best against), holy (the undead and dark
+##   casters), home (only what threatens the town, but they go far for it).
+## "patrol": where they loiter: town (by the castle), works (walks a round of the buildings),
+##   range (rides a wide ring outside town), temple, crowd (wherever other heroes are).
+## "rest_at": temple or guild, if they'd rather rest there than at the tavern.
+## "joys": events that feed their motive (see HeroAI.feel). A hero whose motive was fed that
+##   day gains MOTIVE_LOYALTY at dawn. "thoughts": what they think when they pick an option
+##   (a %s in it becomes the building's name). "idle_pain": multiplies the loyalty lost on days the
+##   crown posts no bounties.
+const TEMPERAMENTS := {
+	"duelist": {"motive": "Glory", "desc": "Picks fights with the toughest thing in sight, and wants it seen.",
+		"acts": {"hunt": 1.6, "train": 1.5, "shop": 1.2, "rest": 0.8, "drink": 0.7, "patrol": 0.5},
+		"greed": 0.9, "risk": 0.95, "prey": "strongest", "thoughts": {"train": "Sharpening their form. Somebody worth beating is out there.", "shop": "A duellist should look the part."},
+		"joys": ["worthy_kill", "boss"]},
+	"errant": {"motive": "The open road", "desc": "Rides out to see what's past the map's edge, and drops in on every village.",
+		"acts": {"wander": 1.7, "visit": 1.6, "rest": 0.8, "patrol": 0.6, "train": 0.7},
+		"greed": 1.0, "risk": 1.0, "patrol": "range", "thoughts": {"wander": "The road goes on past the last map, and so do they.", "visit": "Every village has a story. %s has one they haven't heard yet.", "patrol": "Riding a wide circle round the town."},
+		"joys": ["discover"]},
+	"sellsword": {"motive": "Coin", "desc": "Works for pay and drinks the pay. Grumbles hardest when there's nothing posted.",
+		"acts": {"drink": 1.4, "trade": 1.3, "hunt": 0.75, "train": 0.7, "wander": 0.6},
+		"greed": 1.25, "risk": 1.0, "thoughts": {"drink": "Drinking to the next payday.", "trade": "Turning loot into coin.", "patrol": "Waiting for someone to post a job worth taking."},
+		"joys": ["paid"], "idle_pain": 2.0},
+	"warden": {"motive": "Duty", "desc": "Walks the rounds of the town, and goes a long way for anything that threatens it.",
+		"acts": {"patrol": 1.2, "drink": 0.6, "wander": 0.4, "visit": 0.6, "shop": 0.9},
+		"greed": 0.9, "risk": 0.9, "flee": -0.05, "prey": "home", "patrol": "works", "thoughts": {"patrol": "Walking the rounds of the town.", "rest": "Off duty. Boots off, sword in reach."},
+		"joys": ["guard"], "idle_pain": 0.0},
+	"marksman": {"motive": "The perfect shot", "desc": "Hunts what their bow is best against, and keeps their distance doing it.",
+		"acts": {"hunt": 1.3, "train": 1.2, "drink": 0.8},
+		"greed": 1.0, "risk": 1.1, "prey": "effective", "thoughts": {"train": "Putting arrows in a straw man, one after another."},
+		"joys": ["clean_kill"]},
+	"scholar": {"motive": "Knowledge", "desc": "Drills, studies and pokes at the unknown. Rests in the guild with a book.",
+		"acts": {"train": 1.8, "wander": 1.3, "visit": 1.3, "hunt": 0.7, "drink": 0.6, "shop": 0.9},
+		"greed": 1.0, "risk": 1.1, "rest_at": "guild", "thoughts": {"train": "Studying forms at the %s.", "wander": "There is a blank space on the map, and it offends them.", "rest": "Resting with a good book at the %s."},
+		"joys": ["learn", "discover"]},
+	"zealot": {"motive": "Faith", "desc": "Seeks out the restless dead and their dark masters. Prays at the temple, never the tavern.",
+		"acts": {"hunt": 1.1, "drink": 0.3, "rest": 1.1, "patrol": 1.2},
+		"greed": 0.9, "risk": 0.9, "prey": "holy", "patrol": "temple", "rest_at": "temple", "thoughts": {"rest": "Praying at the %s.", "patrol": "Keeping vigil by the temple."},
+		"joys": ["smite", "guard"]},
+	"mercy": {"motive": "Mercy", "desc": "Goes wherever someone is hurt. Prays at the temple, never the tavern.",
+		"acts": {"support": 1.5, "drink": 0.4, "shop": 0.8},
+		"greed": 1.0, "risk": 1.0, "patrol": "temple", "rest_at": "temple", "thoughts": {"rest": "Praying at the %s.", "patrol": "Keeping vigil by the temple, in case anyone comes in hurt."},
+		"joys": ["heal"]},
+	"nightstalker": {"motive": "The old ways", "desc": "Sleeps through the day and hunts after dark, when the wild things are out.",
+		"acts": {"drink": 0.5, "train": 0.5, "shop": 0.8},
+		"night_acts": {"hunt": 1.9, "rest": 0.5}, "day_acts": {"hunt": 0.6, "rest": 1.4},
+		"greed": 1.0, "risk": 0.9, "thoughts": {"rest": "Sleeping off the daylight at the %s."},
+		"joys": ["night_kill"]},
+	"scoundrel": {"motive": "Plunder", "desc": "After whatever isn't nailed down: villages, loot, the wagon. Only fights what's already losing.",
+		"acts": {"visit": 1.8, "trade": 1.6, "wander": 1.4, "hunt": 0.7, "train": 0.5, "patrol": 0.6},
+		"greed": 1.3, "risk": 1.3, "flee": 0.1, "prey": "weakest", "thoughts": {"visit": "Heard %s keeps a little something for the first hero through the gate.", "trade": "Off to the wagon. Some of this was nearly theirs to begin with.", "wander": "Unexplored means unlooted."},
+		"joys": ["loot"]},
+	"brute": {"motive": "A good brawl", "desc": "Looks for a fight, then a drink, then another fight.",
+		"acts": {"hunt": 1.6, "drink": 1.5, "rest": 0.7, "train": 0.4, "shop": 0.7, "patrol": 0.5},
+		"greed": 1.1, "risk": 0.7, "flee": -0.05, "thoughts": {"drink": "A drink. Then, with luck, a fight.", "patrol": "Looking for someone to arm-wrestle."},
+		"joys": ["kill"]},
+	"performer": {"motive": "An audience", "desc": "Goes where the heroes are, and the tavern is where the heroes are.",
+		"acts": {"support": 1.4, "drink": 1.5, "rest": 0.9},
+		"greed": 1.0, "risk": 1.1, "patrol": "crowd", "thoughts": {"drink": "The tavern needs a show, and they need an audience.", "patrol": "Going where the crowd is."},
+		"joys": ["dance"]},
+}
+const MOTIVE_MORALE := 8.0       # morale when something feeds a hero's motive
+const MOTIVE_LOYALTY := 1.5      # loyalty at dawn for a hero whose motive was fed the day before
+const MOTIVE_BARK_CHANCE := 0.35
+const HOME_RANGE := 16.0         # wardens hunt anything this close to the castle, however far they are
+const WORTHY_FRACTION := 0.5     # a kill is worthy if the foe's level is at least this fraction of the hero's
+
 const OPPOSED_TRAITS := [["brave", "coward"], ["lazy", "glory_hound"]]
 
 ## Returns +1 if weapon a beats b, -1 if b beats a, else 0.
