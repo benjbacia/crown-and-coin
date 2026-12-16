@@ -409,6 +409,7 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 		if gothic:
 			GothicGarb.extra_after(body_root, j, String(g["extra"]), base_cls)
 		layers["extra"] = [e0, body_root.get_child_count()]
+		layers["extra_fam"] = String(Defs.GEAR.get(String(g["extra"]), {}).get("family", ""))
 	var w0 := body_root.get_child_count()
 	_weapon(body_root, j, cls, weapon, ctx)
 	layers["weapon"] = [w0, body_root.get_child_count()]

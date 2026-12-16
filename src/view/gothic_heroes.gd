@@ -846,7 +846,7 @@ static func weapon(r: Node3D, j: Dictionary, cls: String, weapon_key: String) ->
 	var b: Vector3 = j["waist"] + Vector3(-0.06 * s, -0.03 * s, 0.05 * s)
 	for k in 6:
 		var p := a.lerp(b, (k + 0.5) / 6.0) - Vector3(0, sin(PI * (k + 0.5) / 6.0) * 0.02 * s, 0)
-		_ring(r, p, Vector3(1, 0, 0) if k % 2 == 0 else Vector3(0, 0, 1), 0.005 * s, 0.0012 * s, trim)
+		_ring(r, p, Vector3(1, 0, 0) if k % 2 == 0 else Vector3(0, 0, 1), 0.005 * s, 0.0012 * s, trim).set_meta("bone", "torso")
 	# The flame: a core, an outer lick and embers rising off it.
 	var at: Vector3 = j["hand_r"] + Vector3(0, 0.045 * s, 0.02 * s)
 	var size := (0.028 if ti == 0 else (0.04 if ti == 1 else 0.05)) * s
