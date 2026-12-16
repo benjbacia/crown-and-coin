@@ -72,9 +72,25 @@ static func _update_needs(w: World, h: Hero, dt: float) -> void:
 				if t.built and t.pos.distance_to(h.pos) < Defs.TEMPLE_AURA:
 					h.hp = minf(h.max_hp, h.hp + h.max_hp * Defs.TEMPLE_REGEN * dt)
 					break
+	_update_restless(w, h, dt)
 	h.morale = move_toward(h.morale, 55.0, dt * 0.05)
 	if h.hp > h.max_hp * 0.5 and h.has_meta("near_death_flag"):
 		h.remove_meta("near_death_flag")
+
+## Kicking about town builds restlessness; being out of it, or on the way out, wears it off.
+static func _update_restless(w: World, h: Hero, dt: float) -> void:
+	var c := w.castle()
+	if c == null:
+		return
+	if h.inside_id == 0 and h.pos.distance_to(c.pos) > Defs.HOME_RANGE:
+		h.restless = maxf(0.0, h.restless - dt / Defs.RESTLESS_COOL)
+	elif not (h.goal in ["flag", "hunt", "wander", "visit", "study", "follow", "flee"]):
+		var rate: float = h.temperament().get("restless", 1.0)
+		if h.has_trait("curious"):
+			rate *= 1.3
+		if h.has_trait("lazy"):
+			rate *= 0.7
+		h.restless = minf(Defs.RESTLESS_MAX, h.restless + dt * rate / Defs.RESTLESS_TIME)
 
 static func _immediate_threat(w: World, h: Hero) -> Unit:
 	var attacker := w.get_unit(h.last_attacker_id)
@@ -145,13 +161,38 @@ static func think(w: World, h: Hero) -> void:
 		var s := (1.0 - h.morale / 100.0) * 1.2 + (0.7 if h.has_trait("drunkard") else 0.0) + 0.1
 		options.append({"goal": "drink", "target": tavern.id, "score": s, "why": "Thirsty."})
 
-	# Wander into the unknown.
-	if h.has_trait("curious") or h.is_mounted() or h.act_mult("wander") > 1.0:
-		var p := w.random_frontier(h.pos)
+	# Wander into the unknown. The wandering sort always might; anyone will once town has
+	# bored them enough, and by then they'll go further for it, or settle for a walk outside.
+	# Nobody strolls off while there are monsters at the gates.
+	var town_calm := w.nearest(w.castle().pos, w.monsters(), Defs.HOME_RANGE) == null
+	var stir := h.restless if town_calm else 0.0
+	var itchy := stir >= Defs.RESTLESS_START
+	if h.has_trait("curious") or h.is_mounted() or h.act_mult("wander") > 1.0 or itchy:
+		var p := w.random_frontier(h.pos, 22.0 + 10.0 * minf(stir, 1.0))
+		var o := {"goal": "wander", "why": "Wondering what's over the next hill."}
+		if itchy:
+			o["why"] = "Been in town too long. Off to see what's past the last hill."
+			o["keep_why"] = not (h.act_mult("wander") > 1.0)
+			o["restless"] = true
+		if (p.x < 0.0 or Fort.in_keep_out(w, p)) and itchy:
+			p = _outing_point(w, h)
+			o["why"] = "Been in town too long. Off for a look around outside."
+			o["keep_why"] = true
 		if p.x >= 0.0 and not Fort.in_keep_out(w, p):
-			var s := 0.4 + (0.25 if h.has_trait("curious") else 0.0)
-			s = s * health - w.estimate_danger(p, h) * risk * 0.4
-			options.append({"goal": "wander", "pos": p, "score": s, "why": "Wondering what's over the next hill."})
+			var s := 0.4 + (0.25 if h.has_trait("curious") else 0.0) + stir * Defs.RESTLESS_PULL
+			o["pos"] = p
+			o["score"] = s * health - w.estimate_danger(p, h) * risk * (0.8 if itchy else 0.4)
+			options.append(o)
+
+	# Fieldwork: scholars walk out to a wood, a waterside or a rock face and experiment on it.
+	if tm.get("fieldwork", false) and town_calm and w.time - h.studied_at > Defs.FIELDWORK_COOLDOWN and h.fatigue < 70.0:
+		var site := _field_site(w, h)
+		if not site.is_empty():
+			var sp: Vector2 = site["pos"]
+			var s := 0.7 + stir * Defs.RESTLESS_PULL + (0.2 if h.has_trait("curious") else 0.0)
+			s = s * health - w.estimate_danger(sp, h) * risk * 0.8 - h.pos.distance_to(sp) / 80.0
+			var whys: Array = Defs.FIELD_STUDIES[site["subject"]]["why"]
+			options.append({"goal": "study", "pos": sp, "subject": site["subject"], "score": s, "why": whys[w.rng.randi() % whys.size()]})
 
 	# Support classes look after the others.
 	if h.role() != "fighter":
@@ -224,7 +265,7 @@ static func think(w: World, h: Hero) -> void:
 		var sc: float = o["score"]
 		if sc > 0.0:
 			o["score"] = sc * h.act_mult(g, night)
-		if thoughts.has(g) and not o.get("party", false) and _thought_fits(w, h, o):
+		if thoughts.has(g) and not o.get("party", false) and not o.get("keep_why", false) and _thought_fits(w, h, o):
 			var t: String = thoughts[g]
 			if t.contains("%s"):
 				var b := w.get_unit(o.get("target", 0))
@@ -517,7 +558,10 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 			h.say(Chronicle.bark("drink", {}, w.rng))
 		"wander":
 			if w.rng.randf() < 0.4:
-				h.say(Chronicle.bark("explore", {}, w.rng))
+				h.say(Chronicle.bark("restless" if o.get("restless", false) else "explore", {}, w.rng))
+		"study":
+			h.study_timer = -1.0
+			h.set_meta("study_subject", o["subject"])
 		"open":
 			if w.rng.randf() < 0.4:
 				h.say(Chronicle.bark("open_chest", {}, w.rng))
@@ -526,6 +570,51 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 				h.say(Chronicle.bark("party_follow", {}, w.rng))
 		"patrol":
 			h.goal_pos = _patrol_point(w, h)
+
+## Somewhere outside town for a bored hero to walk to: a quiet spot in the ring just past
+## HOME_RANGE, the least dangerous of a few tries. (-1, -1) if nowhere will do.
+static func _outing_point(w: World, h: Hero) -> Vector2:
+	var c := w.castle().pos
+	var best := Vector2(-1, -1)
+	var best_danger := INF
+	for i in 8:
+		var p := c + Vector2.from_angle(w.rng.randf() * TAU) * (Defs.HOME_RANGE + w.rng.randf_range(Defs.OUTING_NEAR, Defs.OUTING_FAR))
+		var t := Vector2i(p)
+		if t.x < 2 or t.y < 2 or t.x >= World.W - 2 or t.y >= World.H - 2 or not w.passable_for(t, h.move_type()) or Fort.in_keep_out(w, p):
+			continue
+		var d := w.estimate_danger(p, h)
+		if d < best_danger:
+			best_danger = d
+			best = Vector2(t) + Vector2(0.5, 0.5)
+	return best
+
+## A place worth a scholar's field trip: explored ground outside town that is woodland, or
+## beside water or mountains. Returns {} or {"pos", "subject" (a key of Defs.FIELD_STUDIES)}.
+static func _field_site(w: World, h: Hero) -> Dictionary:
+	var c := w.castle().pos
+	var best := {}
+	var best_cost := INF
+	for i in 30:
+		var p := h.pos + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(5.0, Defs.FIELDWORK_REACH)
+		var t := Vector2i(p)
+		if not w.is_explored(t) or not w.passable_for(t, h.move_type()) or p.distance_to(c) < Defs.HOME_RANGE or Fort.in_keep_out(w, p):
+			continue
+		var subject := ""
+		for n: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var k := w.terrain_at(t + n)
+			if k == Defs.TERRAIN_WATER:
+				subject = "water"
+			elif k == Defs.TERRAIN_MOUNTAIN:
+				subject = "rock"
+		if subject == "" and w.terrain_at(t) == Defs.TERRAIN_FOREST:
+			subject = "forest"
+		if subject == "":
+			continue
+		var cost := w.estimate_danger(p, h) * 3.0 + h.pos.distance_to(p) / 30.0
+		if cost < best_cost:
+			best_cost = cost
+			best = {"pos": Vector2(t) + Vector2(0.5, 0.5), "subject": subject}
+	return best
 
 ## Where this hero loiters, by its temperament's "patrol" style.
 static func _patrol_point(w: World, h: Hero) -> Vector2:
@@ -636,6 +725,8 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 				return
 			if w.move_unit(h, b.pos, dt, b.radius + 0.3):
 				_enter(w, h, b)
+		"study":
+			_do_study(w, h, dt)
 		"wander":
 			if w.move_unit(h, h.goal_pos, dt, 0.6) or w.is_explored(Vector2i(h.goal_pos)) and h.pos.distance_to(h.goal_pos) < h.sight - 1.0:
 				feel(w, h, "discover")
@@ -646,6 +737,36 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 				h.goal_pos = _patrol_point(w, h) if w.rng.randf() < (0.06 if restless else 0.02) else h.goal_pos
 		_:
 			pass
+
+## Walk to the site, spend a while on the experiment, come away wiser.
+static func _do_study(w: World, h: Hero, dt: float) -> void:
+	var studies: Dictionary = Defs.FIELD_STUDIES.get(h.get_meta("study_subject", "forest"), Defs.FIELD_STUDIES["forest"])
+	if h.study_timer < 0.0:
+		if w.move_unit(h, h.goal_pos, dt, 0.8):
+			h.study_timer = Defs.FIELDWORK_TIME
+			var doing: Array = studies["doing"]
+			h.thought = doing[w.rng.randi() % doing.size()]
+			if w.rng.randf() < 0.5:
+				h.say(Chronicle.bark("fieldwork", {}, w.rng))
+		elif h.goal_time > 60.0:
+			# Can't get there. Try somewhere else another time.
+			h.studied_at = w.time
+			_reset(h)
+		return
+	h.study_timer -= dt
+	if h.study_timer > 0.0:
+		return
+	h.studied_at = w.time
+	h.restless = 0.0
+	w.stats["fieldwork"] = w.stats.get("fieldwork", 0) + 1
+	gain_xp(w, h, maxi(1, int(round(Defs.train_xp(h.level) * Defs.FIELDWORK_XP))))
+	feel(w, h, "learn")
+	if w.rng.randf() < 0.5:
+		h.say(Chronicle.bark("fieldwork_done", {}, w.rng))
+	if not h.has_meta("fieldworked"):
+		h.set_meta("fieldworked", true)
+		w.note(h, "Ran a first experiment in the field.")
+	_reset(h)
 
 static func _reset(h: Hero) -> void:
 	h.goal = "idle"
@@ -933,6 +1054,9 @@ static func gain_partial_xp(w: World, h: Hero, amount: float) -> void:
 		gain_xp(w, h, whole)
 
 static func gain_xp(w: World, h: Hero, amount: int) -> void:
+	# Trainees learn fast: everything is new to them.
+	if h.class_data().has("trainee"):
+		amount *= Defs.TRAINEE_XP_MULT
 	var drill := h.skill_bonus("xp_pct")
 	if drill > 0.0:
 		amount = int(round(amount * (1.0 + drill)))
