@@ -1,11 +1,12 @@
 extends Control
 ## The title screen. The company's march plays itself in the background while you choose
-## to carry on a campaign, start a new one, or load one from a slot.
+## to carry on a campaign, start a new one, load one from a slot, or change the settings.
 
 var backdrop: Node3D           # main.tscn in attract mode
 var home: VBoxContainer        # the main buttons
 var loader: VBoxContainer      # the slot list
 var slots: SlotList
+var settings: SettingsPanel
 var continue_btn: Button
 var continue_detail: Label
 var new_btn: Button
@@ -18,6 +19,7 @@ func _ready() -> void:
 		get_tree().change_scene_to_file.call_deferred(GameLaunch.GAME_SCENE)
 		return   # the game scene uses the options up
 	GameLaunch.args_used = true
+	Settings.apply_all()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	theme = UITheme.make()
 	backdrop = load(GameLaunch.GAME_SCENE).instantiate()
@@ -91,6 +93,9 @@ func _build() -> void:
 	var load_btn := _big_button("Load a campaign")
 	load_btn.pressed.connect(_show_loader.bind(true))
 	home.add_child(load_btn)
+	var settings_btn := _big_button("Settings")
+	settings_btn.pressed.connect(_show_settings.bind(true))
+	home.add_child(settings_btn)
 	if not OS.has_feature("mobile") and not OS.has_feature("web"):
 		var quit := _big_button("Quit")
 		quit.pressed.connect(func(): get_tree().quit())
@@ -112,6 +117,11 @@ func _build() -> void:
 	var back := _big_button("Back")
 	back.pressed.connect(_show_loader.bind(false))
 	loader.add_child(back)
+
+	settings = SettingsPanel.new()
+	settings.visible = false
+	settings.closed.connect(_show_settings.bind(false))
+	col.add_child(settings)
 
 func _big_button(text: String) -> Button:
 	var b := Button.new()
@@ -139,6 +149,13 @@ func _show_loader(on: bool) -> void:
 	else:
 		_refresh()
 
+func _show_settings(on: bool) -> void:
+	home.visible = not on
+	loader.visible = false
+	settings.visible = on
+	if not on:
+		_refresh()
+
 func _on_continue() -> void:
 	var slot := SaveGame.latest_slot()
 	if slot != "":
@@ -159,10 +176,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and loader != null and loader.visible:
 		_show_loader(false)
 		get_viewport().set_input_as_handled()
+	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and settings != null and settings.visible:
+		_show_settings(false)
+		get_viewport().set_input_as_handled()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if loader != null and loader.visible:
 			_show_loader(false)
+		elif settings != null and settings.visible:
+			_show_settings(false)
 		else:
 			get_tree().quit()

@@ -65,6 +65,7 @@ func _init() -> void:
 	test_undercrofts()
 	test_save_and_load()
 	test_save_slots()
+	test_settings()
 	test_gear()
 	test_first_level()
 	test_campaign()
@@ -1041,6 +1042,44 @@ func test_save_and_load() -> void:
 	check(same, "a loaded reign plays on identically (gold %d vs %d)" % [w2.gold, w.gold])
 	SaveGame.delete(path)
 	check(not SaveGame.exists(path), "saves can be deleted")
+
+func test_settings() -> void:
+	print("test_settings")
+	var path := "user://test_settings_headless.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	# An old settings file with only the Sound toggle carries over as mute.
+	var old := ConfigFile.new()
+	old.set_value("audio", "sound", false)
+	old.save(path)
+	Settings.reset_for_tests(path)
+	check(Settings.get_bool("audio/mute") and not Settings.sound_on(), "the old Sound: off becomes Mute")
+	check(Settings.get_float("gameplay/pace") == 1.0 and Settings.get_int("gameplay/autosave_days") == 1, "everything else starts at its default")
+	Settings.set_value("audio/mute", false)
+	Settings.set_value("audio/voice", 0.4)
+	Settings.set_value("gameplay/pace", 1.25)
+	Settings.set_value("accessibility/colorblind", true)
+	Settings.set_value("gameplay/autosave_days", 3)
+	var swapped := Hotkeys.rebind("pause", KEY_P)
+	check(swapped == "" and Hotkeys.key("pause") == KEY_P and Hotkeys.action_for(KEY_SPACE) == "", "Pause can move to P")
+	swapped = Hotkeys.rebind("recruit", KEY_P)
+	check(swapped == "pause" and Hotkeys.key("recruit") == KEY_P and Hotkeys.key("pause") == KEY_R, "taking a used key swaps the two")
+	check(Hotkeys.rebind("help", KEY_ESCAPE) == "" and Hotkeys.key("help") == KEY_F1, "Esc can't be bound")
+	Settings.save()
+	# A new session reads it all back.
+	Settings.reset_for_tests(path)
+	check(Settings.sound_on() and is_equal_approx(Settings.get_float("audio/voice"), 0.4), "volumes persist")
+	check(Settings.get_float("gameplay/pace") == 1.25 and Settings.get_int("gameplay/autosave_days") == 3, "gameplay settings persist")
+	check(Settings.flag_hex("rescue") == "#cc79a7" and Settings.health_color(0.9) != Color("48bb78"), "colour-blind markers persist and change the colours")
+	check(Hotkeys.key("recruit") == KEY_P and Hotkeys.key("pause") == KEY_R, "rebound keys persist")
+	var vb := AudioServer.get_bus_index("Voice")
+	check(vb >= 0 and is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(vb)), 0.4), "the Voice bus takes the voice volume")
+	Settings.reset_section("controls")
+	check(Hotkeys.key("pause") == KEY_SPACE and Hotkeys.changed_bindings().is_empty(), "restoring Controls puts every key back")
+	Settings.set_value("audio/chatter", 0)
+	check(Settings.chatter_chance() == 0.0, "heroes can be told to hush")
+	# Leave the defaults for anything that runs after.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	Settings.reset_for_tests(path)
 
 func test_save_slots() -> void:
 	print("save slots")
