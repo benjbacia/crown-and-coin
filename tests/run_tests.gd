@@ -510,6 +510,13 @@ func test_trainees_graduate() -> void:
 	var yard := place_near_castle(w, "training_yard")
 	w.run_for(15.0)
 	var p := w.recruit(yard, "pupil")
+	var grad := Hero.new()
+	grad.type_id = "mage"
+	var green := Hero.new()
+	green.type_id = "pupil"
+	HeroAI.gain_xp(w, grad, 10)
+	HeroAI.gain_xp(w, green, 10)
+	check(green.xp == grad.xp * Defs.TRAINEE_XP_MULT, "trainees earn xp %d times as fast (%d vs %d)" % [Defs.TRAINEE_XP_MULT, green.xp, grad.xp])
 	HeroAI.gain_xp(w, p, 10000)
 	check(p.type_id == "mage" and not p.promoted, "a Pupil graduates into a Mage (%s)" % p.class_title())
 
@@ -595,6 +602,35 @@ func test_temperaments() -> void:
 	check(fighter.morale > m0 and fighter.motive_fed_day == w.day_number(), "a sellsword is cheered by pay")
 	for x in [by_knight, by_town, big]:
 		x.alive = false
+
+	# Restlessness: town bores everyone in the end, and a bored hero goes for a look outside.
+	for y in World.H:
+		for x in World.W:
+			w.reveal(Vector2(x, y), 1.0)   # nothing left to discover: the frontier is gone
+	fighter.pos = c + Vector2(2, 2)
+	fighter.goal = "patrol"; fighter.restless = 0.0
+	HeroAI._update_restless(w, fighter, Defs.RESTLESS_TIME * 0.5)
+	knight.pos = c; knight.goal = "patrol"; knight.restless = 0.0
+	HeroAI._update_restless(w, knight, Defs.RESTLESS_TIME * 0.5)
+	check(fighter.restless > 0.3 and knight.restless < fighter.restless, "loitering in town makes a hero restless, a warden more slowly")
+	fighter.restless = 1.2; fighter.fatigue = 0.0; fighter.hp = fighter.max_hp; fighter.gold = 0; fighter.goal = "idle"
+	HeroAI.think(w, fighter)
+	check(fighter.goal == "wander" and fighter.goal_pos.distance_to(c) > Defs.HOME_RANGE, "a restless hero heads out of town even with nothing left to explore (%s)" % fighter.goal)
+	fighter.pos = c + Vector2(Defs.HOME_RANGE + 5.0, 0)
+	HeroAI._update_restless(w, fighter, Defs.RESTLESS_COOL)
+	check(fighter.restless < 0.3, "time out of town works the restlessness off")
+	# Fieldwork: a mage walks out to study nature and comes back knowing more.
+	mage.pos = c + Vector2(3, 0); mage.goal = "idle"; mage.restless = 0.6; mage.fatigue = 0.0; mage.gold = 0
+	var site := HeroAI._field_site(w, mage)
+	check(not site.is_empty() and (site["pos"] as Vector2).distance_to(c) >= Defs.HOME_RANGE, "a scholar finds a field site outside town")
+	HeroAI.think(w, mage)
+	check(mage.goal == "study", "a scholar with time on their hands goes on a field trip (%s)" % mage.goal)
+	var xp0 := mage.xp + mage.level * 1000
+	mage.pos = mage.goal_pos
+	for i in int((Defs.FIELDWORK_TIME + 2.0) / World.STEP):
+		HeroAI._do_study(w, mage, World.STEP)
+	check(mage.xp + mage.level * 1000 > xp0 and w.stats.get("fieldwork", 0) == 1 and mage.restless == 0.0, "the experiment teaches them something")
+	check(mage.motive_fed_day == w.day_number(), "fieldwork feeds a scholar's motive")
 
 func test_parties() -> void:
 	print("parties")
@@ -1384,6 +1420,9 @@ func test_soak(seeds: Array, days: int) -> void:
 					var tid: String = h.class_data().get("temperament", "")
 					var hb: Dictionary = habits.get(tid, {})
 					hb[h.goal] = hb.get(h.goal, 0) + 1
+					hb["_n"] = hb.get("_n", 0) + 1
+					if w.castle() != null and h.pos.distance_to(w.castle().pos) > Defs.HOME_RANGE:
+						hb["_out"] = hb.get("_out", 0) + 1
 					habits[tid] = hb
 					var key: int = h.id
 					var last: Vector2 = stuck.get(key, Vector2(-1, -1))
@@ -1411,6 +1450,7 @@ func test_soak(seeds: Array, days: int) -> void:
 			s.get("warbands", 0), w.castle().hp if w.castle() != null else 0, w.castle().max_hp if w.castle() != null else 0, s["buildings_lost"],
 			("lv %d" % w.hold().level) if w.hold() != null else "razed",
 			("%d/%d hp, lv %d" % [lord.hp, lord.max_hp, lord.level]) if lord != null else "slain"])
+		print("    field trips %d" % s.get("fieldwork", 0))
 		print("    rescues %d, training sessions %d, best support %s, fallen %d, motives fed %d" % [s.get("rescues", 0), s.get("training", 0), Defs.SUPPORT_LETTERS[best_bond] if best_bond > 0 else "none", w.fallen.size(), s.get("motives_fed", 0)])
 		var kits := {"iron": 0, "steel": 0, "silver": 0, "legendary": 0}
 		var levels := []
@@ -1468,18 +1508,16 @@ func test_soak(seeds: Array, days: int) -> void:
 			for e in w.log_entries.slice(0, 14):
 				print("    Day %d. %s" % [e["day"], e["text"]])
 	print("  first level won in %d of %d seeds within %d days" % [wins, seeds.size(), days])
-	print("  habits by temperament (share of time; motives fed shown per seed above):")
+	print("  habits by temperament (share of time, and time spent beyond HOME_RANGE of the castle):")
 	for tid: String in habits:
 		var hb: Dictionary = habits[tid]
-		var total := 0
-		for g in hb:
-			total += hb[g]
-		var goals: Array = hb.keys()
+		var total: int = hb["_n"]
+		var goals: Array = hb.keys().filter(func(g): return not String(g).begins_with("_"))
 		goals.sort_custom(func(a, b): return hb[a] > hb[b])
 		var parts: Array[String] = []
 		for g in goals.slice(0, 6):
 			parts.append("%s %d%%" % [g, roundi(100.0 * hb[g] / total)])
-		print("    %s: %s" % [tid, ", ".join(parts)])
+		print("    %s: out of town %d%%; %s" % [tid, roundi(100.0 * hb.get("_out", 0) / total), ", ".join(parts)])
 	if days >= 30 and seeds.size() >= 3:
 		check(wins * 2 > seeds.size(), "the scripted player usually wins the first level within %d days (%d of %d)" % [days, wins, seeds.size()])
 
