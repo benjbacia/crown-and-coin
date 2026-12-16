@@ -45,8 +45,9 @@ const BUILD := {
 
 static var _mats: Dictionary = {}
 
-## PROTOTYPE switch: the gothic look (GothicHeroes). Off in the game for now.
-static var gothic := false
+## The gothic look (GothicHeroes, GothicForms and friends) is the game's hero look.
+## `--classic` on the command line turns it off for the earlier rounded heroes.
+static var gothic := true
 
 # ---------------------------------------------------------------- materials
 
@@ -1425,9 +1426,9 @@ static func _mount(root: Node3D, kind: String, barding: String, promoted: bool, 
 		# One shaped trunk: haunches, a tucked belly, a deep girth and a breast, then a
 		# long wedge of a head.
 		# The neck is a blade: narrow from side to side, deep from crest to throat.
-		GothicForms.barrel(root, Vector3(0, 0.5, 0), Vector3(0, 0, 1), GothicForms.HORSE_TRUNK, 1.0, m)
-		GothicForms.barrel(root, GothicForms.HORSE_NECK_AT, GothicForms.HORSE_NECK_AXIS, GothicForms.HORSE_NECK, 1.0, m, 1.7, 12)
-		GothicForms.barrel(root, GothicForms.HORSE_HEAD_AT, GothicForms.HORSE_HEAD_AXIS, GothicForms.HORSE_HEAD, 1.0, m, 1.8, 12)
+		GothicForms.barrel(root, Vector3(0, 0.5, 0), Vector3(0, 0, 1), GothicForms.HORSE_TRUNK, 1.0, m, 2.0, 10, true)
+		GothicForms.barrel(root, GothicForms.HORSE_NECK_AT, GothicForms.HORSE_NECK_AXIS, GothicForms.HORSE_NECK, 1.0, m, 1.6, 8, true)
+		GothicForms.barrel(root, GothicForms.HORSE_HEAD_AT, GothicForms.HORSE_HEAD_AXIS, GothicForms.HORSE_HEAD, 1.0, m, 1.7, 8, true)
 	else:
 		blob(root, Vector3(0, 0.5, 0), Vector3(0.12, 0.13, 0.28), m)
 		blob(root, Vector3(0, 0.52, 0.2), Vector3(0.115, 0.13, 0.12), m)
@@ -1441,7 +1442,10 @@ static func _mount(root: Node3D, kind: String, barding: String, promoted: bool, 
 		blob(root, Vector3(side * 0.04, 0.85, 0.5), Vector3(0.008, 0.008, 0.006), cloth(Color("101010"), 0.2))
 	tube(root, Vector3(0, 0.66, 0.27), Vector3(0, 0.9, 0.43), 0.02, 0.015, mane_c)
 	# Tail.
-	tube(root, Vector3(0, 0.6, -0.31), Vector3(0, 0.35, -0.42), 0.035, 0.015, mane_c)
+	if gothic:
+		GothicForms.taper(root, Vector3(0, 0.6, -0.31), Vector3(0, 0.35, -0.42), 0.032, 0.012, mane_c, 0.0, 6, 2.0, true)
+	else:
+		tube(root, Vector3(0, 0.6, -0.31), Vector3(0, 0.35, -0.42), 0.035, 0.015, mane_c)
 	# Legs with knees and hooves.
 	for p: Vector3 in [Vector3(-0.07, 0, 0.2), Vector3(0.07, 0, 0.2), Vector3(-0.07, 0, -0.2), Vector3(0.07, 0, -0.2)]:
 		var hip := Vector3(p.x, 0.46, p.z)
@@ -1449,10 +1453,10 @@ static func _mount(root: Node3D, kind: String, barding: String, promoted: bool, 
 		if gothic:
 			# A muscled forearm or gaskin, a thin cannon bone, and a hoof like a cut cone.
 			var fet := Vector3(p.x, 0.075, p.z + (0.004 if p.z > 0 else -0.008))
-			GothicForms.taper(root, hip, knee, 0.037 if p.z > 0 else 0.042, 0.019, m, 0.1)
-			GothicForms.taper(root, knee, fet, 0.018, 0.0135, dark)
-			tube(root, fet, Vector3(p.x, 0.035, p.z + 0.012), 0.014, 0.017, dark, 8)
-			tube(root, Vector3(p.x, 0.036, p.z + 0.012), Vector3(p.x, 0.0, p.z + 0.02), 0.019, 0.027, cloth(Color("2a1d10"), 0.5), 8)
+			GothicForms.taper(root, hip, knee, 0.037 if p.z > 0 else 0.042, 0.019, m, 0.1, 6, 2.0, true)
+			GothicForms.taper(root, knee, fet, 0.018, 0.0135, dark, 0.0, 6, 2.0, true)
+			GothicForms.taper(root, fet, Vector3(p.x, 0.04, p.z + 0.012), 0.014, 0.017, dark, 0.0, 6, 2.0, true)
+			GothicForms.barrel(root, Vector3(p.x, 0.02, p.z + 0.018), Vector3(0, -1, 0.0001), [[-0.02, 0.019, 0.019], [0.02, 0.027, 0.029]], 1.0, cloth(Color("2a1d10"), 0.5), 2.0, 6, true)
 			continue
 		limb(root, hip, knee, 0.032, m)
 		limb(root, knee, Vector3(p.x, 0.05, p.z), 0.022, dark)
@@ -1470,10 +1474,10 @@ static func _mount(root: Node3D, kind: String, barding: String, promoted: bool, 
 	if ti >= 1:
 		var cap := cloth(house if not (kind == "white_horse" and ti >= 2) else Color("f8f4ec"), 0.8)
 		if gothic and ti == 1:
-			GothicForms.barrel(root, Vector3(0, 0.515, 0), Vector3(0, 0, 1), GothicForms.cut(GothicForms.HORSE_TRUNK, -0.18, 0.08, 0.009, -0.03), 1.0, cap, 2.3, 16)
+			GothicForms.barrel(root, Vector3(0, 0.515, 0), Vector3(0, 0, 1), GothicForms.cut(GothicForms.HORSE_TRUNK, -0.18, 0.08, 0.009, -0.03), 1.0, cap, 2.0, 10, true)
 		elif gothic:
 			# The caparison follows the horse and hangs below the belly; it does not balloon.
-			GothicForms.barrel(root, Vector3(0, 0.5, 0), Vector3(0, 0, 1), GothicForms.cut(GothicForms.HORSE_TRUNK, -0.27, 0.285, 0.01, 0.07), 1.0, cap)
+			GothicForms.barrel(root, Vector3(0, 0.5, 0), Vector3(0, 0, 1), GothicForms.cut(GothicForms.HORSE_TRUNK, -0.27, 0.285, 0.01, 0.07), 1.0, cap, 2.0, 10, true)
 		elif ti == 1:
 			blob(root, Vector3(0, 0.56, -0.02), Vector3(0.128, 0.07, 0.14), cap)   # saddle cloth
 		else:
@@ -1521,8 +1525,8 @@ static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted:
 	if gothic:
 		# A ridge-backed trunk, narrow at the hips and deep at the chest, over a pale belly.
 		GothicForms.barrel(root, S.call(Vector3(0, 0.5, 0)), Vector3(0, 0, 1), [[-0.35, 0.05, 0.055, 0.0], [-0.24, 0.105, 0.11, 0.0], [-0.08, 0.142, 0.14, 0.0],
-			[0.08, 0.142, 0.15, 0.01], [0.2, 0.115, 0.13, 0.04], [0.29, 0.078, 0.09, 0.08], [0.335, 0.04, 0.05, 0.1]], big, scale_c, 1.55)
-		GothicForms.barrel(root, S.call(Vector3(0, 0.44, 0.02)), Vector3(0, 0, 1), [[-0.26, 0.03, 0.03, 0.0], [-0.12, 0.1, 0.085, 0.0], [0.1, 0.1, 0.09, 0.01], [0.24, 0.06, 0.07, 0.05], [0.3, 0.02, 0.03, 0.09]], big, belly)
+			[0.08, 0.142, 0.15, 0.01], [0.2, 0.115, 0.13, 0.04], [0.29, 0.078, 0.09, 0.08], [0.335, 0.04, 0.05, 0.1]], big, scale_c, 1.5, 10, true)
+		GothicForms.barrel(root, S.call(Vector3(0, 0.44, 0.02)), Vector3(0, 0, 1), [[-0.26, 0.03, 0.03, 0.0], [-0.12, 0.1, 0.085, 0.0], [0.1, 0.1, 0.09, 0.01], [0.24, 0.06, 0.07, 0.05], [0.3, 0.02, 0.03, 0.09]], big, belly, 2.0, 8, true)
 	else:
 		blob(root, S.call(Vector3(0, 0.5, 0)), Vector3(0.17, 0.16, 0.32) * big, scale_c)
 		blob(root, S.call(Vector3(0, 0.44, 0.04)), Vector3(0.13, 0.11, 0.28) * big, belly)
@@ -1532,8 +1536,8 @@ static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted:
 	var n2: Vector3 = S.call(Vector3(0, 0.92, 0.5))
 	if gothic:
 		# A sinewy, ridge-backed neck in two lengths.
-		GothicForms.barrel(root, n0, n1 - n0, [[-0.06, 0.07, 0.085], [0.1, 0.058, 0.07], [0.25, 0.046, 0.054], [0.27, 0.03, 0.036]], big, scale_c, 1.5, 12)
-		GothicForms.barrel(root, n1, n2 - n1, [[-0.03, 0.04, 0.048], [0.0, 0.046, 0.054], [0.17, 0.036, 0.042], [0.2, 0.026, 0.03]], big, scale_c, 1.5, 12)
+		GothicForms.barrel(root, n0, n1 - n0, [[-0.06, 0.07, 0.085], [0.1, 0.058, 0.07], [0.25, 0.046, 0.054], [0.27, 0.03, 0.036]], big, scale_c, 1.5, 8, true)
+		GothicForms.barrel(root, n1, n2 - n1, [[-0.03, 0.04, 0.048], [0.0, 0.046, 0.054], [0.17, 0.036, 0.042], [0.2, 0.026, 0.03]], big, scale_c, 1.5, 8, true)
 	else:
 		tube(root, n0, n1, 0.08 * big, 0.06 * big, scale_c)
 		tube(root, n1, n2, 0.06 * big, 0.05 * big, scale_c)
@@ -1555,8 +1559,8 @@ static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted:
 		if gothic:
 			# A heavy thigh, a lean shank and a splayed, flat foot.
 			var ankle: Vector3 = S.call(Vector3(side * 0.13, 0.065, -0.03))
-			GothicForms.taper(root, hip, knee, 0.052 * big, 0.027 * big, scale_c, 0.14)
-			GothicForms.taper(root, knee, ankle, 0.025 * big, 0.016 * big, dark, 0.06)
+			GothicForms.taper(root, hip, knee, 0.052 * big, 0.027 * big, scale_c, 0.14, 6, 2.0, true)
+			GothicForms.taper(root, knee, ankle, 0.025 * big, 0.016 * big, dark, 0.06, 6, 2.0, true)
 			GothicForms.barrel(root, S.call(Vector3(side * 0.13, 0.03, 0.02)), Vector3(0, 0, 1), [[-0.06, 0.018, 0.018], [-0.02, 0.03, 0.028], [0.04, 0.036, 0.016], [0.075, 0.03, 0.008]], big, dark, 2.3, 8, true)
 		else:
 			limb(root, hip, knee, 0.045 * big, scale_c)
@@ -1585,7 +1589,10 @@ static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted:
 	var prev: Vector3 = S.call(Vector3(0, 0.48, -0.3))
 	for i in 5:
 		var nxt: Vector3 = prev + Vector3(0, -0.06 + i * 0.01, -0.13) * big
-		tube(root, prev, nxt, (0.07 - i * 0.013) * big, (0.057 - i * 0.012) * big, scale_c)
+		if gothic:
+			GothicForms.taper(root, prev, nxt, (0.07 - i * 0.013) * big, (0.057 - i * 0.012) * big, scale_c, 0.0, 6, 2.0, true)
+		else:
+			tube(root, prev, nxt, (0.07 - i * 0.013) * big, (0.057 - i * 0.012) * big, scale_c)
 		prev = nxt
 	if gothic:
 		# A barbed spade on the tail's end.

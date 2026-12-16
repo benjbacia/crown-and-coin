@@ -7,10 +7,9 @@ extends CanvasLayer
 
 const SIDEBAR_W := 316
 const CARD_H := 178
-const FLAG_COLORS := {"attack": "#e53e3e", "explore": "#3182ce", "defend": "#38a169", "escort": "#d69e2e", "rescue": "#9f7aea", "keepout": "#5a5f6b"}
 const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
-	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training",
-	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon"}
+	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training", "study": "doing fieldwork",
+	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon", "open": "after a treasure chest", "rob": "digging up a grave"}
 
 var game  # main.gd
 var world: World:
@@ -44,7 +43,12 @@ var game_over_body: Label
 var march_btn: Button
 var new_campaign_btn: Button
 var game_menu: GameMenu
+var help_grid: GridContainer
 var story_panel: StoryPanel
+var mission_panel: PanelContainer
+var mission_list: VBoxContainer
+var _mission_sig := ""
+var codex: CodexPanel
 var _settle_armed := ""
 
 var _roster_sig := ""
@@ -70,6 +74,7 @@ func build() -> void:
 	_build_top_bar(root)
 	_build_sidebar(root)
 	_build_card(root)
+	_build_missions(root)
 	_build_chronicle(root)
 	_build_help(root)
 	_build_game_over(root)
@@ -77,6 +82,8 @@ func build() -> void:
 	root.add_child(game_menu)
 	story_panel = StoryPanel.new(game)
 	root.add_child(story_panel)
+	codex = CodexPanel.new(game)
+	root.add_child(codex)
 	show_mode_hint("")
 	show_tab("build")
 
@@ -100,6 +107,8 @@ func _build_top_bar(root: Control) -> void:
 	rows.add_child(goal_label)
 	day_label = Label.new()
 	day_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	day_label.clip_text = true   # large text (Settings) shortens the date rather than pushing Menu off the bar
+	day_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	day_label.add_theme_font_override("font", UITheme.caps_font())
 	day_label.add_theme_font_size_override("font_size", 19)
 	day_label.tooltip_text = "Each day lasts a minute at normal speed. Monsters raid at night."
@@ -132,6 +141,11 @@ func _build_top_bar(root: Control) -> void:
 		b.pressed.connect(game.set_speed.bind(s))
 		row.add_child(b)
 		speed_buttons[s] = b
+	var book := Button.new()
+	book.text = "Book"
+	book.tooltip_text = "The Captain's field book: lore and typing for every hero class and monster (%s)" % Hotkeys.name_of(Hotkeys.key("codex"))
+	book.pressed.connect(func(): codex.toggle())
+	row.add_child(book)
 	var help := Button.new()
 	help.text = "?"
 	help.custom_minimum_size = Vector2(36, 0)
@@ -218,8 +232,7 @@ func _build_sidebar(root: Control) -> void:
 	for t in Defs.BUILD_ORDER:
 		var d: Dictionary = Defs.BUILDINGS[t]
 		var key := Hotkeys.build_key_name(t)
-		var tip := "%s%s\nCost: %d gold\n\n%s" % [d["name"], "  (%s)" % key if key != "" else "", d["cost"], d["desc"]]
-		var b := _cameo(icons.get_icon("building:" + t), "%dg" % d["cost"], key, tip, Vector2(94, 118), d["name"])
+		var b := _cameo(icons.get_icon("building:" + t), "%dg" % d["cost"], key, _build_tip(t), Vector2(94, 118), d["name"])
 		b.pressed.connect(game.set_mode.bind("build:" + t))
 		build_grid.add_child(b)
 		build_buttons[t] = b
@@ -235,10 +248,7 @@ func _build_sidebar(root: Control) -> void:
 	flag_grid.add_theme_constant_override("h_separation", 4)
 	for t in ["attack", "explore", "defend", "escort", "rescue", "keepout"]:
 		var d: Dictionary = Defs.FLAG_TYPES[t]
-		var tip := "%s flag  (%s)\n%s: %d gold\n\n%s" % [d["name"], Hotkeys.name_of(Hotkeys.FLAG[t]), "Cost" if t == "keepout" else "Default reward", d["default_reward"], d["desc"]]
-		if t in ["attack", "explore", "defend"]:
-			tip += "\n\nShortcut: double-click %s." % {"attack": "a monster or lair", "explore": "unexplored land", "defend": "your building or hero"}[t]
-		var b := _cameo(icons.get_icon("flag:" + FLAG_COLORS[t]), d["name"], Hotkeys.name_of(Hotkeys.FLAG[t]), tip, Vector2(68, 78))
+		var b := _cameo(icons.get_icon("flag:" + Settings.flag_hex(t)), d["name"], Hotkeys.name_of(Hotkeys.flag_key(t)), _flag_tip(t), Vector2(68, 78))
 		b.pressed.connect(game.set_mode.bind("flag:" + t))
 		flag_grid.add_child(b)
 		flag_buttons[t] = b
@@ -286,6 +296,7 @@ func _cameo(tex: Texture2D, caption: String, key: String, tip: String, min_size 
 	b.add_theme_stylebox_override("normal", UITheme.iron_frame())
 	var pic := TextureRect.new()
 	pic.texture = tex
+	b.set_meta("pic", pic)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -328,7 +339,20 @@ func _cameo(tex: Texture2D, caption: String, key: String, tip: String, min_size 
 	k.add_theme_color_override("font_color", UITheme.PARCH_DIM)
 	k.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(k)
+	b.set_meta("key_label", k)
 	return b
+
+func _build_tip(t: String) -> String:
+	var d: Dictionary = Defs.BUILDINGS[t]
+	var key := Hotkeys.build_key_name(t)
+	return "%s%s\nCost: %d gold\n\n%s" % [d["name"], "  (%s)" % key if key != "" else "", d["cost"], d["desc"]]
+
+func _flag_tip(t: String) -> String:
+	var d: Dictionary = Defs.FLAG_TYPES[t]
+	var tip := "%s flag  (%s)\n%s: %d gold\n\n%s" % [d["name"], Hotkeys.name_of(Hotkeys.flag_key(t)), "Cost" if t == "keepout" else "Default reward", d["default_reward"], d["desc"]]
+	if t in ["attack", "explore", "defend"]:
+		tip += "\n\nShortcut: double-click %s." % {"attack": "a monster or lair", "explore": "unexplored land", "defend": "your building or hero"}[t]
+	return tip
 
 func _build_card(root: Control) -> void:
 	card = PanelContainer.new()
@@ -378,6 +402,55 @@ func _build_card(root: Control) -> void:
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hint_label)
 
+## Open side missions, under the top bar: what each asks and how long is left. Click one to read
+## its letter and look at where it is. Hidden when there are none.
+func _build_missions(root: Control) -> void:
+	mission_panel = PanelContainer.new()
+	mission_panel.offset_left = 6
+	mission_panel.offset_top = 92
+	mission_panel.custom_minimum_size = Vector2(330, 0)
+	mission_panel.visible = false
+	root.add_child(mission_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 3)
+	mission_panel.add_child(col)
+	var title := Label.new()
+	title.text = "Side missions"
+	title.add_theme_color_override("font_color", UITheme.RUBRIC)
+	title.add_theme_font_override("font", UITheme.title_font())
+	title.add_theme_font_size_override("font_size", 18)
+	col.add_child(title)
+	mission_list = VBoxContainer.new()
+	mission_list.add_theme_constant_override("separation", 3)
+	col.add_child(mission_list)
+
+func _update_missions() -> void:
+	var open := Missions.active(world) if not world.game_over else []
+	var sig := ""
+	for m: Dictionary in open:
+		sig += "%s:%d:%d;" % [m["key"], int(m["have"]), Missions.days_left(world, m)]
+	mission_panel.visible = not open.is_empty()
+	if sig == _mission_sig:
+		return
+	_mission_sig = sig
+	for c in mission_list.get_children():
+		c.queue_free()
+	for m: Dictionary in open:
+		var d := Defs.side_mission(String(m["key"]))
+		var left := Missions.days_left(world, m)
+		var goal := Missions.text(world, m, "goal")
+		if Missions.progress(m) != "":
+			goal += " (%s)" % Missions.progress(m)
+		var b := Button.new()
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.custom_minimum_size = Vector2(310, 0)
+		b.text = "%s%s\n%s" % [d["title"], "" if left < 0 else ("  ·  last day" if left <= 1 else "  ·  %d days" % left), goal]
+		b.add_theme_font_size_override("font_size", 13)
+		b.tooltip_text = "%s\n\nReward: %s.\n\nClick to read the letter and see where it is." % [Missions.text(world, m, "how"), Missions.reward_text(d)]
+		b.pressed.connect(game.open_mission.bind(String(m["key"])))
+		mission_list.add_child(b)
+
 func _build_chronicle(root: Control) -> void:
 	var logp := PanelContainer.new()
 	logp.anchor_top = 1.0
@@ -418,24 +491,21 @@ func _build_help(root: Control) -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 24)
-	col.add_child(grid)
-	for r in Hotkeys.help_rows():
-		var k := Label.new()
-		k.text = r[0]
-		k.add_theme_color_override("font_color", UITheme.RUBRIC)
-		grid.add_child(k)
-		var v := Label.new()
-		v.text = r[1]
-		grid.add_child(v)
+	help_grid = GridContainer.new()
+	help_grid.columns = 2
+	help_grid.add_theme_constant_override("h_separation", 24)
+	col.add_child(help_grid)
+	_fill_help()
 	var mouse := Label.new()
 	mouse.text = "\nDouble-click unexplored land to post an Explore flag, a monster or lair for Attack,\nor your own building or hero for Defend."
 	mouse.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(mouse)
+	var jobs := Label.new()
+	jobs.text = "Side missions come up as an act goes on and are listed under the top bar. They are optional:\nclick one to read its letter, then answer it with bounties like anything else."
+	jobs.add_theme_color_override("font_color", UITheme.INK_DIM)
+	col.add_child(jobs)
 	var saves := Label.new()
-	saves.text = "Your campaign is autosaved every day and when you close the game.\nEsc or the Menu button saves to a slot, loads one, or starts a new campaign."
+	saves.text = "Your campaign is autosaved when you close the game, and on the schedule in Settings.\nEsc or the Menu button saves to a slot, loads one, changes settings, or starts a new campaign."
 	saves.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(saves)
 
@@ -481,6 +551,35 @@ func _build_game_over(root: Control) -> void:
 
 # ---------------------------------------------------------------- called by main.gd
 
+func _fill_help() -> void:
+	for c in help_grid.get_children():
+		c.queue_free()
+	for r in Hotkeys.help_rows():
+		var k := Label.new()
+		k.text = r[0]
+		k.add_theme_color_override("font_color", UITheme.RUBRIC)
+		help_grid.add_child(k)
+		var v := Label.new()
+		v.text = r[1]
+		help_grid.add_child(v)
+
+## Keys rebound or flag colours changed in Settings: bring the labels, tips and icons up to date.
+func settings_changed(k: String) -> void:
+	if k == "keys" or k == "accessibility/colorblind" or k.begins_with("controls"):
+		for t in build_buttons:
+			var b: Button = build_buttons[t]
+			(b.get_meta("key_label") as Label).text = Hotkeys.build_key_name(t)
+			b.tooltip_text = _build_tip(t)
+		for t in flag_buttons:
+			var b: Button = flag_buttons[t]
+			(b.get_meta("key_label") as Label).text = Hotkeys.name_of(Hotkeys.flag_key(t))
+			b.tooltip_text = _flag_tip(t)
+			(b.get_meta("pic") as TextureRect).texture = icons.get_icon("flag:" + Settings.flag_hex(t))
+		_fill_help()
+		_bounty_sig = ""
+		_actions_sig = ""
+		_portrait_key = ""
+
 func show_tab(name: String) -> void:
 	for k in pages:
 		pages[k].visible = k == name
@@ -490,16 +589,18 @@ func toggle_help() -> void:
 	help_panel.visible = not help_panel.visible
 
 func toggle_menu() -> void:
-	if story_panel.visible:
+	if codex.visible:
+		codex.close()
+	elif story_panel.visible:
 		story_panel.close()
 	elif game_menu.visible:
-		game_menu.close()
+		game_menu.back_or_close()
 	else:
 		help_panel.visible = false
 		game_menu.open()
 
 func menu_open() -> bool:
-	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible)
+	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible) or (codex != null and codex.visible)
 
 func show_mode_hint(m: String) -> void:
 	var cancel := "Long-press to cancel" if game.touch_used else "Right-click to cancel"
@@ -564,6 +665,7 @@ func refresh() -> void:
 	if pages["fort"].visible:
 		fort_panel.refresh()
 	_update_goal()
+	_update_missions()
 	if world.game_over and not game_over_panel.visible:
 		_show_game_over()
 
@@ -574,6 +676,9 @@ func _show_game_over() -> void:
 	var tally := "%s slain, %s cleared, %s fallen, %s paid." % [
 		_count(st["monster_kills"], "monster"), _count(st["lairs_cleared"], "lair"), _count(st["hero_deaths"], "hero", "heroes"),
 		_count(st["bounties_paid"], "bounty", "bounties")]
+	var jobs := int(st.get("missions_done", 0))
+	if jobs > 0:
+		tally += " %s done." % _count(jobs, "side mission")
 	game_over_label.add_theme_color_override("font_color", UITheme.RUBRIC if world.victory else UITheme.INK)
 	march_btn.visible = world.act_won()
 	game_over_body.visible = false
@@ -598,6 +703,9 @@ func _show_game_over() -> void:
 			int(c.get("days", 0)) + world.day_number(), world.act,
 			_count(int(c.get("monster_kills", 0)) + st["monster_kills"], "monster"), _count(int(c.get("lairs_cleared", 0)) + st["lairs_cleared"], "lair"),
 			_count(int(c.get("hero_deaths", 0)) + st["hero_deaths"], "hero", "heroes"), _count(int(c.get("bounties_paid", 0)) + st["bounties_paid"], "bounty", "bounties")]
+		var all_jobs := int(c.get("missions_done", 0)) + jobs
+		if all_jobs > 0:
+			game_over_stats.text += " %s done along the way." % _count(all_jobs, "side mission")
 		return
 	game_over_label.text = "  %s  " % (world.game_over_reason if world.game_over_reason != "" else "The campaign has ended on day %d." % world.day_number())
 	game_over_stats.text = tally + ("\nThe roads are safe, and the taverns will be busy for a month." if world.victory else "")
@@ -616,9 +724,9 @@ func _update_goal() -> void:
 	var lord := world.boss()
 	var hold := world.hold()
 	if world.dragon_awake and lord != null:
-		t = "Goal: settle %s's account. Slay her, or select her to pay (%dg) or hire her (%dg)" % [lord.display_name.get_slice(",", 0), Defs.DEBT_PAY, Defs.DEBT_HIRE]
+		t = "Goal: settle %s's account. Slay her, or select her to pay (%dg) or hire her (%dg)" % [lord.display_name.get_slice(",", 0), Defs.DEBT_PAY, world.hire_cost()]
 		tip = "%s is awake at the %s. Slay her for the classic ending, pay the debt (%d gold) to let her sleep, or, if Princess Elowen is still with the company, hire her (%d gold).\nSelect her or the fort to pay or hire." % [
-			lord.display_name, world.hold_name(), Defs.DEBT_PAY, Defs.DEBT_HIRE]
+			lord.display_name, world.hold_name(), Defs.DEBT_PAY, world.hire_cost()]
 	elif lord != null:
 		t = "Goal: slay %s at %s" % [lord.display_name, world.hold_name()]
 		if hold == null:
@@ -663,6 +771,7 @@ func _icon_key_for(u: Unit) -> String:
 	if u is Lair: return "lair:" + u.type_id
 	if u is Caravan: return "caravan:"
 	if u is TaxCollector: return "collector:"
+	if u is Treasure: return "treasure:%s:%d:%d" % [u.type_id, u.level, 1 if u.opened else 0]
 	return ""
 
 func _update_card() -> void:
@@ -670,7 +779,7 @@ func _update_card() -> void:
 	var f: RewardFlag = world.flags.get(game.selected_flag_id)
 	var u := world.get_unit(game.selected_id)
 	if f != null and f.active:
-		key = "flag:" + FLAG_COLORS[f.type]
+		key = "flag:" + Settings.flag_hex(f.type)
 	elif u != null and u.alive:
 		key = _icon_key_for(u)
 	else:
@@ -752,13 +861,38 @@ func _selection_text() -> String:
 			m.atk, m.def, m.acc, m.dodge, m.crit, m.kills, int(Defs.MONARCH_AURA), what, how]
 	if u is Monster and world.is_boss(u):
 		var role := "Dragon, Lv %d, %s" % [u.level, u.weapon] if world.dragon_awake else "%s, Lv %d, %s" % [world.act_data().get("boss_role", "Warlord"), u.level, u.weapon]
-		var what := ("Slay her, or pay the debt (%dg) or hire her (%dg) with the buttons below." % [Defs.DEBT_PAY, Defs.DEBT_HIRE]) if world.dragon_awake else "Slay them to win the act."
+		var what := ("Slay her, or pay the debt (%dg) or hire her (%dg) with the buttons below." % [Defs.DEBT_PAY, world.hire_cost()]) if world.dragon_awake else "Slay them to win the act."
 		return "[b]%s[/b]   [color=#a3160d]%s[/color]\nHP %s %d/%d   Atk %.0f  Def %.0f\n\n[color=#6b5232]%s Heroes below level %d won't take this bounty; the rest gather at a muster point and charge %d at a time. %s[/color]" % [
 			u.display_name, role, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, u.def,
 			what, Defs.BOSS_MIN_LEVEL, Defs.BOSS_MUSTER, "Recovers quickly between fights while the stronghold stands." if world.hold() != null else "With the stronghold razed, they no longer recover."]
 	if u is Lair and world.vault_ids.has(u.id):
 		return "[b]%s[/b]   [color=#a3160d]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#6b5232]A Sovereign Mark is sinking into the ground inside. Raze it to recover the Mark: %d of %d found so far.[/color]" % [
 			u.display_name, u.level, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), world.marks_recovered, world.marks_total]
+	if (u is Monster or u is Lair) and u.has_meta("mission") and Missions.is_target(world, u.id):
+		var sm := Missions.mission_of(world, u)
+		var left := Missions.days_left(world, sm)
+		return "[b]%s[/b]   [color=#a3160d]Lv %d[/color]\nHP %s %d/%d   %s\n\n[color=#6b5232]Side mission: %s. %s%s\nReward: %s.[/color]" % [
+			u.display_name, u.level, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp,
+			("Atk %.0f  Def %.0f" % [u.atk, u.def]) if u is Monster else "Garrison: %d of %d" % [u.spawned.size(), u.max_monsters()],
+			Defs.side_mission(String(sm["key"]))["title"], Missions.text(world, sm, "goal"),
+			"" if left < 0 else (", by tomorrow" if left <= 1 else ", within %d days" % left), Missions.reward_text(Defs.side_mission(String(sm["key"])))]
+	if u is Monster and u.elite:
+		return "[b]%s[/b]   [color=#a3160d]Elite, Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f  Def %.0f\n\n[color=#6b5232]One of the %s's best. Much tougher than the rest, worth %d gold, and always carrying something worth having for whoever does the most to bring it down.[/color]" % [
+			u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, u.def,
+			world.get_unit(u.lair_id).display_name if world.get_unit(u.lair_id) != null else "wilds", u.gold_value]
+	if u is Treasure:
+		var tr: Treasure = u
+		var desc: String = tr.def_data()["desc"]
+		if tr.type_id == "grave":
+			var t := "[b]%s[/b]\n[i]%s, fell on day %d.[/i]\n" % [tr.display_name, tr.buried_name, tr.day]
+			if tr.opened:
+				t += "[color=#a3160d]Dug up by %s.[/color]" % tr.opened_by
+			else:
+				t += "Buried with %s%d gold.\n\n[color=#6b5232]%s[/color]" % [("the %s and " % Hero.item_name(tr.item)) if tr.item != "" else "", tr.gold, desc]
+			return t
+		if tr.opened:
+			return "[b]%s[/b]\n[color=#a3160d]Dug up by %s.[/color]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, tr.opened_by, desc]
+		return "[b]%s[/b]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, desc]
 	if u is Monster:
 		return "[b]%s[/b]   [color=#a3160d]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, ("Marching on %s!" % world.get_unit(u.march_id).display_name if world.get_unit(u.march_id) != null else "On the warpath!") if u.warband else ("Raiding!" if u.raiding else "")]
 	if u is Lair and u.id == world.hold_id:
@@ -850,7 +984,7 @@ func _update_actions() -> void:
 		_action("withdraw", "Take it down  (Del)", "Pull up the sign. Heroes go back to treating the ground like anywhere else.", func(): world.cancel_flag(f); game.selected_flag_id = 0, true)
 		return
 	if f != null and f.active:
-		var g := Hotkeys.name_of(Hotkeys.RAISE)
+		var g := Hotkeys.name_of(Hotkeys.key("raise"))
 		_action("raise50", "+50 gold  (%s)" % g, "Raise the reward. Heroes reconsider bigger bounties.", func(): world.raise_flag(f, 50); _actions_sig = "", world.gold >= 50)
 		_action("raise200", "+200 gold  (Shift+%s)" % g, "Raise the reward a lot.", func(): world.raise_flag(f, 200); _actions_sig = "", world.gold >= 200)
 		_action("withdraw", "Withdraw  (Del)", "Take the flag down. The gold is not refunded: the Captain's word is the company's bond.", func(): world.cancel_flag(f); game.selected_flag_id = 0, true)
@@ -894,11 +1028,11 @@ func _update_actions() -> void:
 	if world.dragon_awake and not world.game_over and ((u is Monster and world.is_boss(u)) or (u is Building and u.type_id == "castle")):
 		_settle_actions()
 	if u != null and u.alive and (u is Building or u is Hero or u is Caravan or u is TaxCollector):
-		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold.%s" % [Defs.FLAG_TYPES["defend"]["default_reward"], _takers_tip("defend", u)],
+		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.flag_key("defend")), "Pay heroes to guard this for 2 days. Default reward %d gold.%s" % [Defs.FLAG_TYPES["defend"]["default_reward"], _takers_tip("defend", u)],
 			func(): game.post_flag("defend", u, u.pos), world.gold >= Defs.FLAG_TYPES["defend"]["default_reward"])
 	var mon := world.monarch()
 	if mon != null and ((u is Building and u.type_id == "castle" and mon.inside) or u == mon):
-		var key := Hotkeys.name_of(Hotkeys.MONARCH)
+		var key := Hotkeys.name_of(Hotkeys.key("monarch"))
 		if mon.inside:
 			var why := "" if mon.hp >= mon.max_hp * 0.5 else "The Captain is still recovering."
 			_action("ride_out", "Ride out  (%s)" % key, "Leave the fort in person. You control the Captain directly, and heroes nearby fight harder and take heart. If the Captain falls, the campaign ends.%s" % ("" if why == "" else "\n\n" + why),
@@ -907,11 +1041,16 @@ func _update_actions() -> void:
 			_action("ride_home", "Ride home  (%s)" % key, "Back to the safety of the fort, where the Captain heals.", func(): world.recall_monarch(); _actions_sig = "", true)
 	if u is Hero and u.alive:
 		var rwhy := world.can_place_flag("rescue", u, u.pos, Defs.FLAG_TYPES["rescue"]["default_reward"])
-		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["rescue"]), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s%s" % [
+		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.flag_key("rescue")), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s%s" % [
 			u.display_name, Defs.FLAG_TYPES["rescue"]["default_reward"], _takers_tip("rescue", u), "" if rwhy == "" else "\n\n" + rwhy],
 			func(): game.post_flag("rescue", u, u.pos), rwhy == "")
+	var book_key := CodexPanel.key_for(u) if u != null and u.alive else ""
+	if book_key != "":
+		var what := String(Defs.HERO_CLASSES[u.type_id]["name"]) if u is Hero else String(Defs.MONSTERS[u.type_id]["name"])
+		_action("codex", "About: %s  (%s)" % [what, Hotkeys.name_of(Hotkeys.key("codex"))], "Open the field book at this page: lore, and what it's strong and weak against.",
+			func(): codex.open(book_key), true)
 	if u != null and u.alive and (u is Monster or u is Lair):
-		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["attack"]), "Pay heroes to kill this. Default reward %d gold.%s" % [Defs.FLAG_TYPES["attack"]["default_reward"], _takers_tip("attack", u)],
+		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.flag_key("attack")), "Pay heroes to kill this. Default reward %d gold.%s" % [Defs.FLAG_TYPES["attack"]["default_reward"], _takers_tip("attack", u)],
 			func(): game.post_flag("attack", u, u.pos), world.gold >= Defs.FLAG_TYPES["attack"]["default_reward"])
 
 ## "Likely takers at the default reward: N", for a bounty's action tooltip.
@@ -1049,7 +1188,7 @@ static func class_blurb(cid: String) -> String:
 func _settle_actions() -> void:
 	var terms := {
 		"pay": ["Pay the debt %dg" % Defs.DEBT_PAY, "Empty %d gold onto the hoard and sign a new contract. Morvaunt goes back to sleep and the campaign ends." % Defs.DEBT_PAY],
-		"hire": ["Hire her %dg" % Defs.DEBT_HIRE, "Princess Elowen tears up the old contract and Morvaunt joins the company for %d gold. The campaign ends." % Defs.DEBT_HIRE],
+		"hire": ["Hire her %dg" % world.hire_cost(), "Princess Elowen tears up the old contract and Morvaunt joins the company for %d gold. The campaign ends." % world.hire_cost()],
 	}
 	for kind: String in ["pay", "hire"]:
 		var why := world.can_settle(kind)
@@ -1152,7 +1291,7 @@ func _update_bounties() -> void:
 		else:
 			b.text = "%s\n%d on it, %d likely" % [f.label(world), f.assigned.size(), f.takers]
 		b.add_theme_font_size_override("font_size", 13)
-		b.add_theme_color_override("font_color", Color(FLAG_COLORS[f.type]).lightened(0.35))
+		b.add_theme_color_override("font_color", Color(Settings.flag_hex(f.type)).lightened(0.35))
 		b.tooltip_text = "Select this bounty and jump to it."
 		b.pressed.connect(func(): game.select_flag(f.id))
 		bounty_list.add_child(b)

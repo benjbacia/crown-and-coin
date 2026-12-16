@@ -223,6 +223,7 @@ static func _unit_data(u: Unit) -> Dictionary:
 	elif u is Caravan: cls = "Caravan"
 	elif u is TaxCollector: cls = "TaxCollector"
 	elif u is Monarch: cls = "Monarch"
+	elif u is Treasure: cls = "Treasure"
 	var metas := {}
 	for m in u.get_meta_list():
 		metas[m] = u.get_meta(m)
@@ -238,6 +239,7 @@ static func _make_unit(ud: Dictionary) -> Unit:
 		"Caravan": u = Caravan.new()
 		"TaxCollector": u = TaxCollector.new()
 		"Monarch": u = Monarch.new()
+		"Treasure": u = Treasure.new()
 		_: return null
 	_apply(u, ud["props"])
 	var metas: Dictionary = ud.get("meta", {})

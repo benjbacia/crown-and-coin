@@ -21,6 +21,13 @@ func _init() -> void:
 		print("\n%d checks, %d failures" % [checks, failures])
 		quit(1 if failures > 0 else 0)
 		return
+	# `-- --only=graves_chests_and_elites` runs one test function (without the test_ prefix).
+	for a in args:
+		if a.begins_with("--only="):
+			call("test_" + a.substr(7))
+			print("\n%d checks, %d failures" % [checks, failures])
+			quit(1 if failures > 0 else 0)
+			return
 	if args.has("--soak-only"):
 		var days := 20
 		var seeds: Array = [1, 2, 3, 4, 5]
@@ -58,6 +65,7 @@ func _init() -> void:
 	test_undercrofts()
 	test_save_and_load()
 	test_save_slots()
+	test_settings()
 	test_gear()
 	test_first_level()
 	test_campaign()
@@ -65,6 +73,9 @@ func _init() -> void:
 	test_fort_ranks_and_upgrades()
 	test_guild_skills()
 	test_captains_orders()
+	test_graves_chests_and_elites()
+	test_side_missions()
+	test_field_book()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 30)
 		test_campaign_soak([1, 2, 3, 4, 5], 50)
@@ -91,6 +102,17 @@ func place_near_castle(w: World, type: String) -> Building:
 		if w.can_place_building(type, t) == "":
 			return w.place_building(type, t)
 	return null
+
+## Recruits from a guild, or from a finished twin of it placed near the fort once the guild is full.
+func recruit_more(w: World, g: Building, cls := "") -> Hero:
+	if w.can_recruit(g, cls) == "This guild is full.":
+		var c := w.castle().pos
+		for i in 500:
+			var t := Vector2i(c + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(3.5, 9.0))
+			if w.can_place_building(g.type_id, t) == "":
+				g = w.add_building(g.type_id, t, true)
+				break
+	return w.recruit(g, cls)
 
 func test_world_setup() -> void:
 	print("world setup")
@@ -120,11 +142,11 @@ func test_build_and_recruit() -> void:
 	check(h != null and h.type_id == "fighter" and h.weapon == "axe", "recruits an axe-wielding fighter")
 	check(h.traits.size() >= 2, "hero has traits")
 	check(not (h.has_trait("brave") and h.has_trait("coward")), "no opposed traits")
-	for i in 3:
+	for i in Defs.MAX_HEROES_PER_GUILD - 1:
 		w.gold += 500
 		w.recruit(hall)
 	w.gold += 500
-	check(w.can_recruit(hall) == "This guild is full.", "guild caps at 4 heroes")
+	check(w.can_recruit(hall) == "This guild is full.", "guild caps at %d heroes" % Defs.MAX_HEROES_PER_GUILD)
 	check(w.can_place_building("market", Vector2i(1, 1)) != "", "can't build at the map edge / in fog")
 
 func _has_fx(w: World, kind: String, id: int) -> bool:
@@ -254,10 +276,12 @@ func test_attack_flag_pays_heroes() -> void:
 	var w := new_world(11)
 	var hall := place_near_castle(w, "fighters_guild")
 	w.run_for(9.0)
+	var hall2 := place_near_castle(w, "fighters_guild")
+	w.run_for(9.0)
 	var heroes: Array[Hero] = []
 	for i in 3:
 		w.gold += 300
-		heroes.append(w.recruit(hall))
+		heroes.append(w.recruit(hall if i < 2 else hall2))
 	# Put a lone goblin near town and pin a fat bounty on it.
 	var lair: Lair = w.lairs()[0]
 	var m := w.spawn_monster(lair)
@@ -344,15 +368,14 @@ func test_all_classes() -> void:
 	var w := new_world(8)
 	w.gold = 100000
 	w.fort_rank = Fort.max_rank()   # some guilds wait for the Citadel
-	var guilds := {}
+	var guilds := {}   # one building per class, so a guild's hero cap never gets in the way
 	for cls: String in Defs.HERO_CLASSES:
 		var g: String = Defs.HERO_CLASSES[cls]["guild"]
 		check(Defs.BUILDINGS.has(g) and (Defs.BUILDINGS[g]["recruits"] as Array).has(cls), "%s trains at %s" % [cls, g])
-		if not guilds.has(g):
-			guilds[g] = place_near_castle(w, g)
+		guilds[cls] = place_near_castle(w, g)
 	w.run_for(15.0)
 	for cls: String in Defs.HERO_CLASSES:
-		var g: Building = guilds[Defs.HERO_CLASSES[cls]["guild"]]
+		var g: Building = guilds[cls]
 		var h := w.recruit(g, cls)
 		check(h != null and h.type_id == cls, "recruited a %s" % cls)
 		if h == null:
@@ -490,6 +513,13 @@ func test_trainees_graduate() -> void:
 	var yard := place_near_castle(w, "training_yard")
 	w.run_for(15.0)
 	var p := w.recruit(yard, "pupil")
+	var grad := Hero.new()
+	grad.type_id = "mage"
+	var green := Hero.new()
+	green.type_id = "pupil"
+	HeroAI.gain_xp(w, grad, 10)
+	HeroAI.gain_xp(w, green, 10)
+	check(green.xp == grad.xp * Defs.TRAINEE_XP_MULT, "trainees earn xp %d times as fast (%d vs %d)" % [Defs.TRAINEE_XP_MULT, green.xp, grad.xp])
 	HeroAI.gain_xp(w, p, 10000)
 	check(p.type_id == "mage" and not p.promoted, "a Pupil graduates into a Mage (%s)" % p.class_title())
 
@@ -576,6 +606,35 @@ func test_temperaments() -> void:
 	for x in [by_knight, by_town, big]:
 		x.alive = false
 
+	# Restlessness: town bores everyone in the end, and a bored hero goes for a look outside.
+	for y in World.H:
+		for x in World.W:
+			w.reveal(Vector2(x, y), 1.0)   # nothing left to discover: the frontier is gone
+	fighter.pos = c + Vector2(2, 2)
+	fighter.goal = "patrol"; fighter.restless = 0.0
+	HeroAI._update_restless(w, fighter, Defs.RESTLESS_TIME * 0.5)
+	knight.pos = c; knight.goal = "patrol"; knight.restless = 0.0
+	HeroAI._update_restless(w, knight, Defs.RESTLESS_TIME * 0.5)
+	check(fighter.restless > 0.3 and knight.restless < fighter.restless, "loitering in town makes a hero restless, a warden more slowly")
+	fighter.restless = 1.2; fighter.fatigue = 0.0; fighter.hp = fighter.max_hp; fighter.gold = 0; fighter.goal = "idle"
+	HeroAI.think(w, fighter)
+	check(fighter.goal == "wander" and fighter.goal_pos.distance_to(c) > Defs.HOME_RANGE, "a restless hero heads out of town even with nothing left to explore (%s)" % fighter.goal)
+	fighter.pos = c + Vector2(Defs.HOME_RANGE + 5.0, 0)
+	HeroAI._update_restless(w, fighter, Defs.RESTLESS_COOL)
+	check(fighter.restless < 0.3, "time out of town works the restlessness off")
+	# Fieldwork: a mage walks out to study nature and comes back knowing more.
+	mage.pos = c + Vector2(3, 0); mage.goal = "idle"; mage.restless = 0.6; mage.fatigue = 0.0; mage.gold = 0
+	var site := HeroAI._field_site(w, mage)
+	check(not site.is_empty() and (site["pos"] as Vector2).distance_to(c) >= Defs.HOME_RANGE, "a scholar finds a field site outside town")
+	HeroAI.think(w, mage)
+	check(mage.goal == "study", "a scholar with time on their hands goes on a field trip (%s)" % mage.goal)
+	var xp0 := mage.xp + mage.level * 1000
+	mage.pos = mage.goal_pos
+	for i in int((Defs.FIELDWORK_TIME + 2.0) / World.STEP):
+		HeroAI._do_study(w, mage, World.STEP)
+	check(mage.xp + mage.level * 1000 > xp0 and w.stats.get("fieldwork", 0) == 1 and mage.restless == 0.0, "the experiment teaches them something")
+	check(mage.motive_fed_day == w.day_number(), "fieldwork feeds a scholar's motive")
+
 func test_parties() -> void:
 	print("parties")
 	var w := new_world(21)
@@ -587,7 +646,7 @@ func test_parties() -> void:
 	var a := w.recruit(hall)
 	var b := w.recruit(hall)
 	var c := w.recruit(temple, "cleric")
-	var d := w.recruit(hall)
+	var d := recruit_more(w, hall)
 	a.level = 6
 	a.recompute_stats()
 	# Strangers don't team up; friends who share a drink do.
@@ -675,7 +734,7 @@ func test_parties() -> void:
 	var tav3 := place_near_castle(w3, "tavern")
 	w3.run_for(15.0)
 	check(Party.can_charter(w3, tav3) != "", "no charter with nobody in town")
-	var hs: Array[Hero] = [w3.recruit(hall3), w3.recruit(hall3), w3.recruit(temple3, "cleric"), w3.recruit(temple3, "cleric"), w3.recruit(hall3), w3.recruit(hall3)]
+	var hs: Array[Hero] = [w3.recruit(hall3), w3.recruit(hall3), w3.recruit(temple3, "cleric"), w3.recruit(temple3, "cleric"), recruit_more(w3, hall3), recruit_more(w3, hall3)]
 	for h in hs:
 		h.pos = tav3.pos + Vector2(1, 1)
 	var gold0 := w3.gold
@@ -826,9 +885,16 @@ func test_tax_collectors() -> void:
 	market.built = true
 	var g0 := w.gold
 	w.pay_in(market, 120)
-	check(market.coffer == 120 and w.gold == g0, "money spent at a building waits in its strongbox")
+	var kept := int(round(120 * Defs.TRADE_CROWN_SHARE))
+	check(market.coffer == kept and kept < 120 and w.gold == g0, "the company's share of money spent at a building waits in its strongbox")
 	w.pay_in(w.castle(), 30)
-	check(w.gold == g0 + 30, "money taken at the fort goes straight to the war chest")
+	check(w.gold == g0 + int(round(30 * Defs.TRADE_CROWN_SHARE)), "money taken at the fort goes straight to the war chest")
+	check(int(w.ledger()["in"].get("fort_takings", 0)) == int(round(30 * Defs.TRADE_CROWN_SHARE)), "the ledger records where war chest gold came from")
+	w.spend("bounties", 80)
+	w.refund("bounties", 30)
+	check(int(w.ledger()["out"].get("bounties", 0)) == 50 and w.gold == g0 + int(round(30 * Defs.TRADE_CROWN_SHARE)) - 50, "the ledger records what the war chest was spent on, less refunds")
+	check(is_equal_approx(Defs.village_wealth(0.8), 0.8) and is_equal_approx(Defs.village_wealth(1.0), 1.0)
+		and Defs.village_wealth(3.0) < 3.0 and Defs.village_wealth(3.0) > Defs.village_wealth(2.0), "a rich village pays more tax, but less than coin for coin")
 	var v: Building = w.buildings_of("village")[0]
 	v.visited = true
 	w._new_day()
@@ -847,7 +913,7 @@ func test_tax_collectors() -> void:
 		if market.coffer == 0 and c.inside and c.collected > 0:
 			break
 	check(went_out and market.coffer == 0, "the collector walks over and empties the strongbox")
-	check(c.collected >= 120 and int(w.stats.get("taxes_collected", 0)) >= 120, "and carries the gold home to the war chest")
+	check(c.collected >= kept and int(w.stats.get("taxes_collected", 0)) >= kept, "and carries the gold home to the war chest")
 	# Monsters go for a collector out on the rounds, and take the purse.
 	var lair: Lair = w.lairs().filter(func(l): return l.id != w.hold_id)[0]
 	var m := w.spawn_monster(lair)
@@ -977,6 +1043,44 @@ func test_save_and_load() -> void:
 	SaveGame.delete(path)
 	check(not SaveGame.exists(path), "saves can be deleted")
 
+func test_settings() -> void:
+	print("test_settings")
+	var path := "user://test_settings_headless.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	# An old settings file with only the Sound toggle carries over as mute.
+	var old := ConfigFile.new()
+	old.set_value("audio", "sound", false)
+	old.save(path)
+	Settings.reset_for_tests(path)
+	check(Settings.get_bool("audio/mute") and not Settings.sound_on(), "the old Sound: off becomes Mute")
+	check(Settings.get_float("gameplay/pace") == 1.0 and Settings.get_int("gameplay/autosave_days") == 1, "everything else starts at its default")
+	Settings.set_value("audio/mute", false)
+	Settings.set_value("audio/voice", 0.4)
+	Settings.set_value("gameplay/pace", 1.25)
+	Settings.set_value("accessibility/colorblind", true)
+	Settings.set_value("gameplay/autosave_days", 3)
+	var swapped := Hotkeys.rebind("pause", KEY_P)
+	check(swapped == "" and Hotkeys.key("pause") == KEY_P and Hotkeys.action_for(KEY_SPACE) == "", "Pause can move to P")
+	swapped = Hotkeys.rebind("recruit", KEY_P)
+	check(swapped == "pause" and Hotkeys.key("recruit") == KEY_P and Hotkeys.key("pause") == KEY_R, "taking a used key swaps the two")
+	check(Hotkeys.rebind("help", KEY_ESCAPE) == "" and Hotkeys.key("help") == KEY_F1, "Esc can't be bound")
+	Settings.save()
+	# A new session reads it all back.
+	Settings.reset_for_tests(path)
+	check(Settings.sound_on() and is_equal_approx(Settings.get_float("audio/voice"), 0.4), "volumes persist")
+	check(Settings.get_float("gameplay/pace") == 1.25 and Settings.get_int("gameplay/autosave_days") == 3, "gameplay settings persist")
+	check(Settings.flag_hex("rescue") == "#cc79a7" and Settings.health_color(0.9) != Color("48bb78"), "colour-blind markers persist and change the colours")
+	check(Hotkeys.key("recruit") == KEY_P and Hotkeys.key("pause") == KEY_R, "rebound keys persist")
+	var vb := AudioServer.get_bus_index("Voice")
+	check(vb >= 0 and is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(vb)), 0.4), "the Voice bus takes the voice volume")
+	Settings.reset_section("controls")
+	check(Hotkeys.key("pause") == KEY_SPACE and Hotkeys.changed_bindings().is_empty(), "restoring Controls puts every key back")
+	Settings.set_value("audio/chatter", 0)
+	check(Settings.chatter_chance() == 0.0, "heroes can be told to hush")
+	# Leave the defaults for anything that runs after.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	Settings.reset_for_tests(path)
+
 func test_save_slots() -> void:
 	print("save slots")
 	SaveGame.dir = "user://test_saves/"
@@ -1105,7 +1209,7 @@ func test_gear() -> void:
 	check(w.can_research("muster_rolls") != "", "research is done once")
 	# Saves: old gear numbers become pieces without losing defence.
 	for g in 4:
-		var f := w.recruit(guild)
+		var f := recruit_more(w, guild)
 		SaveGame.convert_gear(f, g)
 		f.recompute_stats()
 		var expect := {0: {"body": "iron_garb", "head": "iron_helm"}, 1: {"body": "steel_garb", "head": "iron_helm"},
@@ -1168,7 +1272,7 @@ func test_gear() -> void:
 	w.wagon.clear()
 	w.wagon_sell(fi)
 	check(w.wagon.size() == 1 and w.wagon[0]["item"] == "silver_hood", "the Fighter lists the Hood")
-	var mage := w.recruit(tower)
+	var mage := recruit_more(w, tower)
 	mage.level = 5
 	mage.gold = 1000
 	var wp := w.wagon_pick(mage)
@@ -1189,7 +1293,7 @@ func test_gear() -> void:
 	var listed: Array = w.wagon.map(func(l): return l["item"])
 	check(listed.has("hearthward_aegis") and listed.all(func(it): return int(w.wagon[listed.find(it)]["seller_id"]) == -1), "legendary pieces always reach the Wagon as an estate sale (%s)" % str(listed))
 	# Legendary gear: Oathplate gives 10% HP, and only one is out at a time.
-	var lk := w.recruit(barracks)
+	var lk := recruit_more(w, barracks)
 	lk.level = 8
 	lk.recompute_stats()
 	var hp0 := lk.max_hp
@@ -1202,10 +1306,10 @@ func test_gear() -> void:
 	check(not seen_oath, "a second Oathplate never drops while the first is out")
 	check(w.legendary_gear_out().has("hearthward_aegis"), "a piece listed at the Wagon counts as out")
 	# The Hearthward Aegis: no critical hits.
-	var aeg := w.recruit(barracks2)
+	var aeg := recruit_more(w, barracks2)
 	aeg.gear_slots["extra"] = "hearthward_aegis"
 	aeg.recompute_stats()
-	var foe := w.recruit(guild2)
+	var foe := recruit_more(w, guild2)
 	foe.crit = 100.0
 	foe.acc = 500.0
 	var crits := 0
@@ -1316,7 +1420,7 @@ func test_first_level() -> void:
 	w.run_for(9.0)
 	var party: Array[Hero] = []
 	for i in 3:
-		party.append(w.recruit(hall))
+		party.append(recruit_more(w, hall))
 	lord = w.boss()
 	f = w.place_flag("attack", lord, Vector2.ZERO, 3000)
 	check(HeroAI._score_flag(w, party[0], f)["score"] < 0.0, "a level 1 hero won't take the warlord's bounty")
@@ -1364,6 +1468,9 @@ func test_soak(seeds: Array, days: int) -> void:
 					var tid: String = h.class_data().get("temperament", "")
 					var hb: Dictionary = habits.get(tid, {})
 					hb[h.goal] = hb.get(h.goal, 0) + 1
+					hb["_n"] = hb.get("_n", 0) + 1
+					if w.castle() != null and h.pos.distance_to(w.castle().pos) > Defs.HOME_RANGE:
+						hb["_out"] = hb.get("_out", 0) + 1
 					habits[tid] = hb
 					var key: int = h.id
 					var last: Vector2 = stuck.get(key, Vector2(-1, -1))
@@ -1391,6 +1498,7 @@ func test_soak(seeds: Array, days: int) -> void:
 			s.get("warbands", 0), w.castle().hp if w.castle() != null else 0, w.castle().max_hp if w.castle() != null else 0, s["buildings_lost"],
 			("lv %d" % w.hold().level) if w.hold() != null else "razed",
 			("%d/%d hp, lv %d" % [lord.hp, lord.max_hp, lord.level]) if lord != null else "slain"])
+		print("    field trips %d" % s.get("fieldwork", 0))
 		print("    rescues %d, training sessions %d, best support %s, fallen %d, motives fed %d" % [s.get("rescues", 0), s.get("training", 0), Defs.SUPPORT_LETTERS[best_bond] if best_bond > 0 else "none", w.fallen.size(), s.get("motives_fed", 0)])
 		var kits := {"iron": 0, "steel": 0, "silver": 0, "legendary": 0}
 		var levels := []
@@ -1426,6 +1534,15 @@ func test_soak(seeds: Array, days: int) -> void:
 		print("    taxes: collected %dg of %dg paid in, uncollected %dg, collectors %d (lost %d), purses stolen %dg (recovered %dg), coffers razed %dg; undercrofts opened %d, open now %d, town size %d" % [
 			s.get("taxes_collected", 0), s.get("coffers_in", 0), w.uncollected(), w.collectors().size(), s.get("collectors_lost", 0),
 			s.get("purses_stolen", 0), s.get("purses_recovered", 0), s.get("coffers_lost", 0), s.get("undercrofts", 0), w.undercrofts().size(), w.town_size()])
+		print("    treasure: chests opened %d of %d rumoured+%d (%dg, traps sprung %d), graves dug %d, robbed %d (%dg, grudges %d), barrows woken %d; elites %d, slain %d, alive %d" % [
+			s.get("chests_opened", 0), s.get("chests_rumoured", 0), Defs.START_CHESTS, s.get("chest_gold", 0), s.get("traps_sprung", 0),
+			s.get("graves", 0), s.get("graves_robbed", 0), s.get("grave_gold", 0), s.get("grave_grudges", 0), s.get("barrows_woken", 0),
+			s.get("elites", 0), s.get("elites_slain", 0), w.elites().size()])
+		check(int(s.get("chests_opened", 0)) > 0, "heroes opened treasure chests (seed %d)" % seed)
+		check(w.unopened("chest").size() <= Defs.CHEST_MAX, "chests stay under the cap (seed %d)" % seed)
+		check(w.elites().size() <= Defs.ELITE_MAX, "elites stay rare (seed %d)" % seed)
+		print("    ledger: in %s, out %s; heroes hold %dg" % [str(w.ledger()["in"]), str(w.ledger()["out"]),
+			w.heroes().reduce(func(acc, h): return acc + h.gold, 0)])
 		check(int(s.get("taxes_collected", 0)) > 0, "tax collectors brought gold home (seed %d)" % seed)
 		check(w.heroes().all(func(h): return h.growth_grades.size() == 4), "every hero has growth grades (seed %d)" % seed)
 		check(not w.game_over or w.victory, "the castle stands (seed %d: %s)" % [seed, w.game_over_reason])
@@ -1441,18 +1558,16 @@ func test_soak(seeds: Array, days: int) -> void:
 			for e in w.log_entries.slice(0, 14):
 				print("    Day %d. %s" % [e["day"], e["text"]])
 	print("  first level won in %d of %d seeds within %d days" % [wins, seeds.size(), days])
-	print("  habits by temperament (share of time; motives fed shown per seed above):")
+	print("  habits by temperament (share of time, and time spent beyond HOME_RANGE of the castle):")
 	for tid: String in habits:
 		var hb: Dictionary = habits[tid]
-		var total := 0
-		for g in hb:
-			total += hb[g]
-		var goals: Array = hb.keys()
+		var total: int = hb["_n"]
+		var goals: Array = hb.keys().filter(func(g): return not String(g).begins_with("_"))
 		goals.sort_custom(func(a, b): return hb[a] > hb[b])
 		var parts: Array[String] = []
 		for g in goals.slice(0, 6):
 			parts.append("%s %d%%" % [g, roundi(100.0 * hb[g] / total)])
-		print("    %s: %s" % [tid, ", ".join(parts)])
+		print("    %s: out of town %d%%; %s" % [tid, roundi(100.0 * hb.get("_out", 0) / total), ", ".join(parts)])
 	if days >= 30 and seeds.size() >= 3:
 		check(wins * 2 > seeds.size(), "the scripted player usually wins the first level within %d days (%d of %d)" % [days, wins, seeds.size()])
 
@@ -2028,6 +2143,8 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 	print("campaign soak: %d seeds, up to %d days an act" % [seeds.size(), days_per_act])
 	var finished := 0
 	var acts_won := 0
+	var missions_offered := 0
+	var missions_done := 0
 	for seed in seeds:
 		var w := new_world(seed)
 		var bot := Bot.new(w)
@@ -2046,6 +2163,7 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 				seed, w.act, ("WON on day %d" % w.day_number()) if w.victory else ("LOST: " + w.game_over_reason if w.game_over else "still going on day %d" % w.day_number()),
 				w.gold, w.heroes().size(), str(lv), s["hero_deaths"], int(s.get("interest_paid", 0)), int(s.get("poached", 0)), int(s.get("villages_lost", 0)),
 				w.marks_recovered, w.marks_total])
+			print("    ledger: in %s, out %s" % [str(w.ledger()["in"]), str(w.ledger()["out"])])
 			if OS.has_environment("DEBUG_DEATHS"):
 				var by := {}
 				for d in w.fallen:
@@ -2054,6 +2172,17 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 			var skilled := w.heroes().filter(func(h): return not h.skills.is_empty()).size()
 			print("    fort: %s, upgrades %d, heroes with skills %d of %d, skills used %d, orders %d, keep out signs %d" % [
 				Fort.rank_name(w), s.get("upgrades", 0), skilled, w.heroes().size(), s.get("skills_used", 0), s.get("orders", 0), s.get("keep_out_signs", 0)])
+			print("    treasure: chests %d, traps %d, graves robbed %d of %d, barrows woken %d, elites %d (slain %d)" % [
+				s.get("chests_opened", 0), s.get("traps_sprung", 0), s.get("graves_robbed", 0), s.get("graves", 0), s.get("barrows_woken", 0),
+				s.get("elites", 0), s.get("elites_slain", 0)])
+			var by_state := {"done": [], "failed": [], "active": []}
+			for sm: Dictionary in w.missions:
+				(by_state[sm["state"]] as Array).append(sm["key"])
+			missions_offered += w.missions.size()
+			missions_done += (by_state["done"] as Array).size()
+			print("    missions: offered %d, done %s, failed %s, open %s, gold %d" % [
+				w.missions.size(), str(by_state["done"]), str(by_state["failed"]), str(by_state["active"]), int(s.get("mission_gold", 0))])
+			check(int(s.get("mission_gold", 0)) <= 1000, "side missions pay modestly (seed %d, act %d: %d gold)" % [seed, w.act, int(s.get("mission_gold", 0))])
 			check(w.gold >= 0, "gold never negative (seed %d, act %d)" % [seed, w.act])
 			check(not w.game_over or w.victory, "the fort and the Captain stand (seed %d, act %d: %s)" % [seed, w.act, w.game_over_reason])
 			if w.act == 5 and w.dragon_awake:
@@ -2069,5 +2198,687 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 			acts_won += 1
 			print("    campaign finished: %s, %d days in all, %d ms" % [w.ending, int(w.campaign.get("days", 0)) + w.day_number(), Time.get_ticks_msec() - t0])
 	print("  campaign: %d of %d seeds finished, %d acts won" % [finished, seeds.size(), acts_won])
+	print("  side missions: %d offered, %d done" % [missions_offered, missions_done])
+	if seeds.size() >= 3 and days_per_act >= 40:
+		check(missions_offered >= acts_won and missions_done * 4 >= missions_offered, "the scripted Captain is offered side missions and finishes a fair share (%d of %d)" % [missions_done, missions_offered])
 	if seeds.size() >= 3 and days_per_act >= 40:
 		check(finished * 2 > seeds.size(), "the scripted Captain usually finishes the campaign (%d of %d)" % [finished, seeds.size()])
+
+func test_graves_chests_and_elites() -> void:
+	print("graves, treasure chests and elite spawns")
+	for seed in [1, 2, 3, 42]:
+		var w := new_world(seed)
+		var chests := w.unopened("chest")
+		var barrows := w.unopened("barrow")
+		check(chests.size() == Defs.START_CHESTS, "%d chests hidden in the wilds (seed %d, got %d)" % [Defs.START_CHESTS, seed, chests.size()])
+		check(barrows.size() == Defs.START_BARROWS, "%d old barrows (seed %d, got %d)" % [Defs.START_BARROWS, seed, barrows.size()])
+		var c := w.castle().pos
+		check(w.treasures().all(func(t): return t.pos.distance_to(c) >= 14.0 and w.passable(Vector2i(t.pos))), "treasure lies out in the wilds, on open ground (seed %d)" % seed)
+		check(w.treasures().all(func(t): return not w.astar.get_id_path(w.nearest_passable(Vector2i(c)), Vector2i(t.pos)).is_empty()), "every treasure can be reached on foot (seed %d)" % seed)
+		check(chests.all(func(t): return t.level == (1 if t.pos.distance_to(c) < 26.0 else (2 if t.pos.distance_to(c) < 42.0 else 3))), "chests further out are richer (seed %d)" % seed)
+	# Treasure draws on its own numbers: the map is the same as it would be without it.
+	var a := new_world(8)
+	var b := new_world(8)
+	check(a.lairs().map(func(l): return l.pos) == b.lairs().map(func(l): return l.pos) and a.rng.state == b.rng.state, "setting out treasure doesn't shift the rest of the map")
+
+	var w := new_world(11)
+	w.gold = 100000
+	w.fort_rank = 3
+	w.reveal(w.castle().pos, 14.0)
+	var den := place_near_castle(w, "thieves_den")
+	den.built = true
+	var hall := place_near_castle(w, "fighters_guild")
+	hall.built = true
+	var thief := w.recruit(den)
+	var fighter := w.recruit(hall)
+	check(thief.robs_graves() and not fighter.robs_graves(), "only Thieves rob graves")
+
+	# Chests: anyone can open one. A trap hurts a fighter but never kills; a Thief spots it and finds more.
+	var chest: Treasure = w._hide_chest(false)
+	chest.trapped = true
+	chest.gold = 100
+	fighter.hp = fighter.max_hp
+	var g0 := fighter.gold
+	w.open_treasure(fighter, chest)
+	check(fighter.gold - g0 >= 100 and fighter.hp < fighter.max_hp and fighter.hp >= 1.0, "a trapped chest hurts whoever opens it, and pays out")
+	check(not chest.alive and chest.opened, "an opened chest is gone")
+	g0 = thief.gold
+	w.open_treasure(thief, chest)
+	check(thief.gold == g0, "an empty chest pays nobody twice")
+	var chest2: Treasure = w._hide_chest(false)
+	chest2.trapped = true
+	chest2.gold = 100
+	thief.hp = thief.max_hp
+	g0 = thief.gold
+	w.open_treasure(thief, chest2)
+	check(thief.hp == thief.max_hp and thief.gold - g0 >= 100 + int(100 * Defs.THIEF_CHEST_BONUS), "a Thief spots the trap and finds the false bottom")
+	check(int(w.stats.get("chests_opened", 0)) == 2, "chests opened are counted")
+	w._cleanup()
+
+	# Heroes go for chests they know about; a hero won't walk under a Keep Out sign for one.
+	for t in w.treasures():
+		t.alive = false
+	w._cleanup()
+	var near := w._add_treasure("chest", Vector2(w.nearest_passable(Vector2i(w.castle().pos + Vector2(9, 0)))) + Vector2(0.5, 0.5))
+	near.gold = 60
+	w.reveal(near.pos, 3.0)
+	var opt := HeroAI._pick_treasure(w, fighter, 1.0, 1.0, false)
+	check(opt.get("goal", "") == "open" and opt.get("target", 0) == near.id, "a hero considers a chest they know about")
+	check(HeroAI._pick_treasure(w, fighter, 1.0, 1.0, false).get("goal", "") != "rob", "a fighter never thinks about robbing graves")
+
+	# Graves: a fallen hero is buried with their weapon and half their purse.
+	var doomed := w.recruit(hall)
+	doomed.gold = 200
+	doomed.weapon_item = "steel_sword"
+	doomed.weapon_uses = 11
+	doomed.pos = w.castle().pos + Vector2(12, 3)
+	var friend := w.recruit(den)
+	friend.relations[doomed.id] = 60.0
+	w._kill(doomed, null)
+	var graves := w.unopened("grave")
+	check(graves.size() == 1, "a fallen hero gets a grave")
+	var grave: Treasure = graves[0]
+	check(grave.gold == 100 and grave.item == "steel_sword" and grave.buried_name == doomed.full_name(), "buried with their weapon and half their purse")
+	check(grave.pos.distance_to(doomed.pos) < 2.0, "buried where they fell")
+	w.reveal(grave.pos, 3.0)
+	# Fighters walk past graves; the Thief sees an opportunity, unless it's a friend.
+	var fopt := HeroAI._pick_treasure(w, fighter, 1.0, 1.0, false)
+	check(fopt.is_empty() or fopt["target"] != grave.id, "a fighter leaves the grave alone")
+	near.alive = false
+	w._cleanup()
+	thief.relations[doomed.id] = 50.0
+	check(HeroAI._pick_treasure(w, thief, 1.0, 1.0, false).is_empty(), "a Thief won't rob a friend's grave")
+	thief.relations[doomed.id] = 0.0
+	var day_opt := HeroAI._pick_treasure(w, thief, 1.0, 1.0, false)
+	var night_opt := HeroAI._pick_treasure(w, thief, 1.0, 1.0, true)
+	check(day_opt.get("goal", "") == "rob" and day_opt.get("target", 0) == grave.id, "a Thief eyes a stranger's grave")
+	check(float(night_opt.get("score", 0.0)) > float(day_opt.get("score", 0.0)), "and likes it better after dark")
+	# Walk them there and let them dig.
+	thief.pos = grave.pos + Vector2(4, 0)
+	thief.goal = "rob"
+	thief.goal_target = grave.id
+	g0 = thief.gold
+	for i in 200:
+		HeroAI._execute_goal(w, thief, World.STEP)
+		if grave.opened:
+			break
+	check(grave.opened and grave.alive, "the Thief digs it up, and the grave stays as a marker")
+	check(thief.gold - g0 == 100 and (thief.bag.has("steel_sword") or thief.weapon_item == "steel_sword"), "the Thief takes the gold and the weapon")
+	check(friend.relation(thief.id) < 0.0 or friend.relation(thief.id) <= Defs.GRAVE_ROB_GRUDGE + 1.0, "the dead hero's friend holds a grudge (%.0f)" % friend.relation(thief.id))
+	check(w.log_entries.any(func(e): return String(e["text"]).contains(doomed.full_name()) and String(e["text"]).contains(thief.display_name)), "the Chronicle tells on the grave robber")
+	check(HeroAI._pick_treasure(w, thief, 1.0, 1.0, true).is_empty(), "a robbed grave is not robbed twice")
+
+	# Barrows: old gold, and sometimes an old guardian.
+	var woke := 0
+	var paid := 0
+	for i in 40:
+		var bw := w._add_treasure("barrow", grave.pos + Vector2(0.5, 0.5))
+		bw.gold = 80
+		bw.level = 2
+		var before := w.monsters().size()
+		g0 = thief.gold
+		w.open_treasure(thief, bw)
+		paid += thief.gold - g0
+		if w.monsters().size() > before:
+			woke += 1
+		for m in w.monsters():
+			if m.display_name == "Barrow Guardian":
+				m.alive = false
+		w._cleanup()
+	check(paid >= 80 * 40, "barrows pay out (%d gold from 40)" % paid)
+	check(woke > 0 and woke < 40, "some barrows have a guardian (%d of 40)" % woke)
+
+	# Chests turn up over time, up to a limit.
+	for t in w.treasures():
+		t.alive = false
+	w._cleanup()
+	for d in 60:
+		w.time += Defs.DAY_LENGTH
+		w._new_day()
+	var n := w.unopened("chest").size()
+	check(n > 0 and n <= Defs.CHEST_MAX, "word comes of new chests, up to %d (%d)" % [Defs.CHEST_MAX, n])
+
+	# Elites: rare, one per lair, tougher, and they always carry something.
+	var ew := new_world(21)
+	ew.time = Defs.DAY_LENGTH * (Defs.ELITE_FIRST_DAY + 1)
+	var lair: Lair = null
+	for l in ew.lairs():
+		if not l.def_data().get("boss", false) and not l.is_town():
+			lair = l
+			break
+	lair.level = 3
+	var made := 0
+	var tries := 400
+	for i in tries:
+		var m := ew.spawn_monster(lair)
+		if m.elite:
+			made += 1
+		else:
+			m.alive = false
+			ew._cleanup()
+	check(made == 1, "a lair has one elite out at a time (%d)" % made)
+	var elite: Monster = ew.elites()[0]
+	var plain: Dictionary = Defs.MONSTERS[elite.type_id]
+	check(elite.max_hp > float(plain["hp"]) * 2.0 and elite.gold_value > int(plain["gold"]) * 3, "an elite is much tougher and richer than its kin")
+	check(elite.display_name.contains(String(Defs.ELITES.get(elite.type_id, "Champion"))), "an elite has a name and a title (%s)" % elite.display_name)
+	check(ew.log_entries.any(func(e): return String(e["text"]).contains(elite.display_name)), "the Chronicle reports an elite")
+	var hold := ew.hold()
+	var any_hold_elite := false
+	for i in 300:
+		var hm := ew.spawn_monster(hold)
+		any_hold_elite = any_hold_elite or hm.elite
+		hm.alive = false
+	ew._cleanup()
+	check(not any_hold_elite, "the act's stronghold never sends an elite")
+	# Chance per spawn, roughly what Defs says.
+	var ew2 := new_world(22)
+	ew2.time = Defs.DAY_LENGTH * (Defs.ELITE_FIRST_DAY + 1)
+	var l2: Lair = null
+	for l in ew2.lairs():
+		if not l.def_data().get("boss", false) and not l.is_town():
+			l2 = l
+			break
+	var hits := 0
+	for i in 2000:
+		var m := ew2.spawn_monster(l2)
+		if m.elite:
+			hits += 1
+		m.alive = false
+		ew2._cleanup()
+	check(hits > 20 and hits < 120, "elites are rare: %d in 2000 spawns at level 1" % hits)
+	# Nothing before ELITE_FIRST_DAY.
+	var ew3 := new_world(23)
+	var early := false
+	for i in 500:
+		var m := ew3.spawn_monster(ew3.lairs().filter(func(l): return not l.def_data().get("boss", false))[0])
+		early = early or m.elite
+		m.alive = false
+	check(not early, "no elites in the first days")
+	# Slaying one: the hero who did the most gets its loot.
+	ew.gold = 100000
+	var ehall := place_near_castle(ew, "fighters_guild")
+	ehall.built = true
+	var slayer := ew.recruit(ehall)
+	var helper := ew.recruit(ehall)
+	elite.damage_by[slayer.id] = 100.0
+	elite.damage_by[helper.id] = 10.0
+	var items0 := slayer.bag.size() + (1 if slayer.weapon_item != "" else 0)
+	var g1 := slayer.gold + slayer.potions
+	ew._kill(elite, slayer)
+	check(slayer.bag.size() + (1 if slayer.weapon_item != "" else 0) > items0 or slayer.gold + slayer.potions > g1, "the slayer gets the elite's loot")
+	check(int(ew.stats.get("elites_slain", 0)) == 1, "elites slain are counted")
+
+	# Live: a full Den of Thieves, left to themselves, find the barrows and dig them up, without getting stuck.
+	var lw0 := new_world(12)
+	lw0.gold = 100000
+	lw0.fort_rank = 3
+	lw0.reveal(lw0.castle().pos, 14.0)
+	var lden := place_near_castle(lw0, "thieves_den")
+	lden.built = true
+	var thieves: Array[Hero] = []
+	for i in Defs.MAX_HEROES_PER_GUILD:
+		var th := lw0.recruit(lden)
+		check(th != null, "the Thieves' Den signs on Thief %d of %d" % [i + 1, Defs.MAX_HEROES_PER_GUILD])
+		if th != null:
+			thieves.append(th)
+	for t in lw0.treasures():
+		lw0.reveal(t.pos, 4.0)
+	var stuck_for := 0.0
+	var last := {}
+	for i in int(4 * Defs.DAY_LENGTH / World.STEP):
+		lw0.tick(World.STEP)
+		if i % 50 == 0:
+			for th in thieves:
+				if th.alive and th.inside_id == 0 and th.goal in ["open", "rob"] and Vector2(last.get(th.id, Vector2(-9, -9))).distance_to(th.pos) < 0.05:
+					stuck_for += 5.0
+				last[th.id] = th.pos
+	var ls := lw0.stats
+	print("    live thieves: chests %d, barrows/graves robbed %d (%dg), barrows woken %d, stuck %.0fs" % [ls.get("chests_opened", 0), ls.get("graves_robbed", 0), ls.get("grave_gold", 0), ls.get("barrows_woken", 0), stuck_for])
+	check(int(ls.get("graves_robbed", 0)) > 0, "Thieves go grave robbing on their own")
+	check(int(ls.get("chests_opened", 0)) > 0, "and open chests")
+	check(stuck_for < 40.0, "nobody gets stuck on the way to a chest or a grave (%.0fs)" % stuck_for)
+
+	# Save and load keep treasure and elites.
+	var sw := new_world(31)
+	sw.time = Defs.DAY_LENGTH * (Defs.ELITE_FIRST_DAY + 1)
+	var sl: Lair = sw.lairs().filter(func(l): return not l.def_data().get("boss", false))[0]
+	var se := sw.spawn_monster(sl)
+	if not se.elite:
+		sw.make_elite(se)
+	var gr := sw._add_treasure("grave", Vector2(40.5, 40.5))
+	gr.buried_name = "Someone Brave"
+	gr.gold = 77
+	gr.item = "steel_lance"
+	var path := "user://test_treasure.save"
+	check(SaveGame.save(sw, path), "a world with treasure saves")
+	var lw := SaveGame.load_world(path)
+	check(lw != null and lw.treasures().size() == sw.treasures().size(), "treasure survives a save and load")
+	var lg: Treasure = lw.get_unit(gr.id) if lw != null else null
+	check(lg != null and lg.gold == 77 and lg.item == "steel_lance" and lg.buried_name == "Someone Brave", "a grave keeps what's in it")
+	var le: Monster = lw.get_unit(se.id) if lw != null else null
+	check(le != null and le.elite and le.display_name == se.display_name, "an elite stays elite")
+	SaveGame.delete(path)
+
+# ---------------------------------------------------------------- side missions
+
+## Jumps a world to the morning of a day without playing the days between.
+func _to_day(w: World, d: int) -> void:
+	w.time = Defs.DAY_LENGTH * (d - 1) + 1.0
+	w.last_day = d
+
+## Offers a side mission now, whatever the day.
+func _offer(w: World, key: String) -> Dictionary:
+	return Missions.offer(w, Defs.side_mission(key))
+
+func _visit_all(w: World) -> Array:
+	var vs := w.buildings_of("village")
+	for v: Building in vs:
+		v.visited = true
+	return vs
+
+func test_side_missions() -> void:
+	print("side missions")
+	# The definitions: several an act, each one complete and modest.
+	var keys := {}
+	for n in range(1, Defs.ACTS.size() + 1):
+		var list := Defs.side_missions(n)
+		check(list.size() >= 3, "act %d has several side missions (%d)" % [n, list.size()])
+		var kinds := {}
+		for d: Dictionary in list:
+			var k: String = d["key"]
+			check(not keys.has(k), "side mission keys are unique (%s)" % k)
+			keys[k] = true
+			kinds[d["kind"]] = true
+			for field in ["title", "giver", "goal", "how", "offer", "win", "reward"]:
+				check(d.has(field), "%s has its %s" % [k, field])
+			check(int(d.get("days", 0)) == 0 or d.has("lose"), "%s says what happens when time runs out" % k)
+			check(int((d["reward"] as Dictionary).get("gold", 0)) <= 400, "%s pays modestly" % k)
+			check(Missions.reward_text(d) != "", "%s's reward can be put in words" % k)
+			if d.has("monster"):
+				check(Defs.MONSTERS.has(d["monster"]), "%s's monster exists" % k)
+			if d.has("lair"):
+				check(Defs.LAIRS.has(d["lair"]) and not Defs.common_lairs().has(d["lair"]), "%s's lair exists and never turns up at random" % k)
+			if d.has("raid"):
+				check(Defs.MONSTERS.has((d["raid"] as Dictionary)["monster"]), "%s's raiders exist" % k)
+		check(kinds.size() >= 3, "act %d's side missions are different kinds of job (%s)" % [n, str(kinds.keys())])
+	check(Defs.side_mission("no_such_mission").is_empty(), "an unknown side mission is nothing")
+
+	# Offering: nothing on day 1, the first job on its day, one new job a morning, and the map is untouched.
+	var w := new_world(42)
+	var plain := new_world(42)
+	Missions.daily(w)
+	check(w.missions.is_empty(), "no side mission on the first morning")
+	var units0 := w.units.size()
+	_to_day(w, 2)
+	var log0 := w.log_entries.size()
+	Missions.daily(w)
+	check(w.missions.size() == 1 and w.missions[0]["key"] == "hask_stores" and Missions.active(w).size() == 1, "the first side mission is offered on its day")
+	check(w.log_entries.size() == log0 + 1 and String(w.log_entries[-1]["text"]).contains("The Missing Stores"), "the Chronicle announces it (%s)" % w.log_entries[-1]["text"])
+	check(w.fx_events.any(func(e): return e["kind"] == "alert" and String(e["text"]).contains("The Missing Stores")), "and the Captain is told")
+	check(w.units.size() == units0 and w.terrain == plain.terrain, "a job to find something adds nothing to the map")
+	var m: Dictionary = w.missions[0]
+	var site: Vector2 = m["pos"]
+	check(not w.is_explored(Vector2i(site)) and site.distance_to(w.castle().pos) >= 10.0 and w.passable(Vector2i(site)), "the lost wagon is out in the fog (%s)" % site)
+	check(Missions.letter(w, m).contains("Hask") and Missions.letter(w, m).contains("Reward: 150 gold") and not Missions.letter(w, m).contains("{"), "its letter tells the story, the job and the pay")
+	Missions.daily(w)
+	check(w.missions.size() == 1, "a side mission is only offered once")
+	_visit_all(w)
+	_to_day(w, 9)
+	Missions.daily(w)
+	check(w.missions.size() == 2 and w.missions[1]["key"] == "toll_keeper", "one new side mission a morning, in order")
+	Missions.daily(w)
+	Missions.daily(w)
+	check(w.missions.size() == 3 and Missions.active(w).size() == Defs.MISSION_MAX_ACTIVE, "never more than %d open at once" % Defs.MISSION_MAX_ACTIVE)
+
+	# Find: exploring the spot finishes the job and pays.
+	var h := _hero_for(w)
+	h.potions = 0
+	var g0 := w.gold
+	Missions.update(w)
+	check(m["state"] == "active", "an unexplored spot is still a job")
+	check(w.can_place_flag("explore", null, site, 100) == "", "an Explore bounty can go on the marker")
+	w.reveal(site, 2.0)
+	Missions.update(w)
+	check(m["state"] == "done" and w.gold == g0 + 150 and h.potions == 1, "finding the wagon pays 150 gold and a potion each (%d, %d)" % [w.gold - g0, h.potions])
+	check(int(w.stats.get("missions_done", 0)) == 1 and int(w.stats.get("mission_gold", 0)) == 150, "the tally counts it")
+	check(String(w.log_entries[-1]["text"]).contains("stores wagon"), "the Chronicle tells how it ended")
+	check(Missions.letter(w, m).contains("seen to smile"), "a finished job's letter has its ending")
+
+	# Slay: a named monster with guards beside a village; killing it pays, and the village does better.
+	var toll := Missions.find(w, "toll_keeper")
+	var pinch: Monster = w.get_unit(int(toll["target_id"]))
+	var tv: Building = w.get_unit(int(toll["village_id"]))
+	check(pinch != null and pinch.display_name == "Tolliver Pinch, Toll-Keeper" and pinch.marked() and not pinch.elite, "the toll-keeper is a named monster, marked on the map")
+	check(pinch.max_hp > float(Defs.MONSTERS["cutthroat"]["hp"]) * 3.0 and (toll["ids"] as Array).size() == 2, "he is tough and has two friends")
+	check(tv != null and tv.visited and pinch.pos.distance_to(tv.pos) < 10.0 and w.is_explored(Vector2i(pinch.pos)), "he is camped beside a village the company knows (%.1f tiles)" % pinch.pos.distance_to(tv.pos))
+	check(String(toll["village"]) == tv.display_name and Missions.text(w, toll, "goal").contains(tv.display_name), "the job names the village")
+	check(Missions.is_target(w, pinch.id) and Missions.mission_of(w, pinch) == toll, "the game knows whose job he is")
+	check(w.elites().is_empty(), "a mission monster doesn't count as an elite")
+	var post := pinch.pos
+	for i in 600:
+		w._update_monster(pinch, World.STEP)
+	check(pinch.pos.distance_to(post) < 8.0, "he keeps to his post (%.1f tiles)" % pinch.pos.distance_to(post))
+	check(w.can_place_flag("attack", pinch, pinch.pos, 100) == "", "an Attack bounty can go on him")
+	var p0 := tv.prosperity
+	g0 = w.gold
+	slay(w, pinch, h)
+	w._cleanup()
+	Missions.update(w)
+	check(toll["state"] == "done" and w.gold >= g0 + 200 and is_equal_approx(tv.prosperity, p0 + 0.2), "slaying him pays, and the village prospers")
+	check(not Missions.is_target(w, pinch.id), "a finished job has no target")
+
+	# Slay, out of time: he leaves with the takings.
+	var w2 := new_world(43)
+	_visit_all(w2)
+	_to_day(w2, 4)
+	var toll2 := _offer(w2, "toll_keeper")
+	var pinch2: Monster = w2.get_unit(int(toll2["target_id"]))
+	var tv2: Building = w2.get_unit(int(toll2["village_id"]))
+	var guard_ids: Array = toll2["ids"]
+	check(Missions.days_left(w2, toll2) == 7 and Missions.text(w2, toll2, "how").contains("7 days"), "the job says how long there is")
+	_to_day(w2, 10)
+	Missions.update(w2)
+	check(toll2["state"] == "active" and Missions.days_left(w2, toll2) == 1 and Missions.text(w2, toll2, "how").contains("In 1 day he"), "still open on the last day")
+	p0 = tv2.prosperity
+	_to_day(w2, 11)
+	Missions.update(w2)
+	w2._cleanup()
+	check(toll2["state"] == "failed" and w2.get_unit(pinch2.id) == null and guard_ids.all(func(id): return w2.get_unit(id) == null), "out of time, he and his friends are gone")
+	check(is_equal_approx(tv2.prosperity, p0 - 0.2) and int(w2.stats.get("missions_failed", 0)) == 1, "and the village is the poorer for it")
+	check(String(w2.log_entries[-1]["text"]).contains("taken down his gate"), "the Chronicle says so")
+
+	# Raze a new lair: the supply depot on the road to the hold; burning it delays the warband.
+	_to_day(w2, 12)
+	var larder := _offer(w2, "vargas_larder")
+	var depot: Lair = w2.get_unit(int(larder["target_id"]))
+	check(depot != null and depot.type_id == "supply_depot" and depot.display_name == "Raiders' Supply Depot" and depot.spawned.size() == 2, "the depot is on the map with a garrison")
+	var mid := w2.castle().pos.lerp(w2.hold().pos, 0.5)
+	check(depot.pos.distance_to(mid) < 12.0 and w2.is_explored(Vector2i(depot.pos)), "it stands on the road to the hold, in plain sight (%.1f tiles from halfway)" % depot.pos.distance_to(mid))
+	check(w2._reachable(Vector2i(w2.castle().pos), Vector2i(depot.pos)), "heroes can walk to it")
+	var wb0 := w2.next_warband_day
+	var h2 := _hero_for(w2)
+	g0 = w2.gold
+	slay(w2, depot, h2)
+	w2._cleanup()
+	Missions.update(w2)
+	check(larder["state"] == "done" and w2.next_warband_day == maxi(wb0, 12) + 4 and w2.gold >= g0 + 250, "razing it pays and delays the next warband (%d to %d)" % [wb0, w2.next_warband_day])
+	check(String(w2.log_entries[-1]["text"]).contains("4 days late"), "the Chronicle counts the days")
+
+	# Act II. Ysolde's wager is on a lair already on the map; the Lances never poach it early, and take it when time is up.
+	var a2 := act_world(2, 42)
+	check(Missions.offer(a2, Defs.side_mission("ysolde_wager")).is_empty(), "no wager until the company knows of a lair")
+	var known: Lair = null
+	for l: Lair in a2.lairs():
+		if l.id != a2.hold_id and (known == null or l.pos.distance_to(a2.castle().pos) < known.pos.distance_to(a2.castle().pos)):
+			known = l
+	a2.reveal(known.pos, 3.0)
+	_to_day(a2, 2)
+	Missions.daily(a2)
+	var wager := Missions.find(a2, "ysolde_wager")
+	check(not wager.is_empty() and int(wager["target_id"]) == known.id and Missions.text(a2, wager, "offer").contains(known.display_name), "Ysolde bets on the nearest lair the company knows")
+	a2.gold = 5000
+	var af := a2.place_flag("attack", known, Vector2.ZERO, 300)
+	_to_day(a2, 6)
+	a2.rng.seed = 1
+	for i in 40:
+		a2._lances_poach()
+	check(af.active and known.alive, "the Lances leave a wagered lair alone until the wager is up")
+	g0 = a2.gold
+	_to_day(a2, 7)
+	Missions.update(a2)
+	check(wager["state"] == "failed" and not known.alive, "when time is up the Lances clear it")
+	check(not af.active and a2.gold == g0 - 100 + 300, "the Captain pays the 100 gold wager and gets the bounty back (%d)" % (a2.gold - g0))
+	# ...and winning the wager.
+	var a2b := act_world(2, 42)
+	for l: Lair in a2b.lairs():
+		a2b.reveal(l.pos, 3.0)
+	var wager2 := _offer(a2b, "ysolde_wager")
+	var hb := _hero_for(a2b)
+	hb.morale = 50.0
+	g0 = a2b.gold
+	slay(a2b, a2b.get_unit(int(wager2["target_id"])), hb)
+	a2b._cleanup()
+	Missions.update(a2b)
+	check(wager2["state"] == "done" and a2b.gold >= g0 + 250 and hb.morale > 50.0, "beating the Lances to it wins the wager")
+
+	# Escort: a caravan that reaches the village finishes the job. Another village's caravan doesn't.
+	var vs := _visit_all(a2b)
+	_to_day(a2b, 4)
+	var books := _offer(a2b, "ferry_books")
+	var far: Building = a2b.get_unit(int(books["village_id"]))
+	check(vs.all(func(v): return v.pos.distance_to(a2b.castle().pos) <= far.pos.distance_to(a2b.castle().pos) + 0.01), "the ferryman lives at the far end of the river")
+	var other: Building = vs.filter(func(v): return v.id != far.id)[0]
+	a2b.gold = 5000
+	for dest: Building in [other, far]:
+		var ef := a2b.place_flag("escort", dest, Vector2.ZERO, 120)
+		var car: Caravan = a2b.get_unit(ef.caravan_id)
+		car.pos = dest.pos + Vector2(dest.radius + 0.3, 0)
+		car.waiting = 30.0
+		g0 = a2b.gold
+		a2b._update_caravan(car, World.STEP)
+		check(not car.alive, "the caravan arrives")
+		check((books["state"] == "done") == (dest == far), "only a caravan to %s counts" % far.display_name)
+	check(a2b.gold >= g0 + 200, "the ferryman's books pay 200 gold")
+
+	# Defend: raiders march on the village two days later; beat them and it pays.
+	_to_day(a2b, 6)
+	var raid := _offer(a2b, "lances_elsewhere")
+	var rv: Building = a2b.get_unit(int(raid["village_id"]))
+	Missions.update(a2b)
+	check(not raid["raided"] and (raid["ids"] as Array).is_empty(), "the raid takes two days to arrive")
+	check(a2b.can_place_flag("defend", rv, rv.pos, 150) == "", "a Defend bounty can go on the village")
+	_to_day(a2b, 8)
+	a2b.time += 10.0
+	Missions.update(a2b)
+	var raiders: Array = (raid["ids"] as Array).map(func(id): return a2b.get_unit(id))
+	check(raid["raided"] and raiders.size() == 4 and raiders.all(func(r): return r.warband and r.march_id == rv.id and r.type_id == "marsh_raider"), "four raiders march on the village")
+	check(raiders.all(func(r): return r.pos.distance_to(rv.pos) > 8.0 and r.pos.distance_to(rv.pos) < 24.0), "they start a march away")
+	Missions.update(a2b)
+	check(raid["state"] == "active", "the job is open while a raider lives")
+	p0 = rv.prosperity
+	g0 = a2b.gold
+	for r: Monster in raiders:
+		slay(a2b, r, hb)
+	a2b._cleanup()
+	Missions.update(a2b)
+	check(raid["state"] == "done" and a2b.gold >= g0 + 300 and rv.prosperity > p0, "seeing off the raid pays, and the village prospers")
+	# ...and losing the village.
+	var a2c := act_world(2, 44)
+	_visit_all(a2c)
+	var raid2 := _offer(a2c, "lances_elsewhere")
+	var rv2: Building = a2c.get_unit(int(raid2["village_id"]))
+	rv2.hp = 0.0
+	rv2.alive = false
+	Missions.update(a2c)
+	check(raid2["state"] == "failed" and String(a2c.log_entries[-1]["text"]).contains("has burned"), "if the village falls, the job is lost")
+
+	# Act III. Villages found and standing; and the letter that lets Ysolde forgive one lost village.
+	var a3 := act_world(3, 42)
+	_to_day(a3, 2)
+	Missions.daily(a3)
+	var tithe := Missions.find(a3, "outlaws_tithe")
+	check(not tithe.is_empty() and Missions.progress(tithe) == "0 of 4", "Elowen's job counts villages (%s)" % Missions.progress(tithe))
+	var a3v := a3.buildings_of("village")
+	for i in 3:
+		(a3v[i] as Building).visited = true
+	Missions.update(a3)
+	check(tithe["state"] == "active" and Missions.progress(tithe) == "3 of 4", "three villages are not four")
+	(a3v[3] as Building).visited = true
+	g0 = a3.gold
+	Missions.update(a3)
+	check(tithe["state"] == "done" and a3.gold == g0 + 250, "four villages found and standing does it")
+	_to_day(a3, 6)
+	var note := _offer(a3, "letter_for_ysolde")
+	check(not note.is_empty() and not bool(a3.story.get("ysolde_letter", false)), "the letter is a job, not yet a fact")
+	Missions.on_escort(a3, a3.get_unit(int(note["village_id"])))
+	check(note["state"] == "done" and bool(a3.story.get("ysolde_letter", false)), "delivering it is remembered")
+	a3.victory = true
+	a3.game_over = true
+	a3.stats["villages_lost"] = 1
+	var a4 := World.next_act(a3)
+	check(bool(a4.story.get("ysolde", false)) and a4.story_hero("ysolde") != null, "with the letter delivered, Ysolde forgives one lost village")
+	check(a4.log_entries.any(func(e): return String(e["text"]).contains("I can count")), "and says why she came")
+	check(int(a4.campaign.get("missions_done", 0)) == 2 and a4.missions.is_empty(), "the campaign remembers the jobs done, and the new act starts with none")
+	a3.stats["villages_lost"] = 2
+	check(not bool(World.next_act(a3).story.get("ysolde", true)), "two lost villages is more than a letter can mend")
+	a3.stats["villages_lost"] = 1
+	a3.story.erase("ysolde_letter")
+	check(not bool(World.next_act(a3).story.get("ysolde", true)), "without the letter she still wants every village standing")
+	a3.stats["villages_lost"] = 0
+	var a4clean := World.next_act(a3)
+	check(bool(a4clean.story.get("ysolde", false)) and a4clean.log_entries.any(func(e): return String(e["text"]).contains("You kept every village standing")), "a clean record needs no letter")
+	# Out of time with too few villages.
+	var a3b := act_world(3, 42)
+	var tithe2 := _offer(a3b, "outlaws_tithe")
+	_to_day(a3b, 11)
+	Missions.update(a3b)
+	check(tithe2["state"] == "failed", "the tithe job fails if the villages aren't found in time")
+
+	# Act IV. The cull counts kills; the town job counts buildings and delays the interest.
+	_to_day(a4, 2)
+	var cull := _offer(a4, "feral_season")
+	var h4 := _hero_for(a4)
+	var prey: Array = []
+	for i in 20:
+		prey.append(a4.make_monster("wolf", 1, a4.castle().pos + Vector2(12, 0)))
+	for i in 19:
+		slay(a4, prey[i], h4)
+	Missions.update(a4)
+	check(cull["state"] == "active" and Missions.progress(cull) == "19 of 20", "the cull keeps a tally (%s)" % Missions.progress(cull))
+	slay(a4, prey[19], h4)
+	Missions.update(a4)
+	check(cull["state"] == "done", "twenty monsters finishes the cull")
+	_to_day(a4, 3)
+	var coin := _offer(a4, "cold_coin")
+	var want := int(coin["need"])
+	check(want >= 5 and Missions.progress(coin) == "%d of %d" % [a4.town_size(), want], "the town job counts what is built (%s)" % Missions.progress(coin))
+	a4.gold = 20000
+	for t in ["market", "tavern", "temple", "barracks", "archery_range", "guard_tower", "mage_tower", "fencing_hall"]:
+		if a4.town_size() < want - 1:
+			place_near_castle(a4, t).built = true
+	Missions.update(a4)
+	check(coin["state"] == "active" and a4.town_size() == want - 1, "one building short is not enough")
+	var due0 := a4.interest_due_in()
+	var last0 := a4.last_interest_day
+	place_near_castle(a4, "cavalry_stable").built = true
+	Missions.update(a4)
+	check(coin["state"] == "done" and a4.last_interest_day == last0 + 2 and a4.interest_due_in() == due0 + 2, "a big enough town puts the interest off by two days")
+	_to_day(a4, 5)
+	var parole := _offer(a4, "brasks_parole")
+	var camp: Lair = a4.get_unit(int(parole["target_id"]))
+	check(camp != null and camp.type_id == "deserters_camp" and not a4.vault_ids.has(camp.id), "Brask's deserters have a camp, and it's no Cinder Vault")
+	var marks0 := a4.marks_recovered
+	slay(a4, camp, h4)
+	a4._cleanup()
+	Missions.update(a4)
+	check(parole["state"] == "done" and a4.marks_recovered == marks0 and not a4.victory, "razing it finishes the job, and wins no Mark")
+	# A job left to run out leaves its lair standing.
+	var a4b := act_world(4, 42)
+	var parole2 := _offer(a4b, "brasks_parole")
+	var camp2: Lair = a4b.get_unit(int(parole2["target_id"]))
+	_to_day(a4b, 11)
+	Missions.update(a4b)
+	check(parole2["state"] == "failed" and camp2.alive and not Missions.is_target(a4b, camp2.id), "out of time, the camp stays as an ordinary lair")
+
+	# Act V. The charter needs Elowen, and takes 500 gold off hiring the dragon.
+	var a5 := act_world(5, 42)
+	_to_day(a5, 2)
+	Missions.daily(a5)
+	check(Missions.find(a5, "elowens_charter").is_empty(), "no charter without Princess Elowen")
+	a5.add_story_hero({"key": "elowen", "class": "cleric", "name": "Princess Elowen", "level": 5})
+	Missions.daily(a5)
+	var charter := Missions.find(a5, "elowens_charter")
+	check(not charter.is_empty() and a5.hire_cost() == Defs.DEBT_HIRE, "with her, the charter is offered; the price is still full")
+	_visit_all(a5)
+	Missions.update(a5)
+	check(charter["state"] == "done" and a5.hire_cost() == Defs.DEBT_HIRE - Defs.CHARTER_DISCOUNT, "the charter takes %d gold off hiring Morvaunt" % Defs.CHARTER_DISCOUNT)
+	a5._wake_dragon()
+	a5.gold = Defs.DEBT_HIRE - Defs.CHARTER_DISCOUNT
+	check(a5.can_settle("hire") == "" and a5.settle("hire") and a5.gold == 0 and a5.ending == "hire", "and the discount is honoured at the gate")
+	var a5b := act_world(5, 42)
+	_to_day(a5b, 4)
+	var reeve := _offer(a5b, "tithe_reeve")
+	var vane: Monster = a5b.get_unit(int(reeve["target_id"]))
+	check(vane != null and vane.type_id == "cinder_sworn" and vane.display_name.begins_with("Osric Vane") and vane.pos.distance_to(a5b.castle().pos) >= 18.0, "the Tithe-Reeve camps out in the wilds")
+	_to_day(a5b, 6)
+	var account := _offer(a5b, "hasks_account")
+	check(not account.is_empty() and Missions.days_left(a5b, account) == -1, "Hask's chest waits as long as it takes")
+
+	# Saving and loading keeps the jobs, their targets and their marks.
+	var spath := "user://test_missions.save"
+	check(SaveGame.save(a5b, spath), "a campaign with side missions saves")
+	var l5 := SaveGame.load_world(spath)
+	check(l5 != null and l5.missions.size() == 2 and Missions.active(l5).size() == 2, "the jobs load")
+	if l5 != null:
+		var lreeve := Missions.find(l5, "tithe_reeve")
+		var lvane: Monster = l5.get_unit(int(lreeve["target_id"]))
+		check(lvane != null and lvane.marked() and Missions.is_target(l5, lvane.id) and lvane.home == vane.home, "the Tithe-Reeve is still the target, at his post")
+		check((Missions.find(l5, "hasks_account")["pos"] as Vector2) == (account["pos"] as Vector2), "Hask's chest is where it was")
+		slay(l5, lvane, _hero_for(l5))
+		l5._cleanup()
+		Missions.update(l5)
+		check(lreeve["state"] == "done", "a loaded job can still be finished")
+	SaveGame.delete(spath)
+	# A save from before side missions loads with none and picks them up the next morning, one a day.
+	var old := new_world(42)
+	_to_day(old, 9)
+	_visit_all(old)
+	old._new_day()
+	check(old.missions.size() == 1, "a campaign already under way is offered its jobs one morning at a time")
+
+	# A short live run: the scripted Captain takes the jobs on with ordinary bounties.
+	var live := new_world(3)
+	var bot := Bot.new(live)
+	for i in int(12 * Defs.DAY_LENGTH / World.STEP):
+		bot.tick(World.STEP)
+		live.tick(World.STEP)
+		if live.game_over:
+			break
+	var done := live.missions.filter(func(x): return x["state"] == "done").size()
+	print("    live run: day %d, offered %d, done %d, failed %d" % [live.day_number(), live.missions.size(), done, int(live.stats.get("missions_failed", 0))])
+	check(live.missions.size() >= 2 and done >= 1, "twelve days of play offers side missions and finishes one (%d offered, %d done)" % [live.missions.size(), done])
+
+func test_field_book() -> void:
+	print("field book: lore and typing for every class and monster")
+	check(Codex.classes().size() == Defs.HERO_CLASSES.size(), "every hero class has a page (%d of %d)" % [Codex.classes().size(), Defs.HERO_CLASSES.size()])
+	check(Codex.monsters().size() == Defs.MONSTERS.size(), "every monster type has a page (%d of %d)" % [Codex.monsters().size(), Defs.MONSTERS.size()])
+	for cid: String in Defs.HERO_CLASSES:
+		var e := Codex.class_entry(cid)
+		check(String(e["lore"]).length() > 80, "%s has lore" % cid)
+		check(not (e["tags"] as Array).is_empty(), "%s has typing" % cid)
+	for mid: String in Defs.MONSTERS:
+		var e := Codex.monster_entry(mid)
+		check(String(e["lore"]).length() > 80, "%s has lore" % mid)
+		check((e["tags"] as Array).size() >= 1 and e["tags"][0]["name"] == Codex.WEAPON_NAMES[Defs.MONSTERS[mid]["weapon"]], "%s's typing starts with its weapon" % mid)
+	var names := func(e: Dictionary) -> Array: return (e["tags"] as Array).map(func(t): return t["name"])
+	# Typing follows the rules the fights actually use.
+	var lance := Codex.weapon_tag("lance")
+	check(String(lance["good"][0]).contains("swords") and String(lance["bad"][0]).contains("axes"), "lances beat swords and lose to axes")
+	check(String(Codex.weapon_tag("bow")["good"][0]).contains("fliers"), "bows are good against fliers")
+	check(names.call(Codex.class_entry("pegasus_knight")).has("Flier") and names.call(Codex.class_entry("wyvern_rider")).has("Flier"), "fliers are typed as fliers")
+	check(names.call(Codex.class_entry("cavalier")).has("Mounted") and names.call(Codex.class_entry("troubadour")).has("Mounted") and not names.call(Codex.class_entry("knight")).has("Mounted"), "riders are typed as mounted")
+	check(names.call(Codex.class_entry("cleric")).has("Healer") and names.call(Codex.class_entry("dancer")).has("Dancer"), "healers and dancers are typed by role")
+	check(names.call(Codex.class_entry("pirate")).has("Wader") and names.call(Codex.class_entry("brigand")).has("Climber"), "pirates wade and brigands climb")
+	check(names.call(Codex.class_entry("recruit")).has("Trainee") and names.call(Codex.class_entry("myrmidon")).has("Promotion"), "trainees and promotions are listed")
+	check(names.call(Codex.monster_entry("skeleton")).has("Undead") and not names.call(Codex.monster_entry("goblin")).has("Undead"), "only the undead are typed undead")
+	check(names.call(Codex.monster_entry("cinder_sworn")).has("Dark caster"), "dark casters are typed")
+	check(names.call(Codex.monster_entry("warlord")).has("Boss"), "bosses are typed")
+	# The undead tag drives the fights: light still hits a Bone Spearman twice as hard.
+	var w := new_world(5)
+	var at := w.castle().pos + Vector2(6, 0)
+	var bones := w.make_monster("skeleton", 1, at)
+	var gob := w.make_monster("goblin", 1, at + Vector2(1, 0))
+	check(Defs.is_undead("skeleton") and not Defs.is_undead("goblin"), "skeletons are undead and goblins aren't")
+	var temple := place_near_castle(w, "temple")
+	temple.built = true
+	w.gold = 100000
+	var monk := w.recruit(temple, "monk")
+	check(HeroAI._effectiveness(monk, bones) > HeroAI._effectiveness(monk, gob), "a Monk rates light effective against the undead")
+	check(HeroAI._unholy(bones) and not HeroAI._unholy(gob), "the undead count as unholy for Devotion")
+	# Campaign foes stay out of the book until the company meets them.
+	check(Codex.monster_known(w, "goblin") and Codex.monster_known(w, "cellar_rat"), "the wilds' monsters are in the book from the start")
+	check(Codex.monster_known(w, "warlord") and not Codex.monster_known(w, "kharrow_pike") and not Codex.monster_known(w, "dragon"), "later acts' foes are hidden in act 1")
+	w.act = 5
+	check(Codex.monster_known(w, "steward") and not Codex.monster_known(w, "dragon"), "the dragon stays hidden until she wakes")
+	w.dragon_awake = true
+	check(Codex.monster_known(w, "dragon"), "and appears once she does")

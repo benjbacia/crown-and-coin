@@ -1,6 +1,6 @@
 class_name Sfx
 extends Node
-## Sound effects and heroes' spoken lines, played for the World's presentation events
+## Sound effects and heroes' spoken lines (on the Effects and Voice buses; volumes in Settings), played for the World's presentation events
 ## (World.fx_events). Effects come from tools/gen_audio.py, voices from tools/gen_voices.py.
 ## No game rules here: the sim picks each line (VoiceLines) and this only plays its recording.
 ##
@@ -30,10 +30,6 @@ const MIN_GAP := {"swing": 0.07, "hurt": 0.12, "miss": 0.12}
 const POOL := 14
 const MAX_CHIRPS := 2        # heroes talking at once
 const HERO_CHIRP_GAP := 1.5  # one hero doesn't talk over themselves
-const SETTINGS := "user://settings.cfg"
-
-static var enabled := true
-static var _settings_read := false
 
 var game   # main.gd
 var players: Array[AudioStreamPlayer] = []
@@ -45,7 +41,7 @@ func _init(p_game) -> void:
 	game = p_game
 	name = "Sfx"
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_read_settings()
+	Settings.apply_all()
 
 func _ready() -> void:
 	for i in POOL:
@@ -53,24 +49,9 @@ func _ready() -> void:
 		add_child(p)
 		players.append(p)
 
-static func _read_settings() -> void:
-	if _settings_read:
-		return
-	_settings_read = true
-	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS) == OK:
-		enabled = bool(cfg.get_value("audio", "sound", true))
-
-static func set_enabled(on: bool) -> void:
-	enabled = on
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS)
-	cfg.set_value("audio", "sound", on)
-	cfg.save(SETTINGS)
-
 ## Called by the overlay for every presentation event, before the events are cleared.
 func on_event(e: Dictionary) -> void:
-	if not enabled or game.attract:
+	if not Settings.sound_on() or game.attract:
 		return
 	# Events older than a couple of seconds (fast-forwarding, loading) aren't news any more.
 	if game.world.time - float(e.get("time", game.world.time)) > 2.0:
@@ -139,6 +120,10 @@ func _chirp(hero_id: int, hero_name: String, cls: String, e: Dictionary, pos: Ve
 	if line == "":
 		return
 	var dying := String(e["kind"]) == "died"
+	# Settings > Audio > Heroes speak: Often plays every line, Never none.
+	var chance := Settings.chatter_chance()
+	if chance <= 0.0 or (not dying and chance < 1.0 and randf() >= chance):
+		return
 	var now := Time.get_ticks_msec()
 	if now - int(hero_last_chirp.get(hero_id, -100000)) < int(HERO_CHIRP_GAP * 1000.0) and not dying:
 		return
@@ -179,6 +164,7 @@ func _start(path: String, pos: Vector2, db: float, pitch: float, always: bool, c
 	if p == null:
 		return
 	p.stream = stream
+	p.bus = Settings.bus("Voice" if chirp else "Effects")
 	p.volume_db = db + dist
 	p.pitch_scale = clampf(pitch, 0.5, 2.0)
 	if chirp:

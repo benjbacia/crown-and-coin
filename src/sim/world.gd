@@ -52,6 +52,7 @@ var ending: String = ""                  # how the campaign ended: "slay", "pay"
 var story: Dictionary = {}               # campaign flags carried between acts, e.g. {"ysolde": true}
 var campaign: Dictionary = {}            # totals from the acts already won: days and the main stats
 var last_interest_day: int = 1
+var missions: Array = []                 # side missions offered this act (see Missions)
 var briefed: bool = false                # the act's briefing has been read
 var next_warband_day: int = Defs.WARBAND_START_DAY
 var next_collector_time: float = 0.0     # when a fallen collector's replacement can be hired
@@ -99,6 +100,7 @@ func setup(p_seed: int, p_act := 1) -> void:
 		_place_vaults()
 	else:
 		_place_hold()
+	_place_treasures()
 	reveal(castle.pos, 10.0)
 	for i in Defs.COLLECTORS_START:
 		_hire_collector()
@@ -398,6 +400,13 @@ func monsters() -> Array:
 func lairs() -> Array:
 	return units.values().filter(func(u): return u is Lair and u.alive)
 
+func treasures() -> Array:
+	return units.values().filter(func(u): return u is Treasure and u.alive)
+
+## Chests still shut and graves still undisturbed.
+func unopened(type_id := "") -> Array:
+	return treasures().filter(func(t): return not t.opened and (type_id == "" or t.type_id == type_id))
+
 func buildings(only_built := true) -> Array:
 	return units.values().filter(func(u): return u is Building and u.alive and (u.built or not only_built))
 
@@ -559,20 +568,31 @@ func add_lair(type_id: String, tile: Vector2i) -> Lair:
 	return l
 
 func spawn_monster(lair: Lair, type_id := "") -> Monster:
-	if type_id == "":
+	var rolled := type_id == ""
+	if rolled:
 		var ld := lair.def_data()
 		type_id = ld["monster"]
 		if ld.has("big") and lair.level >= int(ld.get("big_from", 1)) and rng.randf() < float(ld.get("big_chance", 0.0)):
 			type_id = ld["big"]
+	var at := Vector2(nearest_passable(Vector2i(lair.pos + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2))))) + Vector2(0.5, 0.5)
+	var m := make_monster(type_id, lair.level, at, lair.id)
+	if not Defs.MONSTERS[type_id].get("boss", false):
+		lair.spawned.append(m.id)   # the warlord doesn't take up a guard's bunk
+	if rolled and _elite_roll(lair):
+		make_elite(m)
+	return m
+
+## A monster of a type and level standing at `at`. lair_id 0 for one with no lair to go home to.
+func make_monster(type_id: String, level: int, at: Vector2, lair_id := 0) -> Monster:
 	var d: Dictionary = Defs.MONSTERS[type_id]
 	var m := Monster.new()
 	m.id = _new_id()
 	m.kind = "monster"
 	m.type_id = type_id
 	m.display_name = d["name"]
-	m.lair_id = lair.id
-	m.level = lair.level
-	var mult := 1.0 + (Defs.BOSS_LEVEL_UP if d.get("boss", false) else 0.15) * (lair.level - 1)
+	m.lair_id = lair_id
+	m.level = level
+	var mult := 1.0 + (Defs.BOSS_LEVEL_UP if d.get("boss", false) else 0.15) * (level - 1)
 	m.max_hp = d["hp"] * mult
 	m.hp = m.max_hp
 	m.atk = d["atk"] * mult
@@ -587,12 +607,45 @@ func spawn_monster(lair: Lair, type_id := "") -> Monster:
 	m.xp_value = int(d["xp"] * mult)
 	m.gold_value = int(d["gold"] * mult)
 	m.radius = 0.35
-	m.pos = Vector2(nearest_passable(Vector2i(lair.pos + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2))))) + Vector2(0.5, 0.5)
+	m.pos = at
 	m.wander_to = m.pos
 	units[m.id] = m
-	if not d.get("boss", false):
-		lair.spawned.append(m.id)   # the warlord doesn't take up a guard's bunk
 	return m
+
+# ---------------------------------------------------------------- elite spawns
+
+func elites() -> Array:
+	return monsters().filter(func(m): return m.elite)
+
+## Does this lair send out one of its best this time? Never from the act's stronghold or from
+## under the town, one per lair at a time, and not in the first few days.
+func _elite_roll(lair: Lair) -> bool:
+	var ld := lair.def_data()
+	if ld.get("boss", false) or ld.get("town", false) or day_number() < Defs.ELITE_FIRST_DAY:
+		return false
+	var mine := elites()
+	if mine.size() >= Defs.ELITE_MAX or mine.any(func(e): return e.lair_id == lair.id):
+		return false
+	return rng.randf() < Defs.ELITE_CHANCE + Defs.ELITE_CHANCE_LEVEL * (lair.level - 1)
+
+## Turns an ordinary spawn into an elite: a name, a title, and a good deal more of everything.
+func make_elite(m: Monster) -> void:
+	m.elite = true
+	m.max_hp *= Defs.ELITE_HP
+	m.hp = m.max_hp
+	m.atk *= Defs.ELITE_ATK
+	m.def += Defs.ELITE_DEF
+	m.acc += Defs.ELITE_ACC
+	m.crit += Defs.ELITE_CRIT
+	m.xp_value = int(m.xp_value * Defs.ELITE_XP)
+	m.gold_value = int(m.gold_value * Defs.ELITE_GOLD)
+	m.radius = 0.45
+	var title: String = Defs.ELITES.get(m.type_id, "%s Champion" % m.display_name)
+	m.display_name = "%s, %s" % [Names.elite_name(rng, m.type_id), title]
+	stats["elites"] = int(stats.get("elites", 0)) + 1
+	var lair := get_unit(m.lair_id)
+	chronicle("elite_sighted", {"elite": m.display_name, "lair": lair.display_name if lair != null else "the wilds"})
+	fx("elite", m, {"name": m.display_name})
 
 ## Returns "" on success or a reason the building can't go there.
 func can_place_building(type_id: String, tile: Vector2i) -> String:
@@ -609,6 +662,9 @@ func can_place_building(type_id: String, tile: Vector2i) -> String:
 				return "Can't build in unexplored land."
 	if not _footprint_free(tile, size, 0):
 		return "Something is in the way."
+	var foot := Rect2(Vector2(tile), Vector2(size, size))
+	if treasures().any(func(t): return foot.has_point(t.pos)):
+		return "Something is in the way."
 	var centre := Vector2(tile) + Vector2(size, size) / 2.0
 	if centre.distance_to(castle().pos) > 15.0:
 		return "Too far from the fort."
@@ -617,7 +673,7 @@ func can_place_building(type_id: String, tile: Vector2i) -> String:
 func place_building(type_id: String, tile: Vector2i) -> Building:
 	if can_place_building(type_id, tile) != "":
 		return null
-	gold -= Defs.BUILDINGS[type_id]["cost"]
+	spend("buildings", Defs.BUILDINGS[type_id]["cost"])
 	return add_building(type_id, tile, false)
 
 func can_recruit(guild: Building, cls := "") -> String:
@@ -639,7 +695,7 @@ func recruit(guild: Building, cls := "") -> Hero:
 		cls = guild.recruit_classes()[0]
 	if can_recruit(guild, cls) != "":
 		return null
-	gold -= Defs.HERO_CLASSES[cls]["cost"]
+	spend("hiring", Defs.HERO_CLASSES[cls]["cost"])
 	var h := Hero.new()
 	h.id = _new_id()
 	h.kind = "hero"
@@ -739,7 +795,7 @@ func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1) -> Re
 		reward = Defs.FLAG_TYPES[type]["default_reward"]
 	if can_place_flag(type, target, at, reward) != "":
 		return null
-	gold -= reward
+	spend("bounties", reward)
 	var f := RewardFlag.new()
 	f.id = _new_id()
 	f.type = type
@@ -777,7 +833,7 @@ func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1) -> Re
 func raise_flag(f: RewardFlag, amount: int) -> bool:
 	if not f.active or gold < amount or not f.is_bounty():
 		return false
-	gold -= amount
+	spend("bounties", amount)
 	f.reward += amount
 	return true
 
@@ -811,7 +867,7 @@ func _pay_flag(f: RewardFlag, raw_weights: Dictionary) -> void:
 			payees[hid] = weights[hid]
 			total += weights[hid]
 	if total <= 0.0:
-		gold += f.reward
+		refund("bounties", f.reward)
 		_close_flag(f)
 		return
 	var names: Array[String] = []
@@ -889,6 +945,7 @@ func tick(dt: float) -> void:
 		fog_timer = 0.5
 		_update_fog()
 		_staff_collectors()
+		Missions.update(self)
 	_cleanup()
 
 func run_for(seconds: float) -> void:
@@ -917,8 +974,8 @@ func _new_day() -> void:
 			b.max_hp += Defs.TOWN_HP_BONUS
 			b.hp += Defs.TOWN_HP_BONUS
 			chronicle("became_town", {"village": b.display_name})
-		pay_in(b, int(Defs.VILLAGE_INCOME * b.prosperity * (tax_rate / 0.25) * float(sd["tax"])))
-	gold += income
+		pay_in(b, int(Defs.VILLAGE_INCOME * Defs.village_wealth(b.prosperity) * (tax_rate / 0.25) * float(sd["tax"])), "taxes")
+	earn("stipend", income)
 	for h in heroes():
 		var hero: Hero = h
 		var tax_pain := maxf(0.0, tax_rate - 0.2) * 15.0
@@ -954,20 +1011,24 @@ func _new_day() -> void:
 	if lairs().filter(func(l): return not l.is_town()).size() < Defs.MIN_LAIRS and day_number() % 3 == 0:
 		_spawn_new_lair()
 	_open_undercroft()
+	if unopened("chest").size() < Defs.CHEST_MAX and rng.randf() < Defs.CHEST_DAILY:
+		_hide_chest(true)
 	_share_items()
 	Party.daily(self)
+	Missions.daily(self)
 	if act_data().get("rule", "") == "lances":
 		_lances_poach()
 	_charge_interest()
 
 ## The Gilded Lances take any Attack bounty that has sat untaken for a few days: they clear the
-## target themselves and keep the reward. Never the act's boss, its stronghold or a warband.
+## target themselves and keep the reward. Never the act's boss, its stronghold, a warband or a
+## side mission's target.
 func _lances_poach() -> void:
 	for f in active_flags():
 		if f.type != "attack" or not f.assigned.is_empty() or day() - f.created_day < Defs.LANCES_POACH_DAYS:
 			continue
 		var t := get_unit(f.target_id)
-		if t == null or not t.alive or t.id == boss_id or t.id == hold_id:
+		if t == null or not t.alive or t.id == boss_id or t.id == hold_id or Missions.is_target(self, t.id):
 			continue
 		if not (t is Lair or (t is Monster and not t.warband)):
 			continue
@@ -1005,7 +1066,7 @@ func _charge_interest() -> void:
 	var taken := int(maxi(0, gold - Defs.INTEREST_FLOOR) * rate)
 	if taken <= 0:
 		return
-	gold -= taken
+	spend("interest", taken)
 	stats["interest_paid"] = int(stats.get("interest_paid", 0)) + taken
 	chronicle("interest", {"gold": taken})
 	fx("alert", castle(), {"text": "%d gold in the war chest has turned to cinders." % taken})
@@ -1069,7 +1130,7 @@ func _send_warband() -> void:
 	h.level = hold_level
 	stats["warbands"] = int(stats.get("warbands", 0)) + 1
 	chronicle("warband", {"lair": h.display_name, "count": n, "target": target.display_name})
-	fx("alert", target, {"text": "A warband of %d marches from %s on %s!" % [n, h.display_name, target.display_name]})
+	fx("alert", target, {"text": "A warband of %d marches from %s on %s!" % [n, h.display_name, target.display_name], "tag": "warband"})
 
 ## Warbands go for the nearest village or building to where they stand; the castle is the last stop.
 func _warband_target(from: Vector2) -> Building:
@@ -1122,7 +1183,7 @@ func move_unit(u: Unit, dest: Vector2, dt: float, arrive_dist := 0.35) -> bool:
 	if u.has_buff("march", time):
 		step *= Defs.MARCH_SPEED
 	if terrain_at(Vector2i(u.pos)) == Defs.TERRAIN_FOREST and not u.is_flying():
-		step *= 0.45 if (u is Hero and u.is_mounted()) else 0.65
+		step *= Defs.FOREST_SLOW_MOUNTED if (u is Hero and u.is_mounted()) else Defs.FOREST_SLOW
 	var next := dest
 	if u.path.size() > 1:
 		next = Vector2(u.path[0]) + Vector2(0.5, 0.5)
@@ -1182,7 +1243,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 	var eff := 1.0
 	if a.weapon == "bow" and target.is_flying():
 		eff = Defs.BOW_VS_FLYING
-	elif a.weapon == "light" and target is Monster and target.type_id == "skeleton":
+	elif a.weapon == "light" and target is Monster and Defs.is_undead(target.type_id):
 		eff = Defs.LIGHT_VS_UNDEAD
 	dmg *= eff
 	var is_crit := false
@@ -1227,7 +1288,7 @@ func _kill(target: Unit, killer: Unit) -> void:
 	elif target is Caravan:
 		var f: RewardFlag = flags.get(target.flag_id)
 		if f != null and f.active:
-			gold += f.reward
+			refund("bounties", f.reward)
 			var v := get_unit(target.dest_id)
 			chronicle("escort_failed", {"village": v.display_name if v else "the village"})
 			_close_flag(f)
@@ -1253,7 +1314,7 @@ func _share_spoils(target: Unit, gold_amount: int, xp_amount: int) -> Array[Hero
 		var w: float = weights[hid] / total
 		var g := int(round(gold_amount * w * (1.0 + h.skill_bonus("gold_pct"))))
 		var crown := int(round(g * tax_rate))
-		gold += crown
+		earn("loot_cut", crown)
 		h.gold += g - crown
 		h.gold_earned += g - crown
 		HeroAI.gain_xp(self, h, int(ceil(xp_amount * (0.5 + 0.5 * w))))
@@ -1265,6 +1326,7 @@ func _share_spoils(target: Unit, gold_amount: int, xp_amount: int) -> Array[Hero
 
 func _on_monster_killed(m: Monster, killer: Unit) -> void:
 	stats["monster_kills"] += 1
+	Missions.on_monster_killed(self, m)
 	if is_boss(m):
 		_on_boss_slain(m, killer)
 	var lair: Lair = units.get(m.lair_id)
@@ -1288,6 +1350,8 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 			var h: Hero = units.get(hid)
 			if h != null and h.alive:
 				h.loyalty = minf(100.0, h.loyalty + Defs.MONARCH_LOYALTY)
+	if m.elite:
+		_on_elite_slain(m, killer, takers)
 	if killer is Hero and rng.randf() < Defs.PROMO_DROP_MONSTER * m.level:
 		give_item(killer, _roll_promo_item(), "dropped by a %s" % m.display_name)
 	if killer is Hero:
@@ -1359,21 +1423,25 @@ func can_settle(kind: String) -> String:
 		"hire":
 			if story_hero("elowen") == null:
 				return "Only Princess Elowen can tear up the old contract, and she isn't with the company."
-			if gold < Defs.DEBT_HIRE:
-				return "Hiring the Hoard-Mother takes %d gold." % Defs.DEBT_HIRE
+			if gold < hire_cost():
+				return "Hiring the Hoard-Mother takes %d gold." % hire_cost()
 		_:
 			return "Unknown terms."
 	return ""
+
+## What hiring Morvaunt costs: less with Elowen's charter in hand (the side mission "Elowen's Charter").
+func hire_cost() -> int:
+	return Defs.DEBT_HIRE - (Defs.CHARTER_DISCOUNT if bool(story.get("charter", false)) else 0)
 
 ## Pays or hires the dragon, ending the campaign. Returns true if it worked.
 func settle(kind: String) -> bool:
 	if can_settle(kind) != "":
 		return false
-	gold -= Defs.DEBT_PAY if kind == "pay" else Defs.DEBT_HIRE
+	spend("debt", Defs.DEBT_PAY if kind == "pay" else hire_cost())
 	var d := boss()
 	for f in active_flags():
 		if f.target_id == d.id:
-			gold += f.reward   # no need for a bounty on someone you've hired
+			refund("bounties", f.reward)   # no need for a bounty on someone you've hired
 			_close_flag(f)
 	chronicle("debt_" + kind, {"boss": d.display_name})
 	if kind == "hire":
@@ -1427,7 +1495,10 @@ func add_story_hero(j: Dictionary) -> Hero:
 	h.think_timer = rng.randf() * 0.5
 	h.set_meta("story", String(j["key"]))
 	units[h.id] = h
-	chronicle("joins_" + String(j["key"]), {"hero": h.display_name})
+	var joined := "joins_" + String(j["key"])
+	if j["key"] == "ysolde" and bool(story.get("ysolde_by_letter", false)):
+		joined += "_letter"   # she came over for the letter, not for a clean record
+	chronicle(joined, {"hero": h.display_name})
 	note(h, "Joined the company in %s." % act_data()["place"])
 	return h
 
@@ -1437,10 +1508,15 @@ static func next_act(prev: World) -> World:
 	var w := World.new()
 	w.story = prev.story.duplicate(true)
 	if prev.act == 3:
-		w.story["ysolde"] = int(prev.stats.get("villages_lost", 0)) == 0
+		# Ysolde joins if every village was kept standing. With the letter delivered (the side
+		# mission "A Letter for Ysolde") she forgives one.
+		var lost := int(prev.stats.get("villages_lost", 0))
+		var letter := bool(prev.story.get("ysolde_letter", false))
+		w.story["ysolde"] = lost == 0 or (letter and lost <= Defs.YSOLDE_LETTER_VILLAGES)
+		w.story["ysolde_by_letter"] = lost > 0 and bool(w.story["ysolde"])
 	var totals := prev.campaign.duplicate()
 	totals["days"] = int(totals.get("days", 0)) + prev.day_number()
-	for k in ["monster_kills", "lairs_cleared", "hero_deaths", "bounties_paid", "recruits"]:
+	for k in ["monster_kills", "lairs_cleared", "hero_deaths", "bounties_paid", "recruits", "missions_done"]:
 		totals[k] = int(totals.get(k, 0)) + int(prev.stats.get(k, 0))
 	w.campaign = totals
 	w.setup(prev.seed_value + 7919 * (prev.act + 1), prev.act + 1)
@@ -1611,6 +1687,7 @@ func _on_hero_killed(h: Hero, killer: Unit) -> void:
 	chronicle("hero_died", {"hero": h.full_name(), "killer": killer.display_name if killer else "misfortune"})
 	fx("died", h, {"name": h.display_name, "type": h.type_id, "line": VoiceLines.pick(h, "die", rng).get("key", "")})
 	_estate_sale(h)
+	_bury(h)
 	_remove_hero_from_flags(h)
 	Party.leave(self, h, "died")
 	for o in heroes():
@@ -1757,7 +1834,8 @@ func _kingdom_targets() -> Array:
 
 func _update_monster(m: Monster, dt: float) -> void:
 	var home := get_unit(m.lair_id)
-	var home_pos: Vector2 = home.pos if home != null else m.wander_to
+	# A monster with no lair keeps to its post if it has one (side-mission bands), else to where it stands.
+	var home_pos: Vector2 = home.pos if home != null else (m.home if m.home.x >= 0.0 else m.wander_to)
 	var lord := is_boss(m)
 	if lord:
 		home_pos = m.home
@@ -1832,7 +1910,7 @@ func _update_caravan(c: Caravan, dt: float) -> void:
 	if f == null or not f.active or dest == null or not dest.alive:
 		c.alive = false
 		if f != null and f.active:
-			gold += f.reward
+			refund("bounties", f.reward)
 			_close_flag(f)
 		return
 	var escorts := f.assigned.filter(func(id): return units.has(id) and units[id].alive and units[id].pos.distance_to(c.pos) < 4.0)
@@ -1848,11 +1926,12 @@ func _update_caravan(c: Caravan, dt: float) -> void:
 		for id in near:
 			weights[id] = 1.0
 			names.append(units[id].display_name)
-		var trade := 100
-		gold += trade
+		var trade := Defs.CARAVAN_TRADE
+		earn("caravans", trade)
 		chronicle("escort_done", {"village": dest.display_name, "heroes": _join(names) if names.size() > 0 else "nobody in particular", "trade": trade})
 		c.alive = false
 		_pay_flag(f, weights)
+		Missions.on_escort(self, dest)
 
 func _update_flags(dt: float) -> void:
 	for f in active_flags():
@@ -1865,7 +1944,7 @@ func _update_flags(dt: float) -> void:
 				_finish_defend(f)
 		elif f.type == "attack" and (t == null or not t.alive):
 			_close_flag(f)
-			gold += f.reward
+			refund("bounties", f.reward)
 		elif f.type == "rescue":
 			_update_rescue(f, t)
 
@@ -1873,14 +1952,43 @@ func _update_flags(dt: float) -> void:
 
 ## Money a building takes in waits in its strongbox for a tax collector. The fort's own takings
 ## (heroes resting there, say) go straight into the war chest.
-func pay_in(b: Unit, amount: int) -> void:
+## `why` names the source for the ledger: "taxes" from villages, "trade" for what heroes spend.
+func pay_in(b: Unit, amount: int, why: String = "trade") -> void:
+	if why == "trade":
+		amount = int(round(amount * Defs.TRADE_CROWN_SHARE))   # the rest pays for the stock, the ale and the staff
 	if amount <= 0:
 		return
 	if b is Building and b.id != castle_id and b.alive:
 		(b as Building).coffer += amount
 		stats["coffers_in"] = int(stats.get("coffers_in", 0)) + amount
+		stats["paid_in:" + why] = int(stats.get("paid_in:" + why, 0)) + amount
 	else:
-		gold += amount
+		earn("fort_takings", amount)
+
+## The war chest's ledger. Every coin in or out of `gold` goes through one of these three, so the
+## soak can say where the money came from and where it went (stats "in:<source>", "out:<sink>").
+func earn(source: String, amount: int) -> void:
+	gold += amount
+	stats["in:" + source] = int(stats.get("in:" + source, 0)) + amount
+
+func spend(sink: String, amount: int) -> void:
+	gold -= amount
+	stats["out:" + sink] = int(stats.get("out:" + sink, 0)) + amount
+
+## Money that comes back unspent (a bounty nobody could claim) is taken off what was spent.
+func refund(sink: String, amount: int) -> void:
+	gold += amount
+	stats["out:" + sink] = int(stats.get("out:" + sink, 0)) - amount
+
+## The ledger as two dictionaries, {"in": {source: gold}, "out": {sink: gold}}.
+func ledger() -> Dictionary:
+	var out := {"in": {}, "out": {}}
+	for k: String in stats:
+		if k.begins_with("in:"):
+			out["in"][k.substr(3)] = int(stats[k])
+		elif k.begins_with("out:"):
+			out["out"][k.substr(4)] = int(stats[k])
+	return out
 
 func collectors() -> Array:
 	return units.values().filter(func(u): return u is TaxCollector and u.alive)
@@ -1927,7 +2035,7 @@ func _staff_collectors() -> void:
 		return
 	if collectors().size() >= collectors_wanted():
 		return
-	gold -= Defs.COLLECTOR_HIRE_COST
+	spend("collectors", Defs.COLLECTOR_HIRE_COST)
 	var c := _hire_collector()
 	chronicle("collector_hired", {"collector": c.display_name})
 
@@ -2029,7 +2137,7 @@ func _after_stop(c: TaxCollector) -> void:
 
 func _bank(c: TaxCollector) -> void:
 	if c.carrying > 0:
-		gold += c.carrying
+		earn("collected", c.carrying)
 		stats["taxes_collected"] = int(stats.get("taxes_collected", 0)) + c.carrying
 		fx("coins", castle(), {"amount": c.carrying})
 	c.collected += c.carrying
@@ -2228,7 +2336,7 @@ func rescue_flag_for(h: Unit) -> RewardFlag:
 
 func _update_rescue(f: RewardFlag, t: Unit) -> void:
 	if t == null or not t.alive:
-		gold += f.reward
+		refund("bounties", f.reward)
 		_close_flag(f)
 		return
 	var h: Hero = t
@@ -2237,11 +2345,11 @@ func _update_rescue(f: RewardFlag, t: Unit) -> void:
 		_finish_rescue(f, h)
 	elif f.presence.is_empty() and home and h.hp_ratio() > 0.6:
 		# Made it back on their own before anyone arrived.
-		gold += f.reward
+		refund("bounties", f.reward)
 		_close_flag(f)
 	elif day() >= f.expires_day:
 		if f.presence.is_empty():
-			gold += f.reward
+			refund("bounties", f.reward)
 			_close_flag(f)
 		else:
 			_finish_rescue(f, h)
@@ -2646,7 +2754,7 @@ func start_research(key: String) -> bool:
 	if can_research(key) != "":
 		return false
 	var d: Dictionary = Defs.RESEARCH[key]
-	gold -= int(d["cost"])
+	spend("research", int(d["cost"]))
 	research_current = key
 	research_left = float(d["days"])
 	return true
@@ -2666,7 +2774,7 @@ func _update_research(dt: float) -> void:
 func buy_armoury(b: Building) -> bool:
 	if can_buy_armoury(b) != "":
 		return false
-	gold -= Defs.ARMOURY_COST
+	spend("upgrades", Defs.ARMOURY_COST)
 	b.armoury = true
 	chronicle("armoury", {"market": b.display_name})
 	return true
@@ -2685,7 +2793,7 @@ func wagon_buy(h: Hero, listing: Dictionary) -> void:
 		_change_relation(h.id, seller.id, 5.0)
 	else:
 		crown = price
-	gold += crown
+	earn("wagon_cut", crown)
 	stats["trades"] = stats.get("trades", 0) + 1
 	var it: String = listing["item"]
 	if item_rarity(it) != "common":
@@ -2717,7 +2825,206 @@ func chronicle(key: String, data: Dictionary) -> void:
 	log_entries.append({"day": day_number(), "text": text})
 	logged.emit(text)
 
+## A Chronicle entry that is already written out, for one-off story text (side missions).
+func chronicle_text(text: String) -> void:
+	log_entries.append({"day": day_number(), "text": text})
+	logged.emit(text)
+
 func _join(names: Array) -> String:
 	if names.size() <= 1:
 		return "".join(names)
 	return ", ".join(names.slice(0, names.size() - 1)) + " and " + names[-1]
+
+# ---------------------------------------------------------------- graves and treasure chests
+
+## Old barrows and hidden chests, scattered through the wilds when the act begins. They draw on
+## their own random numbers, so the rest of the map comes out the same as it would without them.
+func _place_treasures() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([seed_value, act, "treasure"])
+	for i in Defs.START_BARROWS:
+		var spot := _treasure_spot(20.0, 60.0, r)
+		if spot.x >= 0.0:
+			var b := _add_treasure("barrow", spot)
+			var far := spot.distance_to(castle().pos)
+			b.gold = int(r.randi_range(Defs.BARROW_GOLD[0], Defs.BARROW_GOLD[1]) * (1.0 + far / 60.0))
+			b.level = 1 + int(far / 25.0)
+	for i in Defs.START_CHESTS:
+		_hide_chest(false, r)
+
+## A passable, reachable spot in the wilds, clear of lairs, buildings and other treasure.
+## Returns (-1, -1) if nowhere fits.
+func _treasure_spot(min_d: float, max_d: float, r: RandomNumberGenerator) -> Vector2:
+	var c := castle().pos
+	for attempt in 200:
+		var p := c + Vector2.from_angle(r.randf() * TAU) * r.randf_range(min_d, max_d)
+		var t := Vector2i(p)
+		if t.x < 3 or t.y < 3 or t.x > W - 4 or t.y > H - 4 or not passable(t) or building_tiles.has(t):
+			continue
+		var at := Vector2(t) + Vector2(0.5, 0.5)
+		if lairs().any(func(l): return l.pos.distance_to(at) < 5.0) or buildings(false).any(func(b): return b.pos.distance_to(at) < 4.0):
+			continue
+		if treasures().any(func(o): return o.pos.distance_to(at) < 6.0):
+			continue
+		if not _reachable(Vector2i(c), t):
+			continue
+		return at
+	return Vector2(-1, -1)
+
+func _add_treasure(type_id: String, at: Vector2) -> Treasure:
+	var t := Treasure.new()
+	t.id = _new_id()
+	t.kind = "treasure"
+	t.type_id = type_id
+	t.display_name = Defs.TREASURES[type_id]["name"]
+	t.pos = at
+	t.radius = 0.3
+	t.max_hp = 1.0
+	t.hp = 1.0
+	units[t.id] = t
+	return t
+
+## A chest somewhere out in the wilds: richer the further it is from the fort.
+func _hide_chest(rumour: bool, r: RandomNumberGenerator = null) -> Treasure:
+	if r == null:
+		r = rng
+	var spot := _treasure_spot(14.0, 62.0, r)
+	if spot.x < 0.0:
+		return null
+	var t := _add_treasure("chest", spot)
+	var far := spot.distance_to(castle().pos)
+	t.level = 1 if far < 26.0 else (2 if far < 42.0 else 3)
+	t.display_name = ["Treasure Chest", "Iron-bound Chest", "Gilded Chest"][t.level - 1]
+	t.gold = r.randi_range(Defs.CHEST_GOLD[0], Defs.CHEST_GOLD[1]) * t.level
+	t.trapped = r.randf() < Defs.CHEST_TRAP
+	if rumour:
+		stats["chests_rumoured"] = int(stats.get("chests_rumoured", 0)) + 1
+		chronicle("chest_rumour", {"chest": t.display_name.to_lower()})
+	return t
+
+## A fallen hero is buried where they fell, with their weapon and half their purse.
+func _bury(h: Hero) -> void:
+	var at := Vector2(nearest_passable(Vector2i(h.pos))) + Vector2(0.5, 0.5)
+	var g := _add_treasure("grave", at)
+	g.display_name = "Grave of %s" % h.display_name
+	g.buried_id = h.id
+	g.buried_name = h.full_name()
+	g.day = day_number()
+	g.gold = int(h.gold * Defs.GRAVE_GOLD_SHARE)
+	h.gold -= g.gold
+	if h.weapon_item != "":
+		g.item = h.weapon_item
+		g.item_uses = h.weapon_uses
+	stats["graves"] = int(stats.get("graves", 0)) + 1
+
+## A hero reaches a chest or a grave and helps themselves.
+func open_treasure(h: Hero, t: Treasure) -> void:
+	if t.opened or not t.alive or not h.alive:
+		return
+	t.opened = true
+	t.opened_by = h.display_name
+	if t.type_id == "chest":
+		_open_chest(h, t)
+	else:
+		_rob_grave(h, t)
+
+func _open_chest(h: Hero, t: Treasure) -> void:
+	t.alive = false   # carried off, or kicked to pieces
+	var thief := h.robs_graves()
+	var g := t.gold
+	if t.trapped and thief:
+		g += int(t.gold * Defs.THIEF_CHEST_BONUS)
+		h.say(Chronicle.bark("trap_spotted", {}, rng), 2.5)
+	elif t.trapped:
+		h.hp = maxf(1.0, h.hp - h.max_hp * Defs.CHEST_TRAP_HURT)
+		h.last_hit_time = time
+		stats["traps_sprung"] = int(stats.get("traps_sprung", 0)) + 1
+		h.say(Chronicle.bark("trap_sprung", {}, rng), 2.5)
+		fx("hit", h, {"amount": int(h.max_hp * Defs.CHEST_TRAP_HURT), "ally": true})
+	elif thief:
+		g += int(t.gold * Defs.THIEF_CHEST_BONUS)
+	h.gold += g
+	h.gold_earned += g
+	fx("loot", h, {"text": "%d gold" % g, "rarity": "common"})
+	stats["chests_opened"] = int(stats.get("chests_opened", 0)) + 1
+	stats["chest_gold"] = int(stats.get("chest_gold", 0)) + g
+	HeroAI.feel(self, h, "loot")
+	HeroAI.feel(self, h, "discover")
+	var item := ""
+	if rng.randf() < Defs.CHEST_ITEM_CHANCE + Defs.CHEST_ITEM_LEVEL * t.level:
+		item = _roll_loot(Defs.CHEST_LOOT, h)
+	var what := ("%d gold and the %s" % [g, Hero.item_name(item)]) if item != "" else "%d gold" % g
+	chronicle("chest_trapped" if t.trapped and not thief else "chest_opened", {"hero": h.display_name, "chest": t.display_name.to_lower(), "loot": what})
+	if item != "":
+		give_item(h, item, "found in a %s" % t.display_name.to_lower())
+	HeroAI.gain_xp(self, h, 6 * t.level)
+
+func _rob_grave(h: Hero, t: Treasure) -> void:
+	var g := t.gold
+	h.gold += g
+	h.gold_earned += g
+	if g > 0:
+		fx("loot", h, {"text": "%d gold" % g, "rarity": "common"})
+	t.gold = 0
+	stats["graves_robbed"] = int(stats.get("graves_robbed", 0)) + 1
+	stats["grave_gold"] = int(stats.get("grave_gold", 0)) + g
+	HeroAI.feel(self, h, "loot")
+	if t.type_id == "grave":
+		var what := ("%d gold and the %s" % [g, Hero.item_name(t.item)]) if t.item != "" else "%d gold" % g
+		chronicle("grave_robbed", {"hero": h.display_name, "dead": t.buried_name, "loot": what})
+		note(h, "Dug up the grave of %s." % t.buried_name)
+		h.say(Chronicle.bark("grave_rob", {}, rng), 2.5)
+		# The dead hero's friends take it personally.
+		var angry: Array[String] = []
+		for u in heroes():
+			var o: Hero = u
+			if o != h and o.relation(t.buried_id) > Defs.GRAVE_FRIEND:
+				_change_relation(o.id, h.id, Defs.GRAVE_ROB_GRUDGE)
+				angry.append(o.display_name)
+		if not angry.is_empty():
+			stats["grave_grudges"] = int(stats.get("grave_grudges", 0)) + angry.size()
+			chronicle("grave_grudge", {"hero": h.display_name, "friends": _join(angry), "dead": t.buried_name})
+		if t.item != "":
+			give_item(h, t.item, "the grave of %s" % t.buried_name, t.item_uses)
+			t.item = ""
+		return
+	# An old barrow: older gold, maybe something better, and maybe someone still guarding it.
+	var item := ""
+	if rng.randf() < Defs.BARROW_ITEM_CHANCE:
+		item = _roll_loot(Defs.BARROW_LOOT, h)
+	var what := ("%d gold and the %s" % [g, Hero.item_name(item)]) if item != "" else "%d gold" % g
+	chronicle("barrow_robbed", {"hero": h.display_name, "loot": what})
+	note(h, "Dug up an old barrow.")
+	h.say(Chronicle.bark("grave_rob", {}, rng), 2.5)
+	if item != "":
+		give_item(h, item, "an old barrow")
+	HeroAI.gain_xp(self, h, 10 * t.level)
+	if rng.randf() < Defs.BARROW_RESTLESS:
+		var n := 1 if t.level < 3 else 2
+		for i in n:
+			var at := Vector2(nearest_passable(Vector2i(t.pos + Vector2(rng.randf_range(-1.5, 1.5), rng.randf_range(-1.5, 1.5))))) + Vector2(0.5, 0.5)
+			var m := make_monster("skeleton", t.level, at)
+			m.display_name = "Barrow Guardian"
+			m.target_id = h.id
+			m.last_attacker_id = h.id
+			m.last_hit_time = time
+		stats["barrows_woken"] = int(stats.get("barrows_woken", 0)) + 1
+		chronicle("barrow_woke", {"hero": h.display_name})
+
+## An elite always carries something worth having; the hero who did the most to bring it down gets it.
+func _on_elite_slain(m: Monster, killer: Unit, takers: Array[Hero]) -> void:
+	stats["elites_slain"] = int(stats.get("elites_slain", 0)) + 1
+	var best: Hero = null
+	for h in takers:
+		if best == null or float(m.damage_by.get(h.id, 0.0)) > float(m.damage_by.get(best.id, 0.0)):
+			best = h
+	if best == null and killer is Hero:
+		best = killer
+	if best == null:
+		chronicle("elite_slain", {"elite": m.display_name, "hero": "the fort's guard", "loot": "nothing anyone could carry"})
+		return
+	var item := _roll_loot(Defs.ELITE_LOOT, best)
+	chronicle("elite_slain", {"elite": m.display_name, "hero": best.display_name, "loot": ("the " + Hero.item_name(item)) if item != "" else "a heavy purse"})
+	note(best, "Brought down %s." % m.display_name)
+	if item != "":
+		give_item(best, item, "carried by %s" % m.display_name)

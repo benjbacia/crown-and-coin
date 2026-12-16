@@ -7,6 +7,8 @@ var frames := 0
 var failures := 0
 
 func _init() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
+	Settings.reset_for_tests("user://test_settings.cfg")   # never the player's own settings
 	main = load("res://src/view/main.tscn").instantiate()
 	root.add_child(main)
 
@@ -24,7 +26,7 @@ func _process(_d: float) -> bool:
 		var hit: Array = main._pick(sp)
 		_check(hit.size() == 2 and hit[1] == h.id, "clicking a hero selects it (%s)" % [hit])
 		# Sounds: the hire plays, and a hero who is gone still gets a death cry.
-		Sfx.enabled = true
+		Settings.set_value("audio/mute", false)
 		main.focus(h.pos)
 		main._update_camera(0.0)
 		main.sfx.on_event({"kind": "recruited", "id": h.id, "pos": h.pos, "time": w.time})
@@ -83,13 +85,13 @@ func _process(_d: float) -> bool:
 		# Hotkeys.
 		var key := InputEventKey.new()
 		key.pressed = true
-		key.keycode = Hotkeys.BUILD["market"]
+		key.keycode = Hotkeys.build_key("market")
 		main._input(key)
 		_check(main.mode == "build:market", "%s starts placing a Market" % Hotkeys.name_of(key.keycode))
 		key.keycode = KEY_ESCAPE
 		main._input(key)
 		_check(main.mode == "", "Esc cancels placement")
-		key.keycode = Hotkeys.PAUSE
+		key.keycode = Hotkeys.key("pause")
 		main._input(key)
 		_check(main.speed == 0.0, "Space pauses")
 		main.select_unit(hall.id)
@@ -97,15 +99,49 @@ func _process(_d: float) -> bool:
 		var heroes_before := w.heroes().size()
 		w.gold += 1000
 		main.hud.refresh()
-		key.keycode = Hotkeys.RECRUIT
+		key.keycode = Hotkeys.key("recruit")
 		main._input(key)
 		_check(w.heroes().size() == heroes_before + 1, "R recruits at the selected guild")
 		_fort_checks(w, c, h)
 		_touch_checks(w, c, lair)
 		_monarch_checks(w, c)
+		_treasure_checks(w, c)
+		_codex_checks(w, h)
 		print("view checks: %d failures" % failures)
 		quit(1 if failures > 0 else 0)
 	return false
+
+## Chests, graves and elites: they get models, can be clicked, and explain themselves.
+func _treasure_checks(w: World, c: Building) -> void:
+	var at := c.pos + Vector2(-5, 4)
+	var chest := w._add_treasure("chest", Vector2(w.nearest_passable(Vector2i(at))) + Vector2(0.5, 0.5))
+	chest.level = 3
+	var grave := w._add_treasure("grave", Vector2(w.nearest_passable(Vector2i(at + Vector2(2, 0)))) + Vector2(0.5, 0.5))
+	grave.buried_name = "Test Hero"
+	grave.display_name = "Grave of Test"
+	var barrow := w._add_treasure("barrow", Vector2(w.nearest_passable(Vector2i(at + Vector2(-2, 1)))) + Vector2(0.5, 0.5))
+	var l: Lair = w.lairs().filter(func(x): return not x.def_data().get("boss", false))[0]
+	var elite := w.spawn_monster(l)
+	if not elite.elite:
+		w.make_elite(elite)
+	elite.pos = at + Vector2(0, -2)
+	w.reveal(at, 6.0)
+	main.focus(at)
+	main._update_camera(0.0)
+	main._sync_units(0.1)
+	_check(main.unit_nodes.has(chest.id) and main.unit_nodes.has(grave.id) and main.unit_nodes.has(barrow.id), "chests, graves and barrows get models")
+	_check(main.unit_nodes.has(elite.id) and main.unit_nodes[elite.id].scale.x > 1.5, "an elite stands taller than its kin")
+	var sp: Vector2 = main.camera.unproject_position(main.ground_pos(chest.pos) + Vector3(0, 0.4, 0))
+	var hit: Array = main._pick(sp)
+	_check(hit.size() == 2 and hit[1] == chest.id, "clicking a chest selects it (%s)" % [hit])
+	main.select_unit(grave.id)
+	_check(main.hud._selection_text().contains("Test Hero"), "a grave says who lies in it")
+	main.select_unit(elite.id)
+	_check(main.hud._selection_text().contains("Elite"), "an elite's card says so")
+	grave.opened = true
+	grave.opened_by = "Sly"
+	main._sync_units(0.1)
+	_check(main.unit_nodes.has(grave.id) and main.unit_nodes[grave.id].get_meta("look", "") == "opened", "a robbed grave changes its look")
 
 ## Keep Out signs, the Fort tab and Captain's orders, through the same clicks and keys a player uses.
 func _fort_checks(w: World, c: Building, h: Hero) -> void:
@@ -114,7 +150,7 @@ func _fort_checks(w: World, c: Building, h: Hero) -> void:
 	main._update_camera(0.0)
 	var key := InputEventKey.new()
 	key.pressed = true
-	key.keycode = Hotkeys.FLAG["keepout"]
+	key.keycode = Hotkeys.flag_key("keepout")
 	main._input(key)
 	_check(main.mode == "flag:keepout", "%s starts placing a Keep Out sign" % Hotkeys.name_of(key.keycode))
 	var spot := c.pos + Vector2(-6, 5)
@@ -223,6 +259,68 @@ func _monarch_checks(w: World, c: Building) -> void:
 	_check(m.order_pos.distance_to(dest2) < 0.5 and main.selected_id == m.id, "a tap orders the Captain to walk")
 	main.monarch_key()
 	_check(m.returning, "M again sends the Captain home")
+	_side_missions()
+
+## Side missions: the tracker lists an open job, a notice post marks it, and its letter opens and pauses.
+func _side_missions() -> void:
+	var sw: World = main.world
+	_check(not main.hud.mission_panel.visible, "no side mission tracker while there are no jobs")
+	var job := Missions.offer(sw, Defs.side_mission("vargas_larder"))
+	main.hud.refresh()
+	main._sync_missions()
+	main._sync_units(0.1)
+	_check(not job.is_empty() and main.hud.mission_panel.visible and main.hud.mission_list.get_child_count() == 1, "the tracker lists an open side mission")
+	var row: Button = main.hud.mission_list.get_child(0)
+	_check(row.text.contains("Varga's Larder") and row.text.contains("8 days") and row.tooltip_text.contains("250 gold"), "its row has the title, the time left and the reward (%s)" % row.text.replace("\n", " / "))
+	_check(main.mission_nodes.has("vargas_larder"), "a notice post marks the job on the map")
+	_check(Models.lair("supply_depot").get_child_count() > 0 and main.unit_nodes.has(int(job["target_id"])), "the supply depot has a model")
+	main.set_speed(1.0)
+	main.open_mission("vargas_larder")
+	var sp: StoryPanel = main.hud.story_panel
+	_check(sp.visible and sp.title.text == "Varga's Larder" and sp.body.text.contains("Reward: 250 gold") and main.speed == 0.0, "its letter opens and pauses the game")
+	sp.close()
+	_check(not sp.visible and main.speed == 1.0, "closing the letter carries on")
+	var depot: Unit = sw.get_unit(int(job["target_id"]))
+	depot.alive = false
+	Missions.update(sw)
+	main.hud.refresh()
+	main._sync_missions()
+	_check(not main.hud.mission_panel.visible and main.mission_nodes.is_empty(), "a finished job leaves the tracker and the map")
+
+## The field book: a page per class and monster, opened from a hero's card, the K key or the top bar.
+func _codex_checks(w: World, h: Hero) -> void:
+	var book: CodexPanel = main.hud.codex
+	main.set_speed(1.0)
+	main.select_unit(h.id)
+	main.hud._actions_sig = ""
+	main.hud.refresh()
+	_check(main.hud.action_box.get_children().any(func(b): return b.get_meta("action", "") == "codex"), "a hero's card has an About button")
+	_check(main.hud.press_action("codex") and book.visible and book.current == "class:" + h.type_id, "the About button opens the book at the hero's class (%s)" % book.current)
+	_check(main.speed == 0.0 and main.hud.menu_open(), "the book pauses the campaign and takes the keyboard")
+	_check(book.buttons.size() == Defs.HERO_CLASSES.size() + Defs.MONSTERS.size(), "one button per class and monster type")
+	_check((book.buttons["monster:dragon"] as Button).disabled and (book.buttons["monster:dragon"] as Button).text == CodexPanel.LOCKED, "foes the company hasn't met are locked")
+	var wolf: Button = book.buttons["monster:wolf"]
+	_check(wolf.size.y >= CodexPanel.ROW_H, "book buttons are finger-sized (%.0f px)" % wolf.size.y)
+	wolf.pressed.emit()
+	_check(book.current == "monster:wolf" and book.title.text == "Wolf" and book.body.text.contains("Typing") and book.body.text.contains("Fangs"), "pressing a monster's button shows its lore and typing")
+	_check(book.portrait.texture != null, "the page has a portrait")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_ESCAPE
+	main._input(key)
+	_check(not book.visible and main.speed == 1.0, "Esc closes the book and the campaign carries on")
+	main.selected_id = 0
+	key.keycode = Hotkeys.key("codex")
+	main._input(key)
+	_check(book.visible, "%s opens the book" % Hotkeys.name_of(Hotkeys.key("codex")))
+	main._input(key)
+	_check(not book.visible, "and closes it again")
+	book.open("monster:goblin")
+	var tap := InputEventScreenTouch.new()
+	tap.pressed = true
+	tap.position = Vector2(8, 8)
+	(book.get_child(0) as Control).gui_input.emit(tap)
+	_check(not book.visible, "tapping outside the book closes it")
 
 func _finger(i: int, p: Vector2, down: bool) -> void:
 	var e := InputEventScreenTouch.new()

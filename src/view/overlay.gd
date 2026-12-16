@@ -8,6 +8,9 @@ var game  # main.gd
 ## Each is {kind, id, pos:Vector2, age:float, ...} copied from World.fx_events.
 var popups: Array[Dictionary] = []
 const POPUP_LIFE := {"hit": 0.9, "miss": 0.8, "crit": 1.4, "level_up": 3.2, "promoted": 3.5, "heal": 1.2, "loot": 2.6, "broke": 2.0, "dance": 1.4}
+## Which speech boxes to show, when heroes are set to speak less (Settings > Audio):
+## hero id -> [the line, shown?], rolled once per line.
+var heard := {}
 const LOOT_COLORS := {"common": Color("f3e7c9"), "rare": Color("7fc8ff"), "legendary": Color("ffb347"), "promo": Color("e59cff")}
 
 func _init(p_game) -> void:
@@ -21,15 +24,24 @@ func _process(delta: float) -> void:
 		if game.sfx != null:
 			game.sfx.on_event(e)
 		if e["kind"] == "trouble":
-			game.show_toast("%s Select them and post a Rescue bounty (%s)." % [e["text"], Hotkeys.name_of(Hotkeys.FLAG["rescue"])])
+			game.show_toast("%s Select them and post a Rescue bounty (%s)." % [e["text"], Hotkeys.name_of(Hotkeys.flag_key("rescue"))])
 			continue
 		if e["kind"] == "alert":
 			game.show_toast(String(e["text"]))
+			if String(e.get("tag", "")) == "warband":
+				game.add_shake(0.35)
+				if Settings.get_bool("gameplay/pause_warband"):
+					game.auto_pause(String(e["text"]))
 			continue
 		if e["kind"] == "order":
 			var at: Vector2 = e.get("at", e["pos"])
 			game.burst(game.ground_pos(at) + Vector3(0, 0.6, 0), game.BURST_COLORS["order"], 50)
+			game.add_shake(0.45)
 			continue
+		if e["kind"] == "died" and not game.attract:
+			game.add_shake(0.3)
+			if Settings.get_bool("gameplay/pause_hero_died"):
+				game.auto_pause("%s has fallen." % String(e.get("name", "A hero")))
 		var u := w.get_unit(e["id"])
 		if u != null and game.is_visible_unit(u) and e["kind"] in ["hit", "crit", "heal", "level_up", "promoted", "skill"]:
 			game.burst_for(e, u)
@@ -65,6 +77,14 @@ func _draw() -> void:
 			if not u.built:
 				_bar(_screen(u.pos, lift), width, u.build_progress, Color("63b3ed"))
 				continue
+		elif u is Treasure:
+			continue
+		elif u is Monster and u.marked():
+			var ep := _screen(u.pos, 1.9)
+			var elabel: String = u.display_name
+			var esz := font.get_string_size(elabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+			draw_string_outline(font, ep + Vector2(-esz.x / 2, -10), elabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+			draw_string(font, ep + Vector2(-esz.x / 2, -10), elabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ffd23f"))
 		elif u is Lair:
 			lift = 1.4
 			width = 50.0
@@ -80,6 +100,8 @@ func _draw() -> void:
 			_ground_ring(f.tile, Defs.KEEP_OUT_RADIUS, Color(0.95, 0.35, 0.25, 0.75))
 		var sp := _screen(f.tile + Vector2(0.45, -0.45), 1.35)
 		var txt := "Keep Out" if f.type == "keepout" else "%dg" % f.reward
+		if Settings.get_bool("accessibility/colorblind"):
+			_flag_mark(sp + Vector2(-22, -5), f.type)
 		draw_string_outline(font, sp + Vector2(-10, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, 0.85))
 		draw_string(font, sp + Vector2(-10, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("f6e05e"))
 	# The muster point, while a bounty on the warlord is up and the party hasn't gone in yet.
@@ -96,7 +118,7 @@ func _draw() -> void:
 				draw_string(font, at + Vector2(-sz.x / 2, -14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("f6e05e"))
 			break
 	for h in w.heroes():
-		if h.bark_timer > 0.0 and h.inside_id == 0:
+		if h.bark_timer > 0.0 and h.inside_id == 0 and _will_say(h):
 			_speech(_screen(h.pos, 1.3), h, font)
 	_draw_popups(font)
 	# Selected hero: where are they headed?
@@ -110,7 +132,7 @@ func _draw() -> void:
 			target = f.tile
 		elif w.get_unit(sel.goal_target) != null and sel.goal in ["hunt", "rest", "shop", "drink", "flee", "follow"]:
 			target = w.get_unit(sel.goal_target).pos
-		elif sel.goal in ["wander", "patrol"]:
+		elif sel.goal in ["wander", "patrol", "study"]:
 			target = sel.goal_pos
 		if target.x >= 0.0:
 			draw_dashed_line(_screen(sel.pos, 0.05), _screen(target, 0.05), Color(1, 1, 0.5, 0.7), 2.0, 8.0)
@@ -169,10 +191,22 @@ func _hover_tip(w: World, font: Font) -> void:
 				lines = ["%s (Lv %d)" % [u.display_name, u.level], "HP %d/%d" % [u.hp, u.max_hp], "Slay her, or select her to pay or hire. Double-click: Attack bounty"]
 			else:
 				lines = ["%s, %s (Lv %d)" % [u.display_name, w.act_data().get("boss_role", "the Warlord"), u.level], "HP %d/%d" % [u.hp, u.max_hp], "Slay them to win the act. Double-click: Attack bounty"]
+		elif u is Monster and u.has_meta("mission_lead") and not Missions.mission_of(w, u).is_empty():
+			lines = ["%s (Lv %d, %s)" % [u.display_name, u.level, u.weapon], "HP %d/%d" % [u.hp, u.max_hp],
+				"Side mission: %s. Double-click: Attack bounty" % Defs.side_mission(String(u.get_meta("mission")))["title"]]
+		elif u is Monster and u.elite:
+			lines = ["%s (Elite, Lv %d, %s)" % [u.display_name, u.level, u.weapon], "HP %d/%d, always carries loot" % [u.hp, u.max_hp], "Double-click: Attack bounty"]
 		elif u is Monster:
 			lines = ["%s (Lv %d, %s)" % [u.display_name, u.level, u.weapon], "HP %d/%d" % [u.hp, u.max_hp], "Double-click: Attack bounty"]
+		elif u is Treasure and u.type_id == "grave":
+			lines = [u.display_name, "Dug up by %s" % u.opened_by if u.opened else "Fell on day %d. Only a Thief would rob it." % u.day]
+		elif u is Treasure:
+			lines = [u.display_name, ("Dug up by %s" % u.opened_by) if u.opened else ("Any hero may open it." if u.type_id == "chest" else "Thieves will dig it up.")]
 		elif u is Lair and w.vault_ids.has(u.id):
 			lines = ["%s (Lv %d)" % [u.display_name, u.level], "A Sovereign Mark lies inside (%d of %d found)" % [w.marks_recovered, w.marks_total], "Raze it to recover the Mark. Double-click: Attack bounty"]
+		elif u is Lair and Missions.is_target(w, u.id):
+			lines = ["%s (Lv %d)" % [u.display_name, u.level], "%d monsters inside" % u.spawned.size(),
+				"Side mission: %s. Double-click: Attack bounty" % Defs.side_mission(String(u.get_meta("mission")))["title"]]
 		elif u is Lair:
 			lines = ["%s (Lv %d)" % [u.display_name, u.level], "%d monsters inside" % u.spawned.size(), "Double-click: Attack bounty"]
 		elif u is Building:
@@ -198,13 +232,47 @@ func _hover_tip(w: World, font: Font) -> void:
 	for i in lines.size():
 		draw_string(font, r.position + Vector2(8, 20 + i * 18), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.RUBRIC if i == 0 else UITheme.INK)
 
+## A shape for each kind of flag, so colour never has to tell them apart alone.
+func _flag_mark(c: Vector2, type: String) -> void:
+	var col := Settings.flag_color(type)
+	var r := 6.0
+	draw_circle(c, r + 3.0, Color(0, 0, 0, 0.75))
+	match type:
+		"attack":   # a cross
+			draw_line(c + Vector2(-r, -r), c + Vector2(r, r), col, 3.0)
+			draw_line(c + Vector2(-r, r), c + Vector2(r, -r), col, 3.0)
+		"explore":  # a ring
+			draw_arc(c, r - 1.0, 0.0, TAU, 16, col, 2.5)
+		"defend":   # a square
+			draw_rect(Rect2(c - Vector2(r, r) * 0.8, Vector2(r, r) * 1.6), col)
+		"escort":   # a diamond
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)]), col)
+		"rescue":   # a plus
+			draw_rect(Rect2(c + Vector2(-r, -1.5), Vector2(r * 2, 3)), col)
+			draw_rect(Rect2(c + Vector2(-1.5, -r), Vector2(3, r * 2)), col)
+		_:          # Keep Out: a bar
+			draw_rect(Rect2(c + Vector2(-r, -2), Vector2(r * 2, 4)), Color("e0e0e0"))
+
 func _bar(p: Vector2, width: float, ratio: float, col := Color(-1, 0, 0)) -> void:
 	var r := Rect2(p - Vector2(width / 2, 0), Vector2(width, 5))
 	draw_rect(r.grow(1), Color(0, 0, 0, 0.75))
 	var c := col
 	if c.r < 0:
-		c = Color("48bb78") if ratio > 0.5 else (Color("ecc94b") if ratio > 0.25 else Color("f56565"))
+		c = Settings.health_color(ratio)
 	draw_rect(Rect2(r.position, Vector2(width * clampf(ratio, 0, 1), 5)), c)
+
+## Whether this hero's current line gets a speech box, at the chosen chattiness. Rolled once a line.
+func _will_say(h: Hero) -> bool:
+	var chance := Settings.chatter_chance()
+	if chance >= 1.0:
+		return true
+	if chance <= 0.0:
+		return false
+	var seen: Array = heard.get(h.id, [])
+	if seen.is_empty() or String(seen[0]) != h.bark:
+		seen = [h.bark, randf() < chance]
+		heard[h.id] = seen
+	return bool(seen[1])
 
 ## Tactics-RPG style speech box: a framed portrait on the left, name tab, then the line.
 func _speech(p: Vector2, h: Hero, font: Font) -> void:

@@ -63,6 +63,8 @@ func _repaint() -> void:
 				_px(p.x + d.x, p.y + d.y, Color("ffe066"))
 		elif u is Caravan:
 			_px(p.x, p.y, Color("ffffff"))
+		elif u is Treasure and not u.opened:
+			_px(p.x, p.y, Color("ffd23f") if u.type_id == "chest" else Color("c9c3b8"))
 		elif u is TaxCollector and not u.inside:
 			_px(p.x, p.y, Color("f2c14e"))
 	tex.update(img)
@@ -80,6 +82,16 @@ func _draw() -> void:
 		var g: Vector2 = game._mouse_ground(c)
 		pts.append(g * size / Vector2(World.W, World.H))
 	draw_polyline(pts, Color(1, 1, 1, 0.8), 1.0)
+	# Open side missions: a white diamond, seen through the fog. The Captain was told where to look.
+	for m: Dictionary in Missions.active(game.world):
+		var mp: Vector2 = m["pos"]
+		if mp.x < 0.0:
+			continue
+		var c := mp * size / Vector2(World.W, World.H)
+		var d := PackedVector2Array([c + Vector2(0, -5), c + Vector2(5, 0), c + Vector2(0, 5), c + Vector2(-5, 0)])
+		draw_colored_polygon(d, Color("f4ecd8"))
+		d.append(d[0])
+		draw_polyline(d, Color("7a120c"), 1.5)
 	draw_rect(Rect2(Vector2.ZERO, size), UITheme.IRON_EDGE, false, 1.0)
 
 func _gui_input(event: InputEvent) -> void:

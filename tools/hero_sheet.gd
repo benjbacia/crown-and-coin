@@ -27,7 +27,6 @@ func _init() -> void:
 			dusk = true
 		elif a == "--gothic":
 			gothic = true
-			HeroModels.gothic = true
 		elif a.begins_with("--only="):
 			only = a.substr(7)
 	var scene := Node3D.new()
@@ -43,6 +42,7 @@ func _init() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.08
 	env.adjustment_contrast = 1.08
+	HeroModels.gothic = gothic
 	if gothic:
 		env.background_color = Color("3a3630")
 		env.ambient_light_color = Color(0.8, 0.78, 0.76)

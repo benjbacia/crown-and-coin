@@ -38,6 +38,9 @@ var trained_day: int = -1        # one practice session a day
 var rescues: int = 0             # times this hero saved someone
 var trouble_day: int = -1        # last day the crown was told this hero was in trouble
 var motive_fed_day: int = -1     # last day something fed this hero's motive (see HeroAI.feel)
+var restless: float = 0.0        # 0..RESTLESS_MAX: builds while loitering in town, fades outside it
+var studied_at: float = -999.0   # world time of the last field trip
+var study_timer: float = -1.0    # time left on the experiment at hand, or -1 while walking to it
 var fight_target_id: int = 0     # the last thing this hero swung at, so a new foe gets a battle cry
 var battle_cry_time: float = -100.0
 
@@ -83,6 +86,10 @@ func act_mult(act: String, night := false) -> float:
 	var key := "night_acts" if night else "day_acts"
 	m *= float(tm.get(key, {}).get(act, 1.0))
 	return m
+
+## Only a Thief would dig up a grave (see World.open_treasure).
+func robs_graves() -> bool:
+	return String(class_data().get("temperament", "")) == "scoundrel"
 
 func has_trait(t: String) -> bool:
 	return traits.has(t)
@@ -157,9 +164,9 @@ func gifted_stat() -> String:
 func recompute_stats() -> void:
 	var ratio := hp_ratio()
 	var promo: Dictionary = class_data()["promotion"] if promoted else {}
-	var hp_mult := 1.0 + 0.12 * growth("hp") * (level - 1)
+	var hp_mult := 1.0 + Defs.LEVEL_GROWTH * growth("hp") * (level - 1)
 	var atk_g := growth("atk") if base_stat("atk") > 0.0 else 1.0
-	var atk_mult := 1.0 + 0.12 * atk_g * (level - 1)
+	var atk_mult := 1.0 + Defs.LEVEL_GROWTH * atk_g * (level - 1)
 	max_hp = round((base_stat("hp") + promo.get("hp", 0)) * hp_mult * (1.0 + gear_bonus("hp_pct") + skill_bonus("hp_pct")))
 	hp = max_hp * ratio
 	var wd: Dictionary = Defs.WEAPONS.get(weapon_item, {})

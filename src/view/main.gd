@@ -4,7 +4,7 @@ extends Node3D
 ## calls on the World's public API.
 
 const PITCH := -35.0
-const FLAG_COLORS := {"attack": Color("e53e3e"), "explore": Color("3182ce"), "defend": Color("38a169"), "escort": Color("d69e2e"), "rescue": Color("9f7aea"), "keepout": Color("5a5f6b")}
+const EDGE_MARGIN := 8.0   # pixels from the window's edge that scroll the map
 
 var world: World
 var speed := 1.0
@@ -25,6 +25,7 @@ var sun: DirectionalLight3D
 var env: Environment
 var unit_nodes := {}      # unit id -> Node3D
 var flag_nodes := {}      # flag id -> Node3D
+var mission_nodes := {}   # side mission key -> its notice post
 var ring: MeshInstance3D
 var ghost: MeshInstance3D
 var hud: Hud
@@ -54,6 +55,9 @@ var pinch_dist := 0.0
 var pinch_mid := Vector2.ZERO
 var anim_time := 0.0
 const ATTACK_ANIM := 0.8   # seconds a hero's attack move takes at most, from the blow
+var mouse_seen := false      # a real mouse has moved over the window (edge scrolling waits for it)
+var shake := 0.0             # screen shake left, 0..1
+var known_lairs := {}        # lair id -> true: lairs that were already there (auto-pause on new ones)
 
 var bot: Bot = null          # --demo: let the scripted monarch play
 var screenshot_path := ""    # --screenshot=path: save a frame and quit
@@ -64,6 +68,8 @@ var act_saved := false       # the won act has been written to the autosave
 var attract := false         # the title screen's backdrop: the bot plays, no HUD, no input, no saves
 
 func _ready() -> void:
+	Settings.apply_all()
+	add_to_group("settings_listeners")
 	touch_used = OS.has_feature("mobile")
 	var seed := randi() % 100000
 	var args := OS.get_cmdline_user_args()
@@ -111,7 +117,9 @@ func _ready() -> void:
 		if a == "--demo":
 			bot = Bot.new(world)
 		elif a == "--gothic":
-			HeroModels.gothic = true   # preview the prototype gothic hero look
+			HeroModels.gothic = true   # the default; kept so old commands still work
+		elif a == "--classic":
+			HeroModels.gothic = false   # the earlier rounded, ink-outlined heroes
 		elif a == "--ride-out":
 			world.ride_out()
 		elif a.begins_with("--advance="):
@@ -186,12 +194,15 @@ func _ready() -> void:
 		saved_day = world.day_number()
 	if args.has("--close"):
 		cam_size = 9.0
+	for l in world.lairs():
+		known_lairs[l.id] = true
+	_apply_quality()
 	_update_camera(0.0)
 
 func _setup_lighting() -> void:
 	sun = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -30, 0)
-	sun.shadow_enabled = true
+	sun.shadow_enabled = Settings.get_int("display/quality") > 0
 	sun.directional_shadow_max_distance = 120.0
 	add_child(sun)
 	var we := WorldEnvironment.new()
@@ -276,7 +287,7 @@ func is_visible_unit(u: Unit) -> bool:
 		return not u.inside
 	if u is TaxCollector:
 		return not u.inside
-	if u is Monster or u is Lair:
+	if u is Monster or u is Lair or u is Treasure:
 		return world.is_explored(Vector2i(u.pos))
 	return true
 
@@ -284,7 +295,7 @@ func is_visible_unit(u: Unit) -> bool:
 
 func _process(delta: float) -> void:
 	anim_time += delta
-	accum += delta * speed
+	accum += delta * speed * Settings.get_float("gameplay/pace")
 	var steps := 0
 	while accum >= World.STEP and steps < 60:
 		if bot: bot.tick(World.STEP)
@@ -301,12 +312,14 @@ func _process(delta: float) -> void:
 	if attract:
 		cam_yaw_goal += delta * 2.5
 	_autosave()
+	_watch_new_lairs()
 	_touch_hold(delta)
 	_pan_keys(delta)
 	_update_camera(delta)
 	_update_daylight()
 	_sync_units(delta)
 	_sync_flags()
+	_sync_missions()
 	_update_ring()
 	_update_ghost()
 	_update_hover()
@@ -334,7 +347,8 @@ func _autosave() -> void:
 		if SaveGame.exists(auto):
 			SaveGame.delete(auto)
 		return
-	if world.day_number() != saved_day:
+	var every := Settings.get_int("gameplay/autosave_days")
+	if every > 0 and world.day_number() - saved_day >= every:
 		saved_day = world.day_number()
 		SaveGame.save_slot(world, SaveGame.AUTO)
 
@@ -402,13 +416,35 @@ func _pan_keys(delta: float) -> void:
 	if hud.menu_open():
 		return
 	var dir := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): dir.x -= 1
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): dir.x += 1
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): dir.y += 1
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): dir.y -= 1
+	if Input.is_key_pressed(Hotkeys.key("pan_left")) or Input.is_key_pressed(KEY_LEFT): dir.x -= 1
+	if Input.is_key_pressed(Hotkeys.key("pan_right")) or Input.is_key_pressed(KEY_RIGHT): dir.x += 1
+	if Input.is_key_pressed(Hotkeys.key("pan_up")) or Input.is_key_pressed(KEY_UP): dir.y += 1
+	if Input.is_key_pressed(Hotkeys.key("pan_down")) or Input.is_key_pressed(KEY_DOWN): dir.y -= 1
+	var speed_mul := 1.0
+	var edge := _edge_dir()
+	if dir == Vector2.ZERO and edge != Vector2.ZERO:
+		dir = edge
+		speed_mul = Settings.edge_scroll_speed()
 	if dir != Vector2.ZERO:
 		var ax := _cam_axes()
-		cam_target += (ax[0] * dir.x + ax[1] * dir.y) * cam_size * 1.2 * delta
+		cam_target += (ax[0] * dir.x + ax[1] * dir.y) * cam_size * 1.2 * speed_mul * delta
+
+## Which way the mouse pushes the map when it rests at the window's edge (Settings > Gameplay).
+func _edge_dir() -> Vector2:
+	if not mouse_seen or touch_used or dragging or Settings.edge_scroll_speed() <= 0.0:
+		return Vector2.ZERO
+	if not get_window().has_focus():
+		return Vector2.ZERO
+	var rect := get_viewport().get_visible_rect()
+	var mp := get_viewport().get_mouse_position()
+	if not rect.has_point(mp):
+		return Vector2.ZERO
+	var dir := Vector2.ZERO
+	if mp.x <= rect.position.x + EDGE_MARGIN: dir.x -= 1
+	if mp.x >= rect.end.x - EDGE_MARGIN: dir.x += 1
+	if mp.y <= rect.position.y + EDGE_MARGIN: dir.y += 1
+	if mp.y >= rect.end.y - EDGE_MARGIN: dir.y -= 1
+	return dir
 
 func _update_camera(delta: float) -> void:
 	cam_yaw = lerpf(cam_yaw, cam_yaw_goal, minf(1.0, delta * 8.0)) if delta > 0.0 else cam_yaw_goal
@@ -417,6 +453,16 @@ func _update_camera(delta: float) -> void:
 	camera.size = cam_size
 	camera.rotation_degrees = Vector3(PITCH, cam_yaw, 0)
 	camera.position = cam_target + camera.transform.basis.z * 80.0
+	if shake > 0.0:
+		shake = maxf(0.0, shake - delta * 2.5)
+		var amp := shake * shake * cam_size * 0.025
+		camera.position += camera.transform.basis.x * randf_range(-amp, amp) + camera.transform.basis.y * randf_range(-amp, amp)
+
+## A jolt of the camera for something heavy landing (off in Settings > Accessibility).
+func add_shake(amount: float) -> void:
+	if attract or not Settings.get_bool("accessibility/screen_shake"):
+		return
+	shake = clampf(maxf(shake, amount), 0.0, 1.0)
 
 func _update_daylight() -> void:
 	var t := world.time_of_day()
@@ -466,7 +512,7 @@ func burst_for(e: Dictionary, u: Unit) -> void:
 func burst(at: Vector3, col: Color, amount := 18) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
-	p.amount = amount
+	p.amount = _particles(amount)
 	p.lifetime = 0.6
 	p.explosiveness = 0.9
 	p.direction = Vector3.UP
@@ -496,12 +542,16 @@ func _look(u: Unit) -> String:
 		return "%s-%s-%s-%s" % [h.type_id, h.promoted, str(h.gear_slots), h.weapon_item]
 	if u is Building and u.type_id == "village":
 		return World.settlement_tier(u)
+	if u is Treasure:
+		return "opened" if u.opened else "shut"
 	return ""
 
 func _make_node(u: Unit) -> Node3D:
 	var n := _make_model(u)
 	# Ink outlines: thin on people and monsters, a little heavier on buildings.
-	Models.outline(n, 0.026 if (u is Building or u is Lair) else (0.008 if (u is Hero or u is Monarch) else 0.016))
+	# Gothic heroes are shaded and textured instead; a line round every rivet muddies them.
+	if not (HeroModels.gothic and (u is Hero or u is Monarch)):
+		Models.outline(n, 0.026 if (u is Building or u is Lair) else (0.008 if (u is Hero or u is Monarch) else 0.016))
 	return n
 
 func _make_model(u: Unit) -> Node3D:
@@ -511,7 +561,12 @@ func _make_model(u: Unit) -> Node3D:
 	if u is Monarch:
 		return Models.hero("monarch")
 	if u is Monster:
-		return Models.monster(u.type_id)
+		var mm := Models.monster(u.type_id)
+		if u.marked():
+			Models.elite_mark(mm)
+		return mm
+	if u is Treasure:
+		return Models.treasure(u.type_id, u.level, u.opened)
 	if u is Building:
 		return Models.building(u.type_id, u.size, World.settlement_tier(u) if u.type_id == "village" else "")
 	if u is Lair:
@@ -541,7 +596,7 @@ func _sync_units(delta: float) -> void:
 			n = _make_node(u)
 			n.set_meta("look", _look(u))
 			if not (u is Building or u is Lair):
-				n.scale = Vector3.ONE * 1.35
+				n.scale = Vector3.ONE * (1.35 * (1.4 if u is Monster and u.marked() else 1.0))
 			add_child(n)
 			n.position = ground_pos(u.pos)
 			if u is Building or u is Lair:
@@ -551,7 +606,7 @@ func _sync_units(delta: float) -> void:
 		if u is Building:
 			n.scale = Vector3(1, lerpf(0.15, 1.0, u.build_progress), 1)
 			continue
-		if u is Lair:
+		if u is Lair or u is Treasure:
 			continue
 		var target := ground_pos(u.pos)
 		var moved := Vector2(target.x - n.position.x, target.z - n.position.z)
@@ -588,11 +643,44 @@ func _sync_flags() -> void:
 	for f in world.active_flags():
 		var n: Node3D = flag_nodes.get(f.id)
 		if n == null:
-			n = Models.flag(FLAG_COLORS[f.type])
+			n = Models.flag(Settings.flag_color(f.type))
 			add_child(n)
 			flag_nodes[f.id] = n
 		n.position = ground_pos(f.tile + Vector2(0.45, -0.45))
 		n.rotation.y = sin(anim_time * 2.0 + f.id) * 0.2
+
+## A notice post stands wherever an open side mission is: at the spot to find, or beside its
+## lair or village. Named monsters wear their own mark instead.
+func _sync_missions() -> void:
+	var open := {}
+	for m: Dictionary in Missions.active(world):
+		var p: Vector2 = m["pos"]
+		if p.x < 0.0 or Defs.side_mission(String(m["key"]))["kind"] == "slay":
+			continue
+		open[m["key"]] = true
+		var n: Node3D = mission_nodes.get(m["key"])
+		if n == null:
+			n = Models.mission_marker()
+			Models.outline(n, 0.016)
+			add_child(n)
+			mission_nodes[m["key"]] = n
+		var beside := int(m["target_id"]) != 0 or int(m["village_id"]) != 0
+		n.position = ground_pos(p + (Vector2(1.6, 1.6) if beside else Vector2.ZERO))
+		n.rotation.y = 0.6 + sin(anim_time * 1.5) * 0.15
+	for key in mission_nodes.keys():
+		if not open.has(key):
+			mission_nodes[key].queue_free()
+			mission_nodes.erase(key)
+
+## Opens a side mission's letter and looks at where it is.
+func open_mission(key: String) -> void:
+	var m := Missions.find(world, key)
+	if m.is_empty():
+		return
+	var p: Vector2 = m["pos"]
+	if p.x >= 0.0:
+		focus(p)
+	hud.story_panel.open_mission(m)
 
 func _update_ring() -> void:
 	var u := world.get_unit(selected_id)
@@ -677,6 +765,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouse and event.device == InputEvent.DEVICE_ID_EMULATION:
 		return  # the mouse that Godot fakes from touches: the touch handlers already dealt with it
+	if event is InputEventMouseMotion:
+		mouse_seen = true
 	if event is InputEventMouseMotion and touch_used:
 		touch_used = false
 		hud.show_mode_hint(mode)
@@ -747,7 +837,7 @@ func _touch(event: InputEvent) -> void:
 			if not touch_moved and sd.position.distance_to(touch_start) > TAP_SLOP:
 				touch_moved = true
 			if touch_moved:
-				_pan_screen(sd.relative)
+				_pan_screen(sd.relative * Settings.get_float("controls/touch_pan"))
 
 ## A quick tap selects or places; two quick taps in the same spot post a bounty, like a double-click.
 func _tap(p: Vector2) -> void:
@@ -834,8 +924,8 @@ func _pinch_update() -> void:
 	var d := f[0].distance_to(f[1])
 	var mid := (f[0] + f[1]) / 2.0
 	if pinch_dist > 1.0 and d > 1.0:
-		cam_size = clampf(cam_size * pinch_dist / d, 6.0, 40.0)
-	_pan_screen(mid - pinch_mid)
+		cam_size = clampf(cam_size * pow(pinch_dist / d, Settings.get_float("controls/touch_zoom")), 6.0, 40.0)
+	_pan_screen((mid - pinch_mid) * Settings.get_float("controls/touch_pan"))
 	pinch_dist = d
 	pinch_mid = mid
 
@@ -855,7 +945,7 @@ func _input(event: InputEvent) -> void:
 	var handled := true
 	if hud.menu_open():
 		# The game menu takes the keyboard while it's up; only Esc (close) gets through.
-		if k == KEY_ESCAPE:
+		if k == KEY_ESCAPE or (k == Hotkeys.key("codex") and hud.codex.visible):
 			hud.toggle_menu()
 			get_viewport().set_input_as_handled()
 		return
@@ -869,49 +959,105 @@ func _input(event: InputEvent) -> void:
 			selected_flag_id = 0
 		else:
 			hud.toggle_menu()
-	elif k == Hotkeys.HELP:
-		hud.toggle_help()
-	elif k == Hotkeys.PAUSE:
-		set_speed(0.0 if speed > 0.0 else 1.0)
-	elif k == Hotkeys.FASTER or k == Hotkeys.SLOWER:
-		var i := Hotkeys.SPEEDS.find(speed)
-		i = clampi(i + (1 if k == Hotkeys.FASTER else -1), 1, Hotkeys.SPEEDS.size() - 1)
-		set_speed(Hotkeys.SPEEDS[i])
-	elif k == Hotkeys.ROTATE_LEFT:
-		cam_yaw_goal -= 90.0
-	elif k == Hotkeys.ROTATE_RIGHT:
-		cam_yaw_goal += 90.0
-	elif k == Hotkeys.CASTLE:
-		focus(world.castle().pos)
-	elif k == Hotkeys.MONARCH:
-		monarch_key()
-	elif k == Hotkeys.NEXT_HERO:
-		_cycle_hero(-1 if shift else 1)
-	elif k == Hotkeys.RECRUIT:
-		if not hud.press_action("recruit"):
-			show_toast("Select a finished guild to recruit from.")
-	elif k == Hotkeys.RAISE:
-		if not hud.press_action("raise200" if shift else "raise50"):
-			show_toast("Select a bounty to raise it.")
-	elif k == Hotkeys.WITHDRAW or k == KEY_BACKSPACE:
-		hud.press_action("withdraw")
-	elif Hotkeys.BUILD.values().has(k):
-		var type: String = Hotkeys.BUILD.find_key(k)
-		set_mode("build:" + type)
+	else:
+		var action := Hotkeys.action_for(k)
+		if action == "" and k == KEY_BACKSPACE:
+			action = "withdraw"
+		handled = _hotkey(action, shift)
+	if handled:
+		get_viewport().set_input_as_handled()
+
+## Runs a bound action (see hotkeys.gd). False when the key isn't bound to one.
+func _hotkey(action: String, shift: bool) -> bool:
+	if action.begins_with("build:"):
+		set_mode(action)
 		hud.show_tab("build")
-	elif Hotkeys.FLAG.values().has(k):
-		var type: String = Hotkeys.FLAG.find_key(k)
+		return true
+	if action.begins_with("flag:"):
+		var type := action.substr(5)
 		hud.show_tab("bounties")
 		# With something suitable selected, post straight onto it.
 		var sel := world.get_unit(selected_id)
 		if sel != null and sel.alive and type in ["attack", "defend", "escort", "rescue"] and world.can_place_flag(type, sel, sel.pos, 0) == "":
 			post_flag(type, sel, sel.pos)
 		else:
-			set_mode("flag:" + type)
-	else:
-		handled = false
-	if handled:
-		get_viewport().set_input_as_handled()
+			set_mode(action)
+		return true
+	match action:
+		"help":
+			hud.toggle_help()
+		"codex":
+			var sel := world.get_unit(selected_id)
+			hud.codex.open(CodexPanel.key_for(sel) if sel != null and sel.alive else "")
+		"pause":
+			set_speed(0.0 if speed > 0.0 else 1.0)
+		"faster", "slower":
+			var i := Hotkeys.SPEEDS.find(speed)
+			i = clampi(i + (1 if action == "faster" else -1), 1, Hotkeys.SPEEDS.size() - 1)
+			set_speed(Hotkeys.SPEEDS[i])
+		"rotate_left":
+			cam_yaw_goal -= 90.0
+		"rotate_right":
+			cam_yaw_goal += 90.0
+		"castle":
+			focus(world.castle().pos)
+		"monarch":
+			monarch_key()
+		"next_hero":
+			_cycle_hero(-1 if shift else 1)
+		"recruit":
+			if not hud.press_action("recruit"):
+				show_toast("Select a finished guild to recruit from.")
+		"raise":
+			if not hud.press_action("raise200" if shift else "raise50"):
+				show_toast("Select a bounty to raise it.")
+		"withdraw":
+			hud.press_action("withdraw")
+		_:
+			return false   # unbound, or a camera pan key (held, see _pan_keys)
+	return true
+
+# ---------------------------------------------------------------- settings
+
+## Settings changed while the game is up (see settings.gd).
+func settings_changed(k: String) -> void:
+	if k == "display/quality":
+		_apply_quality()
+	elif k == "accessibility/colorblind":
+		for id in flag_nodes.keys():
+			flag_nodes[id].queue_free()
+		flag_nodes.clear()   # rebuilt in the new colours next frame
+	if hud != null:
+		hud.settings_changed(k)
+
+## Low drops shadows and draws the 3D view at three-quarter size; High smooths edges.
+func _apply_quality() -> void:
+	var q := Settings.get_int("display/quality")
+	if sun != null:
+		sun.shadow_enabled = q > 0
+	var vp := get_viewport()
+	vp.msaa_3d = Viewport.MSAA_2X if q >= 2 else Viewport.MSAA_DISABLED
+	vp.scaling_3d_scale = 0.75 if q == 0 else 1.0
+
+## How many sparks a burst gets at this quality.
+func _particles(n: int) -> int:
+	return maxi(4, n / 2) if Settings.get_int("display/quality") == 0 else n
+
+## Auto-pause (Settings > Gameplay) when a new lair turns up where the company can see it.
+func _watch_new_lairs() -> void:
+	for l in world.lairs():
+		if known_lairs.has(l.id) or not world.is_explored(Vector2i(l.pos)):
+			continue
+		known_lairs[l.id] = true
+		if Settings.get_bool("gameplay/pause_new_lair"):
+			auto_pause("A new lair: the %s." % l.display_name)
+
+## Stops the clock for something the player asked to be woken for.
+func auto_pause(why: String) -> void:
+	if attract or bot != null or speed == 0.0 or hud.menu_open():
+		return
+	set_speed(0.0)
+	show_toast("Paused. %s" % why)
 
 func _cycle_hero(step: int) -> void:
 	var hs := world.heroes()

@@ -81,7 +81,7 @@ static func _mean(pts: PackedVector3Array) -> Vector3:
 
 ## A limb from a to b that narrows from ra to rb, rounded at both ends so joints stay
 ## closed when they bend. `bulge` swells it a third of the way along (a muscle or a calf).
-static func taper(parent: Node3D, a: Vector3, b: Vector3, ra: float, rb: float, look: Material, bulge := 0.0, sides := 12, power := 2.0) -> MeshInstance3D:
+static func taper(parent: Node3D, a: Vector3, b: Vector3, ra: float, rb: float, look: Material, bulge := 0.0, sides := 12, power := 2.0, flat := false) -> MeshInstance3D:
 	var d := b - a
 	var h := maxf(d.length(), 0.001) * 0.5
 	var rings: Array = []
@@ -98,7 +98,7 @@ static func taper(parent: Node3D, a: Vector3, b: Vector3, ra: float, rb: float, 
 	for t: float in [26.0, 52.0, 78.0]:
 		var ang := deg_to_rad(t)
 		rings.append([h + rb * sin(ang), rb * cos(ang), rb * cos(ang)])
-	return loft(parent, Transform3D(HeroModels._basis_y(d), (a + b) * 0.5), rings, look, sides, power)
+	return loft(parent, Transform3D(HeroModels._basis_y(d), (a + b) * 0.5), rings, look, sides, power, -1.0, flat)
 
 ## A closed fist or gauntlet: a squared block along the forearm's line.
 static func fist(parent: Node3D, hand: Vector3, elbow: Vector3, r: float, look: Material) -> MeshInstance3D:
