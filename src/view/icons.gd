@@ -48,57 +48,64 @@ func get_icon(key: String) -> Texture2D:
 	cache[key] = tex
 	return tex
 
-## A half-body pixel-art portrait, GBA style: the model rendered tiny and crisp
-## (no smoothing), framed from the waist up against a faction-coloured backdrop.
-## Draw it with nearest-neighbour filtering so the pixels stay sharp.
-const PORTRAIT_SIZE := Vector2i(48, 52)
+## A portrait rendered from the unit's own model (mood board rule 14): head and shoulders,
+## lit from the upper left against a house-coloured backdrop, so the face, colours and gear
+## always match the sprite. Hero keys carry their gear: see hero_key().
+const PORTRAIT_SIZE := Vector2i(120, 130)
+
+## The icon key for a hero as they look right now (class, promotion, gear, weapon, face).
+static func hero_key(h: Hero) -> String:
+	var g: Array[String] = []
+	for slot: String in Defs.GEAR_SLOTS:
+		g.append(String(h.gear_slots.get(slot, "")))
+	return "hero:%s:%d:%s:%s:%d" % [h.type_id, 1 if h.promoted else 0, ",".join(g), h.weapon_item, h.id]
 
 func _portrait(key: String) -> Texture2D:
-	var sub := key.substr(9)            # e.g. "hero:myrmidon"
+	var sub := key.substr(9)            # e.g. "hero:myrmidon:0:..."
 	var vp := SubViewport.new()
 	vp.size = PORTRAIT_SIZE
 	vp.own_world_3d = true
-	vp.msaa_3d = Viewport.MSAA_DISABLED
+	vp.msaa_3d = Viewport.MSAA_4X
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(vp)
 	var model := _model(sub)
-	Models.outline(model, 0.008)
-	model.rotation_degrees = Vector3(0, -25, 0)
-	vp.add_child(model)
 	var enemy := sub.begins_with("monster:")
+	Models.outline(model, 0.008 if enemy else 0.004)
+	model.rotation_degrees = Vector3(0, -28, 0)
+	vp.add_child(model)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 0.6
-	cam.rotation_degrees = Vector3(-12, 0, 0)
 	var top := _model_top(model)
-	cam.position = Vector3(0, top - 0.1, 0) + cam.transform.basis.z * 20.0
+	cam.size = 0.3 if not enemy else 0.6
+	cam.rotation_degrees = Vector3(-8, 0, 0)
+	cam.position = Vector3(0, top - (0.06 if not enemy else 0.1), 0) + cam.transform.basis.z * 20.0
 	vp.add_child(cam)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-35, -35, 0)
-	sun.light_energy = 1.25
+	sun.rotation_degrees = Vector3(-35, -40, 0)
+	sun.light_energy = 1.2
 	vp.add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-10, 140, 0)
+	fill.light_energy = 0.3
+	fill.light_color = Color(0.7, 0.8, 1.0)
+	vp.add_child(fill)
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("8a1a24") if enemy else Color("1f4fae")
+	env.background_color = Color("3a1014") if enemy else Color("1d2c4a")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.85, 0.85, 0.95)
-	env.ambient_light_energy = 0.7
-	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.25
-	env.adjustment_contrast = 1.15
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	we.environment = env
 	vp.add_child(we)
 	var tex := vp.get_texture()
 	cache[key] = tex
 	return tex
 
-## Roughly where a model's head is, in the model's own space. A head is a small
-## sphere; take the highest one, so mounted riders frame on the rider, not the
-## horse. Long things (lances, staffs, banners) never count. Falls back to the
-## top of the highest small part for models with no round head.
+## Roughly where a model's head is, in the model's own space: the mesh marked "head" if
+## there is one (heroes), else the top of the highest small part.
 func _model_top(root: Node3D) -> float:
-	var head := -1.0
 	var top := 0.4
 	for c in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
@@ -110,20 +117,25 @@ func _model_top(root: Node3D) -> float:
 			xf = (n as Node3D).transform * xf
 			n = n.get_parent()
 		var box := xf * mi.get_aabb()
+		if mi.has_meta("head"):
+			return box.get_center().y
 		if box.size.y > 0.3 or box.size.x > 0.45 or box.size.z > 0.45:
 			continue
 		top = maxf(top, box.end.y)
-		var sm := mi.mesh as SphereMesh
-		if sm != null and sm.radius >= 0.05 and sm.radius <= 0.14:
-			head = maxf(head, box.get_center().y)
-	if head > 0.0:
-		return head
 	return minf(top, 1.4) - 0.08
 
 func _model(key: String) -> Node3D:
 	var parts := key.split(":")
 	match parts[0]:
-		"hero": return Models.hero(parts[1])
+		"hero":
+			if parts.size() >= 6:
+				var g := {}
+				var pieces := parts[3].split(",")
+				for i in mini(pieces.size(), Defs.GEAR_SLOTS.size()):
+					if pieces[i] != "":
+						g[Defs.GEAR_SLOTS[i]] = pieces[i]
+				return Models.hero(parts[1], parts[2] == "1", g, parts[4], int(parts[5]))
+			return Models.hero(parts[1])
 		"monster": return Models.monster(parts[1])
 		"building": return Models.building(parts[1], Defs.BUILDINGS[parts[1]]["size"])
 		"lair": return Models.lair(parts[1])

@@ -43,7 +43,7 @@ static func metal(c: Color) -> StandardMaterial3D:
 	m.albedo_color = c
 	m.metallic = 0.75
 	m.roughness = 0.22   # crisp specular highlights on armour and gold
-	m.specular = 0.8
+	m.metallic_specular = 0.8
 	_mats[key] = m
 	return m
 
@@ -94,13 +94,20 @@ static func outline(root: Node3D, thickness := 0.012) -> void:
 		m.grow = true
 		m.grow_amount = thickness
 		_mats[key] = m
-	_outline_walk(root, m)
+	var bold_key := "outline-%s" % (thickness * 2.2)
+	var bold: StandardMaterial3D = _mats.get(bold_key)
+	if bold == null:
+		bold = m.duplicate()
+		bold.grow_amount = thickness * 2.2
+		_mats[bold_key] = bold
+	_outline_walk(root, m, bold)
 
-static func _outline_walk(n: Node, m: Material) -> void:
+## Pieces marked "outline_bold" get a heavier line, so small tier changes still read.
+static func _outline_walk(n: Node, m: Material, bold: Material) -> void:
 	if n is MeshInstance3D and not n.has_meta("no_outline"):
-		(n as MeshInstance3D).material_overlay = m
+		(n as MeshInstance3D).material_overlay = bold if n.has_meta("outline_bold") else m
 	for c in n.get_children():
-		_outline_walk(c, m)
+		_outline_walk(c, m, bold)
 
 static func tex(name: String, tint := Color.WHITE, scale := 1.0) -> StandardMaterial3D:
 	return Tex.mat(name, tint, scale)
@@ -358,7 +365,14 @@ static func _cape(root: Node3D, c: Color, y: float, z := -0.12) -> void:
 static func _crown_circlet(root: Node3D, y: float) -> void:
 	part(root, cyl(0.075, 0.08, 0.035, 10), metal(GOLD), Vector3(0, y, 0))
 
-static func hero(cls: String, promoted := false) -> Node3D:
+## Heroes and the monarch: smooth, gear-dressed models (see HeroModels). The old blocky
+## builder below is kept as hero_classic() for reference.
+static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon := "", seed_v := 1) -> Node3D:
+	var root := HeroModels.hero(cls, promoted, gear, weapon, seed_v)
+	_base_ring(root, KINGDOM)
+	return root
+
+static func hero_classic(cls: String, promoted := false) -> Node3D:
 	var root := Node3D.new()
 	var accent: Color = CLASS_ACCENT.get(cls, GOLD)
 	var rider_y := 0.0   # where a rider's cape goes, if mounted

@@ -375,7 +375,8 @@ func burst(at: Vector3, col: Color, amount := 18) -> void:
 ## (heroes graduating or promoting, villages growing into towns).
 func _look(u: Unit) -> String:
 	if u is Hero:
-		return "%s-%s" % [u.type_id, u.promoted]
+		var h: Hero = u
+		return "%s-%s-%s-%s" % [h.type_id, h.promoted, str(h.gear_slots), Defs.WEAPONS.get(h.weapon_item, {}).get("tier", "")]
 	if u is Building and u.type_id == "village":
 		return World.settlement_tier(u)
 	return ""
@@ -383,12 +384,13 @@ func _look(u: Unit) -> String:
 func _make_node(u: Unit) -> Node3D:
 	var n := _make_model(u)
 	# Ink outlines: thin on people and monsters, a little heavier on buildings.
-	Models.outline(n, 0.026 if (u is Building or u is Lair) else 0.016)
+	Models.outline(n, 0.026 if (u is Building or u is Lair) else (0.008 if (u is Hero or u is Monarch) else 0.016))
 	return n
 
 func _make_model(u: Unit) -> Node3D:
 	if u is Hero:
-		return Models.hero(u.type_id, u.promoted)
+		var hh: Hero = u
+		return Models.hero(hh.type_id, hh.promoted, hh.gear_slots, hh.weapon_item, hh.id)
 	if u is Monarch:
 		return Models.hero("monarch")
 	if u is Monster:

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: new hero art
+
+- Heroes are now smooth, shaded figures with realistic proportions in the style of the mood board, replacing the blocky toys. Each class has its own size and stance: the Knight is wide and planted, the Myrmidon low in a lunge, the Brigand the biggest on foot, the Thief small and crouched. Riders sit on proper horses, the Pegasus Knight's mount has feathered wings and the Wyvern Rider's wyvern has bat wings.
+- What a hero wears shows on the model. Every body, head and extra piece changes shape from Iron to Steel to Silver (a dome helm, then a visor and crest, then a gold band and plume; a wooden board, then a kite shield, then a tower shield), and Steel and Silver pieces carry the kingdom's red. Legendary pieces have their own colours and a soft glow. Weapons change by tier too.
+- No two heroes look alike: faces, skin, hair and beards vary from hero to hero.
+- Portraits are now rendered head-and-shoulders busts of the hero's own model, so they always match the hero's current gear.
+
 ## Unreleased: hero gear and growth
 
 - Every hero now wears a body piece and a head piece, and some classes an extra piece: a Knight's shield, an Archer's quiver, a rider's barding or a Dancer's scarves. Each piece ranks Iron, Steel or Silver on its own and adds its own stats. A Knight in full Silver has +9 defence.
