@@ -178,6 +178,16 @@ func _draw_marks() -> void:
 		var g: Vector2 = game._mouse_ground(c)
 		pts.append(xf * g)
 	marks.draw_polyline(pts, Color(1, 1, 1, 0.9), 1.5)
+	# Open side missions: a white diamond, seen through the fog. The Captain was told where to look.
+	for m: Dictionary in Missions.active(game.world):
+		var mp: Vector2 = m["pos"]
+		if mp.x < 0.0:
+			continue
+		var mc := xf * mp
+		var d := PackedVector2Array([mc + Vector2(0, -5), mc + Vector2(5, 0), mc + Vector2(0, 5), mc + Vector2(-5, 0)])
+		marks.draw_colored_polygon(d, Color("f4ecd8"))
+		d.append(d[0])
+		marks.draw_polyline(d, Color("7a120c"), 1.5)
 	# Which way is north, now that the map turns.
 	var north := (xf.basis_xform(Vector2(0, -1))).normalized()
 	var rim := size * 0.5 + north * (side * 0.5 - 11.0)

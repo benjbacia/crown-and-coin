@@ -1185,6 +1185,7 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 
 static func lair(type_id: String) -> Node3D:
 	var root := Node3D.new()
+	type_id = String(Defs.LAIRS.get(type_id, {}).get("look", type_id))   # side-mission lairs borrow a look
 	match type_id:
 		"goblin_camp":
 			var hide := Color("8a6a3e")
@@ -1351,6 +1352,19 @@ static func lair(type_id: String) -> Node3D:
 			for p: Vector3 in [Vector3(0.75, 0, -0.55), Vector3(0.95, 0, -0.55), Vector3(0.75, 0, -0.75), Vector3(0.95, 0, -0.75)]:
 				part(root, box(0.04, 0.8, 0.04), WOOD, p + Vector3(0, 0.4, 0))
 			part(root, box(0.3, 0.04, 0.3), tex("planks", Color.WHITE, 4.0), Vector3(0.85, 0.8, -0.65))
+	return root
+
+## Where a side mission is: a tall post with a hanging notice and a wax seal.
+static func mission_marker() -> Node3D:
+	var root := Node3D.new()
+	part(root, cyl(0.035, 0.045, 1.9, 6), WOOD, Vector3(0, 0.95, 0))
+	part(root, box(0.6, 0.04, 0.04), WOOD, Vector3(0.22, 1.82, 0))
+	part(root, box(0.42, 0.56, 0.02), Color("efe1b8"), Vector3(0.28, 1.5, 0))
+	for y: float in [1.62, 1.52, 1.42]:
+		part(root, box(0.3, 0.02, 0.025), Color("5a4630"), Vector3(0.28, y, 0))
+	part(root, cyl(0.07, 0.07, 0.03, 10), glow(Color("b3201a"), 0.8), Vector3(0.36, 1.3, 0.012), Vector3(PI / 2, 0, 0))
+	part(root, sphere(0.07, 8), metal(GOLD), Vector3(0, 1.94, 0))
+	part(root, cyl(0.16, 0.2, 0.08, 8), tex("stone", Color.WHITE, 4.0), Vector3(0, 0.04, 0))
 	return root
 
 static func flag(c: Color) -> Node3D:

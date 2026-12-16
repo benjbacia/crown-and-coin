@@ -21,6 +21,33 @@
 - Campaigns saved before this keep their old 144 by 108 map and carry on as they were.
 - For developers: the layout is in `src/sim/map_gen.gd`; tuning is in `defs.gd` (`MAP_W`, `MAP_H`, `BIOMES`, `ACT_MAPS`, `LANDMARKS`, `LAIR_LEVEL_DIST`, `RAID_RANGE`, `FAR_LAIR_GROWTH`, `VILLAGE_SHELTER`, `HAUNT_SHARE`, `LAIR_SPREAD_*`, `QUIET_*`, `ROAD_SPEED`). `World.W` and `World.H` are now static variables, since an old save sets them to its own size. New tests: `regions, roads and landmarks` and `the living wilds` in `tests/run_tests.gd`, and map checks in `tests/test_view.gd`. The scripted Captain in `bot.gd` now puts lairs near the fort first and prices their bounties at what the chest can bear, since on the bigger map it was saving for bounties it could never afford.
 
+## Unreleased: heroes with character
+
+- Every class now **sounds like itself**. Cavaliers are gallant and cocky, Fighters gruff, Mages sophisticated and a little insufferable, Shamans menacing, Thieves underhanded and cruel, Knights stern, Pirates roaring, Brigands dim and cheerful, and so on for all 19 classes.
+- All 338 spoken lines are **rewritten** to those characters, and still change as a hero grows: greenhorn, veteran from level 5, and a new set once promoted.
+- The lines are now **acted**: each is performed with feeling in the class's own voice, at the class's own pace and pitch. Battle cries are shouted, routs are breathless, last words are quiet, and the cool heads (Shamans, Thieves, Archers and the like) keep their composure even when they run.
+- For developers: `VoiceLines.PERSONAS` describes each class. `tools/act_voices.py` performs the lines with the open Chatterbox model in the class's Kokoro voice, and checks each take by ear (Whisper) before keeping it. The **Record hero voices** workflow runs it one class per machine whenever the lines change on a `claude/` branch, and commits the recordings back; only changed lines are re-recorded.
+
+## Unreleased: side missions
+
+- **Side missions.** Every act of the campaign now brings three optional, scripted jobs, fifteen in all. A new one comes up every few days (never more than 3 open at once), the Chronicle announces it, and it is listed in a new **Side missions** tracker under the top bar. Click a job to read its letter, with the story, what it asks, how long there is and what it pays, and to jump to where it is. A notice post marks the spot on the map and a white diamond marks it on the minimap, even through the fog. Nothing is compulsory: you answer a job with ordinary bounties, or leave it.
+- **Kinds of job.**
+  - *Find*: a spot out in the fog. An Explore bounty on the marker does it.
+  - *Slay*: a named monster with a few guards, marked like an elite with its name overhead. Most leave with the takings when time runs out.
+  - *Raze*: a lair, either a new one or one already on the map.
+  - *Defend*: a raid marches on a village two days after the warning. See off the raiders and keep the village standing.
+  - *Escort*: get a caravan to a particular village.
+  - *Counts*: slay so many monsters, find so many villages, or grow the town to a size, in time.
+- **The jobs, act by act.**
+  - Act I: **The Missing Stores** (find Hask's lost wagon), **A Toll on the Bramble Road** (slay Tolliver Pinch, who is charging a village to use its own road), **Varga's Larder** (raze the Raiders' Supply Depot on the road to the hold; the next warband comes 4 days late).
+  - Act II: **Ysolde's Wager** (clear a lair before the Gilded Lances do, for her 250 gold; lose and it costs 100), **The Ferryman's Books** (a caravan to the far village), **The Day the Lances Were Elsewhere** (hold a village against four Reedmarsh raiders).
+  - Act III: **The Outlaw's Tithe** (find four villages and keep them standing), **The Thane's Outriders** (slay Skarn Ironbrow before he rides home with his list), **A Letter for Ysolde** (a caravan carries the Captain's letter; with it delivered, Ysolde forgives one lost village when she decides whether to join in Act IV).
+  - Act IV: **The Feral Season** (slay 20 monsters in 6 days), **Spend It While It's Cold** (grow the town to 7 buildings; Morvaunt's next interest payment comes 2 days late), **Brask's Parole** (raze the Kharrow Deserters' Camp and bring back the Thane's banner).
+  - Act V: **Elowen's Charter** (four villages sign; hiring Morvaunt costs 500 gold less), **The Steward's Tithe** (slay Osric Vane, the Tithe-Reeve), **Hask's Last Account** (find the chest Old Hask buried).
+- **Rewards are modest:** 100 to 350 gold each, sometimes with a little loyalty or morale, a potion for every hero, or a more prosperous village. Failing costs little: the target leaves, a village is a little poorer, or Ysolde collects on her wager.
+- The Gilded Lances never poach a side mission's target. The end-of-act and end-of-campaign tallies count the side missions done.
+- For developers: the rules are in `src/sim/missions.gd` and the jobs and their text in `Defs.SIDE_MISSIONS`. Jobs place things with their own random numbers, so an act's map is the same as before. `tests/run_tests.gd -- --only=side_missions` runs the new tests, the campaign soak prints a `missions:` line per act, and `tools/mission_shot.gd` stages screenshots.
+
 ## Unreleased: Settings
 
 - **Settings**, from the game menu (Esc or Menu) and the title screen. Every change applies at once and is kept in `user://settings.cfg`, so it carries over between sessions. Each page has a button to restore its defaults.
