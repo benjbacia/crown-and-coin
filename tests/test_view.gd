@@ -133,7 +133,7 @@ func _monarch_checks(w: World, c: Building) -> void:
 	main.set_mode("")
 	main.selected_id = 0
 	main.monarch_key()
-	_check(not m.inside and main.selected_id == m.id, "M rides out and selects Your Majesty")
+	_check(not m.inside and main.selected_id == m.id, "M rides out and selects the Captain")
 	main._sync_units(0.1)
 	main.focus(m.pos)
 	main._update_camera(0.0)
@@ -147,16 +147,16 @@ func _monarch_checks(w: World, c: Building) -> void:
 	var release := press.duplicate()
 	release.pressed = false
 	main._unhandled_input(release)
-	_check(m.order_pos.distance_to(dest) < 0.5, "right-click orders Your Majesty to walk (%s)" % m.order_pos)
+	_check(m.order_pos.distance_to(dest) < 0.5, "right-click orders the Captain to walk (%s)" % m.order_pos)
 	# Touch: tap the ground to walk.
 	var dest2: Vector2 = m.pos + Vector2(-2, 3)
 	var sp2: Vector2 = main.camera.unproject_position(main.ground_pos(dest2))
 	main.anim_time += 2.0
 	_finger(0, sp2, true)
 	_finger(0, sp2, false)
-	_check(m.order_pos.distance_to(dest2) < 0.5 and main.selected_id == m.id, "a tap orders Your Majesty to walk")
+	_check(m.order_pos.distance_to(dest2) < 0.5 and main.selected_id == m.id, "a tap orders the Captain to walk")
 	main.monarch_key()
-	_check(m.returning, "M again sends Your Majesty home")
+	_check(m.returning, "M again sends the Captain home")
 
 func _finger(i: int, p: Vector2, down: bool) -> void:
 	var e := InputEventScreenTouch.new()

@@ -495,17 +495,14 @@ static func hero_classic(cls: String, promoted := false) -> Node3D:
 			part(root, box(0.17, 0.12, 0.14), Color("8a3a1a"), Vector3(0, 0.6, -0.03))     # hair
 			part(root, sphere(0.03, 6), Color("ff6b9a"), Vector3(0.07, 0.64, 0.04))        # flower
 		"monarch":
-			var handm := _figure(root, KINGDOM, GOLD, SKIN, 0.0, 1.1, 1.05)
-			part(root, box(0.36, 0.42, 0.03), Color("6a1a8a"), Vector3(0, 0.36, -0.13), Vector3(8, 0, 0))   # royal mantle
-			part(root, box(0.38, 0.06, 0.06), Color("f4f0e6"), Vector3(0, 0.56, -0.1))                     # ermine collar
+			# The Captain: steel breastplate, company-red cape, a headband instead of a crown.
+			var handm := _figure(root, Color("9aa4b0"), GOLD, SKIN, 0.0, 1.1, 1.05)
+			part(root, box(0.36, 0.42, 0.03), Color("c8302b"), Vector3(0, 0.36, -0.13), Vector3(8, 0, 0))   # company cape
+			part(root, box(0.38, 0.06, 0.06), Color("6a4a30"), Vector3(0, 0.56, -0.1))                     # fur collar
 			part(root, box(0.17, 0.08, 0.16), Color("c8a060"), Vector3(0, 0.68, -0.02))                    # hair
-			part(root, cyl(0.085, 0.09, 0.05, 10), metal(GOLD), Vector3(0, 0.74, 0))                       # crown band
-			for i in 5:
-				var a := i * TAU / 5.0
-				part(root, box(0.025, 0.06, 0.025), metal(GOLD), Vector3(cos(a) * 0.08, 0.79, sin(a) * 0.08))
-			part(root, sphere(0.022, 6), Color("d8434a"), Vector3(0, 0.74, 0.088))                        # ruby
+			part(root, cyl(0.088, 0.088, 0.03, 10), Color("c8302b"), Vector3(0, 0.71, 0))                  # headband
 			_sword(root, handm, true)
-			_shield(root, Vector3(-0.17, 0.36, 0.04), KINGDOM)
+			_shield(root, Vector3(-0.17, 0.36, 0.04), Color("c8302b"))
 		_:
 			var hand2 := _figure(root, KINGDOM, GOLD, SKIN)
 			part(root, box(0.17, 0.09, 0.17), Color("2b1d14"), Vector3(0, 0.66, -0.02))

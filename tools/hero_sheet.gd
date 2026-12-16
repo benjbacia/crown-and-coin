@@ -70,11 +70,11 @@ func _init() -> void:
 	for ti in TIERS.size():
 		for ci in n:
 			var cls: String = classes[ci]
-			var fams := Defs.class_gear(cls)
+			var fams := Defs.class_gear(cls) if Defs.HERO_CLASSES.has(cls) else {}
 			var gear := {}
 			for slot: String in fams:
 				gear[slot] = "%s_%s" % [TIERS[ti], fams[slot]]
-			var ws: Array = Defs.HERO_CLASSES[cls]["weapons"]
+			var ws: Array = Defs.HERO_CLASSES[cls]["weapons"] if Defs.HERO_CLASSES.has(cls) else []   # "monarch" = the Captain
 			var weapon := "%s_%s" % [TIERS[ti], ws[0]] if not ws.is_empty() else ""
 			var h := Models.hero(cls, false, gear, weapon, 7 + ci * 13)
 			var col := (ci - (n - 1) * 0.5) * spacing

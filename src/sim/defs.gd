@@ -261,7 +261,7 @@ const PROMO_ITEMS := {
 	"wing_spur": {"name": "Wing Spur", "desc": "A spur that makes any mount sit up straighter. Promotes Pegasus Knights and Wyvern Riders.", "classes": ["pegasus_knight", "wyvern_rider"]},
 	"sage_ring": {"name": "Sage's Ring", "desc": "A ring that hums with old lectures. Promotes Mages, Monks, Shamans, Clerics and Troubadours.", "classes": ["mage", "monk", "shaman", "cleric", "troubadour"]},
 	"sea_charm": {"name": "Sea Charm", "desc": "Smells faintly of salt and bad decisions. Promotes Pirates, Brigands and Thieves.", "classes": ["pirate", "brigand", "thief"]},
-	"crown_seal": {"name": "Crown Seal", "desc": "The rarest seal in the realm. Promotes anyone eligible.", "classes": []},
+	"crown_seal": {"name": "Crown Seal", "desc": "A seal from the High Kingdom itself, the rarest in the march. Promotes anyone eligible.", "classes": []},
 }
 const PROMO_DROP_MONSTER := 0.004     # chance per monster kill, times the monster's level
 const PROMO_DROP_LAIR := 0.06         # chance per lair cleared, plus PROMO_DROP_LAIR_LEVEL per level
@@ -293,7 +293,7 @@ const LAIRS := {
 
 ## Buildings the player can place. "size" is the footprint in tiles.
 const BUILDINGS := {
-	"castle": {"name": "Castle", "desc": "Your seat of power. If it falls, the reign ends. Shoots at nearby monsters.", "cost": 0, "hp": 800, "size": 3, "build_time": 0.0, "buildable": false,
+	"castle": {"name": "Fort", "desc": "The company's headquarters, lent by the High Kingdom along with the contract. If it falls, the company is finished. Shoots at nearby monsters.", "cost": 0, "hp": 800, "size": 3, "build_time": 0.0, "buildable": false,
 		"atk": 6, "range": 4.0, "cooldown": 1.4, "sight": 10, "weapon": "bolt", "acc": 85},
 	"village": {"name": "Village", "desc": "Pays tax every day. Grows richer when left in peace, poorer when raided.", "cost": 0, "hp": 250, "size": 2, "build_time": 0.0, "buildable": false, "sight": 4},
 	"fencing_hall": {"name": "Fencing Hall", "desc": "Recruits Myrmidons: fast sword fighters with high dodge and critical hits. Swords beat axes.", "cost": 300, "hp": 260, "size": 2, "build_time": 8.0, "buildable": true,
@@ -322,8 +322,8 @@ const BUILDINGS := {
 		"recruits": ["pirate", "brigand"], "sight": 4},
 	"training_yard": {"name": "Training Yard", "desc": "Recruits cheap, weak trainees who grow into a Knight, Fighter or Mage at level 10.", "cost": 220, "hp": 240, "size": 2, "build_time": 7.0, "buildable": true,
 		"recruits": ["recruit", "journeyman", "pupil"], "sight": 4},
-	"trading_wagon": {"name": "Trading Wagon", "desc": "Heroes sell loot they can't use and buy what suits them from each other. The crown takes a 10% cut.", "cost": 280, "hp": 200, "size": 2, "build_time": 6.0, "buildable": true, "sight": 4},
-	"market": {"name": "Market", "desc": "Heroes buy Steel weapons and gear, and potions, here. Every coin they spend goes to the treasury. Add an Armoury to stock Silver gear.", "cost": 350, "hp": 250, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
+	"trading_wagon": {"name": "Trading Wagon", "desc": "Heroes sell loot they can't use and buy what suits them from each other. The company takes a 10% cut.", "cost": 280, "hp": 200, "size": 2, "build_time": 6.0, "buildable": true, "sight": 4},
+	"market": {"name": "Market", "desc": "Heroes buy Steel weapons and gear, and potions, here. Every coin they spend goes to the war chest. Add an Armoury to stock Silver gear.", "cost": 350, "hp": 250, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
 	"tavern": {"name": "Tavern", "desc": "Heroes rest faster, drink, raise their morale and make friends. Takes their gold too. Dancers can be hired here.", "cost": 250, "hp": 220, "size": 2, "build_time": 7.0, "buildable": true, "sight": 4,
 		"recruits": ["dancer"]},
 	"guard_tower": {"name": "Guard Tower", "desc": "Shoots monsters in range without needing heroes. Good near villages.", "cost": 200, "hp": 300, "size": 1, "build_time": 6.0, "buildable": true,
@@ -337,7 +337,7 @@ const FLAG_TYPES := {
 	"attack": {"name": "Attack", "default_reward": 100, "desc": "Pay for a monster or lair to die. The reward is split by damage dealt."},
 	"explore": {"name": "Explore", "default_reward": 80, "desc": "Pay the first hero to reach a spot in the fog. Cavaliers love these."},
 	"defend": {"name": "Defend", "default_reward": 150, "days": 2.0, "desc": "Pay heroes to guard a building, hero or caravan for 2 days, split by time on guard."},
-	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan to a village. Escorts share the reward, and the crown gets 100 gold of trade."},
+	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan to a village. Escorts share the reward, and the company gets 100 gold of trade."},
 	"rescue": {"name": "Rescue", "default_reward": 120, "days": 1.5, "desc": "Pay heroes to reach a wounded hero, patch them up and see them safely home. Lasts a day and a half."},
 }
 
@@ -538,11 +538,11 @@ const GROWTH_STAT_NAMES := {"hp": "HP", "atk": "Atk", "def": "Def", "dodge": "Do
 const GROWTH_HINT_CHANCE := 0.5
 const GROWTH_HINT_WORDS := {"hp": "tougher", "atk": "stronger", "def": "harder to hurt", "dodge": "quicker"}
 
-## Castle research. Paid up front, finishes after `days` in-game days, one at a time.
+## Fort research. Paid up front, finishes after `days` in-game days, one at a time.
 const RESEARCH := {
 	"muster_rolls": {"name": "Muster Rolls", "cost": 300, "days": 2.0, "needs": "",
-		"desc": "The clerks start keeping proper records. Shows every hero's growth grades, A to E."},
-	"royal_ledger": {"name": "Royal Ledger", "cost": 700, "days": 4.0, "needs": "muster_rolls",
+		"desc": "The company clerk starts keeping proper records. Shows every hero's growth grades, A to E."},
+	"royal_ledger": {"name": "Paymaster's Ledger", "cost": 700, "days": 4.0, "needs": "muster_rolls",
 		"desc": "Double-entry bookkeeping for heroes. Shows the exact growth numbers behind the grades."},
 }
 
@@ -577,7 +577,7 @@ const TRAITS := {
 	"coward": {"name": "Coward", "desc": "Overestimates danger, flees early."},
 	"glory_hound": {"name": "Glory-hound", "desc": "Hunts monsters for fame, bounty or not."},
 	"lazy": {"name": "Lazy", "desc": "Rests early and often."},
-	"loyal": {"name": "Loyal", "desc": "Forgives a stingy crown."},
+	"loyal": {"name": "Loyal", "desc": "Forgives a stingy captain."},
 	"drunkard": {"name": "Drunkard", "desc": "Never met a tavern they didn't like."},
 	"show_off": {"name": "Show-off", "desc": "Spends on shiny gear, and likes it to show."},
 	"curious": {"name": "Curious", "desc": "Can't resist the unexplored."},

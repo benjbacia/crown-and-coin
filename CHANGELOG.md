@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: you're a mercenary captain now
+
+- You no longer rule a kingdom. You are the Captain of the Tin Crown Company, a small and underfunded mercenary outfit that the High Kingdom has hired to hold the Bramble Marches. The pay is the march's taxes, so the job is the same; the title is less shiny.
+- The castle is now the company's **Fort**, lent by the High Kingdom along with the contract. If it falls, the company is finished.
+- Your Majesty is now **the Captain**, who still mostly stays at the fort and can still ride out in person (M) to fight alongside the heroes. The Captain swaps the crown, ermine and purple mantle for a steel breastplate, the company's red cape and a headband.
+- The treasury is the company **war chest**, a reign is a **campaign**, and the Royal Chronicle is the **Company Chronicle**. The Chronicler and the heroes now talk to and about the Captain, and several jokes have been re-told for a mercenary audience.
+- Fort research: Muster Rolls keeps its name (it was always a mercenary word), and the Royal Ledger is now the **Paymaster's Ledger**.
+- Saves from earlier builds still load: only names on screen changed.
+
 ## Unreleased: heroes in ink, and gear you can read at a glance
 
 - Heroes finally get the dark ink outlines the rest of the world has, so they stand out from the grass like proper late-90s strategy units. The lines were there before but came out far too thin to see on anything smaller than a horse.
