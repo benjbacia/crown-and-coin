@@ -5,6 +5,16 @@
 - The company has a new name: **the Broken Bell Company**. It replaces the Tin Crown Company in the act briefings, the Chronicle, the endings and the main menu. Old Hask still keeps his battered tin crown; that one is his.
 - **Act I opens with a spoken scene.** Before the briefing, the Crown's envoy Orrin Vell reads out the contract and Hask Tinwright, the quartermaster, explains how the job really works, each with a portrait. Continue steps through it; Skip or Esc jumps to the briefing.
 - For developers: scenes live in `src/sim/scenes.gd`, keyed by act, so later acts can get one by adding lines.
+## Unreleased: a tighter war chest
+
+By the end of Act I the company was rich and had bought every upgrade going. This pass keeps the first two weeks much as they were and takes the slack out of the weeks after.
+
+- **Heroes' spending is turnover, not profit.** 85% of what heroes spend at the Market, Tavern and Training Yard reaches the strongbox; the rest pays for stock, ale and staff. Bounty money used to come straight back in full.
+- **Rich villages pay more, but not coin for coin.** Each point of prosperity above 1.0 now adds half as much tax as before, so a town at 2.0 pays one and a half times a plain village, not double.
+- **The late purchases cost more.** Stone Keep 1,200 gold (was 900), Citadel 2,800 (was 2,000). Guild and tower upgrades cost one and a half times the building's price for level 2 and three times for level 3 (were once and twice). The Armoury is 800 (was 600).
+- **Chests hold a little less:** 30 to 90 gold a level (was 40 to 110).
+- **Heroes grow a touch slower:** 10% of their base health and attack a level (was 12%), before their class and their own gifts.
+- For developers: every coin in or out of the war chest now goes through `World.earn`, `spend` or `refund`, and `World.ledger()` says where it came from and went. The soak prints a `ledger:` line per seed and per act. `tools/balance_probe.gd` plays the campaign with the scripted Captain and prints a line a day for charting (`--boss-day=36` for a Captain who takes their time, `--bounties=0.25` for a thrifty one).
 
 ## Unreleased: restless heroes, mages in the field
 
@@ -44,8 +54,8 @@
 
 - **Keep Out signs** (key 6, or the new button on the Bounties tab). A sign costs 25 gold and covers 5 tiles around it. Heroes treat that ground like a place that nearly killed them: they won't hunt, explore, visit or loiter there, and their paths bend around it. A bounty you post inside still counts. Up to 4 signs at once; select one and press Delete to take it down. A red ring shows the ground it covers.
 - **Likely takers.** Every bounty shows how many heroes it interests and how many are on it now, on its card, in the Bounties list and on hover. The Attack, Defend and Rescue buttons say how many heroes would likely take one at the default price, before you post it.
-- **Fort ranks.** The Fort starts as a **Stockade** and can become a **Stone Keep** (900 gold, 2 days, needs 2 finished guilds) and then a **Citadel** (2,000 gold, 3 days, needs 4). Each rank adds health, attack and range to the Fort, lets guilds and Guard Towers upgrade one level further, and teaches the Captain new orders. The Aerie and Mercenary Camp now need a Stone Keep, and the Wyvern Roost a Citadel. Each act's map starts with a fresh Stockade.
-- **Guild upgrades teach skills.** Every guild has two upgrades. Level 2 (the guild's price, 1 day) teaches its heroes a passive skill, and level 3 (twice the price, 2 days) an active one that fires on its own in a fight. Every hero of that guild's classes learns it, including later recruits, and keeps it for life, even into the next act. Skills show on the hero's card. See the table below.
+- **Fort ranks.** The Fort starts as a **Stockade** and can become a **Stone Keep** (1,200 gold, 2 days, needs 2 finished guilds) and then a **Citadel** (2,800 gold, 3 days, needs 4). Each rank adds health, attack and range to the Fort, lets guilds and Guard Towers upgrade one level further, and teaches the Captain new orders. The Aerie and Mercenary Camp now need a Stone Keep, and the Wyvern Roost a Citadel. Each act's map starts with a fresh Stockade.
+- **Guild upgrades teach skills.** Every guild has two upgrades. Level 2 (one and a half times the guild's price, 1 day) teaches its heroes a passive skill, and level 3 (three times the price, 2 days) an active one that fires on its own in a fight. Every hero of that guild's classes learns it, including later recruits, and keeps it for life, even into the next act. Skills show on the hero's card. See the table below.
 - **Guard Tower upgrades.** Level 2, **Iron-banded**: harder bolts, longer range. Level 3, **Twin Crossbows**: it shoots two monsters at once.
 - **Captain's orders**, from the new **Fort** tab. Pick one, then click the map; a ring shows where it lands. Each costs gold and needs time to recharge.
   - Stockade: **Field Mend** (150 gold): heroes within 4 tiles get back 40% of their health. **Rallying Horn** (120): +20 morale, +10 hit and +8 dodge for 20 seconds.
