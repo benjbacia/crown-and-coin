@@ -169,6 +169,7 @@ static func _arrive(w: World, c: Caravan, f: RewardFlag, dest: Building) -> void
 	c.alive = false
 	if f != null:
 		w._pay_flag(f, weights)
+	Missions.on_escort(w, dest)
 
 ## A caravan killed on the road. Its bounty goes back to the war chest and the cargo stays where
 ## it fell: a wreck holding WRECK_SHARE of the trade, for the first hero to reach it.
