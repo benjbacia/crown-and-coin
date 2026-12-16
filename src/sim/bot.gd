@@ -171,6 +171,8 @@ func _flagged(id: int) -> bool:
 ## stronghold with a Keep Out sign until the company is ready to storm it.
 func _fort() -> void:
 	_keep_out()
+	if w.dragon_awake and settle_debts:
+		return   # every coin goes to Morvaunt's debt now
 	_orders()
 	if w.fort_rank < Fort.max_rank() and w.day_number() >= 7 and Fort.can_rank_up(w) == "" \
 			and w.gold >= int(Defs.FORT_RANKS[w.fort_rank]["cost"]) + 600:
