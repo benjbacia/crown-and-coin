@@ -16,35 +16,15 @@ func tick(dt: float) -> void:
 	if think_timer > 0.0:
 		return
 	think_timer = 3.0
-	# With the company ready to storm the act's goal, save for that bounty before anything else.
-	var saving := _saving_for_goal()
-	if not saving:
-		_recruit()
-		_build()
+	_recruit()
+	_build()
 	_warbands()
 	_boss()
 	_vaults()
 	if settle_debts:
 		_settle()
-	_fort(saving)
-	_bounties(saving)
-
-## True while the heroes are seasoned enough for the act's boss or next vault, nothing is posted on
-## it yet, and the war chest can't cover the bounty: time to stop spending on anything else.
-func _saving_for_goal() -> bool:
-	if w.day_number() < boss_from_day or w.heroes().size() < SAVING_MIN_HEROES:
-		return false   # first build the company up
-	var seasoned := w.heroes().filter(func(h): return h.can_fight() and h.level >= Defs.BOSS_MIN_LEVEL).size()
-	var lord := w.boss()
-	if lord != null and not w.dragon_awake:
-		return seasoned >= 4 and _flag_on(lord.id) == null and w.gold < BOSS_BOUNTY_GOLD
-	if not w.vault_ids.is_empty():
-		return seasoned >= 3 and w.vault_ids.all(func(id): return not _flagged(id)) and w.gold < VAULT_BOUNTY_GOLD
-	return false
-
-const SAVING_MIN_HEROES := 12     # the Captain only saves once the company is this big
-const BOSS_BOUNTY_GOLD := 1500    # war chest the Captain wants before posting 1,200 on the boss
-const VAULT_BOUNTY_GOLD := 1000   # and before posting 800 on a Cinder Vault
+	_fort()
+	_bounties()
 
 func _build() -> void:
 	# Once the town is established and the treasury is healthy, open an Armoury.
@@ -92,14 +72,14 @@ func _recruit() -> void:
 		if w.can_recruit(b, cls) == "":
 			w.recruit(b, cls)
 
-func _bounties(saving := false) -> void:
+func _bounties() -> void:
 	# A hero in trouble far from home comes first.
 	for h in w.heroes():
 		if h.hp_ratio() < Defs.TROUBLE_HP and h.pos.distance_to(w.castle().pos) > Defs.TROUBLE_DIST \
 				and h.inside_id == 0 and w.gold >= 150 and w.can_place_flag("rescue", h, h.pos, 150) == "":
 			w.place_flag("rescue", h, Vector2.ZERO, 150)
 			return
-	if saving or w.bounty_flags().filter(func(f): return f.target_id != w.boss_id).size() >= 3 or w.gold < 300:
+	if w.bounty_flags().filter(func(f): return f.target_id != w.boss_id).size() >= 3 or w.gold < 300:
 		return
 	var heroes := w.heroes()
 	if heroes.is_empty():
@@ -150,7 +130,7 @@ func _boss() -> void:
 	var seasoned := fighters.filter(func(h): return h.level >= Defs.BOSS_MIN_LEVEL)
 	var f := _flag_on(lord.id)
 	if f == null:
-		if seasoned.size() >= 4 and w.gold >= BOSS_BOUNTY_GOLD and w.can_place_flag("attack", lord, lord.pos, 1200) == "":
+		if seasoned.size() >= 4 and w.gold >= 1500 and w.can_place_flag("attack", lord, lord.pos, 1200) == "":
 			w.place_flag("attack", lord, Vector2.ZERO, 1200)
 	elif seasoned.size() < 3 and f.assigned.is_empty() and w.day_number() - f.created_day > 4.0:
 		w.cancel_flag(f)   # the first push failed; train up a new band and try again later
@@ -164,7 +144,7 @@ func _vaults() -> void:
 	var seasoned := w.heroes().filter(func(h): return h.can_fight() and h.level >= Defs.BOSS_MIN_LEVEL)
 	var flagged: Array = w.vault_ids.filter(func(id): return _flagged(id))
 	if flagged.is_empty():
-		if seasoned.size() >= 3 and w.gold >= VAULT_BOUNTY_GOLD:
+		if seasoned.size() >= 3 and w.gold >= 1000:
 			var vaults: Array = w.vault_ids.map(func(id): return w.get_unit(id)).filter(func(u): return u != null)
 			var v = w.nearest(w.castle().pos, vaults)
 			if v != null and w.can_place_flag("attack", v, v.pos, 800) == "":
@@ -198,13 +178,11 @@ func _flagged(id: int) -> bool:
 ## The Fort: raise its rank and upgrade the busiest guild once the war chest is comfortable, give
 ## the Captain's orders when they'd clearly help, and keep the green recruits away from the act's
 ## stronghold with a Keep Out sign until the company is ready to storm it.
-func _fort(saving := false) -> void:
+func _fort() -> void:
 	_keep_out()
 	if w.dragon_awake and settle_debts:
 		return   # every coin goes to Morvaunt's debt now
 	_orders()
-	if saving:
-		return
 	if w.fort_rank < Fort.max_rank() and w.day_number() >= 7 and Fort.can_rank_up(w) == "" \
 			and w.gold >= int(Defs.FORT_RANKS[w.fort_rank]["cost"]) + 600:
 		Fort.rank_up(w)
