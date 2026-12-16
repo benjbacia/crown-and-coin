@@ -154,6 +154,11 @@ static func think(w: World, h: Hero) -> void:
 		elif h.potions < 2 and h.gold >= Defs.POTION_PRICE:
 			options.append({"goal": "shop", "target": market.id, "score": 0.55 + (2 - h.potions) * 0.2,
 				"why": "Stocking up on potions."})
+	# A waystation closer than the market sells potions over the counter.
+	var counter := w.nearest(h.pos, Trade.waystations(w), 12.0)
+	if counter != null and h.potions < 2 and h.gold >= Defs.POTION_PRICE and (market == null or h.pos.distance_to(counter.pos) < h.pos.distance_to(market.pos)):
+		options.append({"goal": "shop", "target": counter.id, "score": 0.6 + (2 - h.potions) * 0.2,
+			"why": "Buying potions at the %s." % counter.display_name})
 
 	# Drink.
 	var tavern := w.nearest(h.pos, w.buildings_of("tavern"))
@@ -317,7 +322,10 @@ static func _pick_treasure(w: World, h: Hero, health: float, risk: float, night:
 		var s := 0.0
 		var goal := "open"
 		var why := ""
-		if t.type_id == "chest":
+		if t.type_id == "wreck":
+			s = 0.8 + minf(0.4, t.gold / 150.0) + (0.25 if h.has_trait("greedy") else 0.0)
+			why = "A caravan's gone over on the road, and the goods are lying there for the taking."
+		elif t.type_id == "chest":
 			s = 0.7 + 0.1 * t.level + (0.25 if h.has_trait("curious") or h.has_trait("greedy") else 0.0)
 			why = "There's a %s out there with nobody's name on it." % t.display_name.to_lower()
 		elif thief:
@@ -530,7 +538,7 @@ static func _rest_home(w: World, h: Hero) -> Building:
 		var temple := w.nearest(h.pos, w.buildings_of("temple").filter(func(b): return b.built))
 		if temple != null:
 			return temple
-	var tavern := w.nearest(h.pos, w.buildings_of("tavern"))
+	var tavern := w.nearest(h.pos, w.buildings_of("tavern") + Trade.waystations(w))
 	if tavern != null and h.gold >= Defs.TAVERN_PRICE:
 		return tavern
 	var guild: Building = w.get_unit(h.guild_id)
@@ -909,7 +917,7 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 	match h.goal:
 		"rest", "flee":
 			h.busy_timer = 0.0
-			if b.type_id == "tavern" and h.gold >= Defs.TAVERN_PRICE:
+			if Trade.is_inn(b) and h.gold >= Defs.TAVERN_PRICE:
 				h.gold -= Defs.TAVERN_PRICE
 				w.pay_in(b, Defs.TAVERN_PRICE)
 				w.stats["hero_spending"] += Defs.TAVERN_PRICE
@@ -930,7 +938,7 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 			h.busy_timer = 3.0
 			var spent := 0
 			# The market stocks plain iron and steel. Buy steel if we can, iron if we must.
-			var want := _market_weapon(h)
+			var want := _market_weapon(h) if b.type_id == "market" else ""
 			if want != "":
 				var price: int = Defs.WEAPONS[want]["value"]
 				h.gold -= price
@@ -943,7 +951,7 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 				h.potions += 1
 			# Gear: the best value for money, while there's gold to spare beyond the reserve.
 			var bought := 0
-			var piece := _market_gear_pick(h, b)
+			var piece := _market_gear_pick(h, b) if b.type_id == "market" else ""
 			while piece != "" and bought < 3:
 				var price: int = Defs.GEAR[piece]["value"]
 				h.gold -= price
@@ -960,7 +968,7 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 				h.potions += 1
 			w.pay_in(b, spent)
 			w.stats["hero_spending"] += spent
-			h.thought = "Spent %d gold at the market." % spent
+			h.thought = "Spent %d gold at the %s." % [spent, b.display_name.to_lower()]
 		"train":
 			h.busy_timer = Defs.TRAIN_TIME
 			h.gold -= Defs.TRAIN_PRICE
@@ -995,7 +1003,7 @@ static func _update_inside(w: World, h: Hero, dt: float) -> void:
 		return
 	h.pos = b.pos
 	if h.goal == "rest":
-		var rate := 0.05 if b.type_id == "tavern" else 0.03
+		var rate := 0.05 if Trade.is_inn(b) else 0.03
 		if b.type_id == "temple":
 			rate = Defs.TEMPLE_REST_RATE
 		h.hp = minf(h.max_hp, h.hp + h.max_hp * rate * dt)

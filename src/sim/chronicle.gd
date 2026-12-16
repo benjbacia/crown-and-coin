@@ -163,7 +163,20 @@ const ENTRIES := {
 		"The caravan reached {village}, escorted by {heroes}. Trade brings {trade} gold to the company.",
 	],
 	"escort_failed": [
-		"The caravan to {village} was lost. The goods are now enjoyed by monsters.",
+		"The caravan to {village} was lost on the road. Some {gold} gold of goods lie in the wreck for whoever gets there first.",
+		"The caravan bound for {village} will not be arriving. What the monsters could not carry, about {gold} gold of it, is still under the canvas.",
+	],
+	"trade_done": [
+		"The morning caravan came into {village} with no guard but the driver's temper. {trade} gold to the company.",
+		"The caravan for {village} arrived unescorted and unrobbed, which the drivers call a good day. {trade} gold in trade.",
+	],
+	"trade_escorted": [
+		"The caravan reached {village} under the eye of {heroes}. {trade} gold in trade for the company.",
+		"{heroes} saw the day's caravan safe to {village}. The post counts {trade} gold for it.",
+	],
+	"wreck_salvaged": [
+		"{hero} reached the wrecked caravan first and came away {gold} gold the richer. The post's clerk has entered it as 'recovered'.",
+		"{hero} went through what was left of the caravan and kept {gold} gold of it. The drivers' guild has a word for that, and it is not 'salvage'.",
 	],
 	"defend_done": [
 		"The watch on the {building} is over. {heroes} split {reward} gold for standing about heroically.",

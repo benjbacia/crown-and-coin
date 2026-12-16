@@ -790,9 +790,9 @@ func can_place_building(type_id: String, tile: Vector2i) -> String:
 	if treasures().any(func(t): return foot.has_point(t.pos)):
 		return "Something is in the way."
 	var centre := Vector2(tile) + Vector2(size, size) / 2.0
-	if centre.distance_to(castle().pos) > 15.0:
+	if centre.distance_to(castle().pos) > 15.0 and not Trade.far_from_fort_ok(type_id):
 		return "Too far from the fort."
-	return ""
+	return Trade.can_place(self, type_id, centre)
 
 func place_building(type_id: String, tile: Vector2i) -> Building:
 	if can_place_building(type_id, tile) != "":
@@ -914,7 +914,8 @@ func explored_around(p: Vector2, r: int) -> float:
 				n += 1
 	return float(n) / total
 
-func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1) -> RewardFlag:
+## `post`: the Trading Post an Escort's caravan leaves from (the Fort's gate if null).
+func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1, post: Building = null) -> RewardFlag:
 	if reward < 0:
 		reward = Defs.FLAG_TYPES[type]["default_reward"]
 	if can_place_flag(type, target, at, reward) != "":
@@ -933,20 +934,8 @@ func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1) -> Re
 	if type == "defend" or type == "rescue":
 		f.expires_day = day() + Defs.FLAG_TYPES[type]["days"]
 	if type == "escort":
-		var c := Caravan.new()
-		c.id = _new_id()
-		c.kind = "caravan"
-		c.display_name = "Caravan"
-		c.max_hp = 140
-		c.hp = c.max_hp
-		c.def = 2
-		c.speed = 1.6
-		c.radius = 0.45
-		c.pos = castle().pos + Vector2(0, 2.2)
-		c.flag_id = f.id
-		c.dest_id = target.id
-		units[c.id] = c
-		f.caravan_id = c.id
+		var gate := castle().pos + Vector2(0, 2.2) if post == null else post.pos + Vector2(0, post.radius + 0.6)
+		Trade.send(self, gate, target as Building, f, post)
 	flags[f.id] = f
 	stats["flags_placed"] += 1
 	if type == "keepout":
@@ -964,8 +953,9 @@ func raise_flag(f: RewardFlag, amount: int) -> bool:
 ## Cancelling never refunds: the crown's word is its bond.
 func cancel_flag(f: RewardFlag) -> void:
 	_close_flag(f)
-	if f.caravan_id != 0 and units.has(f.caravan_id):
-		units.erase(f.caravan_id)
+	var c := units.get(f.caravan_id) as Caravan
+	if c != null and c.post_id == 0:
+		units.erase(f.caravan_id)   # a post's caravan rolls on without the bounty
 
 func _close_flag(f: RewardFlag) -> void:
 	f.active = false
@@ -1056,7 +1046,7 @@ func tick(dt: float) -> void:
 		elif u is Lair:
 			_update_lair(u, dt)
 		elif u is Caravan:
-			_update_caravan(u, dt)
+			Trade.update_caravan(self, u, dt)
 		elif u is TaxCollector:
 			_update_collector(u, dt)
 		elif u is Monarch:
@@ -1064,6 +1054,7 @@ func tick(dt: float) -> void:
 	_update_flags(dt)
 	_update_research(dt)
 	Fort.update(self, dt)
+	Trade.update(self)
 	fog_timer -= dt
 	if fog_timer <= 0.0:
 		fog_timer = 0.5
@@ -1101,6 +1092,7 @@ func _new_day() -> void:
 			chronicle("became_town", {"village": b.display_name})
 		pay_in(b, int(Defs.VILLAGE_INCOME * Defs.village_wealth(b.prosperity) * (tax_rate / 0.25) * float(sd["tax"])), "taxes")
 	earn("stipend", income)
+	Trade.dawn(self)
 	for h in heroes():
 		var hero: Hero = h
 		var tax_pain := maxf(0.0, tax_rate - 0.2) * 15.0
@@ -1509,12 +1501,7 @@ func _kill(target: Unit, killer: Unit) -> void:
 	elif target is TaxCollector:
 		_on_collector_killed(target, killer)
 	elif target is Caravan:
-		var f: RewardFlag = flags.get(target.flag_id)
-		if f != null and f.active:
-			refund("bounties", f.reward)
-			var v := get_unit(target.dest_id)
-			chronicle("escort_failed", {"village": v.display_name if v else "the village"})
-			_close_flag(f)
+		Trade.on_lost(self, target, killer)
 	for f in active_flags():
 		if f.target_id == target.id and f.type == "attack":
 			_pay_flag(f, target.damage_by)
@@ -2104,7 +2091,7 @@ func _update_monster(m: Monster, dt: float) -> void:
 			target = goal
 		elif target == null and m.raiding:
 			var bs := buildings(false)
-			var villages := bs.filter(func(b): return b.type_id == "village")
+			var villages := bs.filter(func(b): return b.type_id == "village" or b.type_id == "waystation")
 			# Things from under the town go for whatever is upstairs; the rest go for the villages.
 			var town := home is Lair and (home as Lair).is_town()
 			if town:
@@ -2143,35 +2130,6 @@ func _update_monster(m: Monster, dt: float) -> void:
 		m.speed = sp * 0.5
 		move_unit(m, m.wander_to, dt)
 		m.speed = sp
-
-func _update_caravan(c: Caravan, dt: float) -> void:
-	var f: RewardFlag = flags.get(c.flag_id)
-	var dest := get_unit(c.dest_id)
-	if f == null or not f.active or dest == null or not dest.alive:
-		c.alive = false
-		if f != null and f.active:
-			refund("bounties", f.reward)
-			_close_flag(f)
-		return
-	var escorts := f.assigned.filter(func(id): return units.has(id) and units[id].alive and units[id].pos.distance_to(c.pos) < 4.0)
-	c.waiting += dt
-	if escorts.is_empty() and c.waiting < 25.0:
-		return  # wait for an escort, but not forever
-	if not escorts.is_empty():
-		c.waiting = 0.0
-	if move_unit(c, dest.pos, dt, dest.radius + 0.6):
-		var near := f.assigned.filter(func(id): return units.has(id) and units[id].alive and units[id].pos.distance_to(c.pos) < 7.0)
-		var weights := {}
-		var names: Array[String] = []
-		for id in near:
-			weights[id] = 1.0
-			names.append(units[id].display_name)
-		var trade := Defs.CARAVAN_TRADE
-		earn("caravans", trade)
-		chronicle("escort_done", {"village": dest.display_name, "heroes": _join(names) if names.size() > 0 else "nobody in particular", "trade": trade})
-		c.alive = false
-		_pay_flag(f, weights)
-		Missions.on_escort(self, dest)
 
 func _update_flags(dt: float) -> void:
 	for f in active_flags():
@@ -2242,7 +2200,7 @@ func uncollected() -> int:
 
 ## Built buildings in town, the fort included and villages not: what makes the cellars stir.
 func town_size() -> int:
-	return buildings().filter(func(b): return b.type_id != "village").size()
+	return buildings().filter(func(b): return b.type_id != "village" and b.type_id != "waystation").size()
 
 func collectors_wanted() -> int:
 	return mini(Defs.COLLECTORS_MAX, Defs.COLLECTORS_START + town_size() / Defs.COLLECTOR_PER_BUILDINGS)
@@ -2426,7 +2384,7 @@ func _open_undercroft() -> void:
 	if spot.x < 0:
 		return
 	var l := add_lair("undercroft", spot)
-	var near := nearest(l.pos, buildings().filter(func(b): return b.type_id != "village" and b.id != castle_id))
+	var near := nearest(l.pos, buildings().filter(func(b): return b.type_id != "village" and b.type_id != "waystation" and b.id != castle_id))
 	if near != null:
 		l.display_name = "Undercroft by the %s" % near.display_name
 	next_undercroft_day = day_number() + 1
@@ -2441,7 +2399,7 @@ func _town_spot() -> Vector2i:
 	var c := castle().pos
 	var reach := 5.0
 	for b in buildings():
-		if b.type_id != "village":
+		if b.type_id != "village" and b.type_id != "waystation":
 			reach = maxf(reach, c.distance_to(b.pos) + 1.5)
 	for attempt in 200:
 		var p := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(4.0, reach)
@@ -3194,6 +3152,8 @@ func open_treasure(h: Hero, t: Treasure) -> void:
 	t.opened_by = h.display_name
 	if t.type_id == "chest":
 		_open_chest(h, t)
+	elif t.type_id == "wreck":
+		Trade.salvage(self, h, t)
 	else:
 		_rob_grave(h, t)
 

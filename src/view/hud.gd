@@ -665,7 +665,7 @@ func show_mode_hint(m: String) -> void:
 			otip = otip.replace("Click", "Tap")
 		hint_label.text = "%s (%dg): %s %s." % [od["name"], int(od["cost"]), otip, cancel]
 	else:
-		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the fort for it.", "rescue": "Click a wounded hero.", "keepout": "Click the ground heroes should stay away from."}
+		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the fort for it, and pays more the farther it goes.", "rescue": "Click a wounded hero.", "keepout": "Click the ground heroes should stay away from."}
 		var tip: String = tips[m.substr(5)]
 		if game.touch_used:
 			tip = tip.replace("Click", "Tap")
@@ -946,6 +946,8 @@ func _selection_text() -> String:
 			return t
 		if tr.opened:
 			return "[b]%s[/b]\n[color=#a3160d]Dug up by %s.[/color]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, tr.opened_by, desc]
+		if tr.type_id == "wreck":
+			return "[b]%s[/b]\n%d gold of goods still in it.\n\n[color=#6b5232]%s[/color]" % [tr.display_name, tr.gold, desc]
 		return "[b]%s[/b]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, desc]
 	if u is Monster:
 		return "[b]%s[/b]   [color=#a3160d]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, ("Marching on %s!" % world.get_unit(u.march_id).display_name if world.get_unit(u.march_id) != null else "On the warpath!") if u.warband else ("Raiding!" if u.raiding else "")]
@@ -966,7 +968,12 @@ func _selection_text() -> String:
 			c.display_name, _bar(c.hp, c.max_hp, "#3d7a2a"), c.hp, c.max_hp, c.carrying, c.collected, doing.get(c.state, ""),
 			(" Next stop: the %s." % stop.display_name) if stop != null and c.state == "rounds" else ""]
 	if u is Caravan:
-		return "[b]Caravan[/b]\nHP %s %d/%d\nWaiting for an escort, or rolling on regardless." % [_bar(u.hp, u.max_hp, "#3d7a2a"), u.hp, u.max_hp]
+		var cv: Caravan = u
+		var to := world.get_unit(cv.dest_id)
+		var state := "Waiting at the gate for an escort. It leaves without one soon enough." if cv.waiting < Defs.CARAVAN_WAIT and cv.pos.distance_to(cv.from) < 0.1 else "On the road."
+		return "[b]%s[/b]\nHP %s %d/%d\nBound for %s with %d gold of trade%s.\n%s\n\n[color=#6b5232]It pays the war chest when it arrives. If it is lost, half the goods lie in the wreck for the first hero to reach it.[/color]" % [
+			cv.display_name, _bar(cv.hp, cv.max_hp, "#3d7a2a"), cv.hp, cv.max_hp, to.display_name if to != null else "nowhere", Trade.worth(cv),
+			", a fifth more for the stop at the waystation" if not cv.stops.is_empty() else "", state]
 	if u is Building:
 		var b: Building = u
 		var t := "[b]%s[/b]\nHP %s %d/%d\n" % [b.display_name, _bar(b.hp, b.max_hp, "#3d7a2a"), b.hp, b.max_hp]
@@ -1002,12 +1009,14 @@ func _selection_text() -> String:
 				var pd: Dictionary = world.parties[pid]
 				names.append("%s (%d)" % [pd["name"], (pd["members"] as Array).size()])
 			t += "Parties: %s\n" % (", ".join(names) if not names.is_empty() else "[i]none yet[/i]. Friends who drink here may team up.")
-		if b.type_id != "castle" and (b.coffer > 0 or b.type_id == "village" or b.type_id in ["market", "tavern", "training_yard"]):
+		if b.type_id != "castle" and (b.coffer > 0 or b.type_id == "village" or b.type_id in ["market", "tavern", "training_yard", "waystation"]):
 			t += "Strongbox: %d gold, waiting for a tax collector.\n" % b.coffer
 		if b.type_id == "castle":
 			t += "Tax collectors: %d. Uncollected around the map: %d gold.\n" % [world.collectors().size(), world.uncollected()]
 		if b.type_id == "market":
 			t += ("[color=#8a5a00]Armoury: Silver gear on sale.[/color]\n" if b.armoury else "Sells Steel weapons and gear. No Armoury yet, so Silver only comes from loot and the Wagon.\n")
+		if b.type_id == "trading_post" and b.built:
+			t += "[color=#8a5a00]%s[/color]\nA caravan leaves every dawn.\n" % Trade.post_line(world, b)
 		if b.type_id == "trading_wagon":
 			if world.wagon.is_empty():
 				t += "Nothing for sale yet.\n"
@@ -1028,6 +1037,8 @@ func _update_actions() -> void:
 	var sel_u := world.get_unit(game.selected_id)
 	if sel_u is Building and sel_u.type_id == "tavern":
 		sig += "-%d-%s" % [world.parties.size(), str(Party.charter_pick(world, sel_u).map(func(h): return h.id))]
+	if sel_u is Building and sel_u.type_id == "trading_post":
+		sig += "-%d-%s-%d" % [sel_u.route_id, sel_u.standing, Trade.routes(world, sel_u).size()]
 	if sig == _actions_sig:
 		return
 	_actions_sig = sig
@@ -1059,6 +1070,16 @@ func _update_actions() -> void:
 		var awhy := world.can_buy_armoury(u)
 		_action("armoury", "Build Armoury %dg" % Defs.ARMOURY_COST, "Stock Silver gear at this Market. Heroes level %d and up buy it with their own gold, and every coin comes back to the war chest.%s" % [
 			int(Defs.GEAR_MIN_LEVEL["silver"]), "" if awhy == "" else "\n\n" + awhy], func(): world.buy_armoury(u); _actions_sig = "", awhy == "")
+	if u is Building and u.type_id == "trading_post" and u.built:
+		var all := Trade.routes(world, u)
+		var now := Trade.route(world, u)
+		var nxt: Building = all[(all.find(now) + 1) % all.size()] if all.size() > 1 else null
+		var door: Vector2 = u.pos + Vector2(0, u.radius + 0.6)
+		_action("route", "Change route", "Send tomorrow's caravan somewhere else. It costs nothing to change.%s\n\nA caravan pays %d gold and %d more for every tile of road, a quarter more in a town and a quarter less in a hamlet. Villages appear here once a hero has found them." % [
+			("\n\nNext: %s, %d tiles, %d gold a caravan." % [nxt.display_name, int(round(u.pos.distance_to(nxt.pos))), Trade.pay(door, nxt)]) if nxt != null else "\n\nThere is no other village to choose yet.",
+			Defs.CARAVAN_BASE, Defs.CARAVAN_PER_TILE], func(): Trade.next_route(world, u); _actions_sig = "", nxt != null)
+		_action("standing", "Standing escort: %s" % ("on" if u.standing else "off"), "Put a %d gold Escort bounty on every caravan this post sends, paid at dawn and shared by the heroes who see it in. If nobody earns it, the gold comes back. Without it the caravan waits a short while at the gate and then goes alone." % Defs.POST_ESCORT_REWARD,
+			func(): Trade.set_standing(u, not u.standing); _actions_sig = "", true)
 	if u is Building and u.type_id == "tavern" and u.built:
 		var cwhy := Party.can_charter(world, u)
 		var pick := Party.charter_pick(world, u)
