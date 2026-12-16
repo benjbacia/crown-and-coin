@@ -1,12 +1,13 @@
 # Crown & Coin
 
-An indirect-control fantasy kingdom sim. You are the monarch of a small, underfunded kingdom.
-You can't order anyone to do anything: you build guilds, set taxes and pin gold to problems,
-and a cast of self-interested heroes decides whether your problems are worth their time.
+An indirect-control fantasy strategy game. You are the captain of a small, underfunded mercenary
+company, hired to hold a frontier march. You can't order anyone to do anything: you build guilds,
+set taxes and pin gold to problems, and a cast of self-interested heroes decides whether your
+problems are worth their time.
 
 Design doc: kept in the project's Claude Doc ("Kingdom sim game design doc").
 
-![The castle and town in isometric 3D](docs/screenshot-town.png)
+![The fort and town in isometric 3D](docs/screenshot-town.png)
 
 ## Playing
 
@@ -28,16 +29,16 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | Rotate the view | Q / E |
 | Zoom | Mouse wheel |
 | Select | Left-click a hero, building, monster, lair or flag |
-| Next hero / back to the castle | Tab / H |
-| Ride out in person | M rides out (or the castle's Ride out button). Right-click to walk or attack; M again to ride home |
-| Build | Z X C V B N (Fencing Hall, Cavalry Stable, Fighters' Guild, Market, Tavern, Guard Tower), or any building from the Build tab, then click near the castle. Hold Shift to place several |
+| Next hero / back to the fort | Tab / H |
+| Ride out in person | M rides out (or the fort's Ride out button). Right-click to walk or attack; M again to ride home |
+| Build | Z X C V B N (Fencing Hall, Cavalry Stable, Fighters' Guild, Market, Tavern, Guard Tower), or any building from the Build tab, then click near the fort. Hold Shift to place several |
 | Post a bounty | 1 Attack, 2 Explore, 3 Defend, 4 Escort, 5 Rescue, then click the target. With a valid target already selected, the key posts it at once |
 | Quick bounties | Double-click empty ground for Explore, a monster or lair for Attack, a building, hero or caravan for Defend |
 | Raise or withdraw a bounty | Select the flag, then G (+50), Shift+G (+200) or Delete |
 | Recruit | Select a finished guild, press R, or pick a class button on its card |
 | Hero gear | Select a hero: the card shows their weapon and uses left, their bag, and what promotes them |
 | Pause / speed | Space, [ and ] |
-| Save | Automatic: every in-game day and when you close the game. F1 has a button to abandon the reign and start fresh |
+| Save | Automatic: every in-game day and when you close the game. F1 has a button to abandon the campaign and start fresh |
 | Cancel / deselect | Esc |
 
 ### Touch controls (Android)
@@ -47,7 +48,7 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | Select, place a building or a flag | Tap |
 | Post a bounty | Double-tap empty ground for Explore, a monster or lair for Attack, a building or hero for Defend |
 | See what something is | Long-press it |
-| Command Your Majesty | With Your Majesty selected, tap the ground to walk or a monster to attack |
+| Command the Captain | With the Captain selected, tap the ground to walk or a monster to attack |
 | Cancel placing | Long-press anywhere |
 | Pan | Drag with one finger |
 | Zoom | Pinch |
@@ -60,7 +61,7 @@ Requires [Godot 4.8](https://godotengine.org/download).
 godot --headless --path . --import          # first time: builds the class cache
 godot --headless --path . -s tests/run_tests.gd               # quick tests
 godot --headless --path . -s tests/run_tests.gd -- --soak     # + 5 seeds x 20 in-game days
-godot --path . -- --seed=3 --demo           # watch a scripted monarch play
+godot --path . -- --seed=3 --demo           # watch a scripted captain play
 ```
 
 Layout:
