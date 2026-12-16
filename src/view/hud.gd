@@ -577,6 +577,14 @@ func _selection_text() -> String:
 		if b.is_guild():
 			var living := b.recruits.filter(func(id): return world.units.has(id) and world.units[id].alive)
 			t += "Heroes from here: %d of %d\n" % [living.size(), Defs.MAX_HEROES_PER_GUILD]
+		if b.type_id == "castle":
+			if world.research_current != "":
+				t += "Researching %s: %.1f days left\n" % [Defs.RESEARCH[world.research_current]["name"], maxf(0.0, world.research_left)]
+			var done: Array[String] = []
+			for rk: String in world.research_done:
+				done.append(String(Defs.RESEARCH[rk]["name"]))
+			if not done.is_empty():
+				t += "[color=#f2c14e]Research: %s[/color]\n" % ", ".join(done)
 		if b.type_id == "market":
 			t += ("[color=#f2c14e]Armoury: Silver gear on sale.[/color]\n" if b.armoury else "Sells Steel weapons and gear. No Armoury yet, so Silver only comes from loot and the Wagon.\n")
 		if b.type_id == "trading_wagon":
@@ -593,7 +601,7 @@ func _selection_text() -> String:
 
 func _update_actions() -> void:
 	var mon0 := world.monarch()
-	var sig := "%d-%d-%d-%s-%d" % [game.selected_id, game.selected_flag_id, world.gold / 50, mon0.inside if mon0 else false, int(mon0.hp_ratio() * 2) if mon0 else 0]
+	var sig := "%d-%d-%d-%s-%d-%s%d" % [game.selected_id, game.selected_flag_id, world.gold / 50, mon0.inside if mon0 else false, int(mon0.hp_ratio() * 2) if mon0 else 0, world.research_current, world.research_done.size()]
 	if sig == _actions_sig:
 		return
 	_actions_sig = sig
@@ -622,6 +630,14 @@ func _update_actions() -> void:
 		var awhy := world.can_buy_armoury(u)
 		_action("armoury", "Build Armoury %dg" % Defs.ARMOURY_COST, "Stock Silver gear at this Market. Heroes level %d and up buy it with their own gold, and every coin comes back to the treasury.%s" % [
 			int(Defs.GEAR_MIN_LEVEL["silver"]), "" if awhy == "" else "\n\n" + awhy], func(): world.buy_armoury(u); _actions_sig = "", awhy == "")
+	if u is Building and u.type_id == "castle" and u.alive:
+		for rk: String in Defs.RESEARCH:
+			if world.has_research(rk) or rk == world.research_current:
+				continue
+			var rd: Dictionary = Defs.RESEARCH[rk]
+			var rwhy := world.can_research(rk)
+			_action("research:" + rk, "Research %s %dg" % [rd["name"], int(rd["cost"])], "%s Takes %d days.%s" % [rd["desc"], int(rd["days"]), "" if rwhy == "" else "\n\n" + rwhy],
+				func(): world.start_research(rk); _actions_sig = "", rwhy == "")
 	if u != null and u.alive and (u is Building or u is Hero or u is Caravan):
 		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold." % Defs.FLAG_TYPES["defend"]["default_reward"],
 			func(): game.post_flag("defend", u, u.pos), world.gold >= Defs.FLAG_TYPES["defend"]["default_reward"])
@@ -655,12 +671,41 @@ func _armour_line(h: Hero) -> String:
 		var tier: String = Defs.GEAR[it]["tier"]
 		parts.append("[hint=\"%s\"][color=%s]%s[/color][/hint]" % [_gear_tip(it), TIER_COLORS[tier], h.gear_display(slot)])
 	var t := "Wears: " + ", ".join(parts)
-	if world.growth_revealed and not h.growth_luck.is_empty():
-		var g: Array[String] = []
-		for stat: String in Defs.GROWTH_STATS:
-			g.append("%s %.1fx" % [stat.to_upper() if stat == "hp" else stat.capitalize(), h.growth(stat)])
-		t += "   [color=#b9a98a]Growth: %s[/color]" % ", ".join(g)
+	t += "\n" + _growth_line(h)
 	return t
+
+const GRADE_COLORS := {"A": "#f2c14e", "B": "#9ae6b4", "C": "#d6dee8", "D": "#c4a484", "E": "#b07a6a"}
+
+## Growth: "?" until Muster Rolls, then grades, then grades with the exact numbers (Royal Ledger).
+func _growth_line(h: Hero) -> String:
+	var tip := "How fast this hero grows each stat as they level, graded A (gifted) to E (slow) against their class."
+	if not world.growth_grades_shown():
+		tip += " Research Muster Rolls at the castle to see the grades."
+	elif not world.growth_numbers_shown():
+		tip += " Research Royal Ledger at the castle to see the exact numbers."
+	var g: Array[String] = []
+	for stat: String in Defs.GROWTH_STATS:
+		var label: String = Defs.GROWTH_STAT_NAMES[stat]
+		var grade := h.growth_grade(stat)
+		if not world.growth_grades_shown() or grade == "":
+			g.append("%s ?" % label)
+		elif not h.grows(stat):
+			g.append("%s -" % label)
+		elif world.growth_numbers_shown():
+			g.append("%s [color=%s]%s[/color] %.2fx" % [label, GRADE_COLORS[grade], grade, h.growth(stat)])
+		else:
+			g.append("%s [color=%s]%s[/color]" % [label, GRADE_COLORS[grade], grade])
+	return "[hint=\"%s\"][color=#b9a98a]Growth:[/color] %s[/hint]" % [tip, ", ".join(g)]
+
+## Plain-text growth grades for tooltips, or "" while they're hidden.
+func _growth_plain(h: Hero) -> String:
+	if not world.growth_grades_shown():
+		return ""
+	var g: Array[String] = []
+	for stat: String in Defs.GROWTH_STATS:
+		if h.grows(stat) and h.growth_grade(stat) != "":
+			g.append("%s %s" % [Defs.GROWTH_STAT_NAMES[stat], h.growth_grade(stat)])
+	return "Growth: " + ", ".join(g)
 
 static func _gear_tip(item: String) -> String:
 	var d: Dictionary = Defs.GEAR[item]
@@ -753,7 +798,7 @@ func _update_roster() -> void:
 	var sig := ""
 	for h in hs:
 		sig += "%d:%d:%s:%d:%d:%d;" % [h.id, h.level, h.goal, int(h.hp_ratio() * 10), game.selected_id, h.history.size()]
-	sig += "f%d" % world.fallen.size()
+	sig += "f%d r%d" % [world.fallen.size(), world.research_done.size()]
 	if sig == _roster_sig:
 		return
 	_roster_sig = sig
@@ -774,6 +819,9 @@ func _update_roster() -> void:
 		b.text = "%s\nLv %d %s, %s" % [h.display_name, h.level, h.class_title(), GOAL_WORDS.get(h.goal, h.goal)]
 		b.add_theme_font_size_override("font_size", 13)
 		b.tooltip_text = h.thought + ("\n\n" + "\n".join(h.history.slice(maxi(0, h.history.size() - 8))) if not h.history.is_empty() else "")
+		var gp := _growth_plain(h)
+		if gp != "":
+			b.tooltip_text = gp + "\n" + b.tooltip_text
 		b.toggle_mode = true
 		b.button_pressed = h.id == game.selected_id
 		b.pressed.connect(func(): game.select_unit(h.id, true))

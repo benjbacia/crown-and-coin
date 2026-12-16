@@ -64,6 +64,18 @@ const ENTRIES := {
 	"level_up": [
 		"{hero} has reached level {level} and will now be insufferable about it.",
 	],
+	"research_muster_rolls": [
+		"The Muster Rolls are finished. The clerks now know which heroes are going places, and have started placing small bets.",
+		"Muster Rolls complete: every hero has a page, and every page has a grade. Several heroes have asked to see their own. The clerks said no.",
+	],
+	"research_royal_ledger": [
+		"The Royal Ledger is balanced to the last decimal. The chief clerk wept a little, which is how you know it's good work.",
+		"The Royal Ledger is done. The crown can now say exactly how fast a hero is growing, and has already said it at dinner twice.",
+	],
+	"growth_hint": [
+		"{hero} is getting {quality} by the week. The trainers have started taking notes.",
+		"Word from the barracks: {hero} keeps getting {quality}, and has started mentioning it at meals.",
+	],
 	"title": [
 		"{hero} is now known as {title}. They chose it themselves.",
 		"The people have begun calling {name} {title}. It was not entirely their idea.",
@@ -157,6 +169,10 @@ const BARKS := {
 	"flee": ["Nope!", "Tactical retreat!", "Not today!", "MUMMY!"],
 	"kill": ["Next!", "Too easy.", "Ha!", "Stay down."],
 	"level_up": ["I feel stronger!", "Level up!", "Ding!"],
+	"growth_hint_hp": ["I've stopped feeling the bruises.", "Hit me again. Go on, I barely noticed.", "I could carry two packs now. Don't make me."],
+	"growth_hint_atk": ["My grip is getting stronger.", "That swing had something extra in it.", "I hit that one clean through!"],
+	"growth_hint_def": ["Barely felt that one.", "They're going to need a bigger club.", "I'm getting hard to dent."],
+	"growth_hint_dodge": ["I'm getting quicker on my feet.", "Saw that one coming a mile off.", "Can't hit what isn't there!"],
 	"explore": ["What's over there?", "Adventure!", "Let's see the map."],
 	"near_death": ["That was too close.", "I saw a light...", "Never again."],
 	"crit": ["Critical!", "Right in the gap!", "Feel that?", "Clean hit!"],

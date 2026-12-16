@@ -31,7 +31,9 @@ var announced_pairs: Dictionary = {}
 var fallen: Array = []           # heroes who died: [{name, class, type, level, day, killer, kills, history}]
 var monarch_id: int = 0
 var game_over_reason: String = ""
-var growth_revealed: bool = false   # set by a future perk or research; shows heroes' growth
+var research_done: Array[String] = []   # finished Castle research keys (Defs.RESEARCH)
+var research_current: String = ""        # the research under way, "" for none
+var research_left: float = 0.0           # days until it finishes
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
@@ -661,6 +663,7 @@ func tick(dt: float) -> void:
 		elif u is Monarch:
 			_update_monarch(u, dt)
 	_update_flags(dt)
+	_update_research(dt)
 	fog_timer -= dt
 	if fog_timer <= 0.0:
 		fog_timer = 0.5
@@ -1705,6 +1708,56 @@ func can_buy_armoury(b: Building) -> String:
 	if gold < Defs.ARMOURY_COST:
 		return "Not enough gold (%d needed)." % Defs.ARMOURY_COST
 	return ""
+
+# ---------------------------------------------------------------- research
+
+func has_research(key: String) -> bool:
+	return research_done.has(key)
+
+## Growth grades show once Muster Rolls is done; exact numbers once Royal Ledger is.
+func growth_grades_shown() -> bool:
+	return has_research("muster_rolls")
+
+func growth_numbers_shown() -> bool:
+	return has_research("royal_ledger")
+
+func can_research(key: String) -> String:
+	var d: Dictionary = Defs.RESEARCH.get(key, {})
+	if d.is_empty():
+		return "No such research."
+	if has_research(key):
+		return "Already done."
+	if research_current != "":
+		return "The clerks are busy with %s." % Defs.RESEARCH[research_current]["name"]
+	var needs: String = d["needs"]
+	if needs != "" and not has_research(needs):
+		return "Needs %s first." % Defs.RESEARCH[needs]["name"]
+	if castle() == null or not castle().alive:
+		return "Needs the castle."
+	if gold < int(d["cost"]):
+		return "Not enough gold (%d needed)." % int(d["cost"])
+	return ""
+
+func start_research(key: String) -> bool:
+	if can_research(key) != "":
+		return false
+	var d: Dictionary = Defs.RESEARCH[key]
+	gold -= int(d["cost"])
+	research_current = key
+	research_left = float(d["days"])
+	return true
+
+func _update_research(dt: float) -> void:
+	if research_current == "":
+		return
+	research_left -= dt / Defs.DAY_LENGTH
+	if research_left > 0.0:
+		return
+	var key := research_current
+	research_current = ""
+	research_left = 0.0
+	research_done.append(key)
+	chronicle("research_" + key, {})
 
 func buy_armoury(b: Building) -> bool:
 	if can_buy_armoury(b) != "":

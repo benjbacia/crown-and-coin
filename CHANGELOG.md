@@ -14,6 +14,14 @@
 - Steel and Silver armour are easier to tell apart: Steel is a cooler grey and Silver is brighter, with its gold trim.
 - For developers: `tools/hero_sheet.gd` renders every class in all three kits, and `tools/town_shot.gd` stages a line-up beside the castle.
 
+## Unreleased: hidden growth grades and castle research
+
+- Every hero now rolls a growth grade, A to E, for HP, attack, defence and dodge when recruited. Most are C, typical for their class; one in ten is an A. The grade scales the class's own leaning, so an A-grade Knight's defence grows much faster than a C-grade one, but no grade teaches a Knight to dodge.
+- Grades are hidden at first: the hero card shows "Growth: ?" for each stat.
+- Select the castle to research **Muster Rolls** (300 gold, 2 days), which shows every hero's grades, then **Royal Ledger** (700 gold, 4 days), which shows the exact numbers behind them.
+- Before then, gifted heroes drop hints. A hero with an A grade may say so when they level up ("My grip is getting stronger."), and the chronicle notes it the first time.
+- Older saves load with each hero's old growth roll turned into the nearest grade.
+
 ## Unreleased: new hero art
 
 - Heroes are now smooth, shaded figures with realistic proportions in the style of the mood board, replacing the blocky toys. Each class has its own size and stance: the Knight is wide and planted, the Myrmidon low in a lunge, the Brigand the biggest on foot, the Thief small and crouched. Riders sit on proper horses, the Pegasus Knight's mount has feathered wings and the Wyvern Rider's wyvern has bat wings.

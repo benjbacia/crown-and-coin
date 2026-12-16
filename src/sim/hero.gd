@@ -8,8 +8,9 @@ var gold: int = 30
 var potions: int = 2
 var gear_slots: Dictionary = {}  # slot ("body", "head", "extra") -> gear key, e.g. "steel_armor"
 var traits: Array[String] = []
-## This hero's own growth: a multiplier on the class's leaning for each of hp, atk, def and
-## dodge, rolled at recruitment. Hidden from the player until the crown can reveal it.
+## This hero's own growth: a grade (A to E) for each of hp, atk, def and dodge, rolled at
+## recruitment, and the grade's factor on the class's leaning. Hidden until the crown researches it.
+var growth_grades: Dictionary = {}
 var growth_luck: Dictionary = {}
 var fatigue: float = 0.0      # 0..100
 var morale: float = 70.0      # 0..100
@@ -83,15 +84,51 @@ func growth(stat: String) -> float:
 	var g: Dictionary = Defs.GROWTH.get(type_id, {})
 	return float(g.get(stat, 1.0)) * float(growth_luck.get(stat, 1.0))
 
-## Rolls this hero's growth. Each roll clusters around 1.0 (the class's leaning) and only
-## rarely reaches the edges, so most heroes are typical for their class and a few stand out.
+## Rolls this hero's growth: one grade per stat, weighted so most heroes are typical for their
+## class (C) and a few are gifted (A) or slow (E).
 func roll_growth(rng: RandomNumberGenerator) -> void:
 	for stat: String in Defs.GROWTH_STATS:
-		var t := 0.0
-		for i in Defs.GROWTH_ROLL_DICE:
-			t += rng.randf()
-		t /= Defs.GROWTH_ROLL_DICE
-		growth_luck[stat] = snappedf(lerpf(Defs.GROWTH_LUCK_MIN, Defs.GROWTH_LUCK_MAX, t), 0.05)
+		var r := rng.randf()
+		var pick: Dictionary = Defs.GROWTH_GRADES[-1]
+		for g: Dictionary in Defs.GROWTH_GRADES:
+			r -= float(g["chance"])
+			if r < 0.0:
+				pick = g
+				break
+		growth_grades[stat] = pick["grade"]
+		growth_luck[stat] = float(pick["factor"])
+
+## Gives a hero from an older save grades: the nearest grade to their old roll, or a fresh roll.
+func ensure_growth(rng: RandomNumberGenerator) -> void:
+	if growth_grades.size() == Defs.GROWTH_STATS.size():
+		return
+	if growth_luck.is_empty():
+		roll_growth(rng)
+		return
+	for stat: String in Defs.GROWTH_STATS:
+		var luck: float = growth_luck.get(stat, 1.0)
+		var best: Dictionary = Defs.GROWTH_GRADES[2]
+		for g: Dictionary in Defs.GROWTH_GRADES:
+			if absf(float(g["factor"]) - luck) < absf(float(best["factor"]) - luck):
+				best = g
+		growth_grades[stat] = best["grade"]
+		growth_luck[stat] = float(best["factor"])
+
+## The grade for a stat, or "" before the roll.
+func growth_grade(stat: String) -> String:
+	return growth_grades.get(stat, "")
+
+## True if this stat actually grows for the class (a Knight's dodge or a Cleric's attack never does).
+func grows(stat: String) -> bool:
+	var g: Dictionary = Defs.GROWTH.get(type_id, {})
+	return float(g.get(stat, 1.0)) > 0.0
+
+## The stat this hero is most gifted in, if any is grade A and actually grows; else "".
+func gifted_stat() -> String:
+	for stat: String in Defs.GROWTH_STATS:
+		if growth_grade(stat) == "A" and grows(stat):
+			return stat
+	return ""
 
 func recompute_stats() -> void:
 	var ratio := hp_ratio()
