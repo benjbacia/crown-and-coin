@@ -36,7 +36,7 @@ func _build() -> void:
 	layer.add_child(root)
 	# A soft shade down the left so the panel reads over a busy map.
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.03, 0.06, 0.55)
+	shade.color = Color(0.04, 0.025, 0.015, 0.6)
 	shade.anchor_bottom = 1.0
 	shade.offset_right = 560
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -48,7 +48,7 @@ func _build() -> void:
 	panel.offset_left = 48
 	panel.offset_right = 520
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	panel.add_theme_stylebox_override("panel", UITheme.iron_panel(22))
+	panel.add_theme_stylebox_override("panel", UITheme.parchment_panel(22))
 	root.add_child(panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
@@ -58,8 +58,8 @@ func _build() -> void:
 	title.text = "Crown & Coin"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UITheme.title_font())
-	title.add_theme_font_size_override("font_size", 44)
-	title.add_theme_color_override("font_color", UITheme.GOLD)
+	title.add_theme_font_size_override("font_size", 58)
+	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
 	var sub := Label.new()
 	sub.text = "The Tin Crown Company holds the Bramble Marches.\nSomebody has to pay the heroes."
@@ -76,7 +76,7 @@ func _build() -> void:
 	home.add_child(continue_btn)
 	continue_detail = Label.new()
 	continue_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	continue_detail.add_theme_font_size_override("font_size", 13)
+	continue_detail.add_theme_font_size_override("font_size", 14)
 	continue_detail.add_theme_color_override("font_color", UITheme.INK_DIM)
 	home.add_child(continue_detail)
 	new_btn = _big_button("New campaign")
@@ -84,7 +84,7 @@ func _build() -> void:
 	home.add_child(new_btn)
 	new_warning = Label.new()
 	new_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	new_warning.add_theme_font_size_override("font_size", 13)
+	new_warning.add_theme_font_size_override("font_size", 14)
 	new_warning.add_theme_color_override("font_color", UITheme.BAD)
 	new_warning.visible = false
 	home.add_child(new_warning)
@@ -103,8 +103,8 @@ func _build() -> void:
 	var lt := Label.new()
 	lt.text = "Load a campaign"
 	lt.add_theme_font_override("font", UITheme.title_font())
-	lt.add_theme_font_size_override("font_size", 20)
-	lt.add_theme_color_override("font_color", UITheme.GOLD)
+	lt.add_theme_font_size_override("font_size", 26)
+	lt.add_theme_color_override("font_color", UITheme.RUBRIC)
 	loader.add_child(lt)
 	slots = SlotList.new(false)
 	slots.chosen.connect(func(s: String): GameLaunch.load_campaign(get_tree(), s))

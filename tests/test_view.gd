@@ -103,9 +103,9 @@ func _fort_checks(w: World, c: Building, h: Hero) -> void:
 	var g0 := w.gold
 	main._click(main.camera.unproject_position(main.ground_pos(h.pos)))
 	_check(w.gold == g0 - int(Defs.ORDERS["field_mend"]["cost"]) and h.hp > h.max_hp * 0.3 and main.mode == "", "clicking the map gives the order")
-	main.select_unit(c.id)
-	main.hud.refresh()
-	_check(main.hud.action_box.get_children().any(func(b): return b.get_meta("action", "") == "rank_up"), "the Fort's card offers the next rank")
+	main.hud.fort_panel.refresh()
+	var rb: Button = main.hud.fort_panel.rank_btn
+	_check(rb.visible and rb.text.begins_with("Raise to") and rb.disabled == (Fort.can_rank_up(w) != ""), "the Fort tab offers the next rank (%s)" % rb.text)
 	main.hud.show_tab("build")
 
 ## Touch gestures, fed straight into the view as a phone would send them.

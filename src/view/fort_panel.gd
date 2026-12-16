@@ -23,7 +23,9 @@ func _init(p_game) -> void:
 	add_child(rank_btn)
 	var title := Label.new()
 	title.text = "Captain's orders"
-	title.add_theme_color_override("font_color", UITheme.GOLD)
+	title.add_theme_color_override("font_color", UITheme.RUBRIC)
+	title.add_theme_font_override("font", UITheme.title_font())
+	title.add_theme_font_size_override("font_size", 20)
 	add_child(title)
 	var tip := Label.new()
 	tip.text = "Paid from the war chest. Pick one,\nthen click the map (or a hero, to recall)."
@@ -40,11 +42,11 @@ func _init(p_game) -> void:
 
 func refresh() -> void:
 	var w: World = game.world
-	var t := "[b]%s[/b]  [color=#b9a98a](rank %d of %d)[/color]\n" % [Fort.rank_name(w), w.fort_rank, Fort.max_rank()]
+	var t := "[b]%s[/b]  [color=#6b5232](rank %d of %d)[/color]\n" % [Fort.rank_name(w), w.fort_rank, Fort.max_rank()]
 	if w.rank_left > 0.0:
-		t += "[color=#f2c14e]Building the %s: %.1f days left[/color]" % [Fort.rank_name(w, w.fort_rank + 1), w.rank_left]
+		t += "[color=#8a5a00]Building the %s: %.1f days left[/color]" % [Fort.rank_name(w, w.fort_rank + 1), w.rank_left]
 	else:
-		t += "[color=#b9a98a]%s[/color]" % Defs.FORT_RANKS[w.fort_rank - 1]["desc"]
+		t += "[color=#6b5232]%s[/color]" % Defs.FORT_RANKS[w.fort_rank - 1]["desc"]
 	rank_label.text = t
 	if w.fort_rank >= Fort.max_rank():
 		rank_btn.visible = false
@@ -81,7 +83,7 @@ static func rank_tip(w: World) -> String:
 static func building_line(w: World, b: Building) -> String:
 	var t := "Level %d of %d" % [b.level, Defs.MAX_BUILDING_LEVEL]
 	if b.upgrade_left > 0.0:
-		t += "  [color=#f2c14e](upgrading: %.1f days left)[/color]" % b.upgrade_left
+		t += "  [color=#8a5a00](upgrading: %.1f days left)[/color]" % b.upgrade_left
 	t += "\n"
 	if b.is_guild():
 		var taught: Array[String] = []
@@ -92,13 +94,13 @@ static func building_line(w: World, b: Building) -> String:
 		if not taught.is_empty():
 			t += "Teaches: %s\n" % ", ".join(taught)
 	elif b.type_id == "guard_tower" and b.level > 1:
-		t += "[color=#f2c14e]%s[/color]\n" % Defs.TOWER_LEVELS[b.level]["name"]
+		t += "[color=#8a5a00]%s[/color]\n" % Defs.TOWER_LEVELS[b.level]["name"]
 	return t
 
 ## A skill's name with its description on hover.
 static func skill_bb(key: String) -> String:
 	var d: Dictionary = Defs.SKILLS[key]
-	return "[hint=\"%s\"][color=#9ad0ff]%s[/color][/hint]" % [String(d["desc"]).replace("\"", "'"), d["name"]]
+	return "[hint=\"%s\"][color=#2f4f7a]%s[/color][/hint]" % [String(d["desc"]).replace("\"", "'"), d["name"]]
 
 ## The hero's skills, for the end of the hero card's first line ("" if they know none).
 static func skills_line(h: Hero) -> String:
@@ -112,4 +114,4 @@ static func skills_line(h: Hero) -> String:
 ## The flag card's line on who is likely to take a bounty.
 static func takers_line(f: RewardFlag) -> String:
 	var on := f.assigned.size()
-	return "Likely takers: [color=#f6e05e]%d[/color] hero%s interested, %d on it now\n" % [f.takers, "" if f.takers == 1 else "es", on]
+	return "Likely takers: [color=#8a5a00]%d[/color] hero%s interested, %d on it now\n" % [f.takers, "" if f.takers == 1 else "es", on]
