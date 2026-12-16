@@ -521,7 +521,9 @@ static func _start_flee(w: World, h: Hero) -> void:
 	h.goal_target = safe.id if safe != null else w.castle_id
 	h.path_goal = Vector2i(-999, -999)
 	h.thought = "Running for their life."
-	h.say(Chronicle.bark("flee", {}, w.rng), 2.5)
+	var line := VoiceLines.pick(h, "flee", w.rng)
+	h.say(line["text"] if not line.is_empty() else Chronicle.bark("flee", {}, w.rng), 2.5)
+	w.fx("flee", h, {"line": line.get("key", ""), "name": h.display_name})
 
 ## Heads for the nearest safe building to rest, without the panic of fleeing.
 static func go_home(w: World, h: Hero, why: String) -> void:

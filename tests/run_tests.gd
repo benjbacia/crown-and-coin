@@ -35,6 +35,7 @@ func _init() -> void:
 		return
 	test_world_setup()
 	test_build_and_recruit()
+	test_sound_events()
 	test_hero_names_fit_class()
 	test_flags_cost_gold_and_cancel_keeps_it()
 	test_explore_flag_gets_claimed()
@@ -119,6 +120,67 @@ func test_build_and_recruit() -> void:
 	w.gold += 500
 	check(w.can_recruit(hall) == "This guild is full.", "guild caps at 4 heroes")
 	check(w.can_place_building("market", Vector2i(1, 1)) != "", "can't build at the map edge / in fog")
+
+func _has_fx(w: World, kind: String, id: int) -> bool:
+	return w.fx_events.any(func(e: Dictionary) -> bool: return e["kind"] == kind and int(e["id"]) == id)
+
+## The view plays sounds and chirps from these presentation events.
+func test_sound_events() -> void:
+	print("sound events")
+	var w := new_world()
+	var hall := place_near_castle(w, "fighters_guild")
+	w.fx_events.clear()
+	w.run_for(9.0)
+	check(_has_fx(w, "built", hall.id), "a finished building announces itself")
+	w.fx_events.clear()
+	var h := w.recruit(hall)
+	check(_has_fx(w, "recruited", h.id), "a new hire announces themselves")
+	check(h.bark != "", "a new hire has something to say")
+	var hire_line: Array = w.fx_events.filter(func(e: Dictionary) -> bool: return e["kind"] == "recruited")
+	check(String(hire_line[0].get("line", "")).begins_with("hired_") and h.bark in VoiceLines.LINES["fighter"]["hired"], "the hire's line is the fighter's own, and the bubble matches it")
+	check(VoiceLines.tier(h) == "green", "a new hero speaks as a greenhorn")
+	h.level = 6
+	check(VoiceLines.tier(h) == "seasoned", "level 5 and up speaks as a veteran")
+	h.promoted = true
+	check(VoiceLines.tier(h) == "promoted", "a promoted hero has their own lines")
+	h.promoted = false
+	h.level = 1
+	for cls: String in Defs.HERO_CLASSES:
+		var d: Dictionary = VoiceLines.LINES.get(cls, {})
+		var tiers := ["green"] if Defs.HERO_CLASSES[cls].has("trainee") else (["green", "seasoned", "promoted"] if Defs.HERO_CLASSES[cls].has("promotion") else ["green", "seasoned"])
+		var ok := d.has("hired")
+		for t: String in tiers:
+			for ev: String in VoiceLines.EVENTS:
+				ok = ok and d.has(t) and not (d[t].get(ev, []) as Array).is_empty()
+		check(ok, "%s has lines for every tier it can reach" % cls)
+	var m := w.spawn_monster(w.lairs()[0])
+	m.pos = h.pos + Vector2(0.8, 0)
+	w.fx_events.clear()
+	h.battle_cry_time = -100.0
+	var cries := 0
+	for i in 20:
+		h.fight_target_id = 0
+		h.battle_cry_time = -100.0
+		w.fx_events.clear()
+		w.strike(h, m, 1.0)
+		if _has_fx(w, "engage", h.id):
+			cries += 1
+	check(cries > 3 and cries < 20, "squaring up to a new foe is sometimes a battle cry (%d of 20)" % cries)
+	h.fight_target_id = 0
+	h.battle_cry_time = -100.0
+	w.fx_events.clear()
+	w.strike(h, m, 1.0)
+	check(w.fx_events.any(func(e: Dictionary) -> bool: return e["kind"] in ["hit", "crit", "miss"] and int(e.get("by", 0)) == h.id), "a swing says who swung")
+	h.battle_cry_time = w.time
+	w.fx_events.clear()
+	w.strike(h, m, 1.0)
+	check(not _has_fx(w, "engage", h.id), "no second battle cry for the same foe")
+	HeroAI._start_flee(w, h)
+	check(_has_fx(w, "flee", h.id), "running away is heard")
+	w.fx_events.clear()
+	w._kill(h, m)
+	var died: Array = w.fx_events.filter(func(e: Dictionary) -> bool: return e["kind"] == "died" and int(e["id"]) == h.id)
+	check(died.size() == 1 and String(died[0].get("name", "")) == h.display_name and String(died[0].get("line", "")).begins_with("green_die_"), "a death is heard, with last words and the hero's name for their voice")
 
 func test_hero_names_fit_class() -> void:
 	print("hero names fit their class")
