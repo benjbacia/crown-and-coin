@@ -398,8 +398,12 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 		_body_piece(body_root, j, String(g["body"]), ctx)
 	if g.has("head"):
 		_head_piece(body_root, j, String(g["head"]), ctx)
+		if gothic:
+			GothicGarb.head_after(body_root, j, String(g["head"]), base_cls)
 	if g.has("extra") and mount == "":
 		_extra_piece(body_root, j, String(g["extra"]), ctx)
+		if gothic:
+			GothicGarb.extra_after(body_root, j, String(g["extra"]), base_cls)
 	_weapon(body_root, j, cls, weapon, ctx)
 	if promoted:
 		_promoted(body_root, j, ctx)
@@ -957,6 +961,9 @@ static func _head_piece(r: Node3D, j: Dictionary, item: String, ctx: Dictionary)
 
 ## A hood over the head and shoulders; height stretches the point (Shamans get tall hoods).
 static func _hood(r: Node3D, j: Dictionary, m: Material, height := 1.0) -> void:
+	if gothic:
+		GothicGarb.hood(r, j, m, height)
+		return
 	var s: float = j["s"]
 	var head: Vector3 = j["head"]
 	var fwd: Vector3 = j["fwd"]
@@ -1106,6 +1113,8 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 			var guard_c := cloth(LEATHER, 0.5) if t == "iron" else (metal(STEEL, 0.6) if t == "steel" else gold())
 			if t != "iron" or not curved:
 				tube(r, hand - _side(dir) * 0.035 * s, hand + _side(dir) * 0.035 * s, 0.008 * s, 0.008 * s, guard_c)
+			if gothic:
+				GothicGarb.sword_detail(r, hand, dir, p0, p2, s, t, guard_c)
 			if t == "silver" and c_cls == "myrmidon":
 				_bold(limb(r, hand - dir * 0.03 * s, hand - dir * 0.03 * s + Vector3(0, -0.07 * s, 0), 0.006 * s, cloth(HOUSE)))   # tassel
 				_bold(bl)
@@ -1134,6 +1143,8 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 			if t == "silver":
 				for k in 2:
 					tube(r, butt.lerp(top, 0.4 + 0.3 * k), butt.lerp(top, 0.43 + 0.3 * k), 0.014 * s, 0.014 * s, gold())
+			if gothic:
+				GothicGarb.axe_detail(r, hand, dir, butt, top, side, bw, s * size, t, head_c)
 		"bow":
 			var hl: Vector3 = j["hand_l"]
 			var length := (0.5 if t == "iron" else (0.6 if t == "steel" else 0.72)) * s
@@ -1154,6 +1165,8 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 					_bold(lm)
 				prev = p
 			limb(r, bot, top, 0.002 * s, cloth(Color("f2ead8"), 0.4))
+			if gothic:
+				GothicGarb.bow_detail(r, hl, top, bot, s, t)
 			if t != "iron":
 				tube(r, hl - Vector3(0, 0.025 * s, 0), hl + Vector3(0, 0.025 * s, 0), 0.013 * s, 0.013 * s, cloth(HOUSE if t == "steel" else LEATHER_DARK))
 			if t == "silver":
@@ -1271,7 +1284,10 @@ static func _mount(root: Node3D, kind: String, barding: String, promoted: bool, 
 	var house := _house(barding)
 	match kind:
 		"wyvern":
-			return _wyvern(root, ti, legend, house, promoted)
+			var seat := _wyvern(root, ti, legend, house, promoted)
+			if gothic:
+				GothicHeroes.mount_detail(root, kind, ti, house, 1.15 if promoted else 1.0)
+			return seat
 	var coat := Color("7a4b26")
 	if kind == "white_horse" or kind == "pegasus" or (promoted and cls == "cavalier"):
 		coat = Color("ece8e0")
@@ -1322,6 +1338,8 @@ static func _mount(root: Node3D, kind: String, barding: String, promoted: bool, 
 				tube(root, Vector3(side * 0.03, 0.9, 0.44), Vector3(side * 0.05, 1.02, 0.4), 0.015, 0.004, cloth(house))   # plumes
 	if legend:
 		blob(root, Vector3(0, 0.84, 0.56), Vector3(0.015, 0.015, 0.01), glow(house.lightened(0.3), 1.4))
+	if gothic:
+		GothicHeroes.mount_detail(root, kind, ti, house, 1.0, coat)
 	return saddle + Vector3(0, -0.4 * 0.0, 0)
 
 ## Feathered wings: layered sheets sweeping out and up from each shoulder, each row a
@@ -1341,9 +1359,9 @@ static func _wings(root: Node3D, at: Vector3, c: Color, size: float, armoured: b
 
 static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted: bool) -> Vector3:
 	var big := 1.15 if promoted else 1.0
-	var scale_c := cloth(Color("4f7a3a"), 0.5)
-	var belly := cloth(Color("c9b27a"), 0.6)
-	var dark := cloth(Color("3a5a2a"), 0.55)
+	var scale_c := cloth(Color("4f7a3a") if not gothic else Color("2a7a72"), 0.5)
+	var belly := cloth(Color("c9b27a") if not gothic else Color("d8b070"), 0.6)
+	var dark := cloth(Color("3a5a2a") if not gothic else Color("1c4a48"), 0.55)
 	var S := func(v: Vector3) -> Vector3: return v * big
 	blob(root, S.call(Vector3(0, 0.5, 0)), Vector3(0.17, 0.16, 0.32) * big, scale_c)
 	blob(root, S.call(Vector3(0, 0.44, 0.04)), Vector3(0.13, 0.11, 0.28) * big, belly)
@@ -1370,7 +1388,7 @@ static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted:
 		var tip: Vector3 = S.call(Vector3(side * 0.78, 0.7, -0.18))
 		limb(root, shoulder, elbow, 0.02 * big, dark)
 		limb(root, elbow, tip, 0.014 * big, dark)
-		var mem := cloth(Color("8a3a2a"), 0.7)
+		var mem := cloth(Color("8a3a2a") if not gothic else Color("b02a3a"), 0.7)
 		# The membrane: a thin sheet from shoulder to wingtip, hanging back toward the tail.
 		var span := tip - shoulder
 		var back := Vector3(0, -0.15, -1.0).normalized()

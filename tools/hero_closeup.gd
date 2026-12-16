@@ -66,7 +66,8 @@ func _init() -> void:
 		var gear := {}
 		for slot: String in fams:
 			gear[slot] = "%s_%s" % [TIERS[ti], fams[slot]]
-		var h := Models.hero(cls, false, gear, "%s_%s" % [TIERS[ti], ws[0]], 7)
+		var weapon := "%s_%s" % [TIERS[ti], ws[0]] if not ws.is_empty() else ""
+		var h := Models.hero(cls, false, gear, weapon, 7)
 		h.position = right * (ti - 1) * cam_size * 0.55
 		h.rotation_degrees.y = turn
 		h.scale = Vector3.ONE * 1.35
