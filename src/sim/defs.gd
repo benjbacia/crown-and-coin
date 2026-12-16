@@ -522,13 +522,29 @@ static func gear_noun(cls: String, slot: String) -> String:
 	var fam: String = d.get(slot, "")
 	return GEAR_FAMILIES[fam]["noun"] if fam != "" else ""
 
-## Each hero's growth is rolled at recruitment around the class leaning: a multiplier between
-## GROWTH_LUCK_MIN and _MAX, from the average of GROWTH_ROLL_DICE dice (more dice, fewer outliers).
-## Hidden from the player unless World.growth_revealed is set (a future perk or research).
+## Each hero's growth is rolled at recruitment: for each stat a grade, A to E, whose factor
+## multiplies the class leaning below. Most heroes are C (typical for their class); a few stand out.
+## Hidden from the player until the Castle researches Muster Rolls (grades) or Royal Ledger (numbers).
 const GROWTH_STATS := ["hp", "atk", "def", "dodge"]
-const GROWTH_LUCK_MIN := 0.5
-const GROWTH_LUCK_MAX := 1.5
-const GROWTH_ROLL_DICE := 3
+const GROWTH_GRADES := [
+	{"grade": "A", "chance": 0.10, "factor": 1.4},
+	{"grade": "B", "chance": 0.20, "factor": 1.2},
+	{"grade": "C", "chance": 0.40, "factor": 1.0},
+	{"grade": "D", "chance": 0.20, "factor": 0.8},
+	{"grade": "E", "chance": 0.10, "factor": 0.6},
+]
+const GROWTH_STAT_NAMES := {"hp": "HP", "atk": "Atk", "def": "Def", "dodge": "Dodge"}
+## Chance a hero with an A grade mentions it on level-up, and the chronicle's word for it.
+const GROWTH_HINT_CHANCE := 0.5
+const GROWTH_HINT_WORDS := {"hp": "tougher", "atk": "stronger", "def": "harder to hurt", "dodge": "quicker"}
+
+## Castle research. Paid up front, finishes after `days` in-game days, one at a time.
+const RESEARCH := {
+	"muster_rolls": {"name": "Muster Rolls", "cost": 300, "days": 2.0, "needs": "",
+		"desc": "The clerks start keeping proper records. Shows every hero's growth grades, A to E."},
+	"royal_ledger": {"name": "Royal Ledger", "cost": 700, "days": 4.0, "needs": "muster_rolls",
+		"desc": "Double-entry bookkeeping for heroes. Shows the exact growth numbers behind the grades."},
+}
 
 ## Per-class growth: multipliers on the shared per-level gains (hp and atk 12% of base,
 ## def 1 per 2 levels, dodge 0.5 per level). Anything left out is 1.0.

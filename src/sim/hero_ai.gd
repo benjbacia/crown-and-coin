@@ -643,7 +643,15 @@ static func gain_xp(w: World, h: Hero, amount: int) -> void:
 				gains[["HP", "Atk", "Def", "Hit", "Dodge"][i]] = d
 		w.fx("level_up", h, {"level": h.level, "gains": gains})
 		h.hp = minf(h.max_hp, h.hp + h.max_hp * 0.25)
-		h.say(Chronicle.bark("level_up", {}, w.rng))
+		# A gifted hero says so, which gives attentive players a hint before any research.
+		var gift := h.gifted_stat()
+		if gift != "" and w.rng.randf() < Defs.GROWTH_HINT_CHANCE:
+			h.say(Chronicle.bark("growth_hint_" + gift, {}, w.rng))
+			if not h.has_meta("growth_hinted"):
+				h.set_meta("growth_hinted", true)
+				w.chronicle("growth_hint", {"hero": h.full_name(), "quality": Defs.GROWTH_HINT_WORDS[gift]})
+		else:
+			h.say(Chronicle.bark("level_up", {}, w.rng))
 		var grad: String = h.class_data().get("trainee", "")
 		if grad != "" and h.level >= Defs.GRADUATION_LEVEL:
 			_graduate(w, h, grad)

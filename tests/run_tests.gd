@@ -524,6 +524,7 @@ func test_save_and_load() -> void:
 	check(w2.gold == w.gold and w2.time == w.time and w2.units.size() == w.units.size() and w2.flags.size() == w.flags.size(), "gold, time, units and flags survive")
 	check(w.heroes().size() > 0 and w2.heroes().size() == w.heroes().size() and w2.heroes()[0].history == w.heroes()[0].history, "heroes and their histories survive (%d, %d)" % [w.heroes().size(), w2.heroes().size()])
 	check(w2.monarch() != null and not w2.monarch().inside, "Your Majesty is still out in the field")
+	check(w2.heroes()[0].growth_grades == w.heroes()[0].growth_grades and w2.research_done == w.research_done and w2.research_current == w.research_current, "growth grades and research survive")
 	check(w2.terrain == w.terrain and w2.explored == w.explored, "the map and the fog survive")
 	# The loaded reign carries on exactly as the original would have.
 	var bot2 := Bot.new(w2)
@@ -567,17 +568,55 @@ func test_gear() -> void:
 	check(is_equal_approx(k.def - def_iron, 9.0), "all Silver gives a Knight +9 defence (%.1f)" % (k.def - def_iron))
 	k.gear_slots = {"body": "iron_armor", "head": "iron_helm", "extra": "iron_shield"}
 	k.recompute_stats()
-	# Growth: rolled per hero, around the class leaning.
+	# Growth: a grade per stat, rolled per hero, weighted toward C.
 	var lucks := {}
-	for i in 6:
+	var counts := {"A": 0, "B": 0, "C": 0, "D": 0, "E": 0}
+	for i in 400:
 		var kk := Hero.new()
 		kk.type_id = "knight"
 		kk.roll_growth(w.rng)
-		lucks[str(kk.growth_luck)] = true
+		lucks[str(kk.growth_grades)] = true
 		for stat in Defs.GROWTH_STATS:
-			check(kk.growth_luck[stat] >= Defs.GROWTH_LUCK_MIN and kk.growth_luck[stat] <= Defs.GROWTH_LUCK_MAX, "growth rolls stay in range")
+			counts[kk.growth_grade(stat)] += 1
 	check(lucks.size() > 1, "heroes of one class grow differently")
-	check(not k.growth_luck.is_empty(), "recruits get a growth roll")
+	check(counts["C"] > counts["B"] and counts["B"] > counts["A"] and counts["D"] > counts["E"], "growth grades lean toward C (%s)" % str(counts))
+	check(counts["A"] > 0 and counts["E"] > 0, "some heroes are gifted and some are slow")
+	check(k.growth_grades.size() == 4 and not k.growth_luck.is_empty(), "recruits get a growth roll")
+	var gk := Hero.new()
+	gk.type_id = "knight"
+	gk.growth_grades = {"hp": "C", "atk": "C", "def": "B", "dodge": "A"}
+	gk.growth_luck = {"hp": 1.0, "atk": 1.0, "def": 1.2, "dodge": 1.4}
+	check(is_equal_approx(gk.growth("def"), 2.4), "a B-grade Knight grows defence at 2.4 (%.2f)" % gk.growth("def"))
+	check(gk.growth("dodge") == 0.0 and not gk.grows("dodge"), "a Knight never learns to dodge, whatever the grade")
+	check(gk.gifted_stat() == "", "an A in a stat the class can't grow isn't a gift")
+	# Old saves: a dice roll becomes the nearest grade; no roll at all gets a fresh one.
+	var old_h := Hero.new()
+	old_h.type_id = "myrmidon"
+	old_h.growth_luck = {"hp": 0.55, "atk": 1.05, "def": 1.15, "dodge": 1.45}
+	old_h.ensure_growth(w.rng)
+	check(old_h.growth_grades == {"hp": "E", "atk": "C", "def": "B", "dodge": "A"}, "old growth rolls map to grades (%s)" % str(old_h.growth_grades))
+	check(old_h.gifted_stat() == "dodge", "a Myrmidon with an A in dodge is gifted at it")
+	var new_h := Hero.new()
+	new_h.type_id = "mage"
+	new_h.ensure_growth(w.rng)
+	check(new_h.growth_grades.size() == 4, "heroes with no growth roll one on load")
+	# Research: grades are hidden until Muster Rolls, numbers until Royal Ledger.
+	check(not w.growth_grades_shown(), "growth starts hidden")
+	w.gold = 5000
+	check(w.can_research("royal_ledger") != "", "Royal Ledger needs Muster Rolls first")
+	var g0 := w.gold
+	check(w.start_research("muster_rolls"), "the castle can research Muster Rolls")
+	check(w.gold == g0 - int(Defs.RESEARCH["muster_rolls"]["cost"]), "research is paid up front")
+	check(w.can_research("royal_ledger") != "", "one research at a time")
+	w.run_for(Defs.DAY_LENGTH * 1.5)
+	check(not w.growth_grades_shown(), "Muster Rolls takes its full time")
+	w.run_for(Defs.DAY_LENGTH * 0.6)
+	check(w.growth_grades_shown() and not w.growth_numbers_shown(), "Muster Rolls shows grades, not numbers")
+	w.gold = 5000
+	check(w.start_research("royal_ledger"), "Royal Ledger can start after Muster Rolls")
+	w.run_for(Defs.DAY_LENGTH * 4.1)
+	check(w.growth_numbers_shown(), "Royal Ledger shows the numbers")
+	check(w.can_research("muster_rolls") != "", "research is done once")
 	# Saves: old gear numbers become pieces without losing defence.
 	for g in 4:
 		var f := w.recruit(guild)
@@ -739,6 +778,14 @@ func test_soak(seeds: Array, days: int) -> void:
 		print("    villages found %d, rare finds %d, trades %d, promotions %d, heals %d, weapons broken %d, classes %s" % [
 			s["villages_visited"], s["rare_finds"], s["trades"], s["promotions"], s["heals"], s["weapons_broken"],
 			str(w.heroes().map(func(h): return h.type_id))])
+		var grades := {"A": 0, "B": 0, "C": 0, "D": 0, "E": 0}
+		for h in w.heroes():
+			for stat in Defs.GROWTH_STATS:
+				if h.grows(stat):
+					grades[h.growth_grade(stat)] += 1
+		var hints := w.heroes().filter(func(h): return h.has_meta("growth_hinted")).size()
+		print("    research %s, growth grades %s, gifted heroes hinted %d" % [str(w.research_done), str(grades), hints])
+		check(w.heroes().all(func(h): return h.growth_grades.size() == 4), "every hero has growth grades (seed %d)" % seed)
 		check(w.gold >= 0, "gold never negative (seed %d)" % seed)
 		check(s["monster_kills"] > 0, "heroes killed monsters (seed %d)" % seed)
 		check(s["bounties_paid"] > 0, "bounties got paid (seed %d)" % seed)
