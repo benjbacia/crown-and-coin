@@ -48,6 +48,7 @@ func _init() -> void:
 	test_trainees_graduate()
 	test_weapon_durability()
 	test_hero_care()
+	test_temperaments()
 	test_monarch()
 	test_seasons_and_villages()
 	test_save_and_load()
@@ -431,6 +432,61 @@ func test_weapon_durability() -> void:
 	f.bag_uses = {"iron_axe": 5}
 	f.equip_best()
 	check(f.weapon_item == "iron_axe" and f.weapon_uses == 5, "a worn spare keeps its wear when equipped")
+
+func test_temperaments() -> void:
+	print("temperaments")
+	for cls: String in Defs.HERO_CLASSES:
+		var tid: String = Defs.HERO_CLASSES[cls].get("temperament", "")
+		check(Defs.TEMPERAMENTS.has(tid), "%s has a temperament (%s)" % [cls, tid])
+	for tid: String in Defs.TEMPERAMENTS:
+		check(Chronicle.BARKS.has("joy_" + tid), "%s has joy barks" % tid)
+	var w := new_world(11)
+	w.gold = 100000
+	var barracks := place_near_castle(w, "barracks")
+	var lodge := place_near_castle(w, "hedge_lodge")
+	var tower := place_near_castle(w, "mage_tower")
+	var hall := place_near_castle(w, "fighters_guild")
+	place_near_castle(w, "tavern")
+	w.run_for(15.0)
+	var knight := w.recruit(barracks, "knight")
+	var shaman := w.recruit(lodge, "shaman")
+	var mage := w.recruit(tower, "mage")
+	var fighter := w.recruit(hall, "fighter")
+	check(knight != null and shaman != null and mage != null and fighter != null, "recruited one of each temperament under test")
+	if knight == null or shaman == null or mage == null or fighter == null:
+		return
+	check(knight.motive() == "Duty" and fighter.motive() == "Coin", "motives come from the class")
+	# A warden goes after whatever threatens the town, even with something nearer to hand.
+	var c := w.castle().pos
+	var lair: Lair = w.lairs()[0]
+	knight.pos = Vector2(w.nearest_passable(Vector2i(c + Vector2(Defs.HOME_RANGE + 8.0, 0)))) + Vector2(0.5, 0.5)
+	var by_knight := w.spawn_monster(lair, "goblin")
+	by_knight.pos = knight.pos + Vector2(1.5, 0)
+	var by_town := w.spawn_monster(lair, "goblin")
+	by_town.pos = c + Vector2(4, 0)
+	w.reveal(knight.pos, 4.0)
+	w.reveal(by_town.pos, 4.0)
+	var pick := HeroAI._pick_prey(w, knight)
+	check(not pick.is_empty() and pick["prey"] == by_town, "a warden hunts what threatens the town over what's next to them")
+	# A duellist would rather fight the strongest thing in reach.
+	var myr := Hero.new()
+	myr.type_id = "myrmidon"; myr.level = 3; myr.max_hp = 60.0; myr.sight = 6.0; myr.pos = knight.pos
+	by_knight.level = 1
+	var big := w.spawn_monster(lair, "skeleton")
+	big.pos = knight.pos + Vector2(4, 0); big.level = 3
+	w.reveal(big.pos, 3.0)
+	pick = HeroAI._pick_prey(w, myr)
+	check(not pick.is_empty() and pick["prey"] == big, "a duellist picks the strongest foe in reach")
+	check(shaman.act_mult("hunt", true) > shaman.act_mult("hunt", false) * 2.0, "a shaman hunts by night")
+	check(HeroAI._rest_building(w, mage) == tower, "a scholar rests at their own guild, tavern or no")
+	# Motives: a paid sellsword is pleased; a discovery means nothing to them.
+	var m0 := fighter.morale
+	HeroAI.feel(w, fighter, "discover")
+	check(fighter.morale == m0 and fighter.motive_fed_day != w.day_number(), "a sellsword doesn't care about discoveries")
+	HeroAI.feel(w, fighter, "paid")
+	check(fighter.morale > m0 and fighter.motive_fed_day == w.day_number(), "a sellsword is cheered by pay")
+	for x in [by_knight, by_town, big]:
+		x.alive = false
 
 func test_hero_care() -> void:
 	print("hero care")
@@ -960,6 +1016,7 @@ func test_first_level() -> void:
 func test_soak(seeds: Array, days: int) -> void:
 	print("soak: %d seeds x %d days" % [seeds.size(), days])
 	var wins := 0
+	var habits := {}   # temperament -> goal -> samples, to see the classes behave differently
 	for seed in seeds:
 		var w := new_world(seed)
 		var bot := Bot.new(w)
@@ -974,6 +1031,10 @@ func test_soak(seeds: Array, days: int) -> void:
 				break
 			if i % 50 == 0:
 				for h in w.heroes():
+					var tid: String = h.class_data().get("temperament", "")
+					var hb: Dictionary = habits.get(tid, {})
+					hb[h.goal] = hb.get(h.goal, 0) + 1
+					habits[tid] = hb
 					var key: int = h.id
 					var last: Vector2 = stuck.get(key, Vector2(-1, -1))
 					if h.inside_id == 0 and h.goal != "patrol" and not h.thought.begins_with("Waiting at the muster point") and last.distance_to(h.pos) < 0.05:
@@ -1000,7 +1061,7 @@ func test_soak(seeds: Array, days: int) -> void:
 			s.get("warbands", 0), w.castle().hp if w.castle() != null else 0, w.castle().max_hp if w.castle() != null else 0, s["buildings_lost"],
 			("lv %d" % w.hold().level) if w.hold() != null else "razed",
 			("%d/%d hp, lv %d" % [lord.hp, lord.max_hp, lord.level]) if lord != null else "slain"])
-		print("    rescues %d, training sessions %d, best support %s, fallen %d" % [s.get("rescues", 0), s.get("training", 0), Defs.SUPPORT_LETTERS[best_bond] if best_bond > 0 else "none", w.fallen.size()])
+		print("    rescues %d, training sessions %d, best support %s, fallen %d, motives fed %d" % [s.get("rescues", 0), s.get("training", 0), Defs.SUPPORT_LETTERS[best_bond] if best_bond > 0 else "none", w.fallen.size(), s.get("motives_fed", 0)])
 		var kits := {"iron": 0, "steel": 0, "silver": 0, "legendary": 0}
 		var levels := []
 		for h in w.heroes():
@@ -1032,6 +1093,18 @@ func test_soak(seeds: Array, days: int) -> void:
 			for e in w.log_entries.slice(0, 14):
 				print("    Day %d. %s" % [e["day"], e["text"]])
 	print("  first level won in %d of %d seeds within %d days" % [wins, seeds.size(), days])
+	print("  habits by temperament (share of time; motives fed shown per seed above):")
+	for tid: String in habits:
+		var hb: Dictionary = habits[tid]
+		var total := 0
+		for g in hb:
+			total += hb[g]
+		var goals: Array = hb.keys()
+		goals.sort_custom(func(a, b): return hb[a] > hb[b])
+		var parts: Array[String] = []
+		for g in goals.slice(0, 6):
+			parts.append("%s %d%%" % [g, roundi(100.0 * hb[g] / total)])
+		print("    %s: %s" % [tid, ", ".join(parts)])
 	if days >= 30 and seeds.size() >= 3:
 		check(wins * 2 > seeds.size(), "the scripted player usually wins the first level within %d days (%d of %d)" % [days, wins, seeds.size()])
 

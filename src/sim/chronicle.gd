@@ -252,6 +252,19 @@ const BARKS := {
 	"silver_gear": ["Look at the shine on this {item}!", "Silver. I've arrived.", "Tell me this {item} doesn't suit me.", "Someone fetch a mirror."],
 	"legend_gear": ["The {item}. They wrote songs about this.", "I'll take good care of it. Promise.", "The {item} fits like it was waiting for me."],
 	"grieve": ["Not them...", "Rest easy, friend.", "This march eats heroes."],
+	# A temperament's motive, fed (see HeroAI.feel).
+	"joy_duelist": ["Now THAT was a fight.", "Somebody tell the bards.", "Worthy. Barely, but worthy.", "Did everyone see that?"],
+	"joy_errant": ["Never been this way before!", "Look at that view.", "Another road ridden.", "I'll be back here someday."],
+	"joy_sellsword": ["Pleasure doing business.", "That's the rent sorted.", "Paid in full. My favourite words.", "Coin in hand, song in heart."],
+	"joy_warden": ["Not past me, you don't.", "Town's safe. For now.", "All quiet on my watch.", "That's what the walls are for. Me."],
+	"joy_marksman": ["Right where I aimed.", "One shot. One.", "Wind was a touch left. Still got it.", "Clean."],
+	"joy_scholar": ["Fascinating!", "I must write this down.", "So THAT'S how it works.", "Another page for the notes."],
+	"joy_zealot": ["Rest now, poor thing.", "Back to the earth with you.", "The light keeps its promises.", "Go in peace. Quickly."],
+	"joy_mercy": ["There. Better?", "No one falls today.", "Hold still, nearly done.", "You'll live. You're welcome."],
+	"joy_nightstalker": ["The night is kind to hunters.", "Moon's up. So am I.", "The dark and I get on.", "Owls know my name."],
+	"joy_scoundrel": ["Finders keepers.", "That'll fetch a price.", "Nobody was using it.", "Into the pocket it goes."],
+	"joy_brute": ["Ha! Who's next?", "That's warmed me up.", "Best fun all week.", "Buy me a drink, someone. I earned it."],
+	"joy_performer": ["And they're up!", "Thank you, thank you.", "Encore? Go on then.", "Every hero's a fan eventually."],
 }
 
 static func entry(key: String, data: Dictionary, rng: RandomNumberGenerator) -> String:

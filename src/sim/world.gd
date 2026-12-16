@@ -758,6 +758,9 @@ func _pay_flag(f: RewardFlag, weights: Dictionary) -> void:
 		h.bounties_won += 1
 		h.loyalty = minf(100.0, h.loyalty + 3.0)
 		h.morale = minf(100.0, h.morale + 6.0)
+		HeroAI.feel(self, h, "paid")
+		if f.type == "defend":
+			HeroAI.feel(self, h, "guard")
 		names.append(h.display_name)
 		_check_titles(h)
 	# Assigned heroes who got next to nothing resent whoever took the most.
@@ -853,7 +856,10 @@ func _new_day() -> void:
 			tax_pain *= 0.5
 		hero.loyalty -= tax_pain
 		if active_flags().is_empty():
-			hero.loyalty -= 1.0
+			hero.loyalty -= float(hero.temperament().get("idle_pain", 1.0))
+		# A hero who got what they came for yesterday thinks better of the company.
+		if hero.motive_fed_day >= day_number() - 1:
+			hero.loyalty += Defs.MOTIVE_LOYALTY
 		hero.loyalty = clampf(hero.loyalty, 0.0, 100.0)
 		if hero.loyalty < 10.0 and rng.randf() < 0.5:
 			_desert(hero)
@@ -1194,6 +1200,7 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 		killer.morale = minf(100.0, killer.morale + 3.0)
 		if rng.randf() < 0.3:
 			killer.say(Chronicle.bark("kill", {}, rng))
+		HeroAI.on_kill(self, killer, m)
 		_check_titles(killer)
 
 ## Slaying the warlord wins the level. Spoils and bounties are paid first, so the heroes get their due.
@@ -1206,6 +1213,7 @@ func _on_boss_slain(m: Monster, killer: Unit) -> void:
 			names.append(h.display_name)
 			note(h, "Stood against %s at %s, and won." % [m.display_name, hold_name() if hold_name() != "" else act_data()["place"]])
 			h.morale = 100.0
+			HeroAI.feel(self, h, "boss")
 	if killer is Hero:
 		_give_title(killer, "the Dragonslayer" if is_dragon else String(act_data().get("bane", "the Warlord's Bane")))
 	var heroes_text := _join(names) if not names.is_empty() else "the defenders"
@@ -1936,6 +1944,7 @@ func complete_explore(f: RewardFlag, h: Hero) -> void:
 	reveal(f.tile, 6.0)
 	var reward := f.reward
 	_pay_flag(f, {h.id: 1.0})
+	HeroAI.feel(self, h, "discover")
 	chronicle("explored", {"hero": h.display_name, "reward": reward})
 
 func reveal(p: Vector2, r: float) -> void:
@@ -2120,6 +2129,7 @@ func give_item(h: Hero, item: String, source: String, uses := -1) -> void:
 		stats["rare_finds"] = stats.get("rare_finds", 0) + 1
 		chronicle("rare_find", {"hero": h.display_name, "item": Hero.item_name(item), "source": source})
 	note(h, "Found the %s." % Hero.item_name(item))
+	HeroAI.feel(self, h, "loot")
 	if Defs.GEAR.has(item) and source != "bought at the market":
 		stats["gear_found"] = stats.get("gear_found", 0) + 1
 	put_on_gear(h)
@@ -2160,6 +2170,8 @@ func put_on_gear(h: Hero) -> void:
 func visit_village(h: Hero, v: Building) -> void:
 	v.visited = true
 	stats["villages_visited"] = stats.get("villages_visited", 0) + 1
+	HeroAI.feel(self, h, "discover")
+	HeroAI.feel(self, h, "loot")
 	var item := _roll_loot(Defs.VILLAGE_LOOT, h)
 	var what := ("the " + Hero.item_name(item)) if item != "" else "a gift"
 	chronicle("village_gift", {"hero": h.display_name, "village": v.display_name, "item": what})
