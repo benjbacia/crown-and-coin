@@ -33,7 +33,8 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 
 | Action | How |
 | --- | --- |
-| Pan | WASD / arrow keys, right-drag, or click the minimap |
+| Pan | WASD / arrow keys, right-drag, or click the minimap (it turns with the camera, so up is up) |
+| Large map | F: the whole map, with the regions and landmarks you have found named |
 | Rotate the view | Q / E |
 | Zoom | Mouse wheel |
 | Select | Left-click a hero, building, monster, lair or flag |

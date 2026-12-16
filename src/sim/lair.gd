@@ -5,6 +5,7 @@ var level: int = 1
 var spawn_timer: float = 0.0
 var age_days: float = 0.0
 var spawned: Array[int] = []   # living monster ids
+var haunt: Vector2 = Vector2(-1, -1)   # where its monsters like to lurk besides home (outlaws: the nearest road)
 
 func def_data() -> Dictionary:
 	return Defs.LAIRS[type_id]

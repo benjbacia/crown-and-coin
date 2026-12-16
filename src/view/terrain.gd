@@ -10,8 +10,14 @@ const HEIGHTS := {
 	Defs.TERRAIN_FOREST: 0.05,
 	Defs.TERRAIN_WATER: -0.55,
 	Defs.TERRAIN_MOUNTAIN: 1.4,
+	Defs.TERRAIN_ROAD: 0.0,
+	Defs.TERRAIN_MARSH: -0.03,
+	Defs.TERRAIN_SCORCH: 0.0,
 }
-const SUB := 3            # mesh vertices per tile edge
+const SUB := 2            # mesh vertices per tile edge
+## The ground and its trees are built in square chunks this many tiles across, so the renderer
+## only draws the ones on screen. On a 288 by 216 map that is most of the saving on a phone.
+const CHUNK := 24
 const FOG := Color(0.0, 0.0, 0.0)
 const WATER_Y := -0.2
 
@@ -52,6 +58,11 @@ void fragment() {
 	grass *= mix(0.85, 1.12, var_a);
 	vec3 col = grass;
 	col = mix(col, texture(grass_dark_tex, uv).rgb, COLOR.r);
+	// Marsh: dark, wet mud with some green left in it. Cinder: black earth with a dull ember tint.
+	vec3 mud = mix(texture(grass_dark_tex, uv).rgb, texture(dirt_tex, uv * 0.7).rgb, 0.55) * vec3(0.62, 0.74, 0.6);
+	col = mix(col, mud, COLOR.b);
+	vec3 ash = texture(dirt_tex, uv * 0.8).rgb * vec3(0.3, 0.24, 0.24) + vec3(0.05, 0.012, 0.0) * var_a;
+	col = mix(col, ash, COLOR.a);
 	col = mix(col, texture(dirt_tex, uv).rgb, COLOR.g);
 	float shore = 1.0 - smoothstep(-0.16, -0.04, wpos.y);
 	col = mix(col, texture(sand_tex, uv).rgb, shore);
@@ -63,7 +74,8 @@ void fragment() {
 	float frost = winter * (1.0 - smoothstep(0.35, 0.7, slope)) * (0.55 + 0.25 * texture(grass_dark_tex, uv * 0.37).r);
 	col = mix(col, texture(snow_tex, uv).rgb, clamp(frost, 0.0, 0.8));
 	// Shroud: sampled from a one-pixel-per-tile texture, so its edges come out soft.
-	col *= smoothstep(0.05, 0.95, texture(shroud, wpos.xz / map_size).r);
+	// It holds the World's explored bytes as they are (0 or 1), hence the 255.
+	col *= smoothstep(0.05, 0.95, texture(shroud, wpos.xz / map_size).r * 255.0);
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 }
@@ -94,7 +106,7 @@ void fragment() {
 	// Glints: thin bright ridges where both ripple layers peak.
 	float glint = smoothstep(0.7, 0.76, r);
 	col += vec3(0.25, 0.3, 0.3) * glint;
-	float seen = texture(shroud, wpos.xz / map_size).r;
+	float seen = clamp(texture(shroud, wpos.xz / map_size).r * 255.0, 0.0, 1.0);
 	ALBEDO = col * seen;
 	ROUGHNESS = 0.18;
 	METALLIC = 0.0;
@@ -104,13 +116,34 @@ void fragment() {
 }
 """
 
+## Trees, bushes and rocks go dark under the shroud by reading it where they stand, so nothing
+## has to walk the whole forest every time a hero sees a little further.
+const FLORA_SHADER := """
+shader_type spatial;
+render_mode diffuse_lambert, specular_disabled;
+
+uniform sampler2D shroud : filter_linear;
+uniform vec2 map_size;
+varying float seen;
+
+void vertex() {
+	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	seen = smoothstep(0.05, 0.95, textureLod(shroud, origin.xz / map_size, 0.0).r * 255.0);
+}
+
+void fragment() {
+	ALBEDO = COLOR.rgb * seen;
+	ROUGHNESS = 0.95;
+}
+"""
+
 var world: World
-var ground := MeshInstance3D.new()
+var grounds: Array[MeshInstance3D] = []   # one per chunk
 var water := MeshInstance3D.new()
-var flora: Array[MultiMeshInstance3D] = []
+var flora: Array[MultiMeshInstance3D] = []   # one per chunk and kind that has any
 var corner_h := PackedFloat32Array()
-var forest_w := PackedFloat32Array()   # per mesh vertex
-var road_w := PackedFloat32Array()     # per mesh vertex
+var blend := PackedColorArray()        # per mesh vertex: how much forest floor, road, marsh and cinder
+var clearings := {}                    # tiles nothing grows on: round buildings, lairs and landmarks
 var verts := PackedVector3Array()
 var normals := PackedVector3Array()
 var indices := PackedInt32Array()
@@ -119,8 +152,9 @@ var explored_count := -1
 var shroud_img: Image
 var shroud_tex: ImageTexture
 var ground_mat := ShaderMaterial.new()
-var flora_std := StandardMaterial3D.new()
+var flora_mat := ShaderMaterial.new()
 var mana_nodes: Array = []   # [Node3D, Vector2i tile]
+var landmark_nodes: Array = []   # [Node3D, Vector2i tile]
 var winter_amount := -1.0   # -1 until the first refresh, which snaps straight to the season
 
 func setup(w: World) -> void:
@@ -129,11 +163,11 @@ func setup(w: World) -> void:
 	r.seed = w.seed_value
 	_build_heights(r)
 	_build_geometry()
-	_build_roads()
 	_scatter_props(r)
 	_place_mana_nodes(r)
+	_place_landmarks()
 
-	shroud_img = Image.create(World.W, World.H, false, Image.FORMAT_L8)
+	shroud_img = Image.create_from_data(World.W, World.H, false, Image.FORMAT_L8, world.explored)
 	shroud_tex = ImageTexture.create_from_image(shroud_img)
 	var gsh := Shader.new()
 	gsh.code = GROUND_SHADER
@@ -142,10 +176,11 @@ func setup(w: World) -> void:
 		ground_mat.set_shader_parameter(n + "_tex", Tex.get_tex(n))
 	ground_mat.set_shader_parameter("shroud", shroud_tex)
 	ground_mat.set_shader_parameter("map_size", Vector2(World.W, World.H))
-	flora_std.vertex_color_use_as_albedo = true
-	flora_std.roughness = 0.95
-	flora_std.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	add_child(ground)
+	var fsh := Shader.new()
+	fsh.code = FLORA_SHADER
+	flora_mat.shader = fsh
+	flora_mat.set_shader_parameter("shroud", shroud_tex)
+	flora_mat.set_shader_parameter("map_size", Vector2(World.W, World.H))
 	var wm := PlaneMesh.new()
 	wm.size = Vector2(World.W + 40, World.H + 40)
 	water.mesh = wm
@@ -160,12 +195,14 @@ func setup(w: World) -> void:
 	water.position = Vector3(World.W / 2.0, WATER_Y, World.H / 2.0)
 	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
-	for i in 4:
-		var mmi := MultiMeshInstance3D.new()
-		flora.append(mmi)
-		add_child(mmi)
 	_build_ground()
 	_build_props()
+	# The big arrays have done their job; only the corner heights are needed from here on.
+	verts.clear()
+	normals.clear()
+	blend.clear()
+	clearings.clear()
+	props.clear()
 	refresh()
 
 func _build_heights(r: RandomNumberGenerator) -> void:
@@ -176,6 +213,8 @@ func _build_heights(r: RandomNumberGenerator) -> void:
 			var sum := 0.0
 			var n := 0
 			var all_mountain := true
+			var road := false
+			var wet := false
 			for d: Vector2i in [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(0, 0)]:
 				var t := Vector2i(x, y) + d
 				if t.x < 0 or t.y < 0 or t.x >= World.W or t.y >= World.H:
@@ -186,7 +225,12 @@ func _build_heights(r: RandomNumberGenerator) -> void:
 				n += 1
 				if k != Defs.TERRAIN_MOUNTAIN:
 					all_mountain = false
+				road = road or k == Defs.TERRAIN_ROAD
+				wet = wet or k == Defs.TERRAIN_WATER
 			var h := sum / maxf(n, 1)
+			# A road keeps its footing: a sandbar just clear of the water at a ford, a notch through the rock at a pass.
+			if road:
+				h = clampf(h, -0.1 if wet else -0.02, 0.3)
 			if all_mountain:
 				h += r.randf_range(0.2, 1.1)
 			corner_h[y * (World.W + 1) + x] = h
@@ -218,24 +262,20 @@ func _build_geometry() -> void:
 	bumps.seed = world.seed_value
 	bumps.frequency = 0.35
 	verts.resize(vw * vh)
-	forest_w.resize(vw * vh)
-	road_w.resize(vw * vh)
 	for j in vh:
 		for i in vw:
 			var p := Vector2(float(i) / SUB, float(j) / SUB)
 			var h := height_at(p)
 			# Small bumps so flat land isn't perfectly flat; more on high ground.
 			h += bumps.get_noise_2d(p.x, p.y) * (0.03 + maxf(h, 0.0) * 0.12)
-			var t := Vector2i(clampi(int(p.x - 0.01), 0, World.W - 1), clampi(int(p.y - 0.01), 0, World.H - 1))
 			# Scoop out the middle of water tiles so even one-tile ponds hold water.
-			if world.terrain_at(Vector2i(clampi(int(p.x), 0, World.W - 1), clampi(int(p.y), 0, World.H - 1))) == Defs.TERRAIN_WATER:
+			var here := world.terrain_at(Vector2i(clampi(int(p.x), 0, World.W - 1), clampi(int(p.y), 0, World.H - 1)))
+			if here == Defs.TERRAIN_WATER:
 				var ft := p - Vector2(clampi(int(p.x), 0, World.W - 1), clampi(int(p.y), 0, World.H - 1))
 				var edge := 1.0 - 2.0 * maxf(absf(ft.x - 0.5), absf(ft.y - 0.5))
 				h -= 0.4 * edge
 			verts[j * vw + i] = Vector3(p.x, h, p.y)
-			forest_w[j * vw + i] = 0.85 if world.terrain_at(t) == Defs.TERRAIN_FOREST else 0.0
-	# Soften forest edges.
-	forest_w = _blur(forest_w, vw, vh)
+	_build_blend()
 	normals.resize(vw * vh)
 	for j in vh:
 		for i in vw:
@@ -244,63 +284,57 @@ func _build_geometry() -> void:
 			var u := verts[maxi(j - 1, 0) * vw + i].y
 			var dn := verts[mini(j + 1, vh - 1) * vw + i].y
 			normals[j * vw + i] = Vector3(l - rr, 2.0 / SUB, u - dn).normalized()
-	indices.clear()
-	for j in vh - 1:
-		for i in vw - 1:
-			var a := j * vw + i
-			indices.append_array([a, a + 1, a + vw + 1, a, a + vw + 1, a + vw])
 
-func _blur(src: PackedFloat32Array, vw: int, vh: int) -> PackedFloat32Array:
-	var out := src.duplicate()
-	for j in range(1, vh - 1):
-		for i in range(1, vw - 1):
-			var s := 0.0
-			for dj in [-1, 0, 1]:
-				for di in [-1, 0, 1]:
-					s += src[(j + dj) * vw + i + di]
-			out[j * vw + i] = s / 9.0
-	return out
-
-## Dirt roads from the castle to each village, drawn into the ground blend.
-func _build_roads() -> void:
-	var castle := world.get_unit(world.castle_id) as Building
-	if castle == null:
-		return
+## How much forest floor, road, marsh and cinder shows at each vertex. One pixel per tile, then
+## the engine stretches it to the mesh, which softens every edge without a loop over the vertices
+## for each kind of ground.
+func _build_blend() -> void:
 	var vw := _vw()
-	var r := RandomNumberGenerator.new()
-	r.seed = world.seed_value + 5
-	for v: Building in world.buildings_of("village"):
-		var a := castle.pos
-		var b := v.pos
-		var steps := int(a.distance_to(b) * SUB * 2)
-		var wob := r.randf_range(-1.0, 1.0)
-		for s in steps + 1:
-			var f := float(s) / maxi(steps, 1)
-			var p := a.lerp(b, f)
-			# Gentle curve so roads don't look ruled.
-			p += (b - a).orthogonal().normalized() * sin(f * PI) * wob * 1.5
-			var ci := int(p.x * SUB)
-			var cj := int(p.y * SUB)
-			for dj in range(-2, 3):
-				for di in range(-2, 3):
-					var i := ci + di
-					var j := cj + dj
-					if i < 0 or j < 0 or i >= vw or j >= _vh():
-						continue
-					var d := Vector2(i, j).distance_to(p * SUB)
-					var wgt := clampf(1.4 - d / 1.4, 0.0, 1.0)
-					road_w[j * vw + i] = maxf(road_w[j * vw + i], wgt)
+	var vh := _vh()
+	var n := World.W * World.H
+	var rgb := PackedByteArray()
+	rgb.resize(n * 3)
+	var ash := PackedByteArray()
+	ash.resize(n)
+	for i in n:
+		match world.terrain[i]:
+			Defs.TERRAIN_FOREST: rgb[i * 3] = 217
+			Defs.TERRAIN_ROAD: rgb[i * 3 + 1] = 255
+			Defs.TERRAIN_MARSH: rgb[i * 3 + 2] = 230
+			Defs.TERRAIN_SCORCH: ash[i] = 235
+	var img := Image.create_from_data(World.W, World.H, false, Image.FORMAT_RGB8, rgb)
+	img.resize(vw, vh, Image.INTERPOLATE_BILINEAR)
+	var img_a := Image.create_from_data(World.W, World.H, false, Image.FORMAT_L8, ash)
+	img_a.resize(vw, vh, Image.INTERPOLATE_BILINEAR)
+	var d := img.get_data()
+	var da := img_a.get_data()
+	blend.resize(vw * vh)
+	for i in vw * vh:
+		blend[i] = Color(d[i * 3] / 255.0, minf(d[i * 3 + 1] / 190.0, 1.0), d[i * 3 + 2] / 255.0, da[i] / 255.0)
 
 func _scatter_props(r: RandomNumberGenerator) -> void:
+	for t: Vector2i in world.building_tiles:
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				clearings[t + Vector2i(dx, dy)] = true
+	for l: Dictionary in world.landmarks:
+		var at := Vector2i(l["pos"])
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				clearings[at + Vector2i(dx, dy)] = true
 	for y in World.H:
 		for x in World.W:
 			var t := Vector2i(x, y)
 			var k := world.terrain_at(t)
 			var count := 0
 			if k == Defs.TERRAIN_FOREST:
-				count = 3
+				count = 2
 			elif k == Defs.TERRAIN_GRASS:
-				count = 1 if r.randf() < 0.18 else 0
+				count = 1 if r.randf() < 0.16 else 0
+			elif k == Defs.TERRAIN_MARSH:
+				count = 1 if r.randf() < 0.45 else 0
+			elif k == Defs.TERRAIN_SCORCH:
+				count = 1 if r.randf() < 0.07 else 0
 			elif k == Defs.TERRAIN_MOUNTAIN:
 				count = 1 if r.randf() < 0.3 else 0
 			for i in count:
@@ -311,28 +345,22 @@ func _scatter_props(r: RandomNumberGenerator) -> void:
 					kind = 0 if r.randf() < 0.55 else 1      # pine / broadleaf
 				elif k == Defs.TERRAIN_GRASS:
 					kind = 2 if r.randf() < 0.7 else 3       # bush / boulder
+				elif k == Defs.TERRAIN_MARSH:
+					kind = 2                                  # reeds, near enough
 				else:
 					kind = 3
 				var scl := r.randf_range(0.8, 1.25)
 				var yaw := r.randf() * TAU
-				if _near_footprint(t):
-					continue   # nothing grows through a stronghold or a village
+				if clearings.has(t):
+					continue   # nothing grows through a stronghold, a village or a landmark
 				props.append([kind, p, scl, yaw, t])
-
-## True if t is on, or next to, the footprint of a building or lair that stood when the map was made.
-func _near_footprint(t: Vector2i) -> bool:
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
-			if world.building_tiles.has(t + Vector2i(dx, dy)):
-				return true
-	return false
 
 ## Glowing mana nodes scattered over open grass, away from town.
 func _place_mana_nodes(r: RandomNumberGenerator) -> void:
 	var colors := [Color("3fe0ff"), Color("ff4fd8"), Color("8a6bff"), Color("4dff9a")]
 	var c := world.castle().pos
 	var tries := 0
-	while mana_nodes.size() < 24 and tries < 4000:
+	while mana_nodes.size() < 24 * World.W * World.H / 15552 and tries < 8000:
 		tries += 1
 		var t := Vector2i(r.randi_range(2, World.W - 3), r.randi_range(2, World.H - 3))
 		if world.terrain_at(t) != Defs.TERRAIN_GRASS or world.building_tiles.has(t) or Vector2(t).distance_to(c) < 12.0:
@@ -351,56 +379,87 @@ func _place_mana_nodes(r: RandomNumberGenerator) -> void:
 		add_child(n)
 		mana_nodes.append([n, t])
 
-## Rebuilds the shroud if more land has been explored since last time.
+## A model for each landmark, hidden until the fog lifts from it.
+func _place_landmarks() -> void:
+	for l: Dictionary in world.landmarks:
+		var at: Vector2 = l["pos"]
+		var n := Models.landmark(l["kind"])
+		Models.outline(n, 0.012)
+		n.position = Vector3(at.x, height_at(at), at.y)
+		n.rotation.y = fmod(at.x * 1.7 + at.y * 0.9, TAU)
+		n.visible = false
+		add_child(n)
+		landmark_nodes.append([n, Vector2i(at)])
+
+## Updates the shroud if more land has been explored since last time.
 func refresh() -> void:
 	# Ease the snow in and out with the seasons.
 	var target := 1.0 if world.season() == 3 else 0.0
 	winter_amount = target if winter_amount < 0.0 else move_toward(winter_amount, target, 0.04)
 	ground_mat.set_shader_parameter("winter", winter_amount)
-	var count := 0
-	for v in world.explored:
-		count += v
-	if count == explored_count:
+	if world.explored_count == explored_count:
 		return
-	explored_count = count
-	for m: Array in mana_nodes:
+	explored_count = world.explored_count
+	for m: Array in mana_nodes + landmark_nodes:
 		(m[0] as Node3D).visible = world.is_explored(m[1])
-	for y in World.H:
-		for x in World.W:
-			shroud_img.set_pixel(x, y, Color.WHITE if world.is_explored(Vector2i(x, y)) else Color.BLACK)
+	# The shroud texture is the World's explored bytes as they stand: no per-tile work here.
+	shroud_img.set_data(World.W, World.H, false, Image.FORMAT_L8, world.explored)
 	shroud_tex.update(shroud_img)
-	_shade_props()
 
 func _build_ground() -> void:
 	var vw := _vw()
-	var colors := PackedColorArray()
-	colors.resize(verts.size())
-	for idx in verts.size():
-		colors[idx] = Color(forest_w[idx], road_w[idx], 1.0, 1.0)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	m.surface_set_material(0, ground_mat)
-	ground.mesh = m
-	assert(vw > 0)
+	var index_cache := {}
+	for cy in range(0, World.H, CHUNK):
+		for cx in range(0, World.W, CHUNK):
+			var cvw := mini(CHUNK, World.W - cx) * SUB + 1
+			var cvh := mini(CHUNK, World.H - cy) * SUB + 1
+			var v := PackedVector3Array()
+			var n := PackedVector3Array()
+			var c := PackedColorArray()
+			for j in cvh:
+				var a := (cy * SUB + j) * vw + cx * SUB
+				v.append_array(verts.slice(a, a + cvw))
+				n.append_array(normals.slice(a, a + cvw))
+				c.append_array(blend.slice(a, a + cvw))
+			var key := Vector2i(cvw, cvh)
+			if not index_cache.has(key):
+				var idx := PackedInt32Array()
+				for j in cvh - 1:
+					for i in cvw - 1:
+						var a := j * cvw + i
+						idx.append_array([a, a + 1, a + cvw + 1, a, a + cvw + 1, a + cvw])
+				index_cache[key] = idx
+			var arrays := []
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = v
+			arrays[Mesh.ARRAY_NORMAL] = n
+			arrays[Mesh.ARRAY_COLOR] = c
+			arrays[Mesh.ARRAY_INDEX] = index_cache[key]
+			var m := ArrayMesh.new()
+			m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			m.surface_set_material(0, ground_mat)
+			var mi := MeshInstance3D.new()
+			mi.mesh = m
+			add_child(mi)
+			grounds.append(mi)
 
 func _build_props() -> void:
 	var meshes: Array[Mesh] = [Models.pine_mesh(), Models.broadleaf_mesh(), Models.bush_mesh(), Models.boulder_mesh()]
-	var groups: Array = [[], [], [], []]
+	var across := int(ceil(float(World.W) / CHUNK))
+	var groups := {}   # chunk index * 4 + kind -> props
 	for pr: Array in props:
 		var kind: int = pr[0]
-		groups[kind].append(pr)
-	for k in 4:
+		var t: Vector2i = pr[4]
+		var key := ((t.y / CHUNK) * across + t.x / CHUNK) * 4 + kind
+		if not groups.has(key):
+			groups[key] = []
+		(groups[key] as Array).append(pr)
+	for key: int in groups:
+		var g: Array = groups[key]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
-		mm.mesh = meshes[k]
-		var g: Array = groups[k]
+		mm.mesh = meshes[key % 4]
 		mm.instance_count = g.size()
 		for i in g.size():
 			var pr: Array = g[i]
@@ -409,19 +468,10 @@ func _build_props() -> void:
 			var yaw: float = pr[3]
 			var basis := Basis(Vector3.UP, yaw).scaled(Vector3(s, s, s))
 			mm.set_instance_transform(i, Transform3D(basis, p))
-			mm.set_instance_color(i, Color(0, 0, 0))
-		flora[k].multimesh = mm
-		flora[k].material_override = flora_std
-
-## Darkens trees, bushes and rocks under the shroud (instance colours).
-func _shade_props() -> void:
-	var idx := [0, 0, 0, 0]
-	for pr: Array in props:
-		var kind: int = pr[0]
-		var p: Vector3 = pr[1]
-		var t: Vector2i = pr[4]
-		var i: int = idx[kind]
-		idx[kind] = i + 1
-		var tint := 0.88 + fmod(p.x * 7.3 + p.z * 3.1, 0.24)
-		var seen := 1.0 if world.is_explored(t) else 0.0
-		flora[kind].multimesh.set_instance_color(i, Color(tint * seen, tint * seen, tint * seen))
+			var tint := 0.88 + fmod(p.x * 7.3 + p.z * 3.1, 0.24)
+			mm.set_instance_color(i, Color(tint, tint, tint))
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = flora_mat
+		add_child(mmi)
+		flora.append(mmi)
