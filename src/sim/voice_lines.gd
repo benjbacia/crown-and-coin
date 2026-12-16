@@ -9,113 +9,136 @@ class_name VoiceLines
 
 const EVENTS := ["fight", "flee", "die"]
 
+## What each class sounds like. The lines are written to these, and tools/act_voices.py acts to them.
+const PERSONAS := {
+	"myrmidon": "Vain and precise: a duelist who thinks every fight is an audience.",
+	"cavalier": "Gallant and cocky: a dashing rider who is sure the ballads are about them.",
+	"fighter": "Gruff and tough: a hired axe of few words, none of them kind.",
+	"knight": "Stern and dutiful: a slow, solid wall who speaks in orders.",
+	"archer": "Laconic and dry: a quiet woodsman who would rather shoot than talk.",
+	"mage": "Sophisticated and condescending: a scholar who finds everyone else slow.",
+	"monk": "Serene and fervent: calm as a bell, until the light needs somebody struck.",
+	"shaman": "Menacing: a low, slow voice from the dark that enjoys being feared.",
+	"cleric": "Kindly but firm: the company's scolding parent, patient until someone gets hurt.",
+	"troubadour": "Theatrical and flirtatious: a show-off who narrates their own legend.",
+	"thief": "Underhanded and cruel: a soft-spoken knife who smiles at the wrong moments.",
+	"pegasus_knight": "Bright and earnest: a spirited flier, brave and a little breathless.",
+	"wyvern_rider": "Harsh and proud: a hard rider on a harder beast, with contempt for anything on foot.",
+	"pirate": "Boisterous and roaring: loud, salty and delighted to be anywhere there's plunder.",
+	"brigand": "Brutish and dim: a huge, cheerful bully who likes hitting and thinks slowly.",
+	"dancer": "Poised and teasing: a performer who treats the battlefield as a stage.",
+	"recruit": "Eager and nervous: fresh from the yard, saluting everything.",
+	"journeyman": "Plain and grumbling: a working lad learning a trade he didn't pick.",
+	"pupil": "Bookish and anxious: a first-year who has read about everything and done none of it.",
+}
+
 const LINES := {
 "myrmidon": {
-	"hired": ["Steel's sharp, boots are laced. Let's dance.", "I'm quick, I'm cheap, and I'm mostly modest."],
-	"green": {"fight": ["En garde! I think. Yes, en garde!", "Hold still, I'm still learning the fancy bit."], "flee": ["Footwork! Backwards footwork!", "I'll finish this duel later!"], "die": ["My form was perfect...", "Tell them I was fast."]},
-	"seasoned": {"fight": ["Draw, if you have anything to draw.", "Too slow, friend. Much too slow."], "flee": ["Strategic withdrawal. Very elegant.", "Not my duel. Not today."], "die": ["Finally... someone faster.", "A good fight. Not a good end."]},
-	"promoted": {"fight": ["The Swordmaster greets you. Briefly.", "One cut. You won't see it."], "flee": ["Even masters pick their moment.", "I yield the field. Only the field."], "die": ["The blade... goes on without me.", "Remember the cut, not the fall."]}
+	"hired": ["My blade is for hire. My flattery is free.", "You have bought the best sword on the march. Do try to look pleased."],
+	"green": {"fight": ["Have at you! Was that right? Have at you!", "Watch closely. I only learned this yesterday."], "flee": ["A fencer knows when to give ground!", "That one doesn't count!"], "die": ["I never... got my flourish in...", "Tell them I looked good."]},
+	"seasoned": {"fight": ["Draw. I'll wait.", "Three passes, and you're done."], "flee": ["I decline this duel.", "You are beneath my steel. And much too many."], "die": ["Faster than me. Imagine that.", "A clean cut. I can respect it."]},
+	"promoted": {"fight": ["You face a Swordmaster. Savour it.", "One stroke. You will not see it."], "flee": ["I choose my ground. It is not this ground.", "The master bows out. For now."], "die": ["So this is the stroke I never learned.", "Bury the sword. Leave the man."]}
 },
 "cavalier": {
-	"hired": ["My horse and I are at your service, Captain.", "Point the lance, I'll do the galloping."],
-	"green": {"fight": ["Charge! Steady, girl, steady!", "Lance down! Oh, the other end!"], "flee": ["Turn about! Turn about!", "Hyah! Away, away!"], "die": ["Look after my horse...", "Fell off... at last..."]},
-	"seasoned": {"fight": ["Ride them down!", "Make way for the lance!"], "flee": ["Wheel away! We'll come round again!", "Fall back to the lines!"], "die": ["Ride on without me...", "The road ends here, old friend."]},
-	"promoted": {"fight": ["By oath and by lance! Charge!", "A Paladin does not miss a charge."], "flee": ["Even the faithful must regroup.", "We withdraw with honour!"], "die": ["My oath... is kept.", "Carry my banner home..."]}
+	"hired": ["Rejoice, Captain! Your cavalry has arrived, and it is me.", "A fine horse, a finer rider. You may thank me later."],
+	"green": {"fight": ["Charge! Gallantly! Whoa, girl, whoa!", "Behold, villain, my very first charge!"], "flee": ["A dashing retreat is still dashing!", "We are not fleeing! We are galloping elsewhere!"], "die": ["Do tell them I fell handsomely.", "Not the face... ah. Too late."]},
+	"seasoned": {"fight": ["Stand aside, or be ridden over. Your choice!", "Ha! Have you met my lance?"], "flee": ["I shall return, and better dressed!", "Wheel about! Glory can wait an hour!"], "die": ["Unhorsed, at last. How vulgar.", "See my horse is fed. She did the work."]},
+	"promoted": {"fight": ["A Paladin rides! Do try to keep up.", "For honour, for glory, and for the look on your face!"], "flee": ["Even I cannot be everywhere. Away!", "Hold my place in the songs. I shall be back."], "die": ["Make the statue taller than I was.", "Gallant to the last. Write that down."]}
 },
 "fighter": {
-	"hired": ["Pay me on time and I'll hit whatever you like.", "Fighter. Big axe. Small bill."],
-	"green": {"fight": ["Oi! You! Come here!", "Swing first, ask later!"], "flee": ["Nope! Too many!", "I'm not paid enough for this!"], "die": ["Should've... asked for more...", "Ow. Right. That's it, then."]},
-	"seasoned": {"fight": ["Right. Who wants the axe?", "Come and earn your scars."], "flee": ["Time to get gone!", "Running costs extra, by the way!"], "die": ["Spend my wages... on a good round...", "Not bad... for a hired arm..."]},
-	"promoted": {"fight": ["A Warrior's here! Line up!", "I've chopped bigger than you before breakfast."], "flee": ["Even I know when to scarper!", "Back off! I'll be back, angrier!"], "die": ["Finally... a fair price.", "Tell the tavern... drinks on me."]}
+	"hired": ["You pay. I hit. That's the deal.", "Axe is sharp. Talk's cheap. Where's the fight?"],
+	"green": {"fight": ["Come on, then!", "I'll hit you till one of us stops!"], "flee": ["Too many. I can count that high.", "I ain't dying for this pay!"], "die": ["Hurts more than they said.", "Should've... stuck to farming."]},
+	"seasoned": {"fight": ["You. Here. Now.", "I've buried better than you."], "flee": ["Bad odds. I'm off.", "I get paid to fight, not to die."], "die": ["Huh. That one stuck.", "Give my pay... to the widow's fund."]},
+	"promoted": {"fight": ["A Warrior's come for you. Stand still.", "I don't ask twice."], "flee": ["Not worth the blood. Mine, I mean.", "I'll be back with a bigger axe."], "die": ["Took enough of you to do it.", "Good scrap. Bury me with the axe."]}
 },
 "knight": {
-	"hired": ["Shield up. Wall up. I'm yours, Captain.", "Nothing gets past me. Slowly, but nothing."],
-	"green": {"fight": ["Halt! In the name of the Crown!", "Behind me! Everyone, behind me!"], "flee": ["Retreat! In good order! Mostly!", "This armour is very heavy to run in!"], "die": ["Held... as long as I could...", "Tell them... the line held."]},
-	"seasoned": {"fight": ["You'll go through me first.", "Stand fast. I've got this one."], "flee": ["Fall back to the walls!", "Give ground, but keep your shields up!"], "die": ["The wall... has a gap now.", "Close the line... without me."]},
-	"promoted": {"fight": ["The General holds this ground!", "Form up on me! Advance!"], "flee": ["Sound the withdrawal! We hold elsewhere!", "Every General knows when to fall back."], "die": ["Hold... the line...", "My post... is yours now."]}
+	"hired": ["My shield is yours, Captain. It does not move.", "I hold what I am told to hold. Tell me."],
+	"green": {"fight": ["Halt! Halt, I say!", "You shall not pass! Sir said so!"], "flee": ["Falling back! In good order! Mostly!", "This armour was not made for running!"], "die": ["I held... as long as I could.", "The line held. Say that it held."]},
+	"seasoned": {"fight": ["Through me first.", "Stand fast. This one is mine."], "flee": ["Give ground. Shields up.", "Back to the walls. Slowly."], "die": ["The wall has a gap now.", "Close the line. Without me."]},
+	"promoted": {"fight": ["The General holds this ground.", "Form on me. Forward."], "flee": ["Sound the withdrawal. We hold elsewhere.", "A General spends ground, not soldiers."], "die": ["Hold... the line.", "My post is yours now."]}
 },
 "archer": {
-	"hired": ["Name a target. I'll name the knot it's tied with.", "Bow's strung. Where's the trouble?"],
-	"green": {"fight": ["Loose! Wait, aim, then loose!", "Got one in my sights!"], "flee": ["Too close! Way too close!", "Out of arrows, out of here!"], "die": ["Should've... stayed further back...", "Missed... the last one..."]},
-	"seasoned": {"fight": ["Hold still. There.", "Wind's right. You're done."], "flee": ["Need distance! Lots of distance!", "Can't shoot what's on top of me!"], "die": ["One last... shot...", "Never saw... that coming..."]},
-	"promoted": {"fight": ["The Sniper never shoots twice.", "Between the eyes. As promised."], "flee": ["Repositioning. Far away.", "Range is my friend. Running gets me range."], "die": ["Clean shot... I'll give you that...", "The wind... has gone still..."]}
+	"hired": ["Name the target.", "I don't miss. I don't chat, either."],
+	"green": {"fight": ["Got it. No, wait. Got it.", "Hold still, would you?"], "flee": ["Too close! Much too close!", "Can't shoot what's standing on me!"], "die": ["Should've stayed in the trees.", "Never did find the range."]},
+	"seasoned": {"fight": ["There.", "Wind's right. You're not."], "flee": ["Need more ground between us.", "Back to the tree line."], "die": ["Hm. Didn't see that one.", "One arrow left. Keep it."]},
+	"promoted": {"fight": ["You won't hear it.", "A Sniper shoots once."], "flee": ["Moving. Far off. Then you die.", "Distance first. Then the arrow."], "die": ["Clean shot. I'd have taken it too.", "The wind's gone still."]}
 },
 "mage": {
-	"hired": ["Excellent. A field study, and paid!", "I bring fire, footnotes, and very little armour."],
-	"green": {"fight": ["Fire! Er, fire, please!", "I've read about you! Hold still!"], "flee": ["This wasn't in the book!", "Theory says run!"], "die": ["Should have... studied armour...", "Interesting... very... interesting..."]},
-	"seasoned": {"fight": ["Let's test a hypothesis. You, burning.", "Stand back. This one's volatile."], "flee": ["Research suggests I leave!", "Retreat is a valid experiment!"], "die": ["Finish my notes... someone...", "So that's... what it's like..."]},
-	"promoted": {"fight": ["The Sage has an answer for you. It's fire.", "Kneel before applied scholarship!"], "flee": ["Even wisdom recommends distance.", "I've seen how this ends. Not here."], "die": ["The last lesson... is mine...", "Burn the notes... no, keep them..."]}
+	"hired": ["I accept your commission. Do try not to waste my talents.", "Fire, on request. Conversation costs extra."],
+	"green": {"fight": ["Observe. Combustion, I believe.", "Stand still. This is my first field trial."], "flee": ["An unforeseen variable! Retiring!", "The treatise never mentioned this many teeth!"], "die": ["How very... unscholarly.", "I had not finished my thesis."]},
+	"seasoned": {"fight": ["Allow me to educate you. Briefly.", "How tiresome. Burn."], "flee": ["I shall continue this lecture from a distance.", "One does not argue with a mob."], "die": ["Fascinating. And rather inconvenient.", "See that my papers are published."]},
+	"promoted": {"fight": ["You are about to be a footnote.", "A Sage does not repeat an experiment. Burn."], "flee": ["Wisdom is knowing when to be elsewhere.", "I withdraw. You may keep the smoke."], "die": ["So that is the answer. How dull.", "Burn my notes. No. Publish them."]}
 },
 "monk": {
-	"hired": ["The light sent me. Also your coin did.", "I will walk with you, Captain, and pray loudly."],
-	"green": {"fight": ["Light, guide my hand!", "Back, shadow!"], "flee": ["Patience... from far away!", "The light says go!"], "die": ["Into the light... I hope...", "Forgive me... I tried..."]},
-	"seasoned": {"fight": ["Be still, and be gone.", "The light burns clean."], "flee": ["A wise monk lives to pray again.", "I withdraw, with serenity!"], "die": ["Peace... at last...", "The light... is warm..."]},
-	"promoted": {"fight": ["The Lightbringer has come for you.", "Stand in the light, and fall."], "flee": ["The dawn will come again. I will return with it.", "Even the sun sets, friends!"], "die": ["Dawn... without me...", "I go... where the light goes..."]}
+	"hired": ["The light walks with you, Captain. So shall I.", "I ask little. Bread, and the wicked to be shown the dawn."],
+	"green": {"fight": ["Light, steady my hand!", "Back, shadow! Back, I say!"], "flee": ["The light bids me live!", "I will pray for you. From over there!"], "die": ["Is that the dawn?", "Forgive me. I was new at this."]},
+	"seasoned": {"fight": ["Be still. Be gone.", "The light burns clean."], "flee": ["The patient live to pray again.", "I withdraw, in good conscience."], "die": ["Peace, at last.", "The light is warm."]},
+	"promoted": {"fight": ["Dawn has come for you.", "Stand in the light, and be unmade."], "flee": ["Even the sun sets. It also rises.", "I go. The morning returns with me."], "die": ["I go where the light goes.", "Morning, without me. So be it."]}
 },
 "shaman": {
-	"hired": ["The moon said you'd ask. Very well.", "I'll walk your roads. At night, mostly."],
-	"green": {"fight": ["Spirits, bite!", "Darkness, help me out here!"], "flee": ["The shadows say run!", "Too bright! Too many!"], "die": ["The dark... takes me home...", "Spirits... I'm coming..."]},
-	"seasoned": {"fight": ["The night has teeth. Meet them.", "Your shadow belongs to me now."], "flee": ["Into the dark! Quickly!", "The moon will hide me."], "die": ["Quiet now... quiet...", "The owls... will remember..."]},
-	"promoted": {"fight": ["The Druid wakes the old dark!", "Root and shadow, bind them!"], "flee": ["The forest will take me in.", "The wood remembers the way out."], "die": ["Back to the roots...", "The old dark... is kind..."]}
+	"hired": ["The dark told me you would come. It tells me many things.", "I will serve. The spirits wish to see how you end."],
+	"green": {"fight": ["The spirits are hungry. So am I.", "Come closer. They want a look at you."], "flee": ["The shadows say not tonight.", "They will remember your face. So will I."], "die": ["So cold... they lied about the cold.", "The dark has me. It is not gentle."]},
+	"seasoned": {"fight": ["Your shadow belongs to me now.", "Scream. The night enjoys it."], "flee": ["The dark keeps what is its own.", "Follow me in, if you dare."], "die": ["I will wait for you. Below.", "Hush. The owls are listening."]},
+	"promoted": {"fight": ["The old dark wakes, and it knows your name.", "Root and bone. Take them."], "flee": ["The forest opens for me. It will close on you.", "Walk into my wood. Please."], "die": ["Plant me deep. I will grow back.", "The roots have me. Mind where you tread."]}
 },
 "cleric": {
-	"hired": ["I'll keep them standing, Captain. Mostly.", "Bandages, blessings, and a stern word for idiots."],
-	"green": {"fight": ["Stay back, you brute!", "I'm a healer, but I will hit you!"], "flee": ["Help! Healer down! Nearly!", "I can't heal anyone from in there!"], "die": ["Who's going to... heal me...", "Look after... each other..."]},
-	"seasoned": {"fight": ["Nobody hurts my people.", "Mend first, then mallet."], "flee": ["Fall back! Wounded with me!", "I'm no use dead. Running!"], "die": ["Everyone's... still breathing?", "Good... no one else fell..."]},
-	"promoted": {"fight": ["The Bishop will not allow it!", "By the gods' good grace, begone!"], "flee": ["To the chapel! All of you!", "Retreat, and pray as you go!"], "die": ["Blessings... on you all...", "My flock... will be fine..."]}
+	"hired": ["I mend what your heroes break, Captain. They break a great deal.", "Bandages, blessings, and a stern word. In that order."],
+	"green": {"fight": ["Shoo! Away with you!", "I am a healer, but I have a staff!"], "flee": ["I can't mend anyone from inside a wolf!", "Somebody mind the healer!"], "die": ["Who mends the mender?", "Look after one another. Promise me."]},
+	"seasoned": {"fight": ["Not my patients, you don't.", "I'll mend you after. Maybe."], "flee": ["Wounded, with me! Come along!", "No use to anyone dead. Off we go!"], "die": ["Is everyone else on their feet? Good.", "Keep your bandages dry, all of you."]},
+	"promoted": {"fight": ["The Bishop forbids it.", "Begone, and repent on the way."], "flee": ["To the chapel, children. Quickly now.", "Fall back, and pray as you run."], "die": ["Blessings on you all. Even the fools.", "My flock will manage. They must."]}
 },
 "troubadour": {
-	"hired": ["Pay me in coin and I'll pay you in ballads.", "A song for every hero! Even the short ones."],
-	"green": {"fight": ["This verse is called: Get Away From Me!", "Back! I'm armed with a lute!"], "flee": ["Exit, pursued by everything!", "Not a heroic ballad! Run!"], "die": ["Finish... my song...", "A sad verse... for me..."]},
-	"seasoned": {"fight": ["Ride on, and sing!", "This is the bit with the drums!"], "flee": ["Every ballad has a chase scene!", "Ride, ride, ride away!"], "die": ["The last note... is always quiet...", "Sing it... slowly..."]},
-	"promoted": {"fight": ["The Valkyrie rides! Sing it loud!", "To battle, with a chorus!"], "flee": ["Even legends need an interlude!", "Away! The final verse can wait!"], "die": ["Carry me... into the song...", "Ride on... and remember the tune..."]}
+	"hired": ["Your company lacked a song, Captain. You're welcome.", "I ride, I heal, I sing. Applause is optional, but noticed."],
+	"green": {"fight": ["This verse is called Get Back!", "Careful! I'm armed, and rather charming!"], "flee": ["Exit, pursued by everything!", "The ballad will leave this part out!"], "die": ["Somebody... finish my song.", "A sad verse. Shorter than I hoped."]},
+	"seasoned": {"fight": ["And now, the part with the drums!", "Ride on, and mind the chorus!"], "flee": ["Every good ballad has a chase!", "Away! I'll make it sound braver later!"], "die": ["The last note is always quiet.", "Sing it slowly. I was rather good."]},
+	"promoted": {"fight": ["The Valkyrie rides! Sing, you dogs, sing!", "To battle, in full chorus!"], "flee": ["Even a legend takes an interval!", "Hold the final verse. I shall return."], "die": ["Carry me into the song.", "Ride on. Remember the tune."]}
 },
 "thief": {
-	"hired": ["Hired? Me? Lovely. I'll keep my hands to myself.", "You won't regret this. Check your purse, though."],
-	"green": {"fight": ["Stab first, run second!", "I'm small, but I'm pointy!"], "flee": ["Not worth it! Not worth it!", "I was never here!"], "die": ["Bury me... with my loot...", "Should've... picked another pocket..."]},
-	"seasoned": {"fight": ["Your purse or your life. I'll take both.", "Never saw me, did you?"], "flee": ["Smoke and mirrors! Bye!", "Gone, like your wallet."], "die": ["Caught... at last...", "Don't... check my pockets..."]},
-	"promoted": {"fight": ["The Assassin sends regards.", "Shh. It's already done."], "flee": ["Vanishing now. Don't follow.", "Into the shadows. Bye-bye."], "die": ["One last... trick...", "No more... shadows..."]}
+	"hired": ["Everyone has a price, Captain. Yours was low.", "I'll do your dirty work. I do enjoy it."],
+	"green": {"fight": ["Turn around. It's easier in the back.", "Hold still. I'm new at the quiet part."], "flee": ["I was never here. Neither was your purse.", "Let the others bleed for it."], "die": ["Cheated. Me, of all people.", "Don't touch my pockets..."]},
+	"seasoned": {"fight": ["Shh. This only hurts a great deal.", "Your purse, then your life. I'm thorough."], "flee": ["Not for what you're paying.", "Let the brave ones die. I'm off."], "die": ["Caught. How embarrassing.", "I hope it costs you to bury me."]},
+	"promoted": {"fight": ["Nothing personal. Well. A little.", "You were dead when I walked in."], "flee": ["A corpse collects no fee.", "I'll finish you some other night. Sleep well."], "die": ["Out-knifed. There's a thing.", "Check the wine. I always leave something."]}
 },
 "pegasus_knight": {
-	"hired": ["Wings saddled! Where do we fly, Captain?", "From up there, I can see your whole march!"],
-	"green": {"fight": ["Dive! Dive! Oh, not that steep!", "From the sky! Here we come!"], "flee": ["Up, up and away!", "Climb! Climb!"], "die": ["Fly home... without me...", "The sky... so far..."]},
-	"seasoned": {"fight": ["Strike from above!", "Wings out, lance down!"], "flee": ["Take to the clouds!", "Higher! They can't follow!"], "die": ["Falling... finally...", "Keep flying, my love..."]},
-	"promoted": {"fight": ["The Sky Knight descends!", "From the heavens, for the Crown!"], "flee": ["Into the clouds! Regroup above!", "The sky is mine. I'll be back."], "die": ["Wings... folded...", "Carry me... to the clouds..."]}
+	"hired": ["Wings saddled, lance ready! Where do we fly?", "From up there I can see your whole march, Captain. It's lovely!"],
+	"green": {"fight": ["Dive! Dive! Not so steep!", "Here we come! Mind the hooves!"], "flee": ["Up! Up, up, up!", "Higher! They can't fly! Can they fly?"], "die": ["Fly home, sweet girl. Go on.", "The sky's so far up."]},
+	"seasoned": {"fight": ["From above! Now!", "Wings out, lance down!"], "flee": ["Into the clouds!", "Climb! They can't follow!"], "die": ["Falling. Just this once.", "Keep flying, my love."]},
+	"promoted": {"fight": ["The Sky Knight descends!", "From the heavens, with my compliments!"], "flee": ["Regroup above the clouds!", "The sky is mine. I'll be back through it."], "die": ["Wings folded.", "Take me up, one last time."]}
 },
 "wyvern_rider": {
-	"hired": ["My wyvern bites. So do I. When do we start?", "Feed the beast, pay the rider. Simple."],
-	"green": {"fight": ["Bite them, not me! Them!", "Wyvern, attack! Please!"], "flee": ["Up! Get us up!", "Wrong way, you lizard! Fly!"], "die": ["Fly free... you ugly thing...", "Not even... a good meal..."]},
-	"seasoned": {"fight": ["Teeth and steel! Go!", "Down they go!"], "flee": ["Wings! Now!", "Pull up, pull up!"], "die": ["Off you go... wild again...", "Good beast... good beast..."]},
-	"promoted": {"fight": ["The Dragoon strikes!", "From the sky, like a hammer!"], "flee": ["Climb, and wait for them to blink!", "We'll dive again soon enough!"], "die": ["Feed him... well...", "Last dive..."]}
+	"hired": ["My wyvern eats what I kill. Keep us both busy.", "I don't salute. The beast doesn't either."],
+	"green": {"fight": ["Bite them! Them, you brute, them!", "Down! Teeth first!"], "flee": ["Up, curse you, up!", "Fly, you ugly lizard, fly!"], "die": ["Go wild again, old brute.", "Dropped. By my own mount."]},
+	"seasoned": {"fight": ["Teeth and steel. Go.", "Crawl, ground-walker."], "flee": ["Pull up. Now.", "We'll dive again when they blink."], "die": ["Good beast. Go.", "Eat well tonight. Not me."]},
+	"promoted": {"fight": ["A Dragoon falls on you like a hammer.", "Look up. Last thing you'll see."], "flee": ["Climb. Let them tire.", "The sky keeps us. For the moment."], "die": ["Last dive.", "Feed him well. He earned it."]}
 },
 "pirate": {
-	"hired": ["Signed on! Where's the grog and who's the enemy?", "Avast! A land job! How novel!"],
-	"green": {"fight": ["Have at ye, landlubber!", "I'll split ye like a barrel!"], "flee": ["Abandon ship! Er, land!", "Every pirate for themselves!"], "die": ["Davy Jones... wait for me...", "Bury me... at sea... or near some..."]},
-	"seasoned": {"fight": ["Board 'em, lads! Er, me!", "Taste my axe, bilge rat!"], "flee": ["Hoist sail! Run for it!", "We'll come about later!"], "die": ["Down... to the locker...", "Drink one... for me..."]},
-	"promoted": {"fight": ["Berserker! Out of my way!", "Blood and grog! Charge!"], "flee": ["Even the mad know when to swim!", "Retreat! For now, ye dogs!"], "die": ["The tide... takes me...", "Mark my grave... with a bottle..."]}
+	"hired": ["Ha! A land job! Where's the rum, and who gets robbed?", "Signed and sworn, Captain! I'll take my share in gold. And rum."],
+	"green": {"fight": ["Have at ye, ye bilge-soaked lubber!", "I'll split ye like a rum barrel!"], "flee": ["Abandon ship! There's no ship! Abandon it anyway!", "Every hand for themselves!"], "die": ["Save my place below, Davy.", "Pour one on the sand for me."]},
+	"seasoned": {"fight": ["Yarr! No quarter!", "Taste my axe, ye barnacle!"], "flee": ["Hoist sail! We're leaving!", "We'll come about with the tide!"], "die": ["Down to the locker.", "Drink the rum. Don't waste it on my grave."]},
+	"promoted": {"fight": ["Berserker aboard! Run, ye dogs!", "Blood and rum! Ha ha!"], "flee": ["Even the mad can swim for it!", "I'll be back, ye scurvy lot!"], "die": ["The tide's got me.", "Mark my grave with a bottle. A full one."]}
 },
 "brigand": {
-	"hired": ["Coin's coin. I'll smash what you point at.", "Big fella for hire. Very big. Cheap."],
-	"green": {"fight": ["Smash!", "Oi! I'm gonna flatten you!"], "flee": ["Nope! Too pointy!", "Leg it! Leg it!"], "die": ["Didn't... even get dinner...", "Ow... big ow..."]},
-	"seasoned": {"fight": ["Who's next for a bonk?", "Hah! Come here, little one!"], "flee": ["Back later! With mates!", "Not today, sunshine!"], "die": ["Good brawl... good brawl...", "Buy me... a drink... later..."]},
-	"promoted": {"fight": ["The Marauder's here! Run!", "I'll crush you flat, then flatter!"], "flee": ["Even I'm not that stupid! Run!", "Back off! Back off!"], "die": ["Best fight... of my life...", "Tell 'em... I was the biggest..."]}
+	"hired": ["You got coin. I got a club. Good.", "Me big. You pay. Easy."],
+	"green": {"fight": ["Smash!", "Me flatten you!"], "flee": ["Too pointy! Go!", "Run now! Think later!"], "die": ["Ow. Big ow.", "Didn't get dinner."]},
+	"seasoned": {"fight": ["Who wants a bonk? You? You.", "Come here, little one."], "flee": ["Back later. With friends.", "Not today. Head hurts."], "die": ["Good brawl. Good brawl.", "Tired now. Sleep here."]},
+	"promoted": {"fight": ["Marauder here! Start running!", "I crush you flat. Then flatter."], "flee": ["Even I ain't that thick! Run!", "Back off! I mean me! I back off!"], "die": ["Best fight I ever had.", "Tell them I was the biggest."]}
 },
 "dancer": {
-	"hired": ["A stage is a stage, Captain. Even a battlefield.", "I dance, they fight better. Everyone wins."],
-	"green": {"fight": ["Ooh! Step, step, dodge!", "Not the face! Not the face!"], "flee": ["Exit stage left!", "This number's over!"], "die": ["Curtain... call...", "Did they... clap?"]},
-	"seasoned": {"fight": ["Watch my feet, not my knives!", "Shall we dance, you brute?"], "flee": ["Pirouette, and away!", "Every show needs an exit!"], "die": ["Final bow...", "The music... stopped..."]}
+	"hired": ["A stage is a stage, Captain. Even this one.", "I dance, they fight better. Do keep up."],
+	"green": {"fight": ["Step, step, and turn! Oh, dodge!", "Not the face! I work with the face!"], "flee": ["Exit, stage left!", "This number is over!"], "die": ["Did they clap?", "The curtain. So soon."]},
+	"seasoned": {"fight": ["Watch my feet, not my knives.", "Shall we dance, you great brute?"], "flee": ["A turn, a bow, and away!", "Every show needs an exit."], "die": ["A final bow.", "The music's stopped."]}
 },
 "recruit": {
-	"hired": ["Recruit reporting for duty, sir! Captain! Sir!", "I've been practising! On a sack! A big sack!"],
-	"green": {"fight": ["For the Crown! I think!", "Pointy end forward! Pointy end forward!"], "flee": ["Sergeant! Sergeant! Help!", "They didn't train us for this!"], "die": ["Tell my mum... I was brave...", "First day... last day..."]}
+	"hired": ["Recruit reporting, sir! Captain! Sir!", "I've been practising! On a sack! A big one!"],
+	"green": {"fight": ["For the Crown! I think!", "Pointy end forward! Pointy end forward!"], "flee": ["Sergeant! Sergeant!", "They never drilled us for this!"], "die": ["Tell my mum I was brave.", "First day. Oh."]}
 },
 "journeyman": {
-	"hired": ["Journeyman, at your service! Learning on the job!", "I'll work for food and experience. Mostly food."],
-	"green": {"fight": ["Like they showed me! Chop!", "Here goes nothing!"], "flee": ["Not ready! Not ready!", "This is above my pay!"], "die": ["Never... finished training...", "Should've... stayed an apprentice..."]}
+	"hired": ["Journeyman. I work for food and the experience. Mostly food.", "Still learning. Don't stand too close."],
+	"green": {"fight": ["Like they showed me. Chop!", "Here goes nothing."], "flee": ["This is above my wage!", "Not ready! Not ready!"], "die": ["Never did finish my training.", "Oh, bother."]}
 },
 "pupil": {
-	"hired": ["A real expedition! I've packed spare quills!", "Pupil, first year. I'm very eager. Too eager?"],
-	"green": {"fight": ["Fire spell! Page twelve! Go!", "I've got this! I haven't got this!"], "flee": ["Teacher! Teacher, help!", "Not in the syllabus!"], "die": ["I didn't... graduate...", "Tell the masters... I tried..."]}
+	"hired": ["A real expedition! I've packed spare quills!", "First year, top marks. I'm very eager. Is that too eager?"],
+	"green": {"fight": ["Page twelve! Fire! Go!", "I know this one! I think I know this one!"], "flee": ["Master! Master, help!", "That was not in the lesson!"], "die": ["I never graduated.", "Tell the masters I tried."]}
 }
 }
 

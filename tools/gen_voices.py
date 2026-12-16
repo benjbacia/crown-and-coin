@@ -37,17 +37,17 @@ LINES_GD = os.path.join(REPO, "src", "sim", "voice_lines.gd")
 
 # class -> (masculine voice, feminine voice, speed). "b" voices are British English.
 VOICES = {
-    "myrmidon": ("bm_lewis", "bf_isabella", 1.08),
+    "myrmidon": ("bm_lewis", "bf_isabella", 1.02),
     "cavalier": ("bm_george", "bf_emma", 1.0),
     "fighter": ("am_fenrir", "af_kore", 1.0),
     "knight": ("bm_daniel", "bf_alice", 0.95),
     "archer": ("am_liam", "af_river", 1.0),
-    "mage": ("bm_fable", "bf_lily", 1.05),
+    "mage": ("bm_fable", "bf_lily", 0.98),
     "monk": ("am_echo", "af_aoede", 0.92),
     "shaman": ("am_onyx", "af_nova", 0.9),
     "cleric": ("am_michael", "af_heart", 1.0),
     "troubadour": ("am_puck", "af_bella", 1.05),
-    "thief": ("am_eric", "af_jessica", 1.1),
+    "thief": ("am_eric", "af_jessica", 0.97),
     "pegasus_knight": ("am_adam", "af_sky", 1.05),
     "wyvern_rider": ("am_onyx", "af_kore", 1.0),
     "pirate": ("am_fenrir", "af_jessica", 1.0),
@@ -59,7 +59,7 @@ VOICES = {
 }
 
 
-ACTED = 1   # tools/act_voices.py's ACT_VERSION: its takes are kept unless --force
+ACTED = 2   # tools/act_voices.py's ACT_VERSION: its takes are kept unless --force
 
 # Bump when the delivery below changes, so every line is re-recorded.
 DELIVERY_VERSION = 2
