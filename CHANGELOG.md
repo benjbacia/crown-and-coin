@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: heroes with character
+
+- Every class now **sounds like itself**. Cavaliers are gallant and cocky, Fighters gruff, Mages sophisticated and a little insufferable, Shamans menacing, Thieves underhanded and cruel, Knights stern, Pirates roaring, Brigands dim and cheerful, and so on for all 19 classes.
+- All 338 spoken lines are **rewritten** to those characters, and still change as a hero grows: greenhorn, veteran from level 5, and a new set once promoted.
+- The lines are now **acted**: each is performed with feeling in the class's own voice, at the class's own pace and pitch. Battle cries are shouted, routs are breathless, last words are quiet, and the cool heads (Shamans, Thieves, Archers and the like) keep their composure even when they run.
+- For developers: `VoiceLines.PERSONAS` describes each class. `tools/act_voices.py` performs the lines with the open Chatterbox model in the class's Kokoro voice, and checks each take by ear (Whisper) before keeping it. The **Record hero voices** workflow runs it one class per machine whenever the lines change on a `claude/` branch, and commits the recordings back; only changed lines are re-recorded.
+
 ## Unreleased: side missions
 
 - **Side missions.** Every act of the campaign now brings three optional, scripted jobs, fifteen in all. A new one comes up every few days (never more than 3 open at once), the Chronicle announces it, and it is listed in a new **Side missions** tracker under the top bar. Click a job to read its letter, with the story, what it asks, how long there is and what it pays, and to jump to where it is. A notice post marks the spot on the map and a white diamond marks it on the minimap, even through the fog. Nothing is compulsory: you answer a job with ordinary bounties, or leave it.
