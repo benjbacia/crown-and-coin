@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: heroes with character
+
+- Every class now **sounds like itself**. Cavaliers are gallant and cocky, Fighters gruff, Mages sophisticated and a little insufferable, Shamans menacing, Thieves underhanded and cruel, Knights stern, Pirates roaring, Brigands dim and cheerful, and so on for all 19 classes.
+- All 338 spoken lines are **rewritten** to those characters, and still change as a hero grows: greenhorn, veteran from level 5, and a new set once promoted.
+- The lines are now **acted**: each is performed with feeling in the class's own voice, at the class's own pace and pitch. Battle cries are shouted, routs are breathless, last words are quiet, and the cool heads (Shamans, Thieves, Archers and the like) keep their composure even when they run.
+- For developers: `VoiceLines.PERSONAS` describes each class. `tools/act_voices.py` performs the lines with the open Chatterbox model in the class's Kokoro voice, and checks each take by ear (Whisper) before keeping it. The **Record hero voices** workflow runs it one class per machine whenever the lines change on a `claude/` branch, and commits the recordings back; only changed lines are re-recorded.
+
 ## Unreleased: restless heroes, mages in the field
 
 - **Restlessness.** A hero with nothing to do in town slowly gets itchy feet. Once bored enough they go and find the edge of the map, from further away than before, and if there's nothing left to discover nearby they go for a look around outside town anyway. Cavaliers and Mages bore quickly, Knights and Dancers slowly, and Lazy heroes take their time. Time spent out of town wears it off. Nobody strolls off while monsters are at the gates.
