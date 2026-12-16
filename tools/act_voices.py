@@ -148,8 +148,8 @@ def main():
                     best, best_score = audio, score
                 if score >= 0.6:
                     break
-            if best_score < 0.45:
-                # Three garbled takes: keep whatever recording is there (the plain Kokoro one).
+            if best_score < 0.45 and os.path.exists(path) and manifest.get(rel, "").endswith("|" + text):
+                # Three garbled takes, and the recording already there says these words: keep it.
                 print(f"  kept the old take for {rel} (best {best_score:.2f}): {text!r}", flush=True)
                 continue
             if best_score < 0.6:

@@ -113,13 +113,13 @@ const LINES := {
 },
 "pirate": {
 	"hired": ["Ha! A land job! Where's the rum, and who gets robbed?", "Signed and sworn, Captain! I'll take my share in gold. And rum."],
-	"green": {"fight": ["Have at ye, ye bilge-soaked lubber!", "I'll split ye like a rum barrel!"], "flee": ["Abandon ship! There's no ship! Abandon it anyway!", "Every hand for themselves!"], "die": ["Save my place below, Davy.", "Pour one on the sand for me."]},
+	"green": {"fight": ["Come here, ye soggy lubber!", "I'll split ye like a rum barrel!"], "flee": ["Abandon ship! There's no ship! Abandon it anyway!", "Every hand for themselves!"], "die": ["Save my place below, Davy.", "Pour one on the sand for me."]},
 	"seasoned": {"fight": ["Yarr! No quarter!", "Taste my axe, ye barnacle!"], "flee": ["Hoist sail! We're leaving!", "We'll come about with the tide!"], "die": ["Down to the locker.", "Drink the rum. Don't waste it on my grave."]},
 	"promoted": {"fight": ["Berserker aboard! Run, ye dogs!", "Blood and rum! Ha ha!"], "flee": ["Even the mad can swim for it!", "I'll be back, ye scurvy lot!"], "die": ["The tide's got me.", "Mark my grave with a bottle. A full one."]}
 },
 "brigand": {
 	"hired": ["You got coin. I got a club. Good.", "Me big. You pay. Easy."],
-	"green": {"fight": ["Smash!", "Me flatten you!"], "flee": ["Too pointy! Go!", "Run now! Think later!"], "die": ["Ow. Big ow.", "Didn't get dinner."]},
+	"green": {"fight": ["Smash!", "Me flatten you!"], "flee": ["Too pointy! Go!", "Run now! Think later!"], "die": ["Ow. That one hurt big.", "Didn't get dinner."]},
 	"seasoned": {"fight": ["Who wants a bonk? You? You.", "Come here, little one."], "flee": ["Back later. With friends.", "Not today. Head hurts."], "die": ["Good brawl. Good brawl.", "Tired now. Sleep here."]},
 	"promoted": {"fight": ["Marauder here! Start running!", "I crush you flat. Then flatter."], "flee": ["Even I ain't that thick! Run!", "Back off! I mean me! I back off!"], "die": ["Best fight I ever had.", "Tell them I was the biggest."]}
 },

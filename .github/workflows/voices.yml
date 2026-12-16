@@ -75,7 +75,8 @@ jobs:
           cache-dependency-path: .github/workflows/voices.yml
       - name: Install the tools
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          sudo apt-get update -qq || true
+          sudo apt-get install -y -qq ffmpeg
           pip install -q torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -q chatterbox-tts "setuptools<81" kokoro-onnx soundfile faster-whisper "av<14"
       - name: Record ${{ matrix.class }}
