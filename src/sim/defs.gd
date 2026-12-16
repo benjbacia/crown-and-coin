@@ -389,6 +389,13 @@ const ACTS := [
 		"outro": ""},
 ]
 const VETERANS := 4               # heroes who march on with the Captain to the next act (story heroes come too)
+## The Veterans' Roll: heroes left behind at the end of an act wait here, and can be rehired in a later act.
+const ROLL_MAX := 12              # past this, the lowest-level hero on the Roll leaves for good
+const ROLL_FEE_PER_LEVEL := 50    # rehiring costs this much gold per level
+const ROLL_FEE_PROMOTED := 150    # and this much more for a promoted hero
+const MARCH_LOYALTY := 10.0       # loyalty gained by heroes the Captain picks to march on
+const REHIRE_LOYALTY := 50.0      # a rehired hero's loyalty: they noticed being left behind
+const LEFT_BEHIND_COOL := 5.0     # a friend left behind cools this much toward each friend who marched
 const LANCES_POACH_DAYS := 3      # an Attack bounty nobody has taken for this many days goes to the Gilded Lances
 const LANCES_POACH_CHANCE := 0.5  # each morning, once it's that old
 const INTEREST_EVERY := 2         # days between Morvaunt's interest payments
@@ -682,6 +689,8 @@ const RESEARCH := {
 		"desc": "The company clerk starts keeping proper records. Shows every hero's growth grades, A to E."},
 	"royal_ledger": {"name": "Paymaster's Ledger", "cost": 700, "days": 4.0, "needs": "muster_rolls",
 		"desc": "Double-entry bookkeeping for heroes. Shows the exact growth numbers behind the grades."},
+	"long_march": {"name": "Long March", "cost": 800, "days": 3.0, "needs": "",
+		"desc": "Bigger wagons, sturdier boots and a quartermaster who can count past four. One more hero marches on at the end of each act."},
 }
 
 ## Per-class growth: multipliers on the shared per-level gains (hp and atk 12% of base,

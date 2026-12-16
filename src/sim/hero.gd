@@ -2,6 +2,8 @@ class_name Hero
 extends Unit
 
 var level: int = 1
+## Stays the same from act to act, unlike id, so friendships survive the Veterans' Roll. 0 until needed.
+var uid: int = 0
 var promoted: bool = false
 var xp: int = 0
 var xp_carry: float = 0.0  # fractions of xp from hits, paid out as they add up to whole points

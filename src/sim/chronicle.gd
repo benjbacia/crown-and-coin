@@ -215,6 +215,25 @@ const ENTRIES := {
 		"{heroes} marched with the Captain from the last campaign. They have opinions about how things were done there.",
 		"The veterans of the last campaign, {heroes}, have arrived. They are already telling the new recruits how much worse it used to be.",
 	],
+	"roll_left": [
+		"{heroes} stayed behind in the last campaign's taverns. Their names are on the Veterans' Roll, and their bar tabs are on the company's.",
+		"The quartermaster has written {heroes} onto the Veterans' Roll. They wait where the company left them, polishing their gear and their grievances.",
+	],
+	"roll_rejoins": [
+		"{hero} walks in off the Veterans' Roll at first light, pack on one shoulder. \"You did miss me,\" they tell the Captain. \"Say it.\"",
+		"{hero} is back from the Veterans' Roll, a little thinner and with several new stories, most of them about being left behind.",
+	],
+	"roll_released": [
+		"The Captain has struck {hero} from the Veterans' Roll with thanks. {hero} has gone home to tell everyone how the company really works.",
+		"{hero} is released from the Roll and takes their leave. The clerk files the page under \"Old Friends\" and blows out the candle.",
+	],
+	"roll_full": [
+		"The Veterans' Roll is full, so {hero} has given up waiting and taken a job guarding a toll bridge. They send their regards, with a toll.",
+		"{hero} has left the Veterans' Roll to make room for younger names. They insist it was their own idea.",
+	],
+	"research_long_march": [
+		"Long March is done: bigger wagons, better boots, and a quartermaster who can finally count to five. One more hero marches on at the end of each act.",
+	],
 	"lances_poach": [
 		"The Gilded Lances got to {target} first and kept the {reward} gold. Ysolde Marr sends her compliments, and no refund.",
 		"While the company's bounty on {target} sat untaken, the Gilded Lances cleared it and pocketed {reward} gold. Ysolde has left a polite note. It's worse than a rude one.",
