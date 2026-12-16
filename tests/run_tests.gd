@@ -894,9 +894,16 @@ func test_tax_collectors() -> void:
 	market.built = true
 	var g0 := w.gold
 	w.pay_in(market, 120)
-	check(market.coffer == 120 and w.gold == g0, "money spent at a building waits in its strongbox")
+	var kept := int(round(120 * Defs.TRADE_CROWN_SHARE))
+	check(market.coffer == kept and kept < 120 and w.gold == g0, "the company's share of money spent at a building waits in its strongbox")
 	w.pay_in(w.castle(), 30)
-	check(w.gold == g0 + 30, "money taken at the fort goes straight to the war chest")
+	check(w.gold == g0 + int(round(30 * Defs.TRADE_CROWN_SHARE)), "money taken at the fort goes straight to the war chest")
+	check(int(w.ledger()["in"].get("fort_takings", 0)) == int(round(30 * Defs.TRADE_CROWN_SHARE)), "the ledger records where war chest gold came from")
+	w.spend("bounties", 80)
+	w.refund("bounties", 30)
+	check(int(w.ledger()["out"].get("bounties", 0)) == 50 and w.gold == g0 + int(round(30 * Defs.TRADE_CROWN_SHARE)) - 50, "the ledger records what the war chest was spent on, less refunds")
+	check(is_equal_approx(Defs.village_wealth(0.8), 0.8) and is_equal_approx(Defs.village_wealth(1.0), 1.0)
+		and Defs.village_wealth(3.0) < 3.0 and Defs.village_wealth(3.0) > Defs.village_wealth(2.0), "a rich village pays more tax, but less than coin for coin")
 	var v: Building = w.buildings_of("village")[0]
 	v.visited = true
 	w._new_day()
@@ -915,7 +922,7 @@ func test_tax_collectors() -> void:
 		if market.coffer == 0 and c.inside and c.collected > 0:
 			break
 	check(went_out and market.coffer == 0, "the collector walks over and empties the strongbox")
-	check(c.collected >= 120 and int(w.stats.get("taxes_collected", 0)) >= 120, "and carries the gold home to the war chest")
+	check(c.collected >= kept and int(w.stats.get("taxes_collected", 0)) >= kept, "and carries the gold home to the war chest")
 	# Monsters go for a collector out on the rounds, and take the purse.
 	var lair: Lair = w.lairs().filter(func(l): return l.id != w.hold_id)[0]
 	var m := w.spawn_monster(lair)
@@ -1507,6 +1514,8 @@ func test_soak(seeds: Array, days: int) -> void:
 		check(int(s.get("chests_opened", 0)) > 0, "heroes opened treasure chests (seed %d)" % seed)
 		check(w.unopened("chest").size() <= Defs.CHEST_MAX, "chests stay under the cap (seed %d)" % seed)
 		check(w.elites().size() <= Defs.ELITE_MAX, "elites stay rare (seed %d)" % seed)
+		print("    ledger: in %s, out %s; heroes hold %dg" % [str(w.ledger()["in"]), str(w.ledger()["out"]),
+			w.heroes().reduce(func(acc, h): return acc + h.gold, 0)])
 		check(int(s.get("taxes_collected", 0)) > 0, "tax collectors brought gold home (seed %d)" % seed)
 		check(w.heroes().all(func(h): return h.growth_grades.size() == 4), "every hero has growth grades (seed %d)" % seed)
 		check(not w.game_over or w.victory, "the castle stands (seed %d: %s)" % [seed, w.game_over_reason])
@@ -2224,6 +2233,7 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 				seed, w.act, ("WON on day %d" % w.day_number()) if w.victory else ("LOST: " + w.game_over_reason if w.game_over else "still going on day %d" % w.day_number()),
 				w.gold, w.heroes().size(), str(lv), s["hero_deaths"], int(s.get("interest_paid", 0)), int(s.get("poached", 0)), int(s.get("villages_lost", 0)),
 				w.marks_recovered, w.marks_total])
+			print("    ledger: in %s, out %s" % [str(w.ledger()["in"]), str(w.ledger()["out"])])
 			if OS.has_environment("DEBUG_DEATHS"):
 				var by := {}
 				for d in w.fallen:
