@@ -5,6 +5,8 @@ class_name Bot
 var w: World
 var think_timer := 0.0
 var settle_debts := true   # pay or hire the dragon when the war chest allows, instead of fighting her
+var boss_from_day := 0     # a cautious Captain: no price on the act's boss before this day
+var bounty_rate := 1.0     # a thrifty Captain posts everyday bounties only this share of the time
 
 func _init(world: World) -> void:
 	w = world
@@ -82,6 +84,8 @@ func _bounties() -> void:
 	var heroes := w.heroes()
 	if heroes.is_empty():
 		return
+	if bounty_rate < 1.0 and w.rng.randf() > bounty_rate:
+		return
 	# An Undercroft in town gets a small bounty of its own: the wardens are close by anyway.
 	for u in w.undercrofts():
 		if not _flagged(u.id) and w.gold >= 400:
@@ -120,7 +124,7 @@ func _warbands() -> void:
 ## Once the heroes have some levels on them, put a big price on the warlord's head and keep raising it.
 func _boss() -> void:
 	var lord := w.boss()
-	if lord == null:
+	if lord == null or w.day_number() < boss_from_day:
 		return
 	var fighters := w.heroes().filter(func(h): return h.can_fight())
 	var seasoned := fighters.filter(func(h): return h.level >= Defs.BOSS_MIN_LEVEL)

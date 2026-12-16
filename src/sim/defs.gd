@@ -7,6 +7,13 @@ const START_GOLD := 1500
 const CASTLE_INCOME := 50         # gold per day
 const VILLAGE_INCOME := 40        # gold per day at 25% tax, before prosperity
 const DEFAULT_TAX := 0.2
+## A village's taxable wealth follows its prosperity, but not coin for coin: each point of
+## prosperity above 1.0 adds this much to its tax (a town at 2.0 pays half as much again).
+const PROSPERITY_TAX := 0.5
+## What heroes spend at the Market, Tavern and Training Yard is the company's turnover, not its
+## profit: this share reaches the building's strongbox, and the rest pays for stock, ale and staff.
+const TRADE_CROWN_SHARE := 0.85
+const CARAVAN_TRADE := 100        # gold of trade the company earns when a caravan arrives
 const MAX_HEROES_PER_GUILD := 2
 const LAIR_GROWTH_DAYS := 4.0     # an uncleared lair levels up this often
 const LAIR_MAX_LEVEL := 5
@@ -59,7 +66,7 @@ const ROB_NIGHT := 1.5             # Thieves prefer to do it after dark
 const START_CHESTS := 7
 const CHEST_MAX := 9               # never more than this many waiting on the map
 const CHEST_DAILY := 0.35          # chance each dawn that word comes of another
-const CHEST_GOLD := [40, 110]      # times the chest's level (1 to 3, further out is richer)
+const CHEST_GOLD := [30, 90]       # times the chest's level (1 to 3, further out is richer)
 const CHEST_ITEM_CHANCE := 0.25    # plus CHEST_ITEM_LEVEL per level
 const CHEST_ITEM_LEVEL := 0.15
 const CHEST_LOOT := [["steel", 36], ["keen", 18], ["gold", 14], ["potion", 14], ["silver", 12], ["promo", 3], ["legendary", 3]]
@@ -505,6 +512,10 @@ const ENDINGS := {
 }
 const CAMPAIGN_EPILOGUE := "Three hundred years later, the Company Chronicle sits on a library shelf. Its title has been changed to The Captain Who Slew the Dragon, whatever actually happened."
 
+## What a village of this prosperity is worth to the tax collector, as a multiple of VILLAGE_INCOME.
+static func village_wealth(prosperity: float) -> float:
+	return prosperity if prosperity <= 1.0 else 1.0 + (prosperity - 1.0) * PROSPERITY_TAX
+
 static func act(n: int) -> Dictionary:
 	return ACTS[clampi(n, 1, ACTS.size()) - 1]
 
@@ -544,7 +555,7 @@ const BUILDINGS := {
 	"training_yard": {"name": "Training Yard", "desc": "Recruits cheap, weak trainees who grow into a Knight, Fighter or Mage at level 10.", "cost": 220, "hp": 240, "size": 2, "build_time": 7.0, "buildable": true,
 		"recruits": ["recruit", "journeyman", "pupil"], "sight": 4},
 	"trading_wagon": {"name": "Trading Wagon", "desc": "Heroes sell loot they can't use and buy what suits them from each other. The company takes a 10% cut.", "cost": 280, "hp": 200, "size": 2, "build_time": 6.0, "buildable": true, "sight": 4},
-	"market": {"name": "Market", "desc": "Heroes buy Steel weapons and gear, and potions, here. Every coin they spend goes to the war chest. Add an Armoury to stock Silver gear.", "cost": 350, "hp": 250, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
+	"market": {"name": "Market", "desc": "Heroes buy Steel weapons and gear, and potions, here. Most of what they spend comes back to the war chest; the rest pays for the stock. Add an Armoury to stock Silver gear.", "cost": 350, "hp": 250, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
 	"tavern": {"name": "Tavern", "desc": "Heroes rest faster, drink, raise their morale and make friends, and friends who drink together may form a party. The Captain can also pay to charter one here. Takes their gold too. Dancers can be hired here.", "cost": 250, "hp": 220, "size": 2, "build_time": 7.0, "buildable": true, "sight": 4,
 		"recruits": ["dancer"]},
 	"guard_tower": {"name": "Guard Tower", "desc": "Shoots monsters in range without needing heroes. Good near villages.", "cost": 200, "hp": 300, "size": 1, "build_time": 6.0, "buildable": true,
@@ -558,7 +569,7 @@ const FLAG_TYPES := {
 	"attack": {"name": "Attack", "default_reward": 100, "desc": "Pay for a monster or lair to die. The reward is split by damage dealt."},
 	"explore": {"name": "Explore", "default_reward": 80, "desc": "Pay the first hero to reach a spot in the fog. Cavaliers love these."},
 	"defend": {"name": "Defend", "default_reward": 150, "days": 2.0, "desc": "Pay heroes to guard a building, hero or caravan for 2 days, split by time on guard."},
-	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan to a village. Escorts share the reward, and the company gets 100 gold of trade."},
+	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan to a village. Escorts share the reward, and the company gets %d gold of trade." % CARAVAN_TRADE},
 	"rescue": {"name": "Rescue", "default_reward": 120, "days": 1.5, "desc": "Pay heroes to reach a wounded hero, patch them up and see them safely home. Lasts a day and a half."},
 	"keepout": {"name": "Keep Out", "default_reward": 25, "desc": "Not a bounty: a sign, 25 gold for the post and the paint. Heroes won't hunt, wander, visit or loiter within 5 tiles of it, and walk around that ground when they can. A bounty you post inside still counts. Stays until you take it down."},
 }
@@ -689,7 +700,7 @@ const GEAR_RESERVE := 60        # gold a hero keeps back before buying gear
 const GEAR_LOOT_SHARE := 0.5    # share of Steel and Silver loot that is gear rather than a weapon
 const GEAR_OWN_FAMILY := 0.35   # chance loot gear is one of the finder's own families
 const ESTATE_GEAR_CHANCE := 0.5 # chance each Steel or Silver piece of a fallen hero reaches the Wagon
-const ARMOURY_COST := 600       # a Market upgrade that stocks Silver pieces
+const ARMOURY_COST := 800       # a Market upgrade that stocks Silver pieces
 const LEGENDARY_GEAR_SHARE := 0.5   # share of legendary loot that is gear rather than a weapon
 const LEGENDARY_GEAR_LEVEL := 8
 const LEGENDARY_GEAR_VALUE := 1500
@@ -783,8 +794,9 @@ const RESEARCH := {
 		"desc": "More wagons, stouter boots and stores for one more sword. One more hero marches on at the end of each act."},
 }
 
-## Per-class growth: multipliers on the shared per-level gains (hp and atk 12% of base,
+## Per-class growth: multipliers on the shared per-level gains (hp and atk LEVEL_GROWTH of base,
 ## def 1 per 2 levels, dodge 0.5 per level). Anything left out is 1.0.
+const LEVEL_GROWTH := 0.10
 const GROWTH := {
 	"knight": {"hp": 1.1, "atk": 0.9, "def": 2.0, "dodge": 0.0},
 	"myrmidon": {"hp": 0.9, "atk": 1.0, "def": 0.6, "dodge": 2.0},
@@ -959,9 +971,9 @@ const TAKERS_EVERY := 2.0
 ## Guard Towers upgrade to the same level, opens new buildings and teaches the Captain new orders.
 const FORT_RANKS := [
 	{"name": "Stockade", "desc": "Timber walls and a borrowed flag."},
-	{"name": "Stone Keep", "cost": 900, "days": 2.0, "guilds": 2, "hp": 300, "atk": 3, "range": 0.5,
+	{"name": "Stone Keep", "cost": 1200, "days": 2.0, "guilds": 2, "hp": 300, "atk": 3, "range": 0.5,
 		"desc": "Stone walls, a proper gatehouse and a clerk who insists on receipts. Guilds and towers can upgrade to level 2."},
-	{"name": "Citadel", "cost": 2000, "days": 3.0, "guilds": 4, "hp": 450, "atk": 4, "range": 1.0,
+	{"name": "Citadel", "cost": 2800, "days": 3.0, "guilds": 4, "hp": 450, "atk": 4, "range": 1.0,
 		"desc": "Curtain walls, a bell tower and a war room with a very large table. Guilds and towers can upgrade to level 3."},
 ]
 ## Buildings that wait for a Fort rank. Anything not listed can be built from the start.
@@ -970,8 +982,8 @@ const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3}
 ## Guild and Guard Tower upgrades, by level. Cost is a share of the building's own price; the level
 ## needs the Fort at the same rank. A guild upgrade teaches its heroes that level's skill (GUILD_SKILLS).
 const UPGRADE_LEVELS := {
-	2: {"cost_mult": 1.0, "days": 1.0, "hp_pct": 0.25},
-	3: {"cost_mult": 2.0, "days": 2.0, "hp_pct": 0.25},
+	2: {"cost_mult": 1.5, "days": 1.0, "hp_pct": 0.25},
+	3: {"cost_mult": 3.0, "days": 2.0, "hp_pct": 0.25},
 }
 const MAX_BUILDING_LEVEL := 3
 ## The Guard Tower's own upgrades: plain bolts get heavier, then it fires at two targets at once.
