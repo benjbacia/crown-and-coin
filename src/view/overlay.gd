@@ -65,6 +65,14 @@ func _draw() -> void:
 			if not u.built:
 				_bar(_screen(u.pos, lift), width, u.build_progress, Color("63b3ed"))
 				continue
+		elif u is Treasure:
+			continue
+		elif u is Monster and u.elite:
+			var ep := _screen(u.pos, 1.9)
+			var elabel: String = u.display_name
+			var esz := font.get_string_size(elabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+			draw_string_outline(font, ep + Vector2(-esz.x / 2, -10), elabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 3, Color(0, 0, 0, 0.8))
+			draw_string(font, ep + Vector2(-esz.x / 2, -10), elabel, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("ffd23f"))
 		elif u is Lair:
 			lift = 1.4
 			width = 50.0
@@ -169,8 +177,14 @@ func _hover_tip(w: World, font: Font) -> void:
 				lines = ["%s (Lv %d)" % [u.display_name, u.level], "HP %d/%d" % [u.hp, u.max_hp], "Slay her, or select her to pay or hire. Double-click: Attack bounty"]
 			else:
 				lines = ["%s, %s (Lv %d)" % [u.display_name, w.act_data().get("boss_role", "the Warlord"), u.level], "HP %d/%d" % [u.hp, u.max_hp], "Slay them to win the act. Double-click: Attack bounty"]
+		elif u is Monster and u.elite:
+			lines = ["%s (Elite, Lv %d, %s)" % [u.display_name, u.level, u.weapon], "HP %d/%d, always carries loot" % [u.hp, u.max_hp], "Double-click: Attack bounty"]
 		elif u is Monster:
 			lines = ["%s (Lv %d, %s)" % [u.display_name, u.level, u.weapon], "HP %d/%d" % [u.hp, u.max_hp], "Double-click: Attack bounty"]
+		elif u is Treasure and u.type_id == "grave":
+			lines = [u.display_name, "Dug up by %s" % u.opened_by if u.opened else "Fell on day %d. Only a Thief would rob it." % u.day]
+		elif u is Treasure:
+			lines = [u.display_name, ("Dug up by %s" % u.opened_by) if u.opened else ("Any hero may open it." if u.type_id == "chest" else "Thieves will dig it up.")]
 		elif u is Lair and w.vault_ids.has(u.id):
 			lines = ["%s (Lv %d)" % [u.display_name, u.level], "A Sovereign Mark lies inside (%d of %d found)" % [w.marks_recovered, w.marks_total], "Raze it to recover the Mark. Double-click: Attack bounty"]
 		elif u is Lair:

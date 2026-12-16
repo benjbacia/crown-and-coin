@@ -84,6 +84,10 @@ func act_mult(act: String, night := false) -> float:
 	m *= float(tm.get(key, {}).get(act, 1.0))
 	return m
 
+## Only a Thief would dig up a grave (see World.open_treasure).
+func robs_graves() -> bool:
+	return String(class_data().get("temperament", "")) == "scoundrel"
+
 func has_trait(t: String) -> bool:
 	return traits.has(t)
 

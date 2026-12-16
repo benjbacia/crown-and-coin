@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased: graves, treasure chests and elite spawns
+
+- **Treasure chests.** Seven chests are hidden in the wilds when an act begins, and word of another comes in most mornings (never more than 9 waiting). Further from the fort they get richer: a plain **Treasure Chest** near home, an **Iron-bound Chest** further out and a **Gilded Chest** at the edge of the map. Any hero who knows about one may go and open it for gold, and sometimes a weapon, piece of gear, potions or a promotion item. Errants and Thieves like chests best.
+  - A quarter of chests are **trapped**. Whoever springs the trap loses 30% of their health (it never kills). A **Thief** spots it, and finds a false bottom with half as much gold again; a Thief finds that extra in an untrapped chest too.
+- **Graves.** A fallen hero is buried where they fell, with their weapon and half their purse. Four **Old Barrows** from before the company also dot the wilds. Only **Thieves** rob graves, and they like doing it after dark.
+  - A Thief won't dig up a friend. The dead hero's other friends take it personally, and their regard for the Thief drops sharply. The Chronicle tells on them.
+  - Barrows hold older gold, sometimes a good find, and a third of the time a **Barrow Guardian** climbs out and goes for whoever disturbed it.
+  - A robbed grave stays as a marker. Select any grave to see who lies in it and what they were buried with.
+- **Elite spawns.** From day 3, now and then a lair sends out one of its best: **Snagtooth, Goblin Big-Boss**, **Old Greymaw, Greymane Alpha**, **Rattleknee, Bone Captain** and their peers. An elite has 2.6 times the health and about half as much attack again, is worth four times the experience and five times the gold, and **always carries loot**, which goes to the hero who did most to bring it down. Higher-level lairs send them more often. Never more than one per lair or two on the map, and never from the act's stronghold or from under the town. Elites stand taller with a gold ring and crest, and their name shows above them.
+- Hero cards say when a hero is off after a chest or digging up a grave. Chests and unrobbed graves show on the minimap.
+- For developers: graves and chests are `Treasure` units (`src/sim/treasure.gd`, tuning in `Defs`). They're placed with their own random numbers, so existing seeds keep the same maps. `tests/run_tests.gd -- --only=graves_chests_and_elites` runs the new tests, including a short live run with three Thieves, and the soaks print a `treasure:` line per seed (or act).
+
 ## Unreleased: tax collectors, and trouble under the town
 
 - **Tax collectors.** Village taxes and whatever heroes spend at the Market, Tavern and Training Yard no longer land in the war chest by magic. Each building keeps a **strongbox**, and a company tax collector walks the rounds, empties them and carries the gold home to the fort. The fort's own income, the crown's cut of loot and the Wagon's cut still go straight to the war chest.

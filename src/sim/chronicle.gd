@@ -285,6 +285,42 @@ const ENTRIES := {
 	"debt_pay": [
 		"The Captain has paid the first crown's debt in full. {boss} counts it twice, signs a new contract and goes back to sleep.",
 	],
+	"chest_rumour": [
+		"A shepherd swears there's a {chest} out in the wilds. He's sworn about dragons too, but this time he drew a map.",
+		"Word reaches the fort of a {chest} hidden somewhere past the last milestone. Every Thief in town has suddenly found a reason to go for a walk.",
+	],
+	"chest_opened": [
+		"{hero} prised open a {chest} in the wilds and found {loot}. They've been humming ever since.",
+		"{hero} came back from the wilds with {loot} out of a {chest}, and won't say exactly where it was.",
+	],
+	"chest_trapped": [
+		"{hero} opened a {chest} and got a face full of needle-trap for their trouble, plus {loot}. They're calling it even.",
+		"The {chest} {hero} found was trapped. They limped home with {loot} and a new respect for Thieves.",
+	],
+	"grave_robbed": [
+		"{hero} dug up the grave of {dead} and came away with {loot}. 'They'd have wanted it used,' says {hero}. Nobody asked {dead}.",
+		"The grave of {dead} has been disturbed. {hero} has {loot} and an alibi that changes every time they tell it.",
+	],
+	"grave_grudge": [
+		"{friends} haven't forgiven {hero} for what was done at the grave of {dead}. The tavern is a frosty place tonight.",
+		"{friends} found out who dug up {dead}. {hero} is eating alone for a while.",
+	],
+	"barrow_robbed": [
+		"{hero} opened an old barrow in the wilds and found {loot}. Whoever was buried there had excellent taste and no further use for it.",
+		"{hero} spent a night digging at an old barrow and came back with {loot} and a great deal of mud.",
+	],
+	"barrow_woke": [
+		"The barrow {hero} robbed had a guardian, and the guardian has woken up. It would like its things back.",
+		"Something in the barrow didn't care for {hero}'s digging. It is up and about, and it is cross.",
+	],
+	"elite_sighted": [
+		"Scouts report {elite} has come out of the {lair}. Bigger than the rest, meaner than the rest, and wearing somebody's good boots.",
+		"{elite} leads the creatures of the {lair} now. Anyone who brings them down will eat well for a month.",
+	],
+	"elite_slain": [
+		"{elite} is dead, brought down by {hero}, who took {loot} off the body and the best seat at the tavern.",
+		"{hero} has seen off {elite}. The {loot} it was carrying now belongs to someone with better manners.",
+	],
 	"debt_hire": [
 		"{boss} has signed on with the Tin Crown Company. Her first request is a larger door at the fort.",
 	],
@@ -324,6 +360,10 @@ const BARKS := {
 	"train": ["Again!", "Footwork, footwork.", "One more round."],
 	"silver_gear": ["Look at the shine on this {item}!", "Silver. I've arrived.", "Tell me this {item} doesn't suit me.", "Someone fetch a mirror."],
 	"legend_gear": ["The {item}. They wrote songs about this.", "I'll take good care of it. Promise.", "The {item} fits like it was waiting for me."],
+	"trap_spotted": ["Needle in the lock. Cute.", "Nice try, chest.", "Who traps a chest? Amateurs.", "And a false bottom, too!"],
+	"trap_sprung": ["OW!", "It BIT me!", "Who traps a chest?!", "Note to self: bring a Thief."],
+	"grave_rob": ["Sorry, old friend.", "You won't miss it.", "Waste not.", "Quietly, quietly..."],
+	"open_chest": ["Treasure!", "Ooh, a chest!", "Finders keepers!"],
 	"grieve": ["Not them...", "Rest easy, friend.", "This march eats heroes."],
 	# A temperament's motive, fed (see HeroAI.feel).
 	"joy_duelist": ["Now THAT was a fight.", "Somebody tell the bards.", "Worthy. Barely, but worthy.", "Did everyone see that?"],

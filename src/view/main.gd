@@ -273,7 +273,7 @@ func is_visible_unit(u: Unit) -> bool:
 		return not u.inside
 	if u is TaxCollector:
 		return not u.inside
-	if u is Monster or u is Lair:
+	if u is Monster or u is Lair or u is Treasure:
 		return world.is_explored(Vector2i(u.pos))
 	return true
 
@@ -493,6 +493,8 @@ func _look(u: Unit) -> String:
 		return "%s-%s-%s-%s" % [h.type_id, h.promoted, str(h.gear_slots), Defs.WEAPONS.get(h.weapon_item, {}).get("tier", "")]
 	if u is Building and u.type_id == "village":
 		return World.settlement_tier(u)
+	if u is Treasure:
+		return "opened" if u.opened else "shut"
 	return ""
 
 func _make_node(u: Unit) -> Node3D:
@@ -508,7 +510,12 @@ func _make_model(u: Unit) -> Node3D:
 	if u is Monarch:
 		return Models.hero("monarch")
 	if u is Monster:
-		return Models.monster(u.type_id)
+		var mm := Models.monster(u.type_id)
+		if u.elite:
+			Models.elite_mark(mm)
+		return mm
+	if u is Treasure:
+		return Models.treasure(u.type_id, u.level, u.opened)
 	if u is Building:
 		return Models.building(u.type_id, u.size, World.settlement_tier(u) if u.type_id == "village" else "")
 	if u is Lair:
@@ -538,7 +545,7 @@ func _sync_units(delta: float) -> void:
 			n = _make_node(u)
 			n.set_meta("look", _look(u))
 			if not (u is Building or u is Lair):
-				n.scale = Vector3.ONE * 1.35
+				n.scale = Vector3.ONE * (1.35 * (1.4 if u is Monster and u.elite else 1.0))
 			add_child(n)
 			n.position = ground_pos(u.pos)
 			if u is Building or u is Lair:
@@ -548,7 +555,7 @@ func _sync_units(delta: float) -> void:
 		if u is Building:
 			n.scale = Vector3(1, lerpf(0.15, 1.0, u.build_progress), 1)
 			continue
-		if u is Lair:
+		if u is Lair or u is Treasure:
 			continue
 		var target := ground_pos(u.pos)
 		var moved := Vector2(target.x - n.position.x, target.z - n.position.z)
