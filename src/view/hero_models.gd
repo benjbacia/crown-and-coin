@@ -187,11 +187,15 @@ static func body(root: Node3D, b: Dictionary, seed_v: int, pose: String) -> Dict
 	rng.seed = seed_v
 	var skin_c: Color = SKINS[rng.randi() % SKINS.size()]
 	var hair_c: Color = HAIRS[rng.randi() % HAIRS.size()]
+	if b.has("skin"):
+		skin_c = Color(String(b["skin"]))
+	if b.has("hair"):
+		hair_c = Color(String(b["hair"]))
 	var skin := cloth(skin_c, 0.6)
 	var shirt := cloth(Color(String(b.get("shirt", "777777"))))
 	var legs := cloth(Color(String(b.get("legs", "444444"))))
 	var boots := cloth(LEATHER_DARK, 0.55)
-	var wf := sqrt(w)       # limbs thicken more slowly than the torso widens
+	var wf := sqrt(w) * float(b.get("limb", 1.0))       # limbs thicken more slowly than the torso widens
 	var j := {"s": s, "w": w, "skin": skin_c, "hair": hair_c, "rng_beard": rng.randf(), "rng_style": rng.randi() % 3}
 
 	# Hips and legs.
@@ -373,8 +377,15 @@ static func _leg(root: Node3D, hip: Vector3, knee: Vector3, foot: Vector3, s: fl
 	blob(root, foot + Vector3(0, 0.0, 0.03 * s), Vector3(0.03 * wf, 0.025, 0.06) * s, boots)
 
 static func _head(root: Node3D, j: Dictionary, b: Dictionary, skin: Material, rng: RandomNumberGenerator) -> void:
+	if gothic and b.has("head_fn"):
+		# A foe with a head of its own (a bare skull, say).
+		var first := root.get_child_count()
+		(b["head_fn"] as Callable).call(root, j)
+		for i in range(first, root.get_child_count()):
+			root.get_child(i).set_meta("bone", "head")
+		return
 	if gothic:
-		GothicFaces.head(root, j, b, skin, String(b.get("cls", "")))
+		GothicFaces.head(root, j, b, skin, String(b.get("face", b.get("cls", ""))))
 		return
 	var s: float = j["s"]
 	var head: Vector3 = j["head"]
@@ -403,7 +414,10 @@ static func _head(root: Node3D, j: Dictionary, b: Dictionary, skin: Material, rn
 # ---------------------------------------------------------------- assembling a hero
 
 ## A full hero. gear: slot -> gear key (as Hero.gear_slots). weapon: a weapon key or "".
-static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon := "", seed_v := 1) -> Node3D:
+## spec is for GothicFoes, which builds monsters on a hero class's frame: "build" (changes to
+## the class's BUILD entry), "head" and "deco" (callables that add a hat or other pieces),
+## "arm" (pieces that ride the weapon), "unarmed", "wtype" and "moves" (whose attack to use).
+static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon := "", seed_v := 1, spec: Dictionary = {}) -> Node3D:
 	var root := Node3D.new()
 	var base_cls: String = cls
 	var trainee := ""
@@ -422,11 +436,15 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 		b["w"] = float(b["w"]) * 1.22
 		b["beard"] = 1.0
 	b["cls"] = base_cls
+	b.merge(spec.get("build", {}) as Dictionary, true)
 	var pose: String = b["pose"]
 	var fams := Defs.class_gear(cls) if cls != "monarch" else {}
 	var g := {}
 	for slot: String in fams:
 		g[slot] = gear.get(slot, "iron_" + String(fams[slot]))
+	if not spec.is_empty():
+		for slot: String in gear:
+			g[slot] = gear[slot]
 	var body_root := Node3D.new()
 	root.add_child(body_root)
 	var mount: String = b.get("mount", "")
@@ -441,18 +459,21 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 	var ctx := {"cls": base_cls, "promoted": promoted, "trainee": trainee != "", "pose": pose}
 	if cls == "monarch":
 		_royal(body_root, j)
-	if g.has("body"):
+	if String(g.get("body", "")) != "":
 		_body_piece(body_root, j, String(g["body"]), ctx)
 	var layers := {}
-	if g.has("head"):
+	if g.has("head") or spec.has("head"):
 		var h0 := body_root.get_child_count()
-		_head_piece(body_root, j, String(g["head"]), ctx)
-		if gothic:
-			GothicGarb.head_after(body_root, j, String(g["head"]), base_cls)
+		if spec.has("head"):
+			(spec["head"] as Callable).call(body_root, j)
+		elif String(g["head"]) != "":
+			_head_piece(body_root, j, String(g["head"]), ctx)
+			if gothic:
+				GothicGarb.head_after(body_root, j, String(g["head"]), base_cls)
 		layers["head"] = [h0, body_root.get_child_count()]
 		if gothic:
 			GothicFaces.tuck(body_root, layers["head"], float(j["s"]))
-	if g.has("extra") and mount == "":
+	if String(g.get("extra", "")) != "" and mount == "":
 		var e0 := body_root.get_child_count()
 		_extra_piece(body_root, j, String(g["extra"]), ctx)
 		if gothic:
@@ -461,8 +482,13 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 		layers["extra_fam"] = String(Defs.GEAR.get(String(g["extra"]), {}).get("family", ""))
 	if gothic:
 		GothicForms.flatten_trunk(body_root, j, [[0, body_root.get_child_count()]])
+	if spec.has("deco"):
+		(spec["deco"] as Callable).call(body_root, j)
 	var w0 := body_root.get_child_count()
-	_weapon(body_root, j, cls, weapon, ctx)
+	if not spec.get("unarmed", false):
+		_weapon(body_root, j, cls, weapon, ctx)
+	if spec.has("arm"):
+		(spec["arm"] as Callable).call(body_root, j)
 	layers["weapon"] = [w0, body_root.get_child_count()]
 	if gothic and base_cls == "pirate":
 		# A second axe in the off hand.
@@ -482,8 +508,9 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 	elif wtype == "":
 		var ws: Array = Defs.HERO_CLASSES.get(cls, {}).get("weapons", [])
 		wtype = String(ws[0]) if not ws.is_empty() else ""
+	wtype = String(spec.get("wtype", wtype))
 	_shape = false
-	HeroRig.build(root, body_root, j, layers, mount, wtype, base_cls)
+	HeroRig.build(root, body_root, j, layers, mount, wtype, String(spec.get("moves", base_cls)))
 	bake_scales(root)
 	return root
 
@@ -1516,7 +1543,7 @@ static func _wings(root: Node3D, at: Vector3, c: Color, size: float, armoured: b
 			sheet.transform = Transform3D(Basis(span * 0.5 * f, nrm * 0.012 * size, back * (0.17 - i * 0.03) * size), sh + span * 0.5 * f + back * (0.13 - i * 0.04) * size + nrm * 0.006 * i * side)
 		limb(root, sh, tip, 0.018 * size, cloth(c, 0.6) if not armoured else metal(SILVER, 0.9))
 
-static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted: bool) -> Vector3:
+static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted: bool, wild := false) -> Vector3:
 	var big := 1.15 if promoted else 1.0
 	var scale_c := cloth(Color("4f7a3a") if not gothic else Color("2a7a72"), 0.5)
 	var belly := cloth(Color("c9b27a") if not gothic else Color("d8b070"), 0.6)
@@ -1611,7 +1638,8 @@ static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted:
 			else:
 				blob(root, p + Vector3(0, 0.05, 0) * big, Vector3(0.06, 0.025, 0.06) * big, tier_metal("silver"))
 			tube(root, p + Vector3(0, 0.03, 0) * big, p + Vector3(0, 0.036, 0) * big, 0.058 * big, 0.058 * big, gold())
-	blob(root, S.call(Vector3(0, 0.665, -0.02)), Vector3(0.11, 0.03, 0.13) * big, cloth(LEATHER, 0.55))
+	if not wild:
+		blob(root, S.call(Vector3(0, 0.665, -0.02)), Vector3(0.11, 0.03, 0.13) * big, cloth(LEATHER, 0.55))
 	if ti >= 1:
 		for side: float in [-1.0, 1.0]:
 			panel(root, S.call(Vector3(side * 0.16, 0.56, -0.02)), Vector3(0.012, 0.16, 0.24) * big, cloth(house))

@@ -19,7 +19,7 @@ func get_icon(key: String) -> Texture2D:
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(vp)
 	var model := _model(key)
-	if not (HeroModels.gothic and key.begins_with("hero:")):
+	if not (HeroModels.gothic and (key.begins_with("hero:") or key.begins_with("monster:"))):
 		Models.outline(model, 0.01 if key.begins_with("hero:") or key.begins_with("monster:") else 0.016)
 	vp.add_child(model)
 	var cam := Camera3D.new()
@@ -73,7 +73,7 @@ func _portrait(key: String) -> Texture2D:
 	add_child(vp)
 	var model := _model(sub)
 	var enemy := sub.begins_with("monster:")
-	var gothic_hero := HeroModels.gothic and sub.begins_with("hero:")
+	var gothic_hero := HeroModels.gothic and (sub.begins_with("hero:") or sub.begins_with("monster:"))
 	if not gothic_hero:
 		Models.outline(model, 0.008 if enemy else 0.004)
 	model.rotation_degrees = Vector3(0, -28, 0)
