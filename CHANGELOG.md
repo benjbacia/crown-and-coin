@@ -7,6 +7,48 @@
 - The lines are now **acted**: each is performed with feeling in the class's own voice, at the class's own pace and pitch. Battle cries are shouted, routs are breathless, last words are quiet, and the cool heads (Shamans, Thieves, Archers and the like) keep their composure even when they run.
 - For developers: `VoiceLines.PERSONAS` describes each class. `tools/act_voices.py` performs the lines with the open Chatterbox model in the class's Kokoro voice, and checks each take by ear (Whisper) before keeping it. The **Record hero voices** workflow runs it one class per machine whenever the lines change on a `claude/` branch, and commits the recordings back; only changed lines are re-recorded.
 
+## Unreleased: side missions
+
+- **Side missions.** Every act of the campaign now brings three optional, scripted jobs, fifteen in all. A new one comes up every few days (never more than 3 open at once), the Chronicle announces it, and it is listed in a new **Side missions** tracker under the top bar. Click a job to read its letter, with the story, what it asks, how long there is and what it pays, and to jump to where it is. A notice post marks the spot on the map and a white diamond marks it on the minimap, even through the fog. Nothing is compulsory: you answer a job with ordinary bounties, or leave it.
+- **Kinds of job.**
+  - *Find*: a spot out in the fog. An Explore bounty on the marker does it.
+  - *Slay*: a named monster with a few guards, marked like an elite with its name overhead. Most leave with the takings when time runs out.
+  - *Raze*: a lair, either a new one or one already on the map.
+  - *Defend*: a raid marches on a village two days after the warning. See off the raiders and keep the village standing.
+  - *Escort*: get a caravan to a particular village.
+  - *Counts*: slay so many monsters, find so many villages, or grow the town to a size, in time.
+- **The jobs, act by act.**
+  - Act I: **The Missing Stores** (find Hask's lost wagon), **A Toll on the Bramble Road** (slay Tolliver Pinch, who is charging a village to use its own road), **Varga's Larder** (raze the Raiders' Supply Depot on the road to the hold; the next warband comes 4 days late).
+  - Act II: **Ysolde's Wager** (clear a lair before the Gilded Lances do, for her 250 gold; lose and it costs 100), **The Ferryman's Books** (a caravan to the far village), **The Day the Lances Were Elsewhere** (hold a village against four Reedmarsh raiders).
+  - Act III: **The Outlaw's Tithe** (find four villages and keep them standing), **The Thane's Outriders** (slay Skarn Ironbrow before he rides home with his list), **A Letter for Ysolde** (a caravan carries the Captain's letter; with it delivered, Ysolde forgives one lost village when she decides whether to join in Act IV).
+  - Act IV: **The Feral Season** (slay 20 monsters in 6 days), **Spend It While It's Cold** (grow the town to 7 buildings; Morvaunt's next interest payment comes 2 days late), **Brask's Parole** (raze the Kharrow Deserters' Camp and bring back the Thane's banner).
+  - Act V: **Elowen's Charter** (four villages sign; hiring Morvaunt costs 500 gold less), **The Steward's Tithe** (slay Osric Vane, the Tithe-Reeve), **Hask's Last Account** (find the chest Old Hask buried).
+- **Rewards are modest:** 100 to 350 gold each, sometimes with a little loyalty or morale, a potion for every hero, or a more prosperous village. Failing costs little: the target leaves, a village is a little poorer, or Ysolde collects on her wager.
+- The Gilded Lances never poach a side mission's target. The end-of-act and end-of-campaign tallies count the side missions done.
+- For developers: the rules are in `src/sim/missions.gd` and the jobs and their text in `Defs.SIDE_MISSIONS`. Jobs place things with their own random numbers, so an act's map is the same as before. `tests/run_tests.gd -- --only=side_missions` runs the new tests, the campaign soak prints a `missions:` line per act, and `tools/mission_shot.gd` stages screenshots.
+
+## Unreleased: Settings
+
+- **Settings**, from the game menu (Esc or Menu) and the title screen. Every change applies at once and is kept in `user://settings.cfg`, so it carries over between sessions. Each page has a button to restore its defaults.
+  - **Audio:** sound on/off (this replaces the old Sound toggle, and an old "off" carries over), master, music, effects and heroes' voices volumes, and how often heroes speak (Often, Sometimes, Rarely, Never). Chattiness thins out both the spoken lines and the speech boxes; last words stay unless it's Never. Effects and voices now play on their own audio buses. The game has no music yet, so the Music slider is ready for when it does.
+  - **Display:** fullscreen, window size (desktop only), interface size (85%, 100%, 115%), and a Low / Medium / High quality preset. Low turns off shadows, draws the map at three-quarter size and halves the sparks; High adds 2x anti-aliasing. Medium is how the game has always looked.
+  - **Gameplay:** game speed (0.75x to 1.5x, applied on top of the 1x/2x/4x buttons), **edge scrolling** (new: rest the mouse at the window's edge to move the map; Off, Slow, Normal or Fast), tooltip delay, autosave (every morning, every 2 or 3 days, weekly, or only when leaving), and **auto-pause** when a hero dies, a new lair turns up where you can see it, or a warband marches.
+  - **Accessibility:** text size (scales every label, button and tooltip; Interface size scales everything), **colour-blind friendly markers** (Okabe-Ito flag colours, a shape on each flag's marker, and blue-to-vermilion health bars), and **screen shake** (new: a small jolt when a Captain's order lands, a hero falls or a warband sets out).
+  - **Controls:** every hotkey can be rebound on desktop (click it, press the new key; a key already in use swaps places, Esc cancels). Camera pan keys are rebindable too; the arrow keys always pan. On touch screens, drag-to-pan and pinch-to-zoom sensitivity.
+- The help panel (F1), button labels and tooltips follow rebound keys.
+- For developers: `Settings` (src/view/settings.gd) holds every preference; scenes that react to a change join the `settings_listeners` group. `Hotkeys.key("pause")` and friends replace the old constants. Tests use their own settings file. `tests/run_tests.gd` checks persistence, migration and rebinding; `tests/test_menu.gd` walks the Settings pages and shoots each one.
+
+## Unreleased: a tighter war chest
+
+By the end of Act I the company was rich and had bought every upgrade going. This pass keeps the first two weeks much as they were and takes the slack out of the weeks after.
+
+- **Heroes' spending is turnover, not profit.** 85% of what heroes spend at the Market, Tavern and Training Yard reaches the strongbox; the rest pays for stock, ale and staff. Bounty money used to come straight back in full.
+- **Rich villages pay more, but not coin for coin.** Each point of prosperity above 1.0 now adds half as much tax as before, so a town at 2.0 pays one and a half times a plain village, not double.
+- **The late purchases cost more.** Stone Keep 1,200 gold (was 900), Citadel 2,800 (was 2,000). Guild and tower upgrades cost one and a half times the building's price for level 2 and three times for level 3 (were once and twice). The Armoury is 800 (was 600).
+- **Chests hold a little less:** 30 to 90 gold a level (was 40 to 110).
+- **Heroes grow a touch slower:** 10% of their base health and attack a level (was 12%), before their class and their own gifts.
+- For developers: every coin in or out of the war chest now goes through `World.earn`, `spend` or `refund`, and `World.ledger()` says where it came from and went. The soak prints a `ledger:` line per seed and per act. `tools/balance_probe.gd` plays the campaign with the scripted Captain and prints a line a day for charting (`--boss-day=36` for a Captain who takes their time, `--bounties=0.25` for a thrifty one).
+
 ## Unreleased: restless heroes, mages in the field
 
 - **Restlessness.** A hero with nothing to do in town slowly gets itchy feet. Once bored enough they go and find the edge of the map, from further away than before, and if there's nothing left to discover nearby they go for a look around outside town anyway. Cavaliers and Mages bore quickly, Knights and Dancers slowly, and Lazy heroes take their time. Time spent out of town wears it off. Nobody strolls off while monsters are at the gates.
@@ -45,8 +87,8 @@
 
 - **Keep Out signs** (key 6, or the new button on the Bounties tab). A sign costs 25 gold and covers 5 tiles around it. Heroes treat that ground like a place that nearly killed them: they won't hunt, explore, visit or loiter there, and their paths bend around it. A bounty you post inside still counts. Up to 4 signs at once; select one and press Delete to take it down. A red ring shows the ground it covers.
 - **Likely takers.** Every bounty shows how many heroes it interests and how many are on it now, on its card, in the Bounties list and on hover. The Attack, Defend and Rescue buttons say how many heroes would likely take one at the default price, before you post it.
-- **Fort ranks.** The Fort starts as a **Stockade** and can become a **Stone Keep** (900 gold, 2 days, needs 2 finished guilds) and then a **Citadel** (2,000 gold, 3 days, needs 4). Each rank adds health, attack and range to the Fort, lets guilds and Guard Towers upgrade one level further, and teaches the Captain new orders. The Aerie and Mercenary Camp now need a Stone Keep, and the Wyvern Roost a Citadel. Each act's map starts with a fresh Stockade.
-- **Guild upgrades teach skills.** Every guild has two upgrades. Level 2 (the guild's price, 1 day) teaches its heroes a passive skill, and level 3 (twice the price, 2 days) an active one that fires on its own in a fight. Every hero of that guild's classes learns it, including later recruits, and keeps it for life, even into the next act. Skills show on the hero's card. See the table below.
+- **Fort ranks.** The Fort starts as a **Stockade** and can become a **Stone Keep** (1,200 gold, 2 days, needs 2 finished guilds) and then a **Citadel** (2,800 gold, 3 days, needs 4). Each rank adds health, attack and range to the Fort, lets guilds and Guard Towers upgrade one level further, and teaches the Captain new orders. The Aerie and Mercenary Camp now need a Stone Keep, and the Wyvern Roost a Citadel. Each act's map starts with a fresh Stockade.
+- **Guild upgrades teach skills.** Every guild has two upgrades. Level 2 (one and a half times the guild's price, 1 day) teaches its heroes a passive skill, and level 3 (three times the price, 2 days) an active one that fires on its own in a fight. Every hero of that guild's classes learns it, including later recruits, and keeps it for life, even into the next act. Skills show on the hero's card. See the table below.
 - **Guard Tower upgrades.** Level 2, **Iron-banded**: harder bolts, longer range. Level 3, **Twin Crossbows**: it shoots two monsters at once.
 - **Captain's orders**, from the new **Fort** tab. Pick one, then click the map; a ring shows where it lands. Each costs gold and needs time to recharge.
   - Stockade: **Field Mend** (150 gold): heroes within 4 tiles get back 40% of their health. **Rallying Horn** (120): +20 morale, +10 hit and +8 dodge for 20 seconds.

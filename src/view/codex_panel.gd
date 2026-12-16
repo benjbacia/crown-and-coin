@@ -58,7 +58,7 @@ func _ready() -> void:
 	var close_btn := Button.new()
 	close_btn.text = "Close"
 	close_btn.custom_minimum_size = Vector2(110, 44)
-	close_btn.tooltip_text = "Put the book away (Esc or %s)" % Hotkeys.name_of(Hotkeys.CODEX)
+	close_btn.tooltip_text = "Put the book away (Esc or %s)" % Hotkeys.name_of(Hotkeys.key("codex"))
 	close_btn.pressed.connect(close)
 	head.add_child(close_btn)
 	col.add_child(HSeparator.new())
