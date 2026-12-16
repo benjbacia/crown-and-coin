@@ -39,6 +39,7 @@ var hint_label: Label
 var help_panel: PanelContainer
 var game_over_panel: PanelContainer
 var game_over_label: Label
+var game_menu: GameMenu
 
 var _roster_sig := ""
 var _bounty_sig := ""
@@ -66,6 +67,8 @@ func build() -> void:
 	_build_chronicle(root)
 	_build_help(root)
 	_build_game_over(root)
+	game_menu = GameMenu.new(game)
+	root.add_child(game_menu)
 	show_mode_hint("")
 	show_tab("build")
 
@@ -126,6 +129,11 @@ func _build_top_bar(root: Control) -> void:
 	help.tooltip_text = "Hotkeys and controls (F1)"
 	help.pressed.connect(toggle_help)
 	row.add_child(help)
+	var menu := Button.new()
+	menu.text = "Menu"
+	menu.tooltip_text = "Save, load, or leave the campaign (Esc)"
+	menu.pressed.connect(toggle_menu)
+	row.add_child(menu)
 
 func _build_sidebar(root: Control) -> void:
 	var side := PanelContainer.new()
@@ -380,14 +388,9 @@ func _build_help(root: Control) -> void:
 	mouse.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(mouse)
 	var saves := Label.new()
-	saves.text = "Your campaign is saved every day, and when you close the game."
+	saves.text = "Your campaign is autosaved every day and when you close the game.\nEsc or the Menu button saves to a slot, loads one, or starts a new campaign."
 	saves.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(saves)
-	var fresh := Button.new()
-	fresh.text = "Abandon this campaign and start a new one"
-	fresh.tooltip_text = "Deletes the saved campaign. There is no undo."
-	fresh.pressed.connect(func(): game.new_reign())
-	col.add_child(fresh)
 
 func _build_game_over(root: Control) -> void:
 	game_over_panel = PanelContainer.new()
@@ -410,6 +413,10 @@ func _build_game_over(root: Control) -> void:
 	again.text = "Begin a new campaign"
 	again.pressed.connect(func(): game.new_reign())
 	col.add_child(again)
+	var title_screen := Button.new()
+	title_screen.text = "Back to the title screen"
+	title_screen.pressed.connect(func(): game.to_main_menu())
+	col.add_child(title_screen)
 
 # ---------------------------------------------------------------- called by main.gd
 
@@ -420,6 +427,16 @@ func show_tab(name: String) -> void:
 
 func toggle_help() -> void:
 	help_panel.visible = not help_panel.visible
+
+func toggle_menu() -> void:
+	if game_menu.visible:
+		game_menu.close()
+	else:
+		help_panel.visible = false
+		game_menu.open()
+
+func menu_open() -> bool:
+	return game_menu != null and game_menu.visible
 
 func show_mode_hint(m: String) -> void:
 	var cancel := "Long-press to cancel" if game.touch_used else "Right-click to cancel"
@@ -506,7 +523,7 @@ func _update_goal() -> void:
 		+ "Heroes below level %d won't take a bounty on the warlord. Those who do gather out of reach and charge together, %d at a time.\n" % [Defs.BOSS_MIN_LEVEL, Defs.BOSS_MUSTER]
 		+ ("From day %d the hold sends a warband against the nearest settlement every %d nights, bigger each time. Raze the hold to stop them." % [Defs.WARBAND_START_DAY, Defs.WARBAND_EVERY] if hold != null else "With the hold razed, no more warbands will come, and the warlord no longer recovers between fights."))
 
-func _thousands(n: int) -> String:
+static func _thousands(n: int) -> String:
 	var s := str(absi(n))
 	var out := ""
 	while s.length() > 3:

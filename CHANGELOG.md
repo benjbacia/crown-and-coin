@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: a title screen, and save slots
+
+- The game opens on a **title screen**, with the Bramble Marches playing themselves in the background. Continue picks up your most recent campaign, and the button tells you which one (its day, war chest, heroes and when it was saved). You can also start a new campaign or load one from a slot.
+- **Save slots:** an autosave plus three slots of your own. Each slot shows the day, season, war chest, heroes and when it was saved. Saving over a slot or deleting one asks for a second press.
+- **Game menu:** press Esc with nothing selected, or the new Menu button in the top bar (the back button on Android). It pauses the campaign and lets you save to a slot, load a campaign, start a new one, go back to the title screen, or save and quit.
+- The autosave still happens every morning and when you close the game, and now also when you leave for the title screen. When a campaign ends, the autosave is cleared so Continue doesn't offer it, but slots you saved by hand stay.
+- Starting a new campaign replaces the autosave, so the title screen warns you first if it holds a campaign in progress.
+- Your current campaign carries over: the old single save becomes the autosave the first time you open this build.
+- For developers: `tests/test_menu.gd` walks the title screen and the game menu with a display, using its own save folder. `-- --shots=DIR` saves a picture of each screen. Command-line options such as `--demo`, `--seed=` and `--screenshot=` still go straight into the game.
+
 ## Unreleased: the first level, Blackspire Hold
 
 - The map now has a goal. A warlord, Varga Blackspire, holds **Blackspire Hold**, a black fortress at the far edge of the map. It's on the map from day one, and the top bar shows the goal. Slay Varga to win.
