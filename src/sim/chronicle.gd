@@ -1,15 +1,15 @@
 class_name Chronicle
-## The Royal Chronicler's voice, and the heroes' barks.
+## The Company Chronicler's voice, and the heroes' barks.
 ## Each event key has several variants; {placeholders} are filled from a dictionary.
 
 const ENTRIES := {
 	"reign_begins": [
-		"Your Majesty ascends to the throne of a kingdom best described as 'available'.",
-		"A new reign begins. The treasury has been counted twice, in the hope it would grow.",
+		"The Captain takes command of the Tin Crown Company: a fort, a contract and a war chest best described as 'aspirational'.",
+		"A new campaign begins. The war chest has been counted twice, in the hope it would grow.",
 	],
 	"built": [
 		"The {building} is complete. The builders have asked to be paid, which seems presumptuous.",
-		"A {building} now stands. Your Majesty is credited with its construction, as is customary.",
+		"A {building} now stands. The Captain is credited with its construction, as is customary.",
 	],
 	"recruit": [
 		"{hero}, a {class}, has signed on. References were not checked.",
@@ -17,7 +17,7 @@ const ENTRIES := {
 		"{hero}, {class}, reports for duty and asks where the tavern is.",
 	],
 	"lair_cleared": [
-		"The {lair} has been destroyed by {heroes}. The crown accepts the credit graciously.",
+		"The {lair} has been destroyed by {heroes}. The Captain accepts the credit graciously.",
 		"{heroes} cleared the {lair}. The bards are already exaggerating.",
 	],
 	"lair_grew": [
@@ -42,24 +42,24 @@ const ENTRIES := {
 		"The bards now sing of {a} and {b} as a single verse. Neither will fight without the other close by.",
 	],
 	"monarch_rides": [
-		"Your Majesty rode out of the castle gate in person. The heroes straightened up and tried to look busy.",
-		"Your Majesty has taken up a sword and gone outside. The royal advisors are breathing into paper bags.",
-		"The monarch rides! The court physician has been told to stay near the gate, just in case.",
+		"The Captain rode out of the fort gate in person. The heroes straightened up and tried to look busy.",
+		"The Captain has taken up a sword and gone outside. The quartermaster is breathing into a paper bag.",
+		"The Captain rides! The company surgeon has been told to stay near the gate, just in case.",
 	],
 	"monarch_fell": [
-		"Your Majesty has fallen to {killer}. The reign ends here, a little sooner than the Chronicler had planned.",
-		"Your Majesty was struck down by {killer}. The heroes stand at the castle gate, caps in hand, wondering who pays them now.",
+		"The Captain has fallen to {killer}. The company's story ends here, a little sooner than the Chronicler had planned.",
+		"The Captain was struck down by {killer}. The heroes stand at the fort gate, caps in hand, wondering who pays them now.",
 	],
-	"season_spring": ["Spring comes to the kingdom in year {year}. Things are growing, monsters included.", "Spring, year {year}. The roads are mud and the lairs are breeding. Lovely time of year."],
+	"season_spring": ["Spring comes to the march in year {year}. Things are growing, monsters included.", "Spring, year {year}. The roads are mud and the lairs are breeding. Lovely time of year."],
 	"season_summer": ["Summer, year {year}. Long days, short tempers, and excellent travelling weather.", "High summer in year {year}. The heroes have started complaining about the heat instead of the cold."],
 	"season_autumn": ["Autumn, year {year}: harvest time. The villages are flush and the tax collectors are cheerful.", "The harvest is in, year {year}. For a few weeks everyone can afford a second helping."],
-	"season_winter": ["Winter, year {year}. The roads freeze, the villages tighten their belts, and even the goblins stay in.", "Snow falls on the kingdom in year {year}. Travel is slow and the treasury is slower."],
-	"became_town": ["{village} has grown into a proper town, with a market, a bell and opinions about everything.", "{village} is a town now. It has started calling the castle 'the old place up the hill'."],
+	"season_winter": ["Winter, year {year}. The roads freeze, the villages tighten their belts, and even the goblins stay in.", "Snow falls on the march in year {year}. Travel is slow and the war chest is slower."],
+	"became_town": ["{village} has grown into a proper town, with a market, a bell and opinions about everything.", "{village} is a town now. It has started calling the fort 'the old place up the hill'."],
 	"village_ruined": ["{village} has been destroyed. Outlaws are already moving into the ruins.", "{village} is no more. Its ruins have attracted the sort of tenant nobody wants."],
 	"hero_died": [
 		"{hero} has fallen to a {killer}. Their tab at the tavern remains unpaid.",
 		"{hero} died bravely, or at least died. The {killer} was not available for comment.",
-		"The kingdom mourns {hero}, slain by a {killer}. Briefly.",
+		"The company mourns {hero}, slain by a {killer}. Their bunk is empty tonight.",
 	],
 	"level_up": [
 		"{hero} has reached level {level} and will now be insufferable about it.",
@@ -69,8 +69,8 @@ const ENTRIES := {
 		"Muster Rolls complete: every hero has a page, and every page has a grade. Several heroes have asked to see their own. The clerks said no.",
 	],
 	"research_royal_ledger": [
-		"The Royal Ledger is balanced to the last decimal. The chief clerk wept a little, which is how you know it's good work.",
-		"The Royal Ledger is done. The crown can now say exactly how fast a hero is growing, and has already said it at dinner twice.",
+		"The Paymaster's Ledger is balanced to the last decimal. The paymaster wept a little, which is how you know it's good work.",
+		"The Paymaster's Ledger is done. The Captain can now say exactly how fast a hero is growing, and has already said it at supper twice.",
 	],
 	"growth_hint": [
 		"{hero} is getting {quality} by the week. The trainers have started taking notes.",
@@ -86,11 +86,11 @@ const ENTRIES := {
 		"{hero} used a {item} and rose from {old} to {new}. They have been standing a little taller ever since.",
 	],
 	"deserted": [
-		"{hero} has left the kingdom, citing 'management'.",
+		"{hero} has left the company, citing 'management'.",
 		"{hero} packed up and left. The note mentioned taxes, twice.",
 	],
 	"building_lost": [
-		"The {building} has been razed. Your Majesty is advised to look surprised.",
+		"The {building} has been razed. The Captain is advised to look surprised.",
 	],
 	"village_raided": [
 		"{village} was raided by a {monster}. The villagers would like to know what the taxes are for.",
@@ -102,7 +102,7 @@ const ENTRIES := {
 		"{hero} explored a stretch of wilderness and found it full of wilderness. {reward} gold paid.",
 	],
 	"escort_done": [
-		"The caravan reached {village}, escorted by {heroes}. Trade brings {trade} gold to the crown.",
+		"The caravan reached {village}, escorted by {heroes}. Trade brings {trade} gold to the company.",
 	],
 	"escort_failed": [
 		"The caravan to {village} was lost. The goods are now enjoyed by monsters.",
@@ -117,7 +117,7 @@ const ENTRIES := {
 		"{a} and {b} have become fast friends, having nearly died together.",
 	],
 	"new_year": [
-		"A new year dawns over the kingdom. Most of it is still standing.",
+		"A new year dawns over the march. Most of the company is still standing.",
 	],
 	"village_gift": [
 		"{hero} reached {village} first. The villagers pressed {item} into their hands and a pie into their pack.",
@@ -134,7 +134,7 @@ const ENTRIES := {
 	],
 	"gift": [
 		"{giver} gave the {item} to {hero}. 'It suits you better,' they said, and meant it.",
-		"{giver} handed {hero} the {item} without being asked. Friendship in this kingdom is real, and occasionally useful.",
+		"{giver} handed {hero} the {item} without being asked. Friendship in this company is real, and occasionally useful.",
 	],
 	"thief_pilfer": [
 		"While everyone else fought at the {lair}, {hero} found a further {gold} gold behind a loose stone. Remarkable timing.",
@@ -175,14 +175,14 @@ const ENTRIES := {
 		"{killer} struck the final blow against {boss}. {heroes} will be telling this story in taverns for the rest of their lives, and improving it every time.",
 	],
 	"castle_lost": [
-		"The castle has fallen. History will be unkind, and so will the monsters.",
+		"The fort has fallen. The contract is void, history will be unkind, and so will the monsters.",
 	],
 }
 
 const BARKS := {
-	"take_bounty": ["{gold} gold? I'm in.", "Point me at it.", "Coin is coin.", "On my way, Your Majesty!"],
+	"take_bounty": ["{gold} gold? I'm in.", "Point me at it.", "Coin is coin.", "On my way, Captain!"],
 	"take_bounty_greedy": ["Finally, real money.", "Mine. All mine.", "I'd have done it for less. Don't tell them."],
-	"reject_cheap": ["For THAT much?", "The crown is cheap.", "I've seen bigger tips."],
+	"reject_cheap": ["For THAT much?", "The Captain is cheap.", "I've seen bigger tips."],
 	"hunt": ["Something needs killing.", "Glory awaits!", "I'll find my own fun."],
 	"rest": ["My feet hurt.", "Nap time.", "Five more minutes."],
 	"shop": ["Ooh, shiny.", "Shopping!", "Time for an upgrade."],
@@ -209,7 +209,7 @@ const BARKS := {
 	"train": ["Again!", "Footwork, footwork.", "One more round."],
 	"silver_gear": ["Look at the shine on this {item}!", "Silver. I've arrived.", "Tell me this {item} doesn't suit me.", "Someone fetch a mirror."],
 	"legend_gear": ["The {item}. They wrote songs about this.", "I'll take good care of it. Promise.", "The {item} fits like it was waiting for me."],
-	"grieve": ["Not them...", "Rest easy, friend.", "This kingdom eats heroes."],
+	"grieve": ["Not them...", "Rest easy, friend.", "This march eats heroes."],
 }
 
 static func entry(key: String, data: Dictionary, rng: RandomNumberGenerator) -> String:

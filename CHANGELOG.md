@@ -8,12 +8,21 @@
 - The hold grows every 6 days, and Varga grows with it. Razing the hold stops the warbands and ends Varga's recovery, but only slaying Varga wins.
 - A victory screen with the tally of the campaign. The hero who strikes the final blow is known as the Warlord's Bane.
 - Balance:
-  - The three lairs closest to the castle at the start are never outlaw hideouts. Cutthroats' swords beat the Fighters' Guild's axes, and on some maps they used to kill every early recruit.
+  - The three lairs closest to the Fort at the start are never outlaw hideouts. Cutthroats' swords beat the Fighters' Guild's axes, and on some maps they used to kill every early recruit.
   - Heroes judge danger better: an enemy's accuracy and dodge now count, so they're less keen on fights they'd lose.
   - Support heroes on a bounty shift about near the fighter they follow instead of standing frozen beside them.
-  - In tests, the scripted player wins on 13 of 14 maps, in 15 to 27 days, losing 0 to 7 heroes. On the 14th map the warlord outgrows the heroes and it's still a standoff at day 40. The castle never falls.
-- Reigns saved before this update carry on as they were, without a hold or a warlord.
-- For developers: the soak test now runs 30 days and checks that the castle stands and that most seeds win. `-- --soak-only --days=N --seeds=1,2,3` runs just the soak. `tools/boss_shot.gd` stages the hold and the victory screen.
+  - In tests, the scripted player wins on 13 of 14 maps, in 15 to 27 days, losing 0 to 7 heroes. On the 14th map the warlord outgrows the heroes and it's still a standoff at day 40. The Fort never falls.
+- Campaigns saved before this update carry on as they were, without a hold or a warlord.
+- For developers: the soak test now runs 30 days and checks that the Fort stands and that most seeds win. `-- --soak-only --days=N --seeds=1,2,3` runs just the soak. `tools/boss_shot.gd` stages the hold and the victory screen.
+
+## Unreleased: you're a mercenary captain now
+
+- You no longer rule a kingdom. You are the Captain of the Tin Crown Company, a small and underfunded mercenary outfit that the High Kingdom has hired to hold the Bramble Marches. The pay is the march's taxes, so the job is the same; the title is less shiny.
+- The castle is now the company's **Fort**, lent by the High Kingdom along with the contract. If it falls, the company is finished.
+- Your Majesty is now **the Captain**, who still mostly stays at the fort and can still ride out in person (M) to fight alongside the heroes. The Captain swaps the crown, ermine and purple mantle for a steel breastplate, the company's red cape and a headband.
+- The treasury is the company **war chest**, a reign is a **campaign**, and the Royal Chronicle is the **Company Chronicle**. The Chronicler and the heroes now talk to and about the Captain, and several jokes have been re-told for a mercenary audience.
+- Fort research: Muster Rolls keeps its name (it was always a mercenary word), and the Royal Ledger is now the **Paymaster's Ledger**.
+- Saves from earlier builds still load: only names on screen changed.
 
 ## Unreleased: heroes in ink, and gear you can read at a glance
 

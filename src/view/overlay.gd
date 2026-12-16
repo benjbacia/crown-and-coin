@@ -127,7 +127,7 @@ func _hover_tip(w: World, font: Font) -> void:
 		elif u is Caravan:
 			lines = ["Caravan", "HP %d/%d" % [u.hp, u.max_hp]]
 		elif u is Monarch:
-			lines = ["Your Majesty", "Lv %d Monarch" % u.level, "HP %d/%d" % [u.hp, u.max_hp]]
+			lines = ["The Captain", "Lv %d Captain" % u.level, "HP %d/%d" % [u.hp, u.max_hp]]
 	if lines.is_empty():
 		return
 	if game.touch_used:

@@ -135,7 +135,7 @@ func _ready() -> void:
 	if resumed:
 		var mon := world.monarch()
 		focus(mon.pos if mon != null and not mon.inside else world.castle().pos)
-		show_toast("Welcome back, Your Majesty. Day %d of your reign." % world.day_number())
+		show_toast("Welcome back, Captain. Day %d of the campaign." % world.day_number())
 	if args.has("--close"):
 		cam_size = 9.0
 	_update_camera(0.0)
@@ -648,7 +648,7 @@ func order_monarch(mp: Vector2) -> void:
 		var u := world.get_unit(hit[1])
 		if u is Monster or u is Lair:
 			world.order_monarch_attack(u)
-			show_toast("Your Majesty draws the royal sword.")
+			show_toast("The Captain draws steel.")
 			return
 	world.order_monarch_move(_mouse_ground(mp))
 
@@ -663,10 +663,10 @@ func monarch_key() -> void:
 			show_toast(why)
 			return
 		select_unit(m.id, true)
-		show_toast("Your Majesty rides out. %s to give orders." % ("Tap the map" if touch_used else "Right-click"))
+		show_toast("The Captain rides out. %s to give orders." % ("Tap the map" if touch_used else "Right-click"))
 	elif selected_id == m.id:
 		world.recall_monarch()
-		show_toast("Your Majesty rides home.")
+		show_toast("The Captain rides home.")
 	else:
 		select_unit(m.id, true)
 

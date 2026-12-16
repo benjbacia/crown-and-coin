@@ -103,7 +103,7 @@ func _build_top_bar(root: Control) -> void:
 	tax_slider.value = world.tax_rate * 100
 	tax_slider.custom_minimum_size = Vector2(130, 24)
 	tax_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var tax_tip := "Tax rate. Villages pay more and the crown takes this share of heroes' loot.\nAbove 20%, heroes lose loyalty every day, and disloyal heroes leave."
+	var tax_tip := "Tax rate. Villages pay more and the company takes this share of heroes' loot.\nAbove 20%, heroes lose loyalty every day, and disloyal heroes leave."
 	tax_slider.tooltip_text = tax_tip
 	tax_label.tooltip_text = tax_tip
 	tax_slider.value_changed.connect(func(v): world.tax_rate = v / 100.0)
@@ -155,7 +155,7 @@ func _build_sidebar(root: Control) -> void:
 
 	var treasury := PanelContainer.new()
 	treasury.add_theme_stylebox_override("panel", UITheme.crystal_box())
-	treasury.tooltip_text = "The royal treasury."
+	treasury.tooltip_text = "The company war chest."
 	col.add_child(treasury)
 	gold_label = Label.new()
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -168,7 +168,7 @@ func _build_sidebar(root: Control) -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
 	col.add_child(tabs)
-	for t in [["build", "Build", "Buildings for your kingdom"], ["bounties", "Bounties", "Reward flags: the only orders heroes listen to"], ["heroes", "Heroes", "Everyone currently on your payroll (Tab cycles)"]]:
+	for t in [["build", "Build", "Buildings for the company's march"], ["bounties", "Bounties", "Reward flags: the only orders heroes listen to"], ["heroes", "Heroes", "Everyone currently on your payroll (Tab cycles)"]]:
 		var b := Button.new()
 		b.text = t[1]
 		b.toggle_mode = true
@@ -336,7 +336,7 @@ func _build_chronicle(root: Control) -> void:
 	var col := VBoxContainer.new()
 	logp.add_child(col)
 	var title := Label.new()
-	title.text = "The Royal Chronicle"
+	title.text = "The Company Chronicle"
 	title.add_theme_color_override("font_color", UITheme.GOLD)
 	title.add_theme_font_override("font", UITheme.title_font())
 	col.add_child(title)
@@ -380,12 +380,12 @@ func _build_help(root: Control) -> void:
 	mouse.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(mouse)
 	var saves := Label.new()
-	saves.text = "Your reign is saved every day, and when you close the game."
+	saves.text = "Your campaign is saved every day, and when you close the game."
 	saves.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(saves)
 	var fresh := Button.new()
-	fresh.text = "Abandon this reign and start a new one"
-	fresh.tooltip_text = "Deletes the saved reign. There is no undo."
+	fresh.text = "Abandon this campaign and start a new one"
+	fresh.tooltip_text = "Deletes the saved campaign. There is no undo."
 	fresh.pressed.connect(func(): game.new_reign())
 	col.add_child(fresh)
 
@@ -407,7 +407,7 @@ func _build_game_over(root: Control) -> void:
 	game_over_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(game_over_stats)
 	var again := Button.new()
-	again.text = "Begin a new reign"
+	again.text = "Begin a new campaign"
 	again.pressed.connect(func(): game.new_reign())
 	col.add_child(again)
 
@@ -426,9 +426,9 @@ func show_mode_hint(m: String) -> void:
 	if m == "":
 		hint_label.text = ""
 	elif m.begins_with("build:"):
-		hint_label.text = ("Place the %s near the castle. %s." % [Defs.BUILDINGS[m.substr(6)]["name"], cancel]) + ("" if game.touch_used else " Hold Shift to place several.")
+		hint_label.text = ("Place the %s near the fort. %s." % [Defs.BUILDINGS[m.substr(6)]["name"], cancel]) + ("" if game.touch_used else " Hold Shift to place several.")
 	else:
-		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the castle for it.", "rescue": "Click a wounded hero."}
+		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the fort for it.", "rescue": "Click a wounded hero."}
 		var tip: String = tips[m.substr(5)]
 		if game.touch_used:
 			tip = tip.replace("Click", "Tap")
@@ -477,7 +477,7 @@ func refresh() -> void:
 	_update_goal()
 	if world.game_over and not game_over_panel.visible:
 		game_over_panel.visible = true
-		game_over_label.text = "  %s  " % (world.game_over_reason if world.game_over_reason != "" else "The reign has ended on day %d." % world.day_number())
+		game_over_label.text = "  %s  " % (world.game_over_reason if world.game_over_reason != "" else "The campaign has ended on day %d." % world.day_number())
 		game_over_label.add_theme_color_override("font_color", UITheme.GOLD if world.victory else Color("ff8a7a"))
 		var st := world.stats
 		game_over_stats.text = "%s slain, %s cleared, %s fallen, %s paid.%s" % [
@@ -560,7 +560,7 @@ func _selection_text() -> String:
 	var u := world.get_unit(game.selected_id)
 	if u == null or not u.alive:
 		var how := "Double-tap the map to post a bounty. Long-press anything to learn what it is." if game.touch_used else "Press F1 for hotkeys. Double-click the map to post a bounty."
-		return "[b]Your Majesty[/b]\nYou can't command heroes. Post bounties and they'll decide whether you're worth their time.\n\n[color=#b9a98a]%s[/color]" % how
+		return "[b]The Captain[/b]\nYou can't command heroes. Post bounties and they'll decide whether you're worth their time.\n\n[color=#b9a98a]%s[/color]" % how
 	if u is Hero:
 		var h: Hero = u
 		var traits: Array[String] = []
@@ -591,7 +591,7 @@ func _selection_text() -> String:
 		var m: Monarch = u
 		var what := "Riding home." if m.returning else ("In battle." if m.order_target_id != 0 else ("On the march." if m.order_pos.x >= 0.0 else "Awaiting orders."))
 		var how := "Tap the map to walk, tap a monster to attack." if game.touch_used else "Right-click to walk, right-click a monster to attack."
-		return "[b]Your Majesty[/b]   [color=#d9b25f]Lv %d Monarch[/color]\nHP %s %d/%d   XP %s\nAtk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Kills %d\nHeroes within %d tiles fight harder and take heart. If Your Majesty falls, the reign ends.\n[color=#b9a98a]%s %s[/color]" % [
+		return "[b]The Captain[/b]   [color=#d9b25f]Lv %d Captain[/color]\nHP %s %d/%d   XP %s\nAtk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Kills %d\nHeroes within %d tiles fight harder and take heart. If the Captain falls, the campaign ends.\n[color=#b9a98a]%s %s[/color]" % [
 			m.level, _bar(m.hp, m.max_hp, "#48bb78"), m.hp, m.max_hp, _bar(m.xp, Defs.xp_for_level(m.level), "#63b3ed", 8),
 			m.atk, m.def, m.acc, m.dodge, m.crit, m.kills, int(Defs.MONARCH_AURA), what, how]
 	if u is Monster and world.is_boss(u):
@@ -662,7 +662,7 @@ func _update_actions() -> void:
 		var g := Hotkeys.name_of(Hotkeys.RAISE)
 		_action("raise50", "+50 gold  (%s)" % g, "Raise the reward. Heroes reconsider bigger bounties.", func(): world.raise_flag(f, 50); _actions_sig = "", world.gold >= 50)
 		_action("raise200", "+200 gold  (Shift+%s)" % g, "Raise the reward a lot.", func(): world.raise_flag(f, 200); _actions_sig = "", world.gold >= 200)
-		_action("withdraw", "Withdraw  (Del)", "Take the flag down. The gold is not refunded: the crown's word is its bond.", func(): world.cancel_flag(f); game.selected_flag_id = 0, true)
+		_action("withdraw", "Withdraw  (Del)", "Take the flag down. The gold is not refunded: the Captain's word is the company's bond.", func(): world.cancel_flag(f); game.selected_flag_id = 0, true)
 		return
 	var u := world.get_unit(game.selected_id)
 	if u is Building and u.is_guild():
@@ -678,7 +678,7 @@ func _update_actions() -> void:
 			first = false
 	if u is Building and u.type_id == "market" and u.built and not u.armoury:
 		var awhy := world.can_buy_armoury(u)
-		_action("armoury", "Build Armoury %dg" % Defs.ARMOURY_COST, "Stock Silver gear at this Market. Heroes level %d and up buy it with their own gold, and every coin comes back to the treasury.%s" % [
+		_action("armoury", "Build Armoury %dg" % Defs.ARMOURY_COST, "Stock Silver gear at this Market. Heroes level %d and up buy it with their own gold, and every coin comes back to the war chest.%s" % [
 			int(Defs.GEAR_MIN_LEVEL["silver"]), "" if awhy == "" else "\n\n" + awhy], func(): world.buy_armoury(u); _actions_sig = "", awhy == "")
 	if u is Building and u.type_id == "castle" and u.alive:
 		for rk: String in Defs.RESEARCH:
@@ -695,11 +695,11 @@ func _update_actions() -> void:
 	if mon != null and ((u is Building and u.type_id == "castle" and mon.inside) or u == mon):
 		var key := Hotkeys.name_of(Hotkeys.MONARCH)
 		if mon.inside:
-			var why := "" if mon.hp >= mon.max_hp * 0.5 else "Your Majesty is still recovering."
-			_action("ride_out", "Ride out  (%s)" % key, "Leave the castle in person. You control Your Majesty directly, and heroes nearby fight harder and take heart. If Your Majesty falls, the reign ends.%s" % ("" if why == "" else "\n\n" + why),
+			var why := "" if mon.hp >= mon.max_hp * 0.5 else "The Captain is still recovering."
+			_action("ride_out", "Ride out  (%s)" % key, "Leave the fort in person. You control the Captain directly, and heroes nearby fight harder and take heart. If the Captain falls, the campaign ends.%s" % ("" if why == "" else "\n\n" + why),
 				func(): game.monarch_key(); _actions_sig = "", why == "")
 		else:
-			_action("ride_home", "Ride home  (%s)" % key, "Back to the safety of the castle, where Your Majesty heals.", func(): world.recall_monarch(); _actions_sig = "", true)
+			_action("ride_home", "Ride home  (%s)" % key, "Back to the safety of the fort, where the Captain heals.", func(): world.recall_monarch(); _actions_sig = "", true)
 	if u is Hero and u.alive:
 		var rwhy := world.can_place_flag("rescue", u, u.pos, Defs.FLAG_TYPES["rescue"]["default_reward"])
 		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["rescue"]), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s" % [
@@ -730,9 +730,9 @@ const GRADE_COLORS := {"A": "#f2c14e", "B": "#9ae6b4", "C": "#d6dee8", "D": "#c4
 func _growth_line(h: Hero) -> String:
 	var tip := "How fast this hero grows each stat as they level, graded A (gifted) to E (slow) against their class."
 	if not world.growth_grades_shown():
-		tip += " Research Muster Rolls at the castle to see the grades."
+		tip += " Research Muster Rolls at the fort to see the grades."
 	elif not world.growth_numbers_shown():
-		tip += " Research Royal Ledger at the castle to see the exact numbers."
+		tip += " Research the Paymaster's Ledger at the fort to see the exact numbers."
 	var g: Array[String] = []
 	for stat: String in Defs.GROWTH_STATS:
 		var label: String = Defs.GROWTH_STAT_NAMES[stat]
@@ -906,7 +906,7 @@ func _update_bounties() -> void:
 		c.queue_free()
 	if fs.is_empty():
 		var l := Label.new()
-		l.text = "No bounties posted. Heroes are\ngetting bored, and so is the crown."
+		l.text = "No bounties posted. Heroes are\ngetting bored, and so is the Captain."
 		l.add_theme_color_override("font_color", UITheme.INK_DIM)
 		bounty_list.add_child(l)
 	for f in fs:

@@ -1195,29 +1195,30 @@ static func _side(dir: Vector3) -> Vector3:
 	var x := Vector3.UP.cross(dir)
 	return x.normalized() if x.length() > 0.001 else Vector3.RIGHT
 
-# ---------------------------------------------------------------- the monarch and promotions
+# ---------------------------------------------------------------- the Captain and promotions
 
 static func _royal(r: Node3D, j: Dictionary) -> void:
+	# The Captain: a campaign-worn steel breastplate, the company's red cape, a fur-lined
+	# collar and a headband instead of a crown. Mercenaries don't do crowns.
 	var s: float = j["s"]
 	var head: Vector3 = j["head"]
 	var up: Vector3 = j["up"]
 	var fwd: Vector3 = j["fwd"]
-	blob(r, j["chest"], Vector3(0.084 * j["w"], 0.078, 0.056) * s, metal(Color("2f4fb8"), 0.7))
+	blob(r, j["chest"], Vector3(0.084 * j["w"], 0.078, 0.056) * s, metal(Color("9aa4b0"), 0.6))
 	tube(r, j["waist"] - up * 0.02 * s, j["pelvis"] - up * 0.14 * s, 0.064 * s * j["w"], 0.09 * s * j["w"], cloth(Color("2f4fb8")))
-	_cape(r, j, Color("6a1a8a"), 1.05)
-	blob(r, j["neck"] - up * 0.02 * s, Vector3(0.1 * j["w"], 0.03, 0.07) * s, cloth(Color("f6f2ea"), 0.95))   # ermine
-	tube(r, head + up * 0.03 * s, head + up * 0.06 * s, 0.05 * s, 0.054 * s, gold())
-	for i in 5:
-		var a := i * TAU / 5.0
-		tube(r, head + up * 0.055 * s + Vector3(cos(a), 0, sin(a)) * 0.05 * s, head + up * 0.085 * s + Vector3(cos(a), 0, sin(a)) * 0.052 * s, 0.009 * s, 0.002 * s, gold())
-	blob(r, head + up * 0.045 * s + fwd * 0.052 * s, Vector3(0.01, 0.012, 0.006) * s, glow(Color("d8434a"), 0.8))
+	tube(r, j["waist"] + up * 0.005 * s, j["waist"] - up * 0.02 * s, 0.07 * s * j["w"], 0.07 * s * j["w"], cloth(Color("5a3a22")))   # sword belt
+	blob(r, j["waist"] + fwd * 0.06 * s * j["w"] - up * 0.008 * s, Vector3(0.016, 0.014, 0.006) * s, gold())                        # buckle
+	_cape(r, j, HOUSE, 1.05, 1.0, HOUSE_DARK)
+	blob(r, j["neck"] - up * 0.02 * s, Vector3(0.1 * j["w"], 0.03, 0.07) * s, cloth(Color("6a4a30"), 0.95))   # fur collar
+	tube(r, head + up * 0.03 * s, head + up * 0.05 * s, 0.054 * s, 0.054 * s, cloth(HOUSE))                   # headband
+	blob(r, head + up * 0.04 * s - fwd * 0.055 * s, Vector3(0.012, 0.03, 0.01) * s, cloth(HOUSE))              # its knot
 	var at: Vector3 = j["hand_l"] + Vector3(-0.03 * s, 0.02 * s, 0.02 * s)
 	var holder := Node3D.new()
 	holder.position = at
 	holder.rotation_degrees = Vector3(0, -70, 0)
 	r.add_child(holder)
-	panel(holder, Vector3.ZERO, Vector3(0.17, 0.24, 0.025) * s, gold())
-	panel(holder, Vector3(0, 0, 0.005 * s), Vector3(0.15, 0.22, 0.024) * s, cloth(Color("2f4fb8")))
+	panel(holder, Vector3.ZERO, Vector3(0.17, 0.24, 0.025) * s, metal(Color("9aa4b0"), 0.6))
+	panel(holder, Vector3(0, 0, 0.005 * s), Vector3(0.15, 0.22, 0.024) * s, cloth(HOUSE))
 
 ## Promoted heroes: a cape and a few class touches from the roster (only the look changes).
 static func _promoted(r: Node3D, j: Dictionary, ctx: Dictionary) -> void:

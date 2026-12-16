@@ -491,7 +491,7 @@ func can_place_building(type_id: String, tile: Vector2i) -> String:
 		return "Something is in the way."
 	var centre := Vector2(tile) + Vector2(size, size) / 2.0
 	if centre.distance_to(castle().pos) > 15.0:
-		return "Too far from the castle."
+		return "Too far from the fort."
 	return ""
 
 func place_building(type_id: String, tile: Vector2i) -> Building:
@@ -1099,7 +1099,7 @@ func _on_lair_destroyed(l: Lair) -> void:
 				"old_crypt": _give_title(h, "the Gravekeeper")
 				"outlaw_hideout": _give_title(h, "the Sheriff")
 		names.append(h.display_name)
-	chronicle("lair_cleared", {"lair": l.display_name, "heroes": _join(names) if names.size() > 0 else "the castle guard"})
+	chronicle("lair_cleared", {"lair": l.display_name, "heroes": _join(names) if names.size() > 0 else "the fort's guard"})
 	if not heroes_in.is_empty():
 		var best: Hero = heroes_in[0]
 		for h in heroes_in:
@@ -1159,7 +1159,7 @@ func _on_building_destroyed(b: Building, killer: Unit) -> void:
 			building_tiles.erase(t)
 	if b.id == castle_id:
 		chronicle("castle_lost", {})
-		game_over_reason = "The castle has fallen on day %d." % day_number()
+		game_over_reason = "The fort has fallen on day %d." % day_number()
 		game_over = true
 		return
 	if b.type_id == "village":
@@ -1392,7 +1392,7 @@ func _make_monarch() -> void:
 	m.id = _new_id()
 	m.kind = "monarch"
 	m.type_id = "monarch"
-	m.display_name = "Your Majesty"
+	m.display_name = "The Captain"
 	m.weapon = Defs.MONARCH["weapon"]
 	m.radius = 0.4
 	m.recompute_stats()
@@ -1405,11 +1405,11 @@ func _make_monarch() -> void:
 func ride_out() -> String:
 	var m := monarch()
 	if m == null:
-		return "There is no monarch."
+		return "There is no captain."
 	if not m.inside:
-		return "Your Majesty is already in the field."
+		return "The Captain is already in the field."
 	if m.hp < m.max_hp * 0.5:
-		return "Your Majesty is still recovering."
+		return "The Captain is still recovering."
 	m.inside = false
 	m.clear_orders()
 	var c := castle()
@@ -1496,7 +1496,7 @@ func _update_monarch(m: Monarch, dt: float) -> void:
 
 func _on_monarch_killed(m: Monarch, killer: Unit) -> void:
 	chronicle("monarch_fell", {"killer": killer.display_name if killer else "misfortune"})
-	game_over_reason = "Your Majesty has fallen on day %d." % day_number()
+	game_over_reason = "The Captain has fallen on day %d." % day_number()
 	game_over = true
 
 func rescue_flag_for(h: Unit) -> RewardFlag:
@@ -1912,7 +1912,7 @@ func can_research(key: String) -> String:
 	if needs != "" and not has_research(needs):
 		return "Needs %s first." % Defs.RESEARCH[needs]["name"]
 	if castle() == null or not castle().alive:
-		return "Needs the castle."
+		return "Needs the fort."
 	if gold < int(d["cost"]):
 		return "Not enough gold (%d needed)." % int(d["cost"])
 	return ""

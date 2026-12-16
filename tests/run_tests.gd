@@ -461,20 +461,20 @@ func test_monarch() -> void:
 	var w := new_world(13)
 	w.gold = 100000
 	var m := w.monarch()
-	check(m != null and m.inside, "the monarch starts in the castle")
+	check(m != null and m.inside, "the captain starts in the fort")
 	var hall := place_near_castle(w, "fighters_guild")
 	w.run_for(15.0)
 	var h := w.recruit(hall)
-	check(not w.in_royal_presence(h), "no royal presence while the monarch is inside")
-	check(w.ride_out() == "" and not m.inside, "the monarch rides out")
+	check(not w.in_royal_presence(h), "no captain presence while the captain is inside")
+	check(w.ride_out() == "" and not m.inside, "the captain rides out")
 	check(w.ride_out() != "", "can't ride out twice")
 	h.pos = m.pos + Vector2(2, 0)
-	check(w.in_royal_presence(h), "heroes near the monarch get the royal presence")
+	check(w.in_royal_presence(h), "heroes near the captain get the presence bonus")
 	# Walk somewhere.
 	var dest := Vector2(w.nearest_passable(Vector2i(m.pos + Vector2(6, 3)))) + Vector2(0.5, 0.5)
 	w.order_monarch_move(dest)
 	w.run_for(8.0)
-	check(m.pos.distance_to(dest) < 1.0, "the monarch walks where ordered (%.1f away)" % m.pos.distance_to(dest))
+	check(m.pos.distance_to(dest) < 1.0, "the captain walks where ordered (%.1f away)" % m.pos.distance_to(dest))
 	# Fight something.
 	var lair: Lair = w.lairs()[0]
 	var mob := w.spawn_monster(lair)
@@ -483,11 +483,11 @@ func test_monarch() -> void:
 	mob.dodge = 0.0
 	w.order_monarch_attack(mob)
 	w.run_for(4.0)
-	check(not mob.alive and (m.xp > 0 or m.level > 1), "the monarch kills and learns")
+	check(not mob.alive and (m.xp > 0 or m.level > 1), "the captain kills and learns")
 	# Home again.
 	w.recall_monarch()
 	w.run_for(30.0)
-	check(m.inside, "the monarch rides home when recalled")
+	check(m.inside, "the captain rides home when recalled")
 	# Falling ends the reign.
 	w.ride_out()
 	w._kill(m, null)
