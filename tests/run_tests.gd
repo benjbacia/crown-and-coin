@@ -35,6 +35,7 @@ func _init() -> void:
 		return
 	test_world_setup()
 	test_build_and_recruit()
+	test_hero_names_fit_class()
 	test_flags_cost_gold_and_cancel_keeps_it()
 	test_explore_flag_gets_claimed()
 	test_attack_flag_pays_heroes()
@@ -117,6 +118,23 @@ func test_build_and_recruit() -> void:
 	w.gold += 500
 	check(w.can_recruit(hall) == "This guild is full.", "guild caps at 4 heroes")
 	check(w.can_place_building("market", Vector2i(1, 1)) != "", "can't build at the map edge / in fog")
+
+func test_hero_names_fit_class() -> void:
+	print("hero names fit their class")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for cls in Defs.HERO_CLASSES:
+		check(Names.CLASS_NAMES.has(cls), "%s has its own name pool" % cls)
+		var pools: Dictionary = Names.CLASS_NAMES.get(cls, {})
+		var n := Names.hero_name(rng, cls)
+		var parts := n.split(" ")
+		check(parts.size() == 2 and pools["first"].has(parts[0]) and pools["last"].has(parts[1]), "%s gets a %s name (%s)" % [cls, cls, n])
+	check(Names.hero_name(rng, "no_such_class") != "", "unknown classes still get a name")
+	var taken: Array = []
+	for i in 20:
+		var n := Names.hero_name(rng, "thief", taken)
+		check(not taken.has(n), "no repeat thief names (%s)" % n)
+		taken.append(n)
 
 func test_flags_cost_gold_and_cancel_keeps_it() -> void:
 	print("flags")
