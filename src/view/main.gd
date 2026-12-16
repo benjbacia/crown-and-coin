@@ -53,7 +53,7 @@ var tip_pos := Vector2(-1, -1)  # where a long-press tooltip is pinned
 var pinch_dist := 0.0
 var pinch_mid := Vector2.ZERO
 var anim_time := 0.0
-const ATTACK_ANIM := 0.45   # seconds a hero's weapon swing takes, from the blow
+const ATTACK_ANIM := 0.8   # seconds a hero's attack move takes at most, from the blow
 
 var bot: Bot = null          # --demo: let the scripted monarch play
 var screenshot_path := ""    # --screenshot=path: save a frame and quit
@@ -562,8 +562,9 @@ func _sync_units(delta: float) -> void:
 		if n.has_meta("rig"):
 			# Heroes and the monarch are jointed: walk, idle and swing their weapons.
 			var swing := -1.0
-			if not moving and u.cooldown > 0.0 and u.cd_timer > u.cooldown - ATTACK_ANIM:
-				swing = clampf((u.cd_timer - (u.cooldown - ATTACK_ANIM)) / ATTACK_ANIM, 0.0, 1.0)
+			var span := minf(ATTACK_ANIM, u.cooldown * 0.9)
+			if not moving and u.cooldown > 0.0 and u.cd_timer > u.cooldown - span:
+				swing = clampf((u.cd_timer - (u.cooldown - span)) / span, 0.0, 1.0)
 				swing = 1.0 - swing   # cd_timer counts down from the moment of the attack
 			target.y += HeroRig.animate(n, moving, swing, anim_time, float(u.id) * 0.37)
 		elif moving:

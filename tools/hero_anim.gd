@@ -10,7 +10,8 @@ var total := 48
 var out_dir := "/tmp/anim"
 var heroes: Array = []
 var hold := -1.0
-const FPS := 12.0
+var strip: Array = []   # --strip=0.2,0.4,...: one class frozen at each of these moments, side by side
+var fps := 12.0
 
 func _init() -> void:
 	var classes := ["knight", "mage", "archer", "brigand"]
@@ -18,6 +19,7 @@ func _init() -> void:
 	var gothic := false
 	var cam_size := 2.4
 	var turn8 := false
+	var face := 70.0   # which way the heroes face (degrees; 135 is side-on to the camera)
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--classes="):
 			classes = Array(a.substr(10).split(","))
@@ -33,6 +35,14 @@ func _init() -> void:
 			gothic = true
 		elif a == "--turn8":
 			turn8 = true
+		elif a.begins_with("--strip="):
+			for v: String in a.substr(8).split(","):
+				strip.append(float(v))
+			hold = 0.0
+		elif a.begins_with("--fps="):
+			fps = float(a.substr(6))
+		elif a.begins_with("--face="):
+			face = float(a.substr(7))
 		elif a.begins_with("--hold="):
 			hold = float(a.substr(7))
 	HeroModels.gothic = gothic
@@ -70,36 +80,38 @@ func _init() -> void:
 	scene.add_child(cam)
 	var right := cam.transform.basis.x
 	var fwd_flat := Vector3(-cam.transform.basis.z.x, 0, -cam.transform.basis.z.z).normalized()
-	var n := 8 if turn8 else classes.size()
+	var win := DisplayServer.window_get_size()
+	var aspect := float(win.x) / float(win.y)
+	var n := 8 if turn8 else (strip.size() if not strip.is_empty() else classes.size())
 	for i in n:
-		var cls: String = classes[0 if turn8 else i]
+		var cls: String = classes[0 if turn8 or not strip.is_empty() else i]
 		var fams := Defs.class_gear(cls) if Defs.HERO_CLASSES.has(cls) else {}
 		var gear := {}
 		for slot: String in fams:
 			gear[slot] = "%s_%s" % [tier, fams[slot]]
 		var ws: Array = Defs.HERO_CLASSES[cls]["weapons"] if Defs.HERO_CLASSES.has(cls) else []
-		var h := Models.hero(cls, false, gear, "%s_%s" % [tier, ws[0]] if not ws.is_empty() else "", 7 + i)
-		h.position = right * (i - (n - 1) * 0.5) * cam_size * 16.0 / 9.0 / (n + 0.4) * 0.9
-		h.rotation_degrees.y = 70.0
+		var h := Models.hero(cls, false, gear, "%s_%s" % [tier, ws[0]] if not ws.is_empty() else "", 7 if not strip.is_empty() else 7 + i)
+		h.position = right * (i - (n - 1) * 0.5) * cam_size * aspect / (n + 0.4) * 0.9
+		h.rotation_degrees.y = face
 		if turn8:
 			var col := i % 4
 			var row := i / 4
-			h.position = right * (col - 1.5) * cam_size * 16.0 / 9.0 / 4.3 - fwd_flat * (row - 0.5) * cam_size * 0.5 / sin(deg_to_rad(35.0))
+			h.position = right * (col - 1.5) * cam_size * aspect / 4.3 - fwd_flat * (row - 0.5) * cam_size * 0.5 / sin(deg_to_rad(35.0))
 			h.rotation_degrees.y = 45.0 + 180.0 - i * 45.0   # first one faces the camera, then turning clockwise
 		h.scale = Vector3.ONE * 1.35
 		if not gothic:
 			Models.outline(h, 0.008)
 		scene.add_child(h)
 		heroes.append(h)
-	cam.position = -cam.transform.basis.z * -30.0 + Vector3(0, cam_size * 0.17 if turn8 else 0.5, 0)
+	cam.position = -cam.transform.basis.z * -30.0 + Vector3(0, cam_size * (0.17 if turn8 else 0.24), 0)
 
 func _process(_d: float) -> bool:
 	# First half walking, second half attacking twice.
 	var f := frames
-	var t := f / FPS
+	var t := f / fps
 	if hold >= 0.0:
-		for h: Node3D in heroes:
-			HeroRig.animate(h, false, hold, 0.0, 0.0)
+		for i in heroes.size():
+			HeroRig.animate(heroes[i], false, hold if strip.is_empty() else float(strip[i]), 0.0, 0.0)
 		if frames == 4:
 			root.get_texture().get_image().save_png(out_dir + "/hold.png")
 			print("saved hold")

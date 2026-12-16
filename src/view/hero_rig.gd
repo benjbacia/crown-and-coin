@@ -12,7 +12,7 @@ class_name HeroRig
 const ATTACK := {"lance": "thrust", "sword": "slash", "axe": "chop", "bow": "draw",
 	"anima": "cast", "light": "cast", "dark": "cast", "staff": "cast", "": "cast"}
 
-const BONES := ["torso", "head", "uarm_l", "farm_l", "uarm_r", "farm_r", "weapon", "thigh_l", "shin_l", "thigh_r", "shin_r"]
+const BONES := ["torso", "head", "uarm_l", "farm_l", "uarm_r", "farm_r", "weapon", "weapon_l", "thigh_l", "shin_l", "thigh_r", "shin_r"]
 
 ## Builds the rig. layers: "weapon", "extra", "head" -> [first child index, end index) of
 ## body_root's children added by that layer.
@@ -66,6 +66,8 @@ static func build(root: Node3D, body_root: Node3D, j: Dictionary, layers: Dictio
 				weapon_dir = n.transform.basis.y.normalized()
 				if weapon_dir.dot(at - hand_w) < 0.0:
 					weapon_dir = -weapon_dir
+		elif layer == "weapon_l":
+			bone = "weapon_l"
 		elif layer == "extra":
 			match extra_fam:
 				"shield": bone = "farm_l"
@@ -76,8 +78,13 @@ static func build(root: Node3D, body_root: Node3D, j: Dictionary, layers: Dictio
 		else:
 			bone = _body_bone(at, bones, j, s, sw)
 		owner[n] = bone
+	if j.has("w_dir"):
+		weapon_dir = j["w_dir"]
 	bones["weapon"] = [hand_w, hand_w + weapon_dir]
 	parent["weapon"] = "farm_" + weapon_hand
+	if layers.has("weapon_l"):
+		bones["weapon_l"] = [j["hand_l"], j["hand_l"]]
+		parent["weapon_l"] = "farm_l"
 	# Make the pivots, parents first, then hand each piece to its pivot without moving it.
 	var pivots := {}
 	for name: String in BONES:
@@ -101,9 +108,20 @@ static func build(root: Node3D, body_root: Node3D, j: Dictionary, layers: Dictio
 		body_root.remove_child(n)
 		p.add_child(n)
 		n.transform = Transform3D(keep.basis, keep.origin - _world(p))
+	var up: Vector3 = j["up"]
+	var fwd: Vector3 = j["fwd"]
 	var rig := {"pivots": pivots, "attack": ATTACK.get(wtype, "cast"), "seated": j.get("seated", false), "body": body_root,
-		"body_rest": body_root.position, "cls": cls, "s": s,
-		"weapon_elev": atan2(weapon_dir.y, weapon_dir.z)}
+		"body_rest": body_root.position, "cls": cls, "s": s, "main": weapon_hand,
+		"tilt": Basis(Vector3.RIGHT, up, fwd), "waist": j["waist"],
+		"w_rest": _frame(weapon_dir, j.get("w_edge", Vector3(0, 0, 1))),
+		"w_rest_l": _frame(j.get("w_dir_l", Vector3.UP), j.get("w_edge_l", Vector3(0, 0, 1)))}
+	for side: String in ["l", "r"]:
+		var sx := -1.0 if side == "l" else 1.0
+		rig["arm_" + side] = _arm_rest(j["shoulder_" + side], j["elbow_" + side], j["hand_" + side], sx)
+	if j.has("bow"):
+		rig["bow"] = _rig_bow(pivots["weapon"], j, s)
+	var half: float = absf((j["shoulder_r"] as Vector3).x - (j["shoulder_l"] as Vector3).x) * 0.5 / s
+	rig["keys"] = _fill(HeroMoves.style(cls, String(rig["attack"]), half))
 	if mount != "":
 		rig["mount"] = _rig_mount(root, body_root, mount)
 	root.set_meta("rig", rig)
@@ -181,7 +199,25 @@ static func _rig_mount(root: Node3D, body_root: Node3D, kind: String) -> Diction
 	var legs: Array = []
 	var wings: Array = []
 	if kind == "wyvern":
-		return out   # its legs are posed in a crouch; only the body bobs
+		# Its legs stay in their crouch; the bat wings beat from the shoulders.
+		for side: float in [-1.0, 1.0]:
+			var piv := Node3D.new()
+			root.add_child(piv)
+			piv.position = Vector3(side * 0.13, 0.64, 0.08)
+			piv.set_meta("side", side)
+			wings.append(piv)
+		for n in root.get_children():
+			if n == body_root or not (n is MeshInstance3D):
+				continue
+			var mi := n as MeshInstance3D
+			if absf(mi.position.x) > 0.22 and mi.position.y > 0.55:
+				var target: Node3D = wings[0] if mi.position.x < 0 else wings[1]
+				var keep := mi.transform
+				root.remove_child(mi)
+				target.add_child(mi)
+				mi.transform = Transform3D(keep.basis, keep.origin - target.position)
+		out["wings"] = wings
+		return out
 	for p: Vector3 in [Vector3(-0.07, 0.46, 0.2), Vector3(0.07, 0.46, 0.2), Vector3(-0.07, 0.46, -0.2), Vector3(0.07, 0.46, -0.2)]:
 		var piv := Node3D.new()
 		root.add_child(piv)
@@ -218,10 +254,198 @@ static func _rig_mount(root: Node3D, body_root: Node3D, kind: String) -> Diction
 	out["wings"] = wings
 	return out
 
+# ---------------------------------------------------------------- arms that reach
+
+## An orthonormal frame with y along `dir` and x as near `edge` as it can be.
+static func _frame(dir: Vector3, edge: Vector3) -> Basis:
+	var y := dir.normalized()
+	var x := edge - y * edge.dot(y)
+	if x.length() < 0.001:
+		x = Vector3.RIGHT - y * y.x
+		if x.length() < 0.001:
+			x = Vector3.BACK
+	x = x.normalized()
+	return Basis(x, y, x.cross(y))
+
+## An arm at rest: joints, bone lengths, and the frames of both bones (y down the bone,
+## x along the elbow's hinge), so a solved pose can be turned into rotations from rest.
+static func _arm_rest(sh: Vector3, el: Vector3, hand: Vector3, sx: float) -> Dictionary:
+	var hinge := _hinge(sh, el, hand, Vector3(sx, -0.4, -0.6))
+	return {"sh": sh, "a": sh.distance_to(el), "b": el.distance_to(hand), "sx": sx,
+		"f_u": _frame(el - sh, hinge), "f_f": _frame(hand - el, hinge)}
+
+## The elbow's hinge axis for an arm bent at `el`; `pole` says which way elbows point
+## when the arm is too straight to tell.
+static func _hinge(sh: Vector3, el: Vector3, hand: Vector3, pole: Vector3) -> Vector3:
+	var dir := (hand - sh).normalized()
+	var perp := (el - sh) - dir * (el - sh).dot(dir)
+	if perp.length() < 0.004:
+		perp = pole - dir * pole.dot(dir)
+	return -dir.cross(perp.normalized()).normalized()
+
+## Solves an arm from shoulder `sh` to `target`: returns [upper-arm rotation, forearm
+## rotation] from rest, in body space.
+static func _solve_arm(arm: Dictionary, sh: Vector3, target: Vector3, pole: Vector3) -> Array:
+	var a: float = arm["a"]
+	var b: float = arm["b"]
+	var d := target - sh
+	var dist := clampf(d.length(), absf(a - b) + 0.002, a + b - 0.0015)
+	var dir := d.normalized() if d.length() > 0.0001 else Vector3(0, -1, 0)
+	var hand := sh + dir * dist
+	var along := (a * a - b * b + dist * dist) / (2.0 * dist)
+	var h := sqrt(maxf(a * a - along * along, 0.0))
+	var perp := pole - dir * pole.dot(dir)
+	perp = perp.normalized() if perp.length() > 0.001 else Vector3.BACK
+	var el := sh + dir * along + perp * h
+	var hinge := -dir.cross(perp).normalized()
+	var gu := _frame(el - sh, hinge) * (arm["f_u"] as Basis).inverse()
+	var gf := _frame(hand - el, hinge) * (arm["f_f"] as Basis).inverse()
+	return [gu, gf, hand]
+
+# ---------------------------------------------------------------- the bow
+
+## Swaps the bow's fixed string for one that bends to a nocking point, and adds an arrow.
+static func _rig_bow(weapon: Node3D, j: Dictionary, s: float) -> Dictionary:
+	for n in weapon.get_children():
+		if n.has_meta("bowstring"):
+			(n as Node3D).visible = false
+	var hl: Vector3 = j["hand_l"]
+	var tips: Array = j["bow"]
+	var top: Vector3 = tips[0] - hl
+	var bot: Vector3 = tips[1] - hl
+	var look := HeroModels.cloth(Color("f2ead8"), 0.4)
+	var segs: Array = []
+	for i in 2:
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0022 * s
+		cm.bottom_radius = 0.0022 * s
+		cm.height = 1.0
+		cm.radial_segments = 5
+		cm.rings = 0
+		mi.mesh = cm
+		mi.material_override = look
+		mi.set_meta("no_bake", true)
+		weapon.add_child(mi)
+		segs.append(mi)
+	var arrow := Node3D.new()
+	weapon.add_child(arrow)
+	var length := 0.33 * s
+	HeroModels.tube(arrow, Vector3.ZERO, Vector3(0, 0, length), 0.0035 * s, 0.0035 * s, HeroModels.cloth(Color("b89a68"), 0.6), 6)
+	HeroModels.tube(arrow, Vector3(0, 0, length), Vector3(0, 0, length + 0.035 * s), 0.009 * s, 0.0, HeroModels.metal(HeroModels.STEEL, 0.7), 6)
+	for k in 3:
+		var a := k * TAU / 3.0
+		var fl := HeroModels.blob(arrow, Vector3(cos(a), sin(a), 0) * 0.008 * s + Vector3(0, 0, 0.035 * s), Vector3(0.008, 0.0015, 0.028) * s, HeroModels.cloth(Color("d8d0c0") if k > 0 else HeroModels.HOUSE, 0.8))
+		fl.rotation.z = a
+	arrow.visible = false
+	var bow := {"top": top, "bot": bot, "mid": (top + bot) * 0.5, "segs": segs, "arrow": arrow, "draw": 0.25 * s}
+	_string(bow, 0.0, 0.0, 0.0)
+	return bow
+
+## Bends the string to the nocking point and places the arrow. pull: 0..1 of a full draw.
+static func _string(bow: Dictionary, pull: float, arrow: float, fly: float) -> void:
+	var nock: Vector3 = bow["mid"] + Vector3(0, 0, -float(bow["draw"]) * pull)
+	var segs: Array = bow["segs"]
+	var ends: Array = [bow["top"], bow["bot"]]
+	for i in 2:
+		var v: Vector3 = nock - ends[i]
+		(segs[i] as Node3D).transform = Transform3D(HeroModels._basis_y(v) * Basis.from_scale(Vector3(1, v.length(), 1)), (nock + ends[i]) * 0.5)
+	var ar: Node3D = bow["arrow"]
+	ar.visible = arrow > 0.5 and fly < 0.97
+	ar.position = nock + Vector3(0, 0, fly * 1.8)
+
 # ---------------------------------------------------------------- posing
 
+const KEY_DEFAULTS := {"torso": Vector3.ZERO, "head": Vector3.ZERO, "lunge": 0.0, "drop": 0.0, "step": 0.0,
+	"spin": 0.0, "pull": 0.0, "nock": 0.0, "arrow": 0.0, "fly": 0.0, "grip": 0.0, "wings": 0.0}
+
+## Completes a move's keys: anything a key leaves out carries on from the key before it.
+static func _fill(keys: Array) -> Array:
+	var seen := {}
+	for k: Dictionary in keys:
+		for name: String in k:
+			seen[name] = true
+	var out: Array = []
+	var last := {}
+	for k: Dictionary in keys:
+		var full := {}
+		for name: String in seen:
+			if k.has(name):
+				full[name] = k[name]
+			elif last.has(name):
+				full[name] = last[name]
+			elif KEY_DEFAULTS.has(name):
+				full[name] = KEY_DEFAULTS[name]
+		full["hit"] = k.get("hit", false)
+		out.append(full)
+		last = full
+	return out
+
+## Where a move is at p: the two keys around p and how far between them (eased).
+static func _span(keys: Array, p: float) -> Array:
+	var n := keys.size()
+	if p <= float(keys[0]["p"]):
+		return [0, 0, 0.0]
+	for i in n - 1:
+		var p0: float = keys[i]["p"]
+		var p1: float = keys[i + 1]["p"]
+		if p <= p1:
+			var t := (p - p0) / maxf(p1 - p0, 0.0001)
+			var hit: bool = keys[i + 1]["hit"]
+			return [i, i + 1, t * t if hit else t * t * (3.0 - 2.0 * t)]
+	return [n - 1, n - 1, 0.0]
+
+static func _num(keys: Array, sp: Array, name: String) -> float:
+	if not keys[0].has(name):
+		return float(KEY_DEFAULTS.get(name, 0.0))
+	return lerpf(float(keys[sp[0]][name]), float(keys[sp[1]][name]), float(sp[2]))
+
+static func _vec(keys: Array, sp: Array, name: String) -> Vector3:
+	var a: Vector3 = keys[sp[0]][name]
+	var b: Vector3 = keys[sp[1]][name]
+	return a.lerp(b, float(sp[2]))
+
+## The axis a weapon turns about between keys i and i+1 (so its edge can lead the way).
+static func _swing_axis(keys: Array, i: int, name: String) -> Vector3:
+	var n := keys.size()
+	# The nearest pair of keys, from i onward then backward, whose directions differ.
+	for k in range(i, n - 1):
+		var c := (keys[k][name] as Vector3).normalized().cross((keys[k + 1][name] as Vector3).normalized())
+		if c.length() > 0.05:
+			return c.normalized()
+	for k in range(mini(i, n - 1) - 1, -1, -1):
+		var c := (keys[k][name] as Vector3).normalized().cross((keys[k + 1][name] as Vector3).normalized())
+		if c.length() > 0.05:
+			return c.normalized()
+	return Vector3.RIGHT
+
+## A weapon's frame at this moment: its axis turned smoothly between keys, and its edge
+## facing the way the head is travelling.
+static func _weapon_frame(keys: Array, sp: Array, name: String) -> Basis:
+	var i: int = sp[0]
+	var a: Vector3 = (keys[i][name] as Vector3).normalized()
+	var b: Vector3 = (keys[sp[1]][name] as Vector3).normalized()
+	var t: float = sp[2]
+	var axis := _swing_axis(keys, i, name)
+	var dir := a
+	var ang := a.angle_to(b)
+	if ang > 0.001:
+		var c := a.cross(b)
+		dir = a.rotated(c.normalized(), ang * t) if c.length() > 0.001 else a.lerp(b, t).normalized()
+	if keys[0].has("edge") and name == "dir":
+		return _frame(dir, _vec(keys, sp, "edge"))
+	# Turn the wrist over from the last swing's axis early in this one.
+	if i > 0 and i != int(sp[1]):
+		var prev := _swing_axis(keys, i - 1, name)
+		var f := clampf(t / 0.3, 0.0, 1.0)
+		if prev.dot(axis) > -0.95:
+			axis = prev.slerp(axis, f).normalized()
+		elif f < 0.5:
+			axis = prev
+	return _frame(dir, axis.cross(dir))
+
 ## Poses a hero for this frame. moving: walking or riding. attack: -1 when not attacking,
-## else 0..1 through the swing. t: time in seconds. phase: per-unit offset so a crowd
+## else 0..1 through the move. t: time in seconds. phase: per-unit offset so a crowd
 ## doesn't move in lockstep. Returns how high to lift the whole model (the walk's bounce).
 static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: float) -> float:
 	if not root.has_meta("rig"):
@@ -255,10 +479,98 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 		else:
 			lift = absf(sin(w * 0.8)) * 0.03
 			pose["torso"] = Vector3(deg_to_rad(sin(w * 0.8) * 4.0), 0, 0)
-	if attack >= 0.0:
-		_attack_pose(pose, String(rig["attack"]), attack, String(rig["cls"]), float(rig["weapon_elev"]))
+	var q := {}
 	for k: String in pv:
-		(pv[k] as Node3D).rotation = pose[k]
+		q[k] = Quaternion.from_euler(pose[k])
+	var shift := Vector3.ZERO
+	var spin := 0.0
+	var flare := 0.0
+	var keys: Array = rig["keys"]
+	if attack >= 0.0 and not keys.is_empty():
+		var first: float = keys[0]["p"]
+		var last: float = keys[keys.size() - 1]["p"]
+		var wgt := smoothstep(0.0, first, attack) * (1.0 - smoothstep(last, 1.0, attack))
+		var sp := _span(keys, attack)
+		var s: float = rig["s"]
+		var tilt: Basis = rig["tilt"]
+		# Body: twist and lean, a step into the blow, a lunge.
+		var tv := _vec(keys, sp, "torso") if keys[0].has("torso") else Vector3.ZERO
+		if not seated and not q.has("thigh_l"):
+			tv.x *= 0.4   # a long robe hangs from the waist: bow, don't topple
+		q["torso"] = (q["torso"] as Quaternion).slerp(Quaternion.from_euler(Vector3(deg_to_rad(tv.x), deg_to_rad(tv.y), deg_to_rad(tv.z))), wgt)
+		if keys[0].has("head"):
+			var hv := _vec(keys, sp, "head")
+			q["head"] = (q["head"] as Quaternion).slerp(Quaternion.from_euler(Vector3(deg_to_rad(hv.x), deg_to_rad(hv.y), deg_to_rad(hv.z))), wgt)
+		var step := _num(keys, sp, "step") * wgt
+		if q.has("thigh_l") and absf(step) > 0.001:
+			q["thigh_l"] = Quaternion.from_euler(Vector3(deg_to_rad(-30.0 * step), 0, 0))
+			q["shin_l"] = Quaternion.from_euler(Vector3(deg_to_rad(26.0 * step), 0, 0))
+			q["thigh_r"] = Quaternion.from_euler(Vector3(deg_to_rad(20.0 * step), 0, 0))
+			q["shin_r"] = Quaternion.from_euler(Vector3(deg_to_rad(12.0 * step), 0, 0))
+		shift = (Vector3(0, _num(keys, sp, "drop"), _num(keys, sp, "lunge")) + Vector3(0, -0.02 * absf(step), 0)) * s * wgt
+		if seated:
+			shift.y = maxf(shift.y, 0.0)
+		spin = deg_to_rad(_num(keys, sp, "spin"))
+		flare = _num(keys, sp, "wings") * wgt
+		# Arms: each hand reaches for its target; the weapon turns to its own heading.
+		var rt := Basis(q["torso"] as Quaternion)
+		var waist: Vector3 = rig["waist"]
+		var main: String = rig["main"]
+		var hands := {}
+		var arm_rot := {}
+		var frames := {}
+		if keys[0].has("dir"):
+			frames["weapon"] = _weapon_frame(keys, sp, "dir") * (rig["w_rest"] as Basis).inverse()
+		if keys[0].has("dir_l") and pv.has("weapon_l"):
+			frames["weapon_l"] = _weapon_frame(keys, sp, "dir_l") * (rig["w_rest_l"] as Basis).inverse()
+		for side: String in [main, "r" if main == "l" else "l"]:
+			var arm: Dictionary = rig["arm_" + side]
+			var sx: float = arm["sx"]
+			var sh: Vector3 = waist + rt * (Vector3(arm["sh"]) - waist)
+			var target := Vector3.ZERO
+			var have := false
+			if keys[0].has(side):
+				var v := _vec(keys, sp, side)
+				target = sh + tilt * (Vector3(v.x * sx, v.y, v.z) * s)
+				have = true
+			if side != main and hands.has(main):
+				var grip := _num(keys, sp, "grip")
+				var nock := _num(keys, sp, "nock")
+				if keys[0].has("grip") and frames.has("weapon"):
+					# The off hand holds the haft below (or above) the main hand.
+					target = Vector3(hands[main]) + (frames["weapon"] as Basis) * (rig["w_rest"] as Basis).y * grip * s
+					have = true
+				elif nock > 0.0 and rig.has("bow") and frames.has("weapon"):
+					var bow: Dictionary = rig["bow"]
+					var at: Vector3 = Vector3(bow["mid"]) + Vector3(0, 0, -float(bow["draw"]) * _num(keys, sp, "pull"))
+					var np: Vector3 = Vector3(hands[main]) + (frames["weapon"] as Basis) * at
+					target = target.lerp(np, nock) if have else np
+					have = true
+			if not have:
+				continue
+			var pole := Vector3(sx, -0.4, -0.6)
+			if keys[0].has("pole_" + side):
+				var pk := _vec(keys, sp, "pole_" + side)
+				pole = Vector3(pk.x * sx, pk.y, pk.z)
+			var sol := _solve_arm(arm, sh, target, pole)
+			var gu: Basis = sol[0]
+			var gf: Basis = sol[1]
+			hands[side] = sol[2]
+			arm_rot[side] = gf
+			q["uarm_" + side] = (q["uarm_" + side] as Quaternion).slerp((rt.inverse() * gu).get_rotation_quaternion(), wgt)
+			q["farm_" + side] = (q["farm_" + side] as Quaternion).slerp((gu.inverse() * gf).get_rotation_quaternion(), wgt)
+		for wn: String in frames:
+			var side := "l" if wn == "weapon_l" else main
+			if arm_rot.has(side):
+				q[wn] = (q[wn] as Quaternion).slerp(((arm_rot[side] as Basis).inverse() * (frames[wn] as Basis)).get_rotation_quaternion(), wgt)
+		if rig.has("bow"):
+			_string(rig["bow"], _num(keys, sp, "pull"), _num(keys, sp, "arrow"), _num(keys, sp, "fly"))
+	elif rig.has("bow"):
+		_string(rig["bow"], 0.0, 0.0, 0.0)
+	for k: String in pv:
+		(pv[k] as Node3D).quaternion = q[k]
+	var body: Node3D = rig["body"]
+	var bob := Vector3.ZERO
 	# The mount gallops or stands.
 	if rig.has("mount"):
 		var m: Dictionary = rig["mount"]
@@ -266,72 +578,15 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 		for i in legs.size():
 			var off := 0.0 if i in [0, 3] else PI
 			(legs[i] as Node3D).rotation.x = deg_to_rad(sin(tt * 8.0 + off) * 30.0) if moving else 0.0
+		var beat := sin(tt * 6.0) * 25.0 if moving else sin(tt * 1.2) * 4.0
+		if String(m["kind"]) == "wyvern":
+			# Bat wings beat hard on the move and never quite settle.
+			beat = sin(tt * 9.0) * 30.0 - 6.0 if moving else sin(tt * 2.2) * 11.0
+		beat = lerpf(beat, 34.0, clampf(flare, 0.0, 1.0)) + minf(flare, 0.0) * 30.0
 		for wing: Node3D in m["wings"]:
 			var side: float = wing.get_meta("side", 1.0)
-			wing.rotation.z = side * deg_to_rad((sin(tt * 6.0) * 25.0) if moving else (sin(tt * 1.2) * 4.0))
-		var body: Node3D = rig["body"]
-		body.position = Vector3(rig["body_rest"]) + Vector3(0, (absf(sin(tt * 8.0)) * 0.02) if moving else 0.0, 0)
+			wing.rotation.z = side * deg_to_rad(beat)
+		bob = Vector3(0, (absf(sin(tt * 8.0)) * 0.02) if moving else 0.0, 0)
+	body.position = Vector3(rig["body_rest"]) + bob + shift
+	body.rotation.y = spin
 	return lift
-
-## Attack poses by kind. p runs 0..1: wind-up, strike, recover. Angles in degrees until
-## the end. The weapon has its own joint at the hand, so it can level or swing on its own.
-static func _attack_pose(pose: Dictionary, kind: String, p: float, cls: String, elev: float) -> void:
-	var wind := clampf(p / 0.35, 0.0, 1.0)
-	var strike := clampf((p - 0.35) / 0.2, 0.0, 1.0)
-	var back := clampf((p - 0.6) / 0.4, 0.0, 1.0)
-	var e := func(x: float) -> float: return x * x * (3.0 - 2.0 * x)
-	var a: float = e.call(wind) * (1.0 - e.call(back))
-	var b: float = e.call(strike) * (1.0 - e.call(back))
-	var d := {}
-	match kind:
-		"thrust":
-			# Level the lance, draw the arm back, then drive it forward.
-			var level := rad_to_deg(elev) - 8.0
-			var ua := 22.0 * a - 60.0 * b
-			var fa := -25.0 * a + 15.0 * b
-			d["uarm_r"] = Vector3(ua, 0, 0)
-			d["farm_r"] = Vector3(fa, 0, 0)
-			d["weapon"] = Vector3(level * a - ua - fa, 0, 0)
-			d["torso"] = Vector3(8.0 * b, -12.0 * a + 16.0 * b, 0)
-		"slash":
-			var ua := -95.0 * a + 105.0 * b
-			d["uarm_r"] = Vector3(ua, 0, 12.0 * a)
-			d["farm_r"] = Vector3(-25.0 * a + 20.0 * b, 0, 0)
-			d["weapon"] = Vector3(-25.0 * a + 85.0 * b, 0, 0)
-			d["torso"] = Vector3(6.0 * b, 18.0 * a - 30.0 * b, 0)
-		"chop":
-			var ua := -105.0 * a + 115.0 * b
-			d["uarm_r"] = Vector3(ua, 0, 0)
-			d["uarm_l"] = Vector3(ua * 0.85, 0, 0)
-			d["farm_r"] = Vector3(-20.0 * a + 15.0 * b, 0, 0)
-			d["weapon"] = Vector3(-15.0 * a + 75.0 * b, 0, 0)
-			d["torso"] = Vector3(-8.0 * a + 20.0 * b, 0, 0)
-		"draw":
-			d["uarm_l"] = Vector3(-18.0 * a, 0, 0)
-			d["uarm_r"] = Vector3(-10.0 * a, 22.0 * a - 22.0 * b, 0)
-			d["farm_r"] = Vector3(-30.0 * a + 30.0 * b, 0, 0)
-			d["torso"] = Vector3(0, -10.0 * a, 0)
-		_:
-			if cls == "dancer":
-				d["torso"] = Vector3(0, 360.0 * e.call(clampf(p * 1.15, 0.0, 1.0)), 0)
-				d["uarm_l"] = Vector3(0, 0, -35.0 * a)
-				d["uarm_r"] = Vector3(0, 0, 35.0 * a)
-			elif cls in ["monk", "shaman"]:
-				# Both hands lift the orb a little, then push it forward.
-				d["uarm_r"] = Vector3(-14.0 * a - 22.0 * b, 0, 0)
-				d["uarm_l"] = Vector3(-14.0 * a - 22.0 * b, 0, 0)
-				d["torso"] = Vector3(-4.0 * a + 8.0 * b, 0, 0)
-			else:
-				# Raise the casting hand, then push the spell forward. A staff stays upright.
-				var ua := -55.0 * a - 15.0 * b
-				var fa := -15.0 * a + 10.0 * b
-				d["uarm_r"] = Vector3(ua, 0, 0)
-				d["farm_r"] = Vector3(fa, 0, 0)
-				d["weapon"] = Vector3(-(ua + fa) * 0.85, 0, 0)
-				d["uarm_l"] = Vector3(-25.0 * b, 0, 0)
-				d["torso"] = Vector3(-5.0 * a + 9.0 * b, 0, 0)
-				d["head"] = Vector3(-6.0 * a, 0, 0)
-	for k: String in d:
-		if pose.has(k):
-			var v: Vector3 = d[k]
-			pose[k] = Vector3(deg_to_rad(v.x), deg_to_rad(v.y), deg_to_rad(v.z))

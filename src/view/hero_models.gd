@@ -336,6 +336,9 @@ static func _leg(root: Node3D, hip: Vector3, knee: Vector3, foot: Vector3, s: fl
 	blob(root, foot + Vector3(0, 0.0, 0.03 * s), Vector3(0.03 * wf, 0.025, 0.06) * s, boots)
 
 static func _head(root: Node3D, j: Dictionary, b: Dictionary, skin: Material, rng: RandomNumberGenerator) -> void:
+	if gothic:
+		GothicFaces.head(root, j, b, skin, String(b.get("cls", "")))
+		return
 	var s: float = j["s"]
 	var head: Vector3 = j["head"]
 	var fwd: Vector3 = j["fwd"]
@@ -376,6 +379,12 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 		b["w"] = float(b["w"]) * 0.82
 		if base_cls == "knight":
 			b["pose"] = "staff"   # a recruit holds the lance upright, not braced
+	if gothic and base_cls == "pirate":
+		# A bruiser: barrel chest, thick arms and a full beard.
+		b["h"] = float(b["h"]) * 1.07
+		b["w"] = float(b["w"]) * 1.22
+		b["beard"] = 1.0
+	b["cls"] = base_cls
 	var pose: String = b["pose"]
 	var fams := Defs.class_gear(cls) if cls != "monarch" else {}
 	var g := {}
@@ -403,6 +412,8 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 		if gothic:
 			GothicGarb.head_after(body_root, j, String(g["head"]), base_cls)
 		layers["head"] = [h0, body_root.get_child_count()]
+		if gothic:
+			GothicFaces.tuck(body_root, layers["head"], float(j["s"]))
 	if g.has("extra") and mount == "":
 		var e0 := body_root.get_child_count()
 		_extra_piece(body_root, j, String(g["extra"]), ctx)
@@ -413,6 +424,16 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 	var w0 := body_root.get_child_count()
 	_weapon(body_root, j, cls, weapon, ctx)
 	layers["weapon"] = [w0, body_root.get_child_count()]
+	if gothic and base_cls == "pirate":
+		# A second axe in the off hand.
+		var j2 := j.duplicate()
+		j2["hand_r"] = j["hand_l"]
+		var ctx2 := ctx.duplicate()
+		ctx2["off_hand"] = true
+		_weapon(body_root, j2, cls, weapon, ctx2)
+		layers["weapon_l"] = [int(layers["weapon"][1]), body_root.get_child_count()]
+		j["w_dir_l"] = j2["w_dir"]
+		j["w_edge_l"] = j2["w_edge"]
 	if promoted:
 		_promoted(body_root, j, ctx)
 	var wtype: String = Defs.WEAPONS.get(weapon, {}).get("type", "")
@@ -435,7 +456,7 @@ static func bake_scales(n: Node) -> void:
 		var mi := n as MeshInstance3D
 		var b := mi.transform.basis
 		var sc := b.get_scale()
-		if mi.mesh is PrimitiveMesh and (absf(sc.x - 1.0) > 0.001 or absf(sc.y - 1.0) > 0.001 or absf(sc.z - 1.0) > 0.001):
+		if not mi.has_meta("no_bake") and mi.mesh is PrimitiveMesh and (absf(sc.x - 1.0) > 0.001 or absf(sc.y - 1.0) > 0.001 or absf(sc.z - 1.0) > 0.001):
 			mi.mesh = _baked_mesh(mi.mesh as PrimitiveMesh, b)
 			mi.transform = Transform3D(Basis(), mi.transform.origin)
 	for c in n.get_children():
@@ -1091,6 +1112,7 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 				dir = Vector3(0.05, 0.45, 1.0).normalized()
 			var butt := hand - dir * 0.2 * s
 			var tip := hand + dir * 0.68 * s * heavy
+			j["w_dir"] = dir
 			var shaft := cloth(WOOD, 0.6) if t == "iron" else (cloth(Color("4a3a2a"), 0.5) if t == "steel" else cloth(HOUSE, 0.5))
 			tube(r, butt, tip, 0.014 * s * heavy * slim, 0.011 * s * heavy * slim, shaft)
 			tube(r, tip, tip + dir * 0.13 * s, 0.022 * s * heavy, 0.0, metal(STEEL if t != "iron" else IRON, 0.7 if t != "iron" else 0.2), 12)
@@ -1115,6 +1137,8 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 			if c_cls == "monarch":
 				dir = Vector3(0.05, 0.98, 0.1).normalized()
 			var blade_len := 0.32 * s if c_cls != "thief" else 0.2 * s
+			j["w_dir"] = dir
+			j["w_edge"] = _basis_y(dir).z
 			var bc := metal(STEEL if t != "iron" else IRON.lightened(0.2), 0.75 if t != "iron" else 0.35)
 			if t == "silver":
 				bc = metal(SILVER, 1.0)
@@ -1139,16 +1163,22 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 			if c_cls == "brigand":
 				size = 1.35
 			elif c_cls == "pirate":
-				size = 0.8
+				size = 0.8 if not gothic else 0.72
 			var dir := Vector3(-0.55, 0.75, 0.3).normalized() if pose in ["axe_across", "great_axe"] else Vector3(0.1, 0.9, 0.35).normalized()
 			if c_cls == "pirate":
 				dir = Vector3(0.3, 0.9, 0.3).normalized()
+			if ctx.get("off_hand", false):
+				dir.x = -dir.x
 			var butt := hand - dir * 0.12 * s * size
 			var top := hand + dir * 0.4 * s * size
 			tube(r, butt, top, 0.011 * s * size, 0.011 * s * size, cloth(WOOD, 0.6))
 			var head_c := metal(IRON, 0.25) if t == "iron" else (metal(STEEL, 0.7) if t == "steel" else metal(SILVER, 1.0))
 			var bw := (0.045 if t == "iron" else (0.055 if t == "steel" else 0.065)) * s * size
+			if gothic and c_cls == "pirate":
+				bw *= 1.2   # short hafts, heavy heads: boarding axes
 			var side := _side(dir)
+			j["w_dir"] = dir
+			j["w_edge"] = side
 			var flat := Basis(side, dir, side.cross(dir).normalized())
 			var blade := blob(r, Vector3.ZERO, Vector3.ONE, head_c)
 			blade.transform = Transform3D(flat * Basis.from_scale(Vector3(bw * 0.9, bw * 1.1, 0.009 * s)), top - dir * 0.05 * s + side * bw * 0.8)
@@ -1179,7 +1209,10 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 				if t == "silver" and c_cls == "archer":
 					_bold(lm)
 				prev = p
-			limb(r, bot, top, 0.002 * s, cloth(Color("f2ead8"), 0.4))
+			limb(r, bot, top, 0.002 * s, cloth(Color("f2ead8"), 0.4)).set_meta("bowstring", true)
+			j["w_dir"] = Vector3.UP
+			j["w_edge"] = aim
+			j["bow"] = [top, bot]
 			if gothic:
 				GothicGarb.bow_detail(r, hl, top, bot, s, t)
 			if t != "iron":
@@ -1226,6 +1259,7 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 			if c_cls == "troubadour":
 				bot = hand + Vector3(0, -0.15 * s, 0)
 			tube(r, bot, top, 0.009 * s, 0.011 * s, cloth(Color("e8dcc0") if t != "iron" else WOOD, 0.55))
+			j["w_dir"] = (top - bot).normalized()
 			if t != "iron" or legend:
 				var disc := (0.035 if t == "steel" else 0.06) * s
 				var dm := tube(r, top, top + Vector3(0, 0.006 * s, 0), disc, disc, gold(), 24)

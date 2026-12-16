@@ -677,7 +677,7 @@ static func _cowl(r: Node3D, j: Dictionary, item: String, cls := "mage") -> void
 	HeroModels.blob(r, head - fwd * 0.004 * s + up * 0.008 * s, Vector3(0.056, 0.064, 0.05) * s, HeroModels.cloth(col.darkened(0.75), 0.9))
 	if shaman:
 		# No face at all: darkness, and two eyes burning in it. A tall crooked point.
-		HeroModels.blob(r, head + fwd * 0.012 * s + up * 0.004 * s, Vector3(0.05, 0.058, 0.05) * s, HeroModels.cloth(Color("0a0610"), 0.95))
+		HeroModels.blob(r, head + fwd * 0.012 * s + up * 0.004 * s, Vector3(0.05, 0.058, 0.05) * s, HeroModels.cloth(Color("0a0610"), 0.95)).set_meta("mask", true)
 		for side: float in [-1.0, 1.0]:
 			HeroModels.blob(r, head + fwd * 0.058 * s + up * 0.01 * s + Vector3(side * 0.017 * s, 0, 0), Vector3(0.009, 0.005, 0.004) * s, HeroModels.glow(Color("c070ff"), 2.0))
 		var p0 := head + up * 0.05 * s - fwd * 0.02 * s

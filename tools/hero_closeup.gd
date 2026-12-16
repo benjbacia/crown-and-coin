@@ -13,6 +13,8 @@ func _init() -> void:
 	var gothic := false
 	var cam_size := 1.6
 	var turn := 60.0
+	var head := false   # --head: frame the face. --bare: leave the helm or hood off
+	var bare := false
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out_path = a.substr(6)
@@ -22,6 +24,10 @@ func _init() -> void:
 			cam_size = float(a.substr(7))
 		elif a.begins_with("--turn="):
 			turn = float(a.substr(7))
+		elif a == "--head":
+			head = true
+		elif a == "--bare":
+			bare = true
 		elif a == "--gothic":
 			gothic = true
 	HeroModels.gothic = gothic
@@ -44,6 +50,9 @@ func _init() -> void:
 	sun.light_color = Color("fff0dc")
 	sun.light_energy = 1.1
 	sun.shadow_enabled = true
+	if head:
+		sun.light_energy = 0.75
+		env.adjustment_contrast = 1.0
 	scene.add_child(sun)
 	var ground := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
@@ -57,7 +66,7 @@ func _init() -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = cam_size
-	cam.rotation_degrees = Vector3(-30, 45, 0)
+	cam.rotation_degrees = Vector3(-8 if head else -30, 45, 0)
 	scene.add_child(cam)
 	var right := cam.transform.basis.x
 	var fams := Defs.class_gear(cls)
@@ -66,15 +75,17 @@ func _init() -> void:
 		var gear := {}
 		for slot: String in fams:
 			gear[slot] = "%s_%s" % [TIERS[ti], fams[slot]]
+		if bare:
+			gear["head"] = ""
 		var weapon := "%s_%s" % [TIERS[ti], ws[0]] if not ws.is_empty() else ""
-		var h := Models.hero(cls, false, gear, weapon, 7)
+		var h := Models.hero(cls, false, gear, weapon, 7 + (ti if head else 0))
 		h.position = right * (ti - 1) * cam_size * 0.55
 		h.rotation_degrees.y = turn
 		h.scale = Vector3.ONE * 1.35
 		if not gothic:
 			Models.outline(h, 0.008)
 		scene.add_child(h)
-	cam.position = -cam.transform.basis.z * -30.0 + Vector3(0, 0.55, 0)
+	cam.position = -cam.transform.basis.z * -30.0 + Vector3(0, 0.55 if not head else 1.0 * float(HeroModels.BUILD.get(cls, {}).get("h", 1.0)) + (0.0 if not HeroModels.BUILD.get(cls, {}).has("mount") else 0.55), 0)
 
 func _process(_d: float) -> bool:
 	frames += 1
