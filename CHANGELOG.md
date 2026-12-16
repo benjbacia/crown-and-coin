@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased: Trading Posts and Waystations
+
+Trade used to be one flat 100 gold whenever you remembered to post an Escort bounty. Now it is a daily income you route yourself, and the long roads that pay best are the ones that need guarding.
+
+- **Trading Post** (400 gold, needs a Stone Keep, two at most). Every dawn it sends a caravan to the village you pick on its card. **Change route** steps to the next village out and costs nothing; the nearest is the default, and a village has to have been found by a hero first. Select a post to see its road drawn on the map.
+- **Pay follows the road.** A caravan pays 20 gold plus 3 for every tile between its gate and the village: 50 gold for ten tiles, 140 for forty. A town pays a quarter more and a struggling hamlet a quarter less. Caravans still vanish on arrival.
+- **Standing escort.** Switch it on and each of the post's caravans carries a 60 gold Escort bounty, paid at dawn and shared by the heroes who see it in. If nobody earns it, or the war chest can't cover it, the caravan waits 25 seconds at the gate and goes alone, as caravans always have. Withdrawing the bounty doesn't call the caravan back.
+- **Lost cargo.** A caravan that dies leaves a wreck holding half its trade. The first hero to reach it within a day keeps the lot; after that it's picked clean. Any bounty on the caravan comes back to the war chest.
+- **The one-off Escort bounty pays by distance too**, measured from the Fort, so the two kinds of caravan follow one rule. A near village now pays less than the old flat 100 and a far one more.
+- **Waystation** (220 gold, one tile, from the start, two at most). It goes out by a village, within 12 tiles of one the company knows, and is the only building that ignores the Fort's building ground. Heroes rest there at the Tavern's rate and price and buy potions at the Market's price; the takings wait in its strongbox for a tax collector like any other building's. A caravan that passes within 4 tiles is patched up (half its health back) and pays a fifth more at the end of the road. Lairs raid it by night as they do villages, and a Defend bounty can go on it.
+- For developers: the rules are in `src/sim/trade.gd` (`Trade`), tuning in `defs.gd` (`CARAVAN_*`, `POST_*`, `WAYSTATION_*`, `WRECK_*`). A caravan now carries its trade as `carrying`, the way a tax collector carries a purse, and the wreck is a `Treasure`, so heroes find it with the code that finds chests. The scripted Captain builds a post once it can, trades with the second-nearest village, raises a Waystation by a far one, and switches the standing escort on for three days after losing a caravan. The soak prints a `trade:` line per seed and per act. `tools/trade_shot.gd` stages a screenshot.
+
 ## Unreleased: Settings
 
 - **Settings**, from the game menu (Esc or Menu) and the title screen. Every change applies at once and is kept in `user://settings.cfg`, so it carries over between sessions. Each page has a button to restore its defaults.

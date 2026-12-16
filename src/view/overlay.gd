@@ -125,6 +125,11 @@ func _draw() -> void:
 	var sel = w.get_unit(game.selected_id)
 	if sel is Hero and sel.alive:
 		_party_marks(w, sel, font)
+	if sel is Building and sel.alive and (sel.type_id == "trading_post" or sel.type_id == "waystation"):
+		if sel.type_id == "trading_post":
+			_route_marks(w, sel)
+		else:
+			_ground_ring(sel.pos, Defs.WAYSTATION_RANGE, Color(0.55, 0.85, 0.55, 0.8))
 	if sel is Hero and sel.alive and sel.inside_id == 0:
 		var target := Vector2(-1, -1)
 		var f: RewardFlag = w.flags.get(sel.flag_id)
@@ -143,6 +148,17 @@ func _draw() -> void:
 		if od.has("radius") and hp.x >= 0.0:
 			_ground_ring(game._mouse_ground(hp), float(od["radius"]), Color(1.0, 0.88, 0.45, 0.9))
 	_hover_tip(w, UITheme.body_font())
+
+## The selected Trading Post's road: a dashed line to the village it trades with, and a ring
+## around each Waystation showing how close a caravan must pass to stop in.
+func _route_marks(w: World, post: Building) -> void:
+	var gold := Color("f2c14e")
+	var v := Trade.route(w, post)
+	if v != null:
+		draw_dashed_line(_screen(post.pos, 0.02), _screen(v.pos, 0.02), Color(gold, 0.8), 2.0, 8.0)
+		draw_arc(_screen(v.pos, 0.02), 20.0, 0.0, TAU, 28, Color(gold, 0.9), 3.0)
+	for s in Trade.waystations(w):
+		_ground_ring(s.pos, Defs.WAYSTATION_RANGE, Color(0.55, 0.85, 0.55, 0.8))
 
 ## The selected hero's party: a gold ring at each member's feet and the banner over the leader.
 func _party_marks(w: World, sel: Hero, font: Font) -> void:
@@ -198,7 +214,7 @@ func _hover_tip(w: World, font: Font) -> void:
 		elif u is Treasure and u.type_id == "grave":
 			lines = [u.display_name, "Dug up by %s" % u.opened_by if u.opened else "Fell on day %d. Only a Thief would rob it." % u.day]
 		elif u is Treasure:
-			lines = [u.display_name, ("Dug up by %s" % u.opened_by) if u.opened else ("Any hero may open it." if u.type_id == "chest" else "Thieves will dig it up.")]
+			lines = [u.display_name, ("Dug up by %s" % u.opened_by) if u.opened else ("Any hero may open it." if u.type_id == "chest" else ("%d gold of goods for the first hero here." % u.gold if u.type_id == "wreck" else "Thieves will dig it up."))]
 		elif u is Lair and w.vault_ids.has(u.id):
 			lines = ["%s (Lv %d)" % [u.display_name, u.level], "A Sovereign Mark lies inside (%d of %d found)" % [w.marks_recovered, w.marks_total], "Raze it to recover the Mark. Double-click: Attack bounty"]
 		elif u is Lair:
