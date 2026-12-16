@@ -54,6 +54,8 @@ var tip_pos := Vector2(-1, -1)  # where a long-press tooltip is pinned
 var pinch_dist := 0.0
 var pinch_mid := Vector2.ZERO
 var anim_time := 0.0
+var sprite_filter: SpriteFilter
+const ATTACK_ANIM := 0.8   # seconds a hero's attack move takes at most, from the blow
 var mouse_seen := false      # a real mouse has moved over the window (edge scrolling waits for it)
 var shake := 0.0             # screen shake left, 0..1
 var known_lairs := {}        # lair id -> true: lairs that were already there (auto-pause on new ones)
@@ -115,6 +117,10 @@ func _ready() -> void:
 	for a in args:
 		if a == "--demo":
 			bot = Bot.new(world)
+		elif a == "--gothic":
+			HeroModels.gothic = true   # the default; kept so old commands still work
+		elif a == "--classic":
+			HeroModels.gothic = false   # the earlier rounded, ink-outlined heroes
 		elif a == "--ride-out":
 			world.ride_out()
 		elif a.begins_with("--advance="):
@@ -153,6 +159,8 @@ func _ready() -> void:
 	ghost.visible = false
 	add_child(ghost)
 
+	sprite_filter = SpriteFilter.new()
+	add_child(sprite_filter)
 	var overlay_layer := CanvasLayer.new()
 	overlay_layer.layer = 1
 	add_child(overlay_layer)
@@ -534,7 +542,7 @@ func burst(at: Vector3, col: Color, amount := 18) -> void:
 func _look(u: Unit) -> String:
 	if u is Hero:
 		var h: Hero = u
-		return "%s-%s-%s-%s" % [h.type_id, h.promoted, str(h.gear_slots), Defs.WEAPONS.get(h.weapon_item, {}).get("tier", "")]
+		return "%s-%s-%s-%s" % [h.type_id, h.promoted, str(h.gear_slots), h.weapon_item]
 	if u is Building and u.type_id == "village":
 		return World.settlement_tier(u)
 	if u is Treasure:
@@ -544,7 +552,9 @@ func _look(u: Unit) -> String:
 func _make_node(u: Unit) -> Node3D:
 	var n := _make_model(u)
 	# Ink outlines: thin on people and monsters, a little heavier on buildings.
-	Models.outline(n, 0.026 if (u is Building or u is Lair) else (0.008 if (u is Hero or u is Monarch) else 0.016))
+	# Gothic heroes are shaded and textured instead; a line round every rivet muddies them.
+	if not (HeroModels.gothic and (u is Hero or u is Monarch)):
+		Models.outline(n, 0.026 if (u is Building or u is Lair) else (0.008 if (u is Hero or u is Monarch) else 0.016))
 	return n
 
 func _make_model(u: Unit) -> Node3D:
@@ -603,9 +613,19 @@ func _sync_units(delta: float) -> void:
 			continue
 		var target := ground_pos(u.pos)
 		var moved := Vector2(target.x - n.position.x, target.z - n.position.z)
-		if moved.length() > 0.002:
+		var moving := moved.length() > 0.002
+		if moving:
 			var face := atan2(moved.x, moved.y)
 			n.rotation.y = lerp_angle(n.rotation.y, face, minf(1.0, delta * 12.0))
+		if n.has_meta("rig"):
+			# Heroes and the monarch are jointed: walk, idle and swing their weapons.
+			var swing := -1.0
+			var span := minf(ATTACK_ANIM, u.cooldown * 0.9)
+			if not moving and u.cooldown > 0.0 and u.cd_timer > u.cooldown - span:
+				swing = clampf((u.cd_timer - (u.cooldown - span)) / span, 0.0, 1.0)
+				swing = 1.0 - swing   # cd_timer counts down from the moment of the attack
+			target.y += HeroRig.animate(n, moving, swing, anim_time, float(u.id) * 0.37)
+		elif moving:
 			target.y += absf(sin(anim_time * 14.0 + u.id)) * 0.05
 		elif u.cd_timer > u.cooldown - 0.25:
 			target += n.transform.basis.z * 0.08   # a quick lunge when attacking
@@ -1006,6 +1026,8 @@ func _hotkey(action: String, shift: bool) -> bool:
 func settings_changed(k: String) -> void:
 	if k == "display/quality":
 		_apply_quality()
+	elif k == "display/sprite_filter":
+		sprite_filter.apply()
 	elif k == "accessibility/colorblind":
 		for id in flag_nodes.keys():
 			flag_nodes[id].queue_free()

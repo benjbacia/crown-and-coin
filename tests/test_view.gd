@@ -107,10 +107,53 @@ func _process(_d: float) -> bool:
 		_monarch_checks(w, c)
 		_treasure_checks(w, c)
 		_codex_checks(w, h)
+		_trade_checks(w, c)
 		_roll_checks(w, c)
 		print("view checks: %d failures" % failures)
 		quit(1 if failures > 0 else 0)
 	return false
+
+## Trading Posts, Waystations, caravans and wrecks: models, cards and the post's two buttons.
+func _trade_checks(w: World, c: Building) -> void:
+	w.fort_rank = 2
+	w.gold += 3000
+	for v in w.buildings_of("village"):
+		v.visited = true
+	var post := w.add_building("trading_post", w.find_spot(c.pos, 4.0, 8.0, 2), true)
+	var far: Building = Trade.routes(w, post).back()
+	w.reveal(far.pos, 8.0)
+	var ws := w.add_building("waystation", w.find_spot(far.pos, 2.0, 4.0, 1), true)
+	Trade.dawn(w)
+	var cv: Caravan = w.units.values().filter(func(u): return u is Caravan and u.alive and u.post_id == post.id)[0]
+	var wreck := w._add_treasure("wreck", Vector2(w.nearest_passable(Vector2i(c.pos + Vector2(-4, 5)))) + Vector2(0.5, 0.5))
+	wreck.gold = 55
+	wreck.until = w.day() + 1.0
+	w.reveal(wreck.pos, 3.0)
+	main._sync_units(0.1)
+	_check(main.unit_nodes.has(post.id) and main.unit_nodes.has(ws.id) and main.unit_nodes.has(cv.id) and main.unit_nodes.has(wreck.id), "the post, the waystation, its caravan and a wreck get models")
+	main.select_unit(post.id)
+	main.hud.refresh()
+	var near: Building = Trade.route(w, post)
+	_check(main.hud._selection_text().contains(near.display_name) and main.hud._selection_text().contains("Standing escort off"), "the post's card names its village and its escort")
+	var btns: Array = main.hud.action_box.get_children().filter(func(b): return not b.is_queued_for_deletion())
+	var route_btn: Button = btns.filter(func(b): return b.get_meta("action", "") == "route")[0]
+	var stand_btn: Button = btns.filter(func(b): return b.get_meta("action", "") == "standing")[0]
+	_check(not route_btn.disabled and stand_btn.text.ends_with("off"), "it offers Change route and the standing escort")
+	route_btn.emit_signal("pressed")
+	stand_btn.emit_signal("pressed")
+	_check(Trade.route(w, post) != near and post.standing, "the buttons change the route and switch the escort on")
+	main.hud.refresh()
+	_check(main.hud._selection_text().contains(Trade.route(w, post).display_name) and main.hud._selection_text().contains("Standing escort on"), "and the card follows")
+	main.select_unit(cv.id)
+	_check(main.hud._selection_text().contains("Bound for %s" % near.display_name) and main.hud._selection_text().contains("%d gold" % cv.carrying), "a caravan's card says where it is going and what it carries")
+	main.select_unit(wreck.id)
+	_check(main.hud._selection_text().contains("55 gold"), "a wreck says what is left in it")
+	main.select_unit(ws.id)
+	_check(main.hud._selection_text().contains("Strongbox") and main.hud._selection_text().contains("potions"), "a Waystation's card explains itself")
+	cv.alive = false
+	wreck.alive = false
+	post.standing = false
+	main.select_unit(0)
 
 ## Chests, graves and elites: they get models, can be clicked, and explain themselves.
 func _treasure_checks(w: World, c: Building) -> void:

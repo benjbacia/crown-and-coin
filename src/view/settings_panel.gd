@@ -136,6 +136,7 @@ func _build_display(p: VBoxContainer) -> void:
 	_choice(p, "Interface size", "display/ui_scale", Settings.UI_SCALE, "Makes every panel and button bigger or smaller. Larger suits phones and small screens.")
 	_heading(p, "Graphics")
 	_choice(p, "Quality", "display/quality", Settings.QUALITY, "Low drops shadows and draws the map at three-quarter size, for older machines and phones. High smooths jagged edges.")
+	_check(p, "Sprite filter", "display/sprite_filter", false, "Draws the world in chunky pixels and a limited, dithered palette, like the pre-rendered sprites of old isometric games. Panels and text stay sharp.")
 
 func _build_gameplay(p: VBoxContainer) -> void:
 	_heading(p, "Pace")
