@@ -113,13 +113,15 @@ func _show(page: String) -> void:
 		_new_armed = false
 		new_btn.text = "New campaign"
 	var w: World = game.world
-	if page == "save" and w.game_over:
+	if page == "save" and w.campaign_over():
 		status.text = "This campaign is over, so there's nothing left to save."
+	elif w.act_won():
+		status.text = "Act %s is won. Saving here keeps the campaign; loading it marches on to the next act." % StoryPanel.roman(w.act)
 	else:
 		status.text = "Day %d, %s. Autosaved each morning." % [w.day_number(), w.season_data()["name"]]
 
 func _on_save(slot: String) -> void:
-	if game.world.game_over:
+	if game.world.campaign_over():
 		return
 	if game.save_to(slot):
 		status.text = "Saved to %s." % SaveGame.slot_name(slot)

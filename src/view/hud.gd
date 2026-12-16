@@ -39,7 +39,12 @@ var hint_label: Label
 var help_panel: PanelContainer
 var game_over_panel: PanelContainer
 var game_over_label: Label
+var game_over_body: Label
+var march_btn: Button
+var new_campaign_btn: Button
 var game_menu: GameMenu
+var story_panel: StoryPanel
+var _settle_armed := ""
 
 var _roster_sig := ""
 var _bounty_sig := ""
@@ -69,6 +74,8 @@ func build() -> void:
 	_build_game_over(root)
 	game_menu = GameMenu.new(game)
 	root.add_child(game_menu)
+	story_panel = StoryPanel.new(game)
+	root.add_child(story_panel)
 	show_mode_hint("")
 	show_tab("build")
 
@@ -401,18 +408,32 @@ func _build_game_over(root: Control) -> void:
 	root.add_child(game_over_panel)
 	var col := VBoxContainer.new()
 	game_over_panel.add_child(col)
+	col.add_theme_constant_override("separation", 8)
 	game_over_label = Label.new()
+	game_over_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	game_over_label.add_theme_font_override("font", UITheme.title_font())
 	game_over_label.add_theme_font_size_override("font_size", 30)
 	game_over_label.add_theme_color_override("font_color", UITheme.GOLD)
 	col.add_child(game_over_label)
+	game_over_body = Label.new()
+	game_over_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	game_over_body.custom_minimum_size = Vector2(580, 0)
+	game_over_body.add_theme_color_override("font_color", UITheme.INK)
+	game_over_body.visible = false
+	col.add_child(game_over_body)
 	game_over_stats = Label.new()
 	game_over_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(game_over_stats)
-	var again := Button.new()
-	again.text = "Begin a new campaign"
-	again.pressed.connect(func(): game.new_reign())
-	col.add_child(again)
+	march_btn = Button.new()
+	march_btn.custom_minimum_size = Vector2(0, 44)
+	march_btn.add_theme_font_size_override("font_size", 17)
+	march_btn.visible = false
+	march_btn.pressed.connect(func(): game.march_on())
+	col.add_child(march_btn)
+	new_campaign_btn = Button.new()
+	new_campaign_btn.text = "Begin a new campaign"
+	new_campaign_btn.pressed.connect(func(): game.new_reign())
+	col.add_child(new_campaign_btn)
 	var title_screen := Button.new()
 	title_screen.text = "Back to the title screen"
 	title_screen.pressed.connect(func(): game.to_main_menu())
@@ -429,14 +450,16 @@ func toggle_help() -> void:
 	help_panel.visible = not help_panel.visible
 
 func toggle_menu() -> void:
-	if game_menu.visible:
+	if story_panel.visible:
+		story_panel.close()
+	elif game_menu.visible:
 		game_menu.close()
 	else:
 		help_panel.visible = false
 		game_menu.open()
 
 func menu_open() -> bool:
-	return game_menu != null and game_menu.visible
+	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible)
 
 func show_mode_hint(m: String) -> void:
 	var cancel := "Long-press to cancel" if game.touch_used else "Right-click to cancel"
@@ -493,35 +516,87 @@ func refresh() -> void:
 	_update_bounties()
 	_update_goal()
 	if world.game_over and not game_over_panel.visible:
-		game_over_panel.visible = true
-		game_over_label.text = "  %s  " % (world.game_over_reason if world.game_over_reason != "" else "The campaign has ended on day %d." % world.day_number())
-		game_over_label.add_theme_color_override("font_color", UITheme.GOLD if world.victory else Color("ff8a7a"))
-		var st := world.stats
-		game_over_stats.text = "%s slain, %s cleared, %s fallen, %s paid.%s" % [
-			_count(st["monster_kills"], "monster"), _count(st["lairs_cleared"], "lair"), _count(st["hero_deaths"], "hero", "heroes"),
-			_count(st["bounties_paid"], "bounty", "bounties"),
-			"\nThe roads are safe, and the taverns will be busy for a month." if world.victory else ""]
+		_show_game_over()
+
+## The end of an act or of the campaign: what happened, and what comes next.
+func _show_game_over() -> void:
+	game_over_panel.visible = true
+	var st := world.stats
+	var tally := "%s slain, %s cleared, %s fallen, %s paid." % [
+		_count(st["monster_kills"], "monster"), _count(st["lairs_cleared"], "lair"), _count(st["hero_deaths"], "hero", "heroes"),
+		_count(st["bounties_paid"], "bounty", "bounties")]
+	game_over_label.add_theme_color_override("font_color", UITheme.GOLD if world.victory else Color("ff8a7a"))
+	march_btn.visible = world.act_won()
+	game_over_body.visible = false
+	if world.act_won():
+		var nxt := Defs.act(world.act + 1)
+		game_over_label.text = "  Act %s won: %s  " % [StoryPanel.roman(world.act), world.act_data()["title"]]
+		game_over_body.text = "%s\n\n%s" % [world.game_over_reason, Defs.act_text(world.act, "outro")]
+		game_over_body.visible = true
+		var going: Array = World.veterans_of(world).map(func(h): return h.display_name)
+		game_over_stats.text = "%s\n%s" % [tally, ("Marching on with the Captain: %s." % ", ".join(going)) if not going.is_empty() else "Nobody is left to march on but the Captain."]
+		march_btn.text = "March on to Act %s: %s" % [StoryPanel.roman(world.act + 1), nxt["title"]]
+		new_campaign_btn.text = "Abandon this campaign and begin a new one"
+		return
+	new_campaign_btn.text = "Begin a new campaign"
+	if world.victory and world.ending != "":
+		var e: Dictionary = Defs.ENDINGS[world.ending]
+		game_over_label.text = "  %s  " % e["title"]
+		game_over_body.text = "%s\n\n%s" % [e["text"], Defs.CAMPAIGN_EPILOGUE]
+		game_over_body.visible = true
+		var c := world.campaign
+		game_over_stats.text = "The campaign took %d days over %d acts: %s slain, %s cleared, %s fallen, %s paid." % [
+			int(c.get("days", 0)) + world.day_number(), world.act,
+			_count(int(c.get("monster_kills", 0)) + st["monster_kills"], "monster"), _count(int(c.get("lairs_cleared", 0)) + st["lairs_cleared"], "lair"),
+			_count(int(c.get("hero_deaths", 0)) + st["hero_deaths"], "hero", "heroes"), _count(int(c.get("bounties_paid", 0)) + st["bounties_paid"], "bounty", "bounties")]
+		return
+	game_over_label.text = "  %s  " % (world.game_over_reason if world.game_over_reason != "" else "The campaign has ended on day %d." % world.day_number())
+	game_over_stats.text = tally + ("\nThe roads are safe, and the taverns will be busy for a month." if world.victory else "")
 
 static func _count(n: int, one: String, many := "") -> String:
 	return "%d %s" % [n, one if n == 1 else (many if many != "" else one + "s")]
 
-## The level's goal and the warband clock, in the top bar.
+## The act's goal, the warband clock and the act's own rule, in the top bar.
 func _update_goal() -> void:
-	var lord := world.boss()
-	if lord == null:
+	if world.game_over:
 		goal_label.text = ""
 		return
+	var head := "Act %s  ·  " % StoryPanel.roman(world.act)
+	var t := ""
+	var tip := ""
+	var lord := world.boss()
 	var hold := world.hold()
-	var t := "Goal: slay %s at %s" % [lord.display_name, Defs.LAIRS[Defs.BOSS_LAIR]["name"]]
-	if hold == null:
-		t = "Goal: slay %s. The hold is razed; they stand alone." % lord.display_name
-	elif world.day_number() >= Defs.WARBAND_START_DAY - 3:
-		var days := world.next_warband_day - world.day_number()
-		t += "  ·  Next warband %s" % ("tonight" if days <= 0 else ("in %d day%s" % [days, "" if days == 1 else "s"]))
-	goal_label.text = t
-	goal_label.tooltip_text = ("%s holds %s at the far edge of the map. Slay them to win.\n" % [lord.display_name, Defs.LAIRS[Defs.BOSS_LAIR]["name"]]
-		+ "Heroes below level %d won't take a bounty on the warlord. Those who do gather out of reach and charge together, %d at a time.\n" % [Defs.BOSS_MIN_LEVEL, Defs.BOSS_MUSTER]
-		+ ("From day %d the hold sends a warband against the nearest settlement every %d nights, bigger each time. Raze the hold to stop them." % [Defs.WARBAND_START_DAY, Defs.WARBAND_EVERY] if hold != null else "With the hold razed, no more warbands will come, and the warlord no longer recovers between fights."))
+	if world.dragon_awake and lord != null:
+		t = "Goal: settle %s's account. Slay her, or select her to pay (%dg) or hire her (%dg)" % [lord.display_name.get_slice(",", 0), Defs.DEBT_PAY, Defs.DEBT_HIRE]
+		tip = "%s is awake at the %s. Slay her for the classic ending, pay the debt (%d gold) to let her sleep, or, if Princess Elowen is still with the company, hire her (%d gold).\nSelect her or the fort to pay or hire." % [
+			lord.display_name, world.hold_name(), Defs.DEBT_PAY, Defs.DEBT_HIRE]
+	elif lord != null:
+		t = "Goal: slay %s at %s" % [lord.display_name, world.hold_name()]
+		if hold == null:
+			t = "Goal: slay %s. The %s is razed; they stand alone." % [lord.display_name, world.hold_name()]
+		elif world.day_number() >= Defs.WARBAND_START_DAY - 3:
+			var days := world.next_warband_day - world.day_number()
+			t += "  ·  Next warband %s" % ("tonight" if days <= 0 else ("in %d day%s" % [days, "" if days == 1 else "s"]))
+		tip = ("%s holds %s at the far edge of the map. Slay them to win the act.\n" % [lord.display_name, world.hold_name()]
+			+ "Heroes below level %d won't take a bounty on them. Those who do gather out of reach and charge together, %d at a time.\n" % [Defs.BOSS_MIN_LEVEL, Defs.BOSS_MUSTER]
+			+ ("From day %d the stronghold sends a warband against the nearest settlement every %d nights, bigger each time. Raze it to stop them." % [Defs.WARBAND_START_DAY, Defs.WARBAND_EVERY] if hold != null else "With the stronghold razed, no more warbands will come, and %s no longer recovers between fights." % lord.display_name))
+	elif world.marks_total > 0:
+		t = "Goal: raze the Cinder Vaults and recover the Sovereign Marks (%d of %d)" % [world.marks_recovered, world.marks_total]
+		tip = "Each Cinder Vault hides a Sovereign Mark. Post Attack bounties on them; raze them all to win the act. Every Mark recovered slows Morvaunt's interest."
+	else:
+		goal_label.text = ""
+		return
+	var rate := world.interest_rate()
+	if rate > 0.0:
+		var due := world.interest_due_in()
+		t += "  ·  Interest %d%% %s" % [int(round(rate * 100.0)), "due tomorrow" if due <= 1 else "in %d days" % due]
+		tip += "\n\nMorvaunt is calling in the debt: every %d days, %d%% of the war chest above %d gold turns to cinders. Spend it before she takes it." % [Defs.INTEREST_EVERY, int(round(rate * 100.0)), Defs.INTEREST_FLOOR]
+	if world.act_data().get("rule", "") == "lances":
+		tip += "\n\nThe Gilded Lances poach any Attack bounty that no hero has taken within %d days, and keep the reward." % Defs.LANCES_POACH_DAYS
+	if world.act_data().get("outlawed", false):
+		tip += "\n\nThe company is outlawed: the fort earns nothing. Only villages pay."
+	goal_label.text = head + t
+	goal_label.tooltip_text = tip
 
 static func _thousands(n: int) -> String:
 	var s := str(absi(n))
@@ -612,13 +687,18 @@ func _selection_text() -> String:
 			m.level, _bar(m.hp, m.max_hp, "#48bb78"), m.hp, m.max_hp, _bar(m.xp, Defs.xp_for_level(m.level), "#63b3ed", 8),
 			m.atk, m.def, m.acc, m.dodge, m.crit, m.kills, int(Defs.MONARCH_AURA), what, how]
 	if u is Monster and world.is_boss(u):
-		return "[b]%s[/b]   [color=#fc8181]Warlord of %s, Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f  Def %.0f\n\n[color=#b9a98a]Slay them to win. Heroes below level %d won't take this bounty; the rest gather at a muster point and charge %d at a time. %s[/color]" % [
-			u.display_name, Defs.LAIRS[Defs.BOSS_LAIR]["name"], u.level, u.weapon, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.atk, u.def,
-			Defs.BOSS_MIN_LEVEL, Defs.BOSS_MUSTER, "Recovers quickly between fights while the hold stands." if world.hold() != null else "With the hold razed, they no longer recover."]
+		var role := "Dragon, Lv %d, %s" % [u.level, u.weapon] if world.dragon_awake else "%s, Lv %d, %s" % [world.act_data().get("boss_role", "Warlord"), u.level, u.weapon]
+		var what := ("Slay her, or pay the debt (%dg) or hire her (%dg) with the buttons below." % [Defs.DEBT_PAY, Defs.DEBT_HIRE]) if world.dragon_awake else "Slay them to win the act."
+		return "[b]%s[/b]   [color=#fc8181]%s[/color]\nHP %s %d/%d   Atk %.0f  Def %.0f\n\n[color=#b9a98a]%s Heroes below level %d won't take this bounty; the rest gather at a muster point and charge %d at a time. %s[/color]" % [
+			u.display_name, role, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.atk, u.def,
+			what, Defs.BOSS_MIN_LEVEL, Defs.BOSS_MUSTER, "Recovers quickly between fights while the stronghold stands." if world.hold() != null else "With the stronghold razed, they no longer recover."]
+	if u is Lair and world.vault_ids.has(u.id):
+		return "[b]%s[/b]   [color=#fc8181]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#b9a98a]A Sovereign Mark is sinking into the ground inside. Raze it to recover the Mark: %d of %d found so far.[/color]" % [
+			u.display_name, u.level, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), world.marks_recovered, world.marks_total]
 	if u is Monster:
 		return "[b]%s[/b]   [color=#fc8181]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.atk, ("Marching on %s!" % world.get_unit(u.march_id).display_name if world.get_unit(u.march_id) != null else "On the warpath!") if u.warband else ("Raiding!" if u.raiding else "")]
 	if u is Lair and u.id == world.hold_id:
-		return "[b]%s[/b]   [color=#fc8181]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#b9a98a]%s's stronghold. Grows stronger every %d days, and from day %d sends a warband every %d nights. Razing it stops the warbands, but only slaying %s wins.[/color]" % [
+		return "[b]%s[/b]   [color=#fc8181]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#b9a98a]%s's stronghold. Grows stronger every %d days, and from day %d sends a warband every %d nights. Razing it stops the warbands, but only slaying %s wins the act.[/color]" % [
 			u.display_name, u.level, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(),
 			world.boss().display_name if world.boss() != null else "The warlord", int(u.def_data()["growth_days"]), Defs.WARBAND_START_DAY, Defs.WARBAND_EVERY,
 			world.boss().display_name if world.boss() != null else "the warlord"]
@@ -668,7 +748,7 @@ func _selection_text() -> String:
 
 func _update_actions() -> void:
 	var mon0 := world.monarch()
-	var sig := "%d-%d-%d-%s-%d-%s%d" % [game.selected_id, game.selected_flag_id, world.gold / 50, mon0.inside if mon0 else false, int(mon0.hp_ratio() * 2) if mon0 else 0, world.research_current, world.research_done.size()]
+	var sig := "%d-%d-%d-%s-%d-%s%d-%s%s" % [game.selected_id, game.selected_flag_id, world.gold / 50, mon0.inside if mon0 else false, int(mon0.hp_ratio() * 2) if mon0 else 0, world.research_current, world.research_done.size(), _settle_armed, world.dragon_awake]
 	if sig == _actions_sig:
 		return
 	_actions_sig = sig
@@ -705,6 +785,8 @@ func _update_actions() -> void:
 			var rwhy := world.can_research(rk)
 			_action("research:" + rk, "Research %s %dg" % [rd["name"], int(rd["cost"])], "%s Takes %d days.%s" % [rd["desc"], int(rd["days"]), "" if rwhy == "" else "\n\n" + rwhy],
 				func(): world.start_research(rk); _actions_sig = "", rwhy == "")
+	if world.dragon_awake and not world.game_over and ((u is Monster and world.is_boss(u)) or (u is Building and u.type_id == "castle")):
+		_settle_actions()
 	if u != null and u.alive and (u is Building or u is Hero or u is Caravan):
 		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold." % Defs.FLAG_TYPES["defend"]["default_reward"],
 			func(): game.post_flag("defend", u, u.pos), world.gold >= Defs.FLAG_TYPES["defend"]["default_reward"])
@@ -848,6 +930,28 @@ static func class_blurb(cid: String) -> String:
 	if c.has("trainee"):
 		bits.append("Grows into a %s at Lv %d." % [Defs.HERO_CLASSES[c["trainee"]]["name"], Defs.GRADUATION_LEVEL])
 	return " ".join(bits)
+
+## Pay or hire the Hoard-Mother. Either ends the campaign, so each takes a second press.
+func _settle_actions() -> void:
+	var terms := {
+		"pay": ["Pay the debt %dg" % Defs.DEBT_PAY, "Empty %d gold onto the hoard and sign a new contract. Morvaunt goes back to sleep and the campaign ends." % Defs.DEBT_PAY],
+		"hire": ["Hire her %dg" % Defs.DEBT_HIRE, "Princess Elowen tears up the old contract and Morvaunt joins the company for %d gold. The campaign ends." % Defs.DEBT_HIRE],
+	}
+	for kind: String in ["pay", "hire"]:
+		var why := world.can_settle(kind)
+		var label: String = terms[kind][0]
+		var tip: String = terms[kind][1]
+		if why != "":
+			tip += "\n\n" + why
+		if _settle_armed == kind:
+			label = "Sure? This ends the campaign"
+		_action("settle:" + kind, label, tip, func():
+			if _settle_armed == kind:
+				_settle_armed = ""
+				world.settle(kind)
+			else:
+				_settle_armed = kind
+			_actions_sig = "", why == "")
 
 func _action(id: String, text: String, tip: String, cb: Callable, enabled: bool) -> void:
 	var b := Button.new()

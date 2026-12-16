@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased: the campaign, The Debt of the First Crown
+
+- Blackspire Hold is now the first of **five acts**. Win an act and the victory screen tells what happened next, then offers to **march on** to the next act's map. The Captain's level, the war chest (topped up to at least 1,500 gold), the company's research, the Fallen, and the **four best heroes** come along. Story heroes always come too.
+- Each act opens with a **briefing** from the Chronicler and pauses until you're ready. The top bar shows the act, its goal and its own rule; hover it for the details.
+  - **Act I, Blackspire Hold.** As before: slay Varga Blackspire.
+  - **Act II, The Paymaster's Ledger.** Slay Sable Merrow at Reedmarsh Camp. The rival **Gilded Lances** poach any Attack bounty that no hero has taken within 3 days: they clear the target and keep the reward.
+  - **Act III, The Crown Defaults.** The company is outlawed, so the fort earns nothing and only villages pay. **Princess Elowen** joins as a level 5 Cleric. Slay Warmarshal Hrodna Kell at the Kharrow War Camp. Keep every village standing and **Ysolde Marr** joins in Act IV as a promoted Paladin. The veterans start Act III grieving Old Hask, with less morale.
+  - **Act IV, Interest Comes Due.** No boss: raze three **Cinder Vaults** to recover the Sovereign Marks. Every 2 days, Morvaunt's **interest** turns 15% of the war chest above 500 gold to cinders; each Mark recovered lowers the rate by 4 points.
+  - **Act V, Settling Accounts.** Slay Lord-Steward Corvane Dell at the Hoard Gate, and **Morvaunt, the Hoard-Mother** wakes in his place. Three endings: slay her; **pay** the debt (4,000 gold); or, with Princess Elowen still alive, **hire** her (7,000 gold). Select her or the fort for the buttons; each asks for a second press. Interest runs at 6% in this act.
+- New enemies and models: Reedmarsh raiders and their captain, Kharrow pikemen and their Warmarshal, the Cinder-sworn, the Lord-Steward, and the dragon; and four new strongholds.
+- Save slots and Continue show the act. Saving or quitting on an act's victory screen is safe: Continue marches on to the next act. Older saves carry on as Act I.
+- Trees no longer grow through lairs and strongholds that sit in a forest.
+- For developers: `tests/run_tests.gd` covers every act, the carry-over, the endings and saving between acts. `-- --soak` adds a scripted run through the whole campaign (5 seeds, up to 50 days an act), and `-- --campaign-only --seeds=1,2 --days=50` runs just that. `tools/act_shot.gd` stages any act, its briefing, its victory screen, the dragon or an ending.
+
 ## Unreleased: a title screen, and save slots
 
 - The game opens on a **title screen**, with the Bramble Marches playing themselves in the background. Continue picks up your most recent campaign, and the button tells you which one (its day, war chest, heroes and when it was saved). You can also start a new campaign or load one from a slot.

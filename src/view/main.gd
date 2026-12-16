@@ -58,6 +58,7 @@ var screenshot_path := ""    # --screenshot=path: save a frame and quit
 var screenshot_timer := 2.0
 var persist := false         # autosave and continue the campaign (the real game, not tests or demos)
 var saved_day := 0
+var act_saved := false       # the won act has been written to the autosave
 var attract := false         # the title screen's backdrop: the bot plays, no HUD, no input, no saves
 
 func _ready() -> void:
@@ -81,8 +82,18 @@ func _ready() -> void:
 		load_slot = launch["slot"]
 	elif launch.is_empty() and persist:
 		load_slot = SaveGame.latest_slot()   # run straight into the game: carry on the latest campaign
-	if load_slot != "":
+	if launch.get("mode", "") == "world":
+		world = launch["world"]   # the next act of the campaign, straight from the victory screen
+		resumed = world != null
+		if resumed and persist:
+			SaveGame.save_slot(world, SaveGame.AUTO)
+	elif load_slot != "":
 		world = SaveGame.load_slot(load_slot)
+		if world != null and world.act_won():
+			# Saved on the victory screen of an act: march on to the next one.
+			world = World.next_act(world)
+			if persist:
+				SaveGame.save_slot(world, SaveGame.AUTO)
 		resumed = world != null and not world.game_over
 		if not resumed and launch.get("mode", "") == "load":
 			show_toast("That campaign couldn't be loaded, so here's a new one.")
@@ -143,6 +154,8 @@ func _ready() -> void:
 	hud = Hud.new(self)
 	add_child(hud)
 	hud.build()
+	if persist and not world.briefed and not world.game_over and world.day_number() <= 1:
+		hud.story_panel.open()   # a new act: the Chronicler sets the scene
 	if attract:
 		hud.visible = false
 		overlay_layer.visible = false
@@ -160,7 +173,10 @@ func _ready() -> void:
 	if resumed:
 		var mon := world.monarch()
 		focus(mon.pos if mon != null and not mon.inside else world.castle().pos)
-		show_toast("Welcome back, Captain. Day %d of the campaign." % world.day_number())
+		if launch.get("mode", "") == "world" or (world.day_number() <= 1 and world.act > 1 and not world.briefed):
+			show_toast("Act %s: %s. The company makes camp in %s." % [StoryPanel.roman(world.act), world.act_data()["title"], world.act_data()["place"]])
+		else:
+			show_toast("Welcome back, Captain. Day %d of Act %s." % [world.day_number(), StoryPanel.roman(world.act)])
 		saved_day = world.day_number()
 	if args.has("--close"):
 		cam_size = 9.0
@@ -287,6 +303,12 @@ func _process(delta: float) -> void:
 func _autosave() -> void:
 	if not persist:
 		return
+	if world.act_won():
+		# Between acts: keep the won act in the autosave, so Continue marches on to the next one.
+		if not act_saved:
+			act_saved = true
+			SaveGame.save_slot(world, SaveGame.AUTO)
+		return
 	if world.game_over:
 		var auto := SaveGame.slot_path(SaveGame.AUTO)
 		if SaveGame.exists(auto):
@@ -296,9 +318,9 @@ func _autosave() -> void:
 		saved_day = world.day_number()
 		SaveGame.save_slot(world, SaveGame.AUTO)
 
-## Writes the autosave now, if this is a real campaign still being fought.
+## Writes the autosave now, if this is a real campaign still being fought (or between acts).
 func autosave_now() -> void:
-	if persist and world != null and not world.game_over:
+	if persist and world != null and (not world.game_over or world.act_won()):
 		SaveGame.save_slot(world, SaveGame.AUTO)
 
 func _notification(what: int) -> void:
@@ -331,6 +353,14 @@ func quit_game() -> void:
 	autosave_now()
 	persist = false
 	get_tree().quit()
+
+## Leaves a won act for the next one: a new map, with the veterans, the Captain and the war chest.
+func march_on() -> void:
+	if not world.act_won():
+		return
+	var nw := World.next_act(world)
+	persist = false   # the next scene saves the new act itself
+	GameLaunch.start_world(get_tree(), nw)
 
 ## Abandons this campaign and starts a fresh one.
 func new_reign() -> void:

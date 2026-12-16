@@ -34,9 +34,21 @@ var game_over_reason: String = ""
 var research_done: Array[String] = []   # finished Castle research keys (Defs.RESEARCH)
 var research_current: String = ""        # the research under way, "" for none
 var research_left: float = 0.0           # days until it finishes
-var hold_id: int = 0                     # Blackspire Hold, the first level's boss lair
-var boss_id: int = 0                     # the warlord who holds it; slay them to win
-var victory: bool = false
+var hold_id: int = 0                     # the act's stronghold (Blackspire Hold in the first act)
+var boss_id: int = 0                     # the boss who holds it; slay them to win the act
+var victory: bool = false                # the act is won (see campaign_won for the whole campaign)
+## The campaign (Defs.ACTS): which act this map is, and what carries from one act to the next.
+var act: int = 1
+var vault_ids: Array[int] = []           # "marks" acts: the Cinder Vaults still standing
+var marks_recovered: int = 0
+var marks_total: int = 0
+var gate_pos: Vector2 = Vector2(-1, -1)  # where the act's boss stands guard; the dragon wakes here
+var dragon_awake: bool = false
+var ending: String = ""                  # how the campaign ended: "slay", "pay" or "hire" (Defs.ENDINGS)
+var story: Dictionary = {}               # campaign flags carried between acts, e.g. {"ysolde": true}
+var campaign: Dictionary = {}            # totals from the acts already won: days and the main stats
+var last_interest_day: int = 1
+var briefed: bool = false                # the act's briefing has been read
 var next_warband_day: int = Defs.WARBAND_START_DAY
 var muster_tile: Vector2i = Vector2i(-1, -1)  # where heroes gather before charging the warlord
 var stats := {
@@ -48,9 +60,10 @@ var stats := {
 
 # ---------------------------------------------------------------- setup
 
-func setup(p_seed: int) -> void:
+func setup(p_seed: int, p_act := 1) -> void:
 	seed_value = p_seed
 	rng.seed = p_seed
+	act = clampi(p_act, 1, Defs.ACTS.size())
 	_generate_terrain()
 	_build_astar()
 	explored.resize(W * H)
@@ -74,24 +87,57 @@ func setup(p_seed: int) -> void:
 		var ang := base_angle + i * TAU / 3.0 if near else -1.0
 		var spot := find_spot(castle.pos, 18.0 if near else 32.0, 27.0 if near else 56.0, 2, ang)
 		add_lair(lt, spot)
-	_place_hold()
+	if act_data()["goal"] == "marks":
+		_place_vaults()
+	else:
+		_place_hold()
 	reveal(castle.pos, 10.0)
 	last_day = 1
-	chronicle("reign_begins", {})
+	if act == 1:
+		chronicle("reign_begins", {})
+	else:
+		chronicle("act_begins", {"act": act, "title": act_data()["title"], "place": act_data()["place"]})
 	var hold := get_unit(hold_id)
 	if hold != null:
 		chronicle("hold_sighted", {"lair": hold.display_name, "boss": boss().display_name if boss() != null else "the warlord"})
+	if not vault_ids.is_empty():
+		chronicle("vaults_sighted", {"count": vault_ids.size()})
+	for j: Dictionary in act_data().get("joins", []):
+		if j.has("needs") and not bool(story.get(j["needs"], false)):
+			continue
+		add_story_hero(j)
 
-## The boss's stronghold goes as far from the castle as the map allows, still reachable on foot,
-## and its surroundings start revealed so the goal is on the map from day one.
-func _place_hold() -> void:
+func act_data() -> Dictionary:
+	return Defs.act(act)
+
+func is_final_act() -> bool:
+	return act >= Defs.ACTS.size()
+
+## The act is won and another one follows: the company is about to march on.
+func act_won() -> bool:
+	return victory and not is_final_act()
+
+## The whole campaign is over, won or lost. A won act that isn't the last one doesn't count.
+func campaign_over() -> bool:
+	return game_over and not act_won()
+
+## The stronghold's name, for goal text: "Blackspire Hold" in the first act.
+func hold_name() -> String:
+	var key: String = act_data().get("boss_lair", "")
+	return String(Defs.LAIRS[key]["name"]) if key != "" else ""
+
+## A spot as far from the castle as the map allows, still reachable on foot, and at least
+## min_apart tiles from every spot in avoid.
+func _far_spot(min_d: float, avoid: Array = [], min_apart := 0.0) -> Vector2i:
 	var c := castle().pos
 	var best := Vector2i(-1, -1)
 	var best_d := 0.0
 	for attempt in 300:
-		var p := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(Defs.BOSS_MIN_DIST, 80.0)
+		var p := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(min_d, 80.0)
 		var t := Vector2i(p) - Vector2i(1, 1)
 		if t.x < 6 or t.y < 6 or t.x > W - 8 or t.y > H - 8:
+			continue
+		if avoid.any(func(a): return Vector2(a).distance_to(Vector2(t)) < min_apart):
 			continue
 		if not _footprint_free(t, 2, 2) or not _reachable(Vector2i(c), t):
 			continue
@@ -99,19 +145,45 @@ func _place_hold() -> void:
 		if d > best_d:
 			best_d = d
 			best = t
-		if attempt > 60 and best_d >= Defs.BOSS_MIN_DIST:
+		if attempt > 60 and best_d >= min_d:
 			break
+	return best
+
+## "marks" acts: the Cinder Vaults go far from the fort and from each other, and start on the map.
+func _place_vaults() -> void:
+	var spots: Array = []
+	var n: int = act_data().get("vaults", 3)
+	for i in n:
+		var t := _far_spot(30.0, spots, 22.0)
+		if t.x < 0:
+			t = _far_spot(24.0, spots, 12.0)
+		if t.x < 0:
+			t = find_spot(castle().pos, 24.0, 56.0, 2)
+		spots.append(t)
+		var v := add_lair(String(act_data()["vault"]), t)
+		vault_ids.append(v.id)
+		for k in 2:
+			spawn_monster(v)
+		reveal(v.pos, 5.0)
+	marks_total = vault_ids.size()
+
+## The boss's stronghold goes as far from the castle as the map allows, still reachable on foot,
+## and its surroundings start revealed so the goal is on the map from day one.
+func _place_hold() -> void:
+	var c := castle().pos
+	var best := _far_spot(Defs.BOSS_MIN_DIST)
 	if best.x < 0:
 		best = find_spot(c, 34.0, 56.0, 2)
-	var hold := add_lair(Defs.BOSS_LAIR, best)
+	var hold := add_lair(String(act_data()["boss_lair"]), best)
 	hold_id = hold.id
-	var lord := spawn_monster(hold, Defs.BOSS)
+	var lord := spawn_monster(hold, String(act_data()["boss"]))
 	boss_id = lord.id
 	lord.pos = hold.pos + Vector2(0.0, 2.6)   # before the gate, clear of the walls
 	lord.pos = Vector2(nearest_passable(Vector2i(lord.pos))) + Vector2(0.5, 0.5)
 	lord.wander_to = lord.pos
 	lord.home = lord.pos
 	lord.radius = 0.5
+	gate_pos = lord.pos
 	for i in 2:
 		spawn_monster(hold)
 	reveal(hold.pos, 5.0)
@@ -753,7 +825,8 @@ func run_for(seconds: float) -> void:
 		t += STEP
 
 func _new_day() -> void:
-	var income := Defs.CASTLE_INCOME
+	# Outlawed, the company gets nothing from the High Kingdom: only villages pay.
+	var income := 0 if act_data().get("outlawed", false) else Defs.CASTLE_INCOME
 	var sd := season_data()
 	if (day_number() - 1) % Defs.SEASON_DAYS == 0 and day_number() > 1:
 		chronicle("season_" + String(sd["name"]).to_lower(), {"year": year()})
@@ -805,6 +878,59 @@ func _new_day() -> void:
 	if lairs().size() < Defs.MIN_LAIRS and day_number() % 3 == 0:
 		_spawn_new_lair()
 	_share_items()
+	if act_data().get("rule", "") == "lances":
+		_lances_poach()
+	_charge_interest()
+
+## The Gilded Lances take any Attack bounty that has sat untaken for a few days: they clear the
+## target themselves and keep the reward. Never the act's boss, its stronghold or a warband.
+func _lances_poach() -> void:
+	for f in active_flags():
+		if f.type != "attack" or not f.assigned.is_empty() or day() - f.created_day < Defs.LANCES_POACH_DAYS:
+			continue
+		var t := get_unit(f.target_id)
+		if t == null or not t.alive or t.id == boss_id or t.id == hold_id:
+			continue
+		if not (t is Lair or (t is Monster and not t.warband)):
+			continue
+		if rng.randf() >= Defs.LANCES_POACH_CHANCE:
+			continue
+		stats["poached"] = int(stats.get("poached", 0)) + 1
+		chronicle("lances_poach", {"target": t.display_name, "reward": f.reward})
+		_close_flag(f)   # the reward is theirs now; the company sees none of it back
+		if t is Lair:
+			for mid in (t as Lair).spawned:
+				var m: Monster = units.get(mid)
+				if m != null and m.alive:
+					m.alive = false
+		t.damage_by.clear()
+		t.set_meta("poached", true)
+		_kill(t, null)
+
+## The share of the war chest Morvaunt takes at each interest payment, 0 when she isn't collecting.
+func interest_rate() -> float:
+	var base: float = act_data().get("interest", 0.0)
+	if base <= 0.0:
+		return 0.0
+	return maxf(0.02, base - Defs.INTEREST_PER_MARK * marks_recovered)
+
+## Days until the next interest payment.
+func interest_due_in() -> int:
+	return maxi(0, last_interest_day + Defs.INTEREST_EVERY - day_number())
+
+## Every few days part of the war chest above a small floor turns to cinders.
+func _charge_interest() -> void:
+	var rate := interest_rate()
+	if rate <= 0.0 or day_number() - last_interest_day < Defs.INTEREST_EVERY:
+		return
+	last_interest_day = day_number()
+	var taken := int(maxi(0, gold - Defs.INTEREST_FLOOR) * rate)
+	if taken <= 0:
+		return
+	gold -= taken
+	stats["interest_paid"] = int(stats.get("interest_paid", 0)) + taken
+	chronicle("interest", {"gold": taken})
+	fx("alert", castle(), {"text": "%d gold in the war chest has turned to cinders." % taken})
 
 func _spawn_new_lair() -> void:
 	var types := Defs.common_lairs()
@@ -1069,24 +1195,235 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 ## Slaying the warlord wins the level. Spoils and bounties are paid first, so the heroes get their due.
 func _on_boss_slain(m: Monster, killer: Unit) -> void:
 	var names: Array[String] = []
+	var is_dragon := dragon_awake and m.type_id == String(act_data().get("dragon", ""))
 	for hid in m.damage_by:
 		var h: Hero = units.get(hid)
 		if h != null and h.alive:
 			names.append(h.display_name)
-			note(h, "Stood against %s at %s, and won." % [m.display_name, Defs.LAIRS[Defs.BOSS_LAIR]["name"]])
+			note(h, "Stood against %s at %s, and won." % [m.display_name, hold_name() if hold_name() != "" else act_data()["place"]])
 			h.morale = 100.0
 	if killer is Hero:
-		_give_title(killer, "the Warlord's Bane")
-	chronicle("boss_slain", {"boss": m.display_name, "heroes": _join(names) if not names.is_empty() else "the defenders",
-		"killer": killer.display_name if killer != null else "fate"})
+		_give_title(killer, "the Dragonslayer" if is_dragon else String(act_data().get("bane", "the Warlord's Bane")))
+	var heroes_text := _join(names) if not names.is_empty() else "the defenders"
+	var killer_text := killer.display_name if killer != null else "fate"
+	if is_dragon:
+		chronicle("dragon_slain", {"boss": m.display_name, "heroes": heroes_text, "killer": killer_text})
+		end_campaign("slay")
+		return
+	chronicle("boss_slain", {"boss": m.display_name, "heroes": heroes_text, "killer": killer_text})
+	if act_data().has("dragon"):
+		_wake_dragon()
+		return
+	_win_act("Victory on day %d! %s has fallen." % [day_number(), m.display_name])
+
+func _win_act(reason: String) -> void:
 	victory = true
-	game_over_reason = "Victory on day %d! %s has fallen." % [day_number(), m.display_name]
+	game_over_reason = reason
 	game_over = true
+	if is_final_act() and ending == "":
+		ending = "slay"
+
+## Morvaunt wakes at the gate once the Steward falls. She becomes the act's boss: she holds the
+## gate like the warlords did, and the company can slay, pay or hire her.
+func _wake_dragon() -> void:
+	var den := Lair.new()   # she has no lair of her own; this only places and levels her
+	den.pos = gate_pos if gate_pos.x >= 0.0 else castle().pos + Vector2(40, 0)
+	den.level = 1
+	var d := spawn_monster(den, String(act_data()["dragon"]))
+	d.lair_id = 0
+	d.pos = Vector2(nearest_passable(Vector2i(den.pos))) + Vector2(0.5, 0.5)
+	d.home = d.pos
+	d.wander_to = d.pos
+	d.radius = 0.7
+	boss_id = d.id
+	dragon_awake = true
+	stats["dragon_day"] = day_number()
+	chronicle("dragon_wakes", {"boss": d.display_name})
+	fx("alert", d, {"text": "%s wakes, and asks who is paying." % d.display_name})
+
+## Whether the company can end the campaign this way now: "" if so, or why not.
+func can_settle(kind: String) -> String:
+	if not dragon_awake or game_over or boss() == null:
+		return "Morvaunt isn't awake."
+	match kind:
+		"pay":
+			if gold < Defs.DEBT_PAY:
+				return "Paying the debt takes %d gold." % Defs.DEBT_PAY
+		"hire":
+			if story_hero("elowen") == null:
+				return "Only Princess Elowen can tear up the old contract, and she isn't with the company."
+			if gold < Defs.DEBT_HIRE:
+				return "Hiring the Hoard-Mother takes %d gold." % Defs.DEBT_HIRE
+		_:
+			return "Unknown terms."
+	return ""
+
+## Pays or hires the dragon, ending the campaign. Returns true if it worked.
+func settle(kind: String) -> bool:
+	if can_settle(kind) != "":
+		return false
+	gold -= Defs.DEBT_PAY if kind == "pay" else Defs.DEBT_HIRE
+	var d := boss()
+	for f in active_flags():
+		if f.target_id == d.id:
+			gold += f.reward   # no need for a bounty on someone you've hired
+			_close_flag(f)
+	chronicle("debt_" + kind, {"boss": d.display_name})
+	if kind == "hire":
+		d.alive = false   # she leaves the gate to take up her post at the fort
+	end_campaign(kind)
+	return true
+
+func end_campaign(kind: String) -> void:
+	ending = kind
+	victory = true
+	game_over = true
+	game_over_reason = "%s, day %d." % [Defs.ENDINGS[kind]["title"], day_number()]
+
+## A story hero (Defs.ACTS "joins") who is with the company and alive, or null.
+func story_hero(key: String) -> Hero:
+	for h in heroes():
+		if String(h.get_meta("story", "")) == key:
+			return h
+	return null
+
+## Signs on a story hero for free, at the fort.
+func add_story_hero(j: Dictionary) -> Hero:
+	var cls: String = j["class"]
+	var h := Hero.new()
+	h.id = _new_id()
+	h.kind = "hero"
+	h.type_id = cls
+	h.display_name = String(j["name"])
+	h.recruited_day = day()
+	h.radius = 0.35
+	h.traits = _roll_traits(cls)
+	if not h.traits.has("loyal"):
+		h.traits.append("loyal")
+	h.roll_growth(rng)
+	h.level = int(j.get("level", 1))
+	h.promoted = bool(j.get("promoted", false))
+	h.max_hp = 1.0
+	h.hp = 1.0
+	var allowed: Array = Defs.HERO_CLASSES[cls].get("weapons", [])
+	h.weapon_item = "steel_" + str(allowed[0]) if not allowed.is_empty() else ""
+	if h.weapon_item != "" and not Defs.WEAPONS.has(h.weapon_item):
+		h.weapon_item = "iron_" + str(allowed[0])
+	h.weapon_uses = Hero.max_uses(h.weapon_item)
+	h.give_iron_kit()
+	h.recompute_stats()
+	h.hp = h.max_hp
+	h.pos = castle().pos + Vector2(rng.randf_range(-1.5, 1.5), 2.4)
+	h.last_pos = h.pos
+	h.loyalty = 90.0
+	h.morale = 80.0
+	h.think_timer = rng.randf() * 0.5
+	h.set_meta("story", String(j["key"]))
+	units[h.id] = h
+	chronicle("joins_" + String(j["key"]), {"hero": h.display_name})
+	note(h, "Joined the company in %s." % act_data()["place"])
+	return h
+
+## The next act of the campaign: a new map, with the Captain, the best heroes, the war chest,
+## the company's research and its memories carried over from the act just won.
+static func next_act(prev: World) -> World:
+	var w := World.new()
+	w.story = prev.story.duplicate(true)
+	if prev.act == 3:
+		w.story["ysolde"] = int(prev.stats.get("villages_lost", 0)) == 0
+	var totals := prev.campaign.duplicate()
+	totals["days"] = int(totals.get("days", 0)) + prev.day_number()
+	for k in ["monster_kills", "lairs_cleared", "hero_deaths", "bounties_paid", "recruits"]:
+		totals[k] = int(totals.get(k, 0)) + int(prev.stats.get(k, 0))
+	w.campaign = totals
+	w.setup(prev.seed_value + 7919 * (prev.act + 1), prev.act + 1)
+	w.gold = maxi(prev.gold, Defs.ACT_START_GOLD)
+	w.tax_rate = prev.tax_rate
+	w.research_done.assign(prev.research_done)
+	w.fallen = prev.fallen.duplicate(true)
+	var pm := prev.get_unit(prev.monarch_id)
+	var mon := w.monarch()
+	if pm is Monarch and mon != null:
+		mon.level = (pm as Monarch).level
+		mon.xp = (pm as Monarch).xp
+		mon.kills = (pm as Monarch).kills
+		mon.recompute_stats()
+		mon.hp = mon.max_hp
+	w._carry_heroes(prev)
+	return w
+
+## Which heroes march on: every story hero, and the Defs.VETERANS best of the rest.
+static func veterans_of(prev: World) -> Array:
+	var story_ones: Array = prev.heroes().filter(func(h): return h.has_meta("story"))
+	var rest: Array = prev.heroes().filter(func(h): return not h.has_meta("story"))
+	rest.sort_custom(func(a, b): return (a.level + (10 if a.promoted else 0)) > (b.level + (10 if b.promoted else 0)))
+	return story_ones + rest.slice(0, Defs.VETERANS)
+
+func _carry_heroes(prev: World) -> void:
+	var picked := World.veterans_of(prev)
+	var new_ids := {}
+	var made: Array[Hero] = []
+	for old: Hero in picked:
+		var h := SaveGame._make_unit(SaveGame._unit_data(old)) as Hero
+		h.id = _new_id()
+		new_ids[old.id] = h.id
+		made.append(h)
+	var c := castle().pos
+	for i in made.size():
+		var h := made[i]
+		var rel := {}
+		for oid in h.relations:
+			if new_ids.has(oid):
+				rel[new_ids[oid]] = h.relations[oid]
+		h.relations = rel
+		h.guild_id = 0
+		h.flag_id = 0
+		h.goal = "idle"
+		h.goal_target = 0
+		h.goal_score = 0.0
+		h.inside_id = 0
+		h.busy_timer = 0.0
+		h.think_timer = rng.randf() * 0.5
+		h.path.clear()
+		h.path_goal = Vector2i(-999, -999)
+		h.fears = {}
+		h.damage_by = {}
+		h.last_attacker_id = 0
+		h.last_hit_time = -100.0
+		h.fatigue = 0.0
+		h.trouble_day = -1
+		h.trained_day = -1
+		h.recruited_day = 0.0
+		h.cd_timer = 0.0
+		h.remove_meta("stuck_for")
+		h.recompute_stats()
+		h.hp = h.max_hp
+		h.pos = Vector2(nearest_passable(Vector2i(c + Vector2.from_angle(TAU * i / maxf(1.0, made.size())) * 2.6))) + Vector2(0.5, 0.5)
+		h.last_pos = h.pos
+		h.thought = "Marched on to %s." % act_data()["place"]
+		units[h.id] = h
+		note(h, "Marched on to %s." % act_data()["place"])
+	if prev.act == 2:
+		# Old Hask's death weighs on the heroes who knew him.
+		for h in made:
+			h.morale = maxf(0.0, h.morale - 20.0)
+	if not made.is_empty():
+		chronicle("veterans", {"heroes": _join(made.map(func(h): return h.display_name))})
 
 func _on_lair_destroyed(l: Lair) -> void:
 	stats["lairs_cleared"] += 1
 	if l.id == hold_id:
 		chronicle("hold_razed", {"lair": l.display_name, "boss": boss().display_name if boss() != null else "the warlord"})
+	if vault_ids.has(l.id):
+		vault_ids.erase(l.id)
+		marks_recovered += 1
+		chronicle("mark_recovered", {"lair": l.display_name, "found": marks_recovered, "total": marks_total})
+		for hid in l.damage_by:
+			var h: Hero = units.get(hid)
+			if h != null and h.alive:
+				note(h, "Recovered a Sovereign Mark from a %s." % l.display_name)
+		if vault_ids.is_empty():
+			_win_act("Victory on day %d! All %d Sovereign Marks are recovered." % [day_number(), marks_total])
 	var heroes_in := _share_spoils(l, 120 * l.level, 60 * l.level)
 	var names: Array[String] = []
 	for h in heroes_in:
@@ -1099,7 +1436,8 @@ func _on_lair_destroyed(l: Lair) -> void:
 				"old_crypt": _give_title(h, "the Gravekeeper")
 				"outlaw_hideout": _give_title(h, "the Sheriff")
 		names.append(h.display_name)
-	chronicle("lair_cleared", {"lair": l.display_name, "heroes": _join(names) if names.size() > 0 else "the fort's guard"})
+	if not l.has_meta("poached"):
+		chronicle("lair_cleared", {"lair": l.display_name, "heroes": _join(names) if names.size() > 0 else "the fort's guard"})
 	if not heroes_in.is_empty():
 		var best: Hero = heroes_in[0]
 		for h in heroes_in:
@@ -1163,6 +1501,7 @@ func _on_building_destroyed(b: Building, killer: Unit) -> void:
 		game_over = true
 		return
 	if b.type_id == "village":
+		stats["villages_lost"] = int(stats.get("villages_lost", 0)) + 1
 		# A ruined village doesn't stay empty for long.
 		chronicle("village_ruined", {"village": b.display_name})
 		var l := add_lair("outlaw_hideout", b.tile)

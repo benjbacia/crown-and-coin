@@ -155,7 +155,7 @@ const ENTRIES := {
 	],
 	"hold_sighted": [
 		"Smoke rises over {lair}, at the far edge of the map. {boss} has made it their home, and is already eyeing the neighbours. Bring {boss} down and the land is safe.",
-		"Travellers whisper about {lair} and the warlord inside it, {boss}. Every road out there ends at its gate. End {boss}, and the troubles end with them.",
+		"Travellers whisper about {lair} and who waits inside it: {boss}. Every road out there ends at its gate. End {boss}, and the troubles end with them.",
 	],
 	"hold_grew": [
 		"{lair} has thrown up a new wall. {boss} is said to be very pleased with it, and stronger for the extra drilling.",
@@ -176,6 +176,48 @@ const ENTRIES := {
 	],
 	"castle_lost": [
 		"The fort has fallen. The contract is void, history will be unkind, and so will the monsters.",
+	],
+	# The campaign's later acts.
+	"act_begins": [
+		"Act {act}: {title}. The Tin Crown Company makes camp in {place}. The quartermaster counts the tents twice and gets a different answer each time.",
+		"Act {act}: {title}. The company arrives in {place}, sets up its fort, and hangs the battered tin crown over the gate for luck.",
+	],
+	"veterans": [
+		"{heroes} marched with the Captain from the last campaign. They have opinions about how things were done there.",
+		"The veterans of the last campaign, {heroes}, have arrived. They are already telling the new recruits how much worse it used to be.",
+	],
+	"lances_poach": [
+		"The Gilded Lances got to {target} first and kept the {reward} gold. Ysolde Marr sends her compliments, and no refund.",
+		"While the company's bounty on {target} sat untaken, the Gilded Lances cleared it and pocketed {reward} gold. Ysolde has left a polite note. It's worse than a rude one.",
+	],
+	"joins_elowen": [
+		"Princess Elowen, the late king's youngest, has joined the company as a cleric. She asked to be paid the same as everyone else, then asked what everyone else is paid, then went quiet.",
+	],
+	"joins_ysolde": [
+		"Ysolde Marr rides up to the fort gate alone and asks to sign on. \"You kept every village standing,\" she tells the Captain. \"The Steward never kept anything.\" The Gilded Lances follow her in.",
+	],
+	"vaults_sighted": [
+		"Scouts find {count} Cinder Vaults smoking on the far fields. Somewhere inside each, a Sovereign Mark is slowly sinking into the ground.",
+	],
+	"mark_recovered": [
+		"{lair} has been broken open, and a Sovereign Mark recovered: {found} of {total}. The war chest feels a little less warm.",
+		"A Sovereign Mark comes out of the {lair}, still hot. That's {found} of {total}. The quartermaster has started wearing oven gloves.",
+	],
+	"interest": [
+		"{gold} gold in the war chest has turned to cinders. The Hoard-Mother is collecting, and she does not round down.",
+		"The war chest is {gold} gold lighter this morning, and warmer. Morvaunt's interest is due again.",
+	],
+	"dragon_wakes": [
+		"The Steward is dead, and the ground behind the Hoard Gate splits open. {boss} lifts her head, looks at the company and asks, very politely, who is paying.",
+	],
+	"dragon_slain": [
+		"{killer} struck the final blow against {boss}, with {heroes} at their side. The hoard goes dark with her, and the Chronicler runs out of ink.",
+	],
+	"debt_pay": [
+		"The Captain has paid the first crown's debt in full. {boss} counts it twice, signs a new contract and goes back to sleep.",
+	],
+	"debt_hire": [
+		"{boss} has signed on with the Tin Crown Company. Her first request is a larger door at the fort.",
 	],
 }
 

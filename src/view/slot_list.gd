@@ -70,6 +70,8 @@ static func describe(h: Dictionary) -> String:
 	if h.is_empty():
 		return "Empty"
 	var parts: Array[String] = []
+	if h.has("act"):
+		parts.append("Act %s" % StoryPanel.roman(int(h["act"])))
 	var day := "Day %d" % int(h.get("day", 1))
 	var season: String = h.get("season", "")
 	parts.append(day + (", " + season if season != "" else ""))
@@ -77,7 +79,9 @@ static func describe(h: Dictionary) -> String:
 	var heroes := int(h.get("heroes", -1))
 	if heroes >= 0:
 		parts.append("%d hero%s" % [heroes, "" if heroes == 1 else "es"])
-	if bool(h.get("victory", false)):
+	if bool(h.get("victory", false)) and h.has("campaign_over") and not bool(h["campaign_over"]):
+		parts.append("act won, ready to march on")
+	elif bool(h.get("victory", false)):
 		parts.append("won")
 	elif bool(h.get("game_over", false)):
 		parts.append("the Fort fell")

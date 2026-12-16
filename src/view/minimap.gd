@@ -45,7 +45,7 @@ func _repaint() -> void:
 			for dy in range(u.tile.y, u.tile.y + u.size):
 				for dx in range(u.tile.x, u.tile.x + u.size):
 					_px(dx, dy, Color("5aa0ff") if u.built else Color("2c4f80"))
-		elif u is Lair and u.id == w.hold_id:
+		elif u is Lair and (u.id == w.hold_id or w.vault_ids.has(u.id)):
 			for dy in range(-2, 2):
 				for dx in range(-2, 2):
 					_px(p.x + dx, p.y + dy, Color("1a0d0d") if dx in [-2, 1] or dy in [-2, 1] else Color("ff2a1a"))

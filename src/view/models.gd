@@ -338,9 +338,7 @@ static func _horse(root: Node3D, coat: Color, cloth: Color, wings := false) -> v
 			for i in 3:
 				part(wing, box(0.03, 0.06, 0.34 - i * 0.07), Color("f6f8ff").darkened(i * 0.05), Vector3(side * (0.1 + i * 0.12), 0.0, -0.04 * i), Vector3(0, 0, side * -8.0 * i))
 
-static func _wyvern(root: Node3D) -> void:
-	var scale_c := Color("4f7a3a")
-	var belly := Color("c9b27a")
+static func _wyvern(root: Node3D, scale_c := Color("4f7a3a"), belly := Color("c9b27a"), membrane := Color("7a3a2a")) -> void:
 	part(root, sphere(0.2, 10), scale_c, Vector3(0, 0.45, 0), Vector3.ZERO, Vector3(1.0, 0.9, 1.6))
 	part(root, sphere(0.15, 8), belly, Vector3(0, 0.38, 0.05), Vector3.ZERO, Vector3(1.0, 0.7, 1.5))
 	part(root, cyl(0.06, 0.1, 0.35, 8), scale_c, Vector3(0, 0.68, 0.32), Vector3(45, 0, 0))   # neck
@@ -354,7 +352,7 @@ static func _wyvern(root: Node3D) -> void:
 		wing.rotation_degrees = Vector3(0, 0, side * -25.0)
 		root.add_child(wing)
 		part(wing, box(0.5, 0.02, 0.04), scale_c.darkened(0.3), Vector3(side * 0.25, 0, 0.12))
-		part(wing, prism(0.48, 0.02, 0.36), Color("7a3a2a"), Vector3(side * 0.24, 0, -0.06), Vector3(90, 0, 0))
+		part(wing, prism(0.48, 0.02, 0.36), membrane, Vector3(side * 0.24, 0, -0.06), Vector3(90, 0, 0))
 	for i in 4:
 		part(root, cyl(0.07 - i * 0.015, 0.08 - i * 0.015, 0.16, 6), scale_c, Vector3(0, 0.42 - i * 0.04, -0.3 - i * 0.14), Vector3(-70 + i * 8, 0, 0))
 
@@ -598,7 +596,78 @@ static func monster(type_id: String) -> Node3D:
 			part(holder, box(0.02, 0.2, 0.16), ENEMY, Vector3(0, 1.18, 0.08))   # pennant
 			_shield(root, Vector3(-0.3, 0.55, 0.05), ENEMY_DARK, 0.17)
 			_base_ring(root, GOLD, 0.42)
-	if type_id != "warlord":
+		"marsh_raider":
+			var hand := _figure(root, Color("3e4a2e"), ENEMY, Color("d9a066"))
+			part(root, cyl(0.05, 0.12, 0.17, 8), Color("2e3a22"), Vector3(0, 0.68, -0.01))   # reed-green hood
+			part(root, box(0.3, 0.05, 0.03), ENEMY, Vector3(0, 0.42, 0.11), Vector3(0, 0, -30))   # sash
+			_axe(root, hand, 0.85)
+		"raider_captain":
+			# Sable Merrow: tall, lean, in a long black coat with a red sash and a wide hat.
+			var coat := Color("1e2420")
+			var s := 1.4
+			var hand := _figure(root, coat, ENEMY, Color("d9a066"), 0.0, s, 1.0)
+			part(root, box(0.36, 0.5, 0.03), coat.lightened(0.05), Vector3(0, 0.5, -0.17), Vector3(8, 0, 0))   # coat tails
+			part(root, box(0.42, 0.06, 0.04), ENEMY, Vector3(0, 0.6, 0.15), Vector3(0, 0, 25))   # sash
+			part(root, cyl(0.2, 0.2, 0.025, 12), coat, Vector3(0, 0.92, 0))   # wide hat
+			part(root, cyl(0.09, 0.1, 0.12, 10), coat, Vector3(0, 0.98, 0))
+			part(root, box(0.2, 0.025, 0.02), metal(GOLD), Vector3(0, 0.94, 0.09))
+			part(root, box(0.15, 0.04, 0.02), Color("101010"), Vector3(0, 0.84, 0.11))   # mask
+			var holder := Node3D.new()
+			holder.position = hand
+			holder.rotation_degrees = Vector3(55, 0, -10)
+			root.add_child(holder)
+			part(holder, box(0.035, 0.6, 0.07), metal(STEEL), Vector3(0, 0.32, 0), Vector3(0, 0, 6))
+			part(holder, box(0.16, 0.03, 0.05), metal(GOLD), Vector3(0, 0.02, 0))
+			_base_ring(root, GOLD, 0.4)
+		"kharrow_pike":
+			var hand := _figure(root, Color("5a5f6a"), ENEMY, Color("e8c39e"), 0.0, 1.0, 1.05)
+			part(root, cyl(0.08, 0.1, 0.1, 8), metal(Color("8a8f99")), Vector3(0, 0.68, 0))   # kettle helm
+			part(root, cyl(0.13, 0.13, 0.015, 10), metal(Color("8a8f99")), Vector3(0, 0.64, 0))
+			part(root, box(0.26, 0.12, 0.2), Color("d8d0c0"), Vector3(0, 0.5, -0.02))   # fur mantle
+			_shield(root, Vector3(-0.16, 0.38, 0.03), ENEMY_DARK, 0.1)
+			_lance(root, hand)
+		"warmarshal":
+			# Hrodna Kell: a broad mountain warrior in grey plate and white fur, with a great axe.
+			var plate := Color("50555f")
+			var s := 1.5
+			var hand := _figure(root, plate, ENEMY, Color("e8c39e"), 0.0, s, 1.3)
+			part(root, box(0.5, 0.18, 0.34), Color("e6e0d4"), Vector3(0, 0.76, -0.02))   # fur mantle
+			part(root, box(0.46, 0.5, 0.03), ENEMY_DARK, Vector3(0, 0.55, -0.2), Vector3(10, 0, 0))   # cloak
+			part(root, cyl(0.12, 0.14, 0.14, 10), metal(plate.lightened(0.2)), Vector3(0, 0.95, 0))   # helm
+			part(root, prism(0.05, 0.2, 0.05), Color("e8e2d0"), Vector3(-0.16, 1.05, 0), Vector3(0, 0, 60))   # horns, swept out
+			part(root, prism(0.05, 0.2, 0.05), Color("e8e2d0"), Vector3(0.16, 1.05, 0), Vector3(0, 0, -60))
+			_axe(root, hand, 1.9)
+			_base_ring(root, GOLD, 0.42)
+		"cinder_sworn":
+			var hand := _robed(root, Color("2a1e1a"), Color("ff6a1a"), Color("4a3a34"))
+			part(root, cyl(0.05, 0.11, 0.18, 8), Color("1a1210"), Vector3(0, 0.62, -0.01))   # hood
+			part(root, box(0.025, 0.02, 0.02), glow(Color("ff7a1a"), 3.0), Vector3(-0.03, 0.57, 0.075))
+			part(root, box(0.025, 0.02, 0.02), glow(Color("ff7a1a"), 3.0), Vector3(0.03, 0.57, 0.075))
+			_tome(root, hand, Color("ff5a1a"))
+		"steward":
+			# Lord-Steward Corvane Dell: tall robes of state, a gold chain, and a stolen crown set with embers.
+			var s := 1.4
+			var hand := _robed(root, Color("3a1f4a"), GOLD, Color("e8c8a8"), s)
+			part(root, box(0.3, 0.04, 0.2), metal(GOLD), Vector3(0, 0.62, 0.02), Vector3(10, 0, 0))   # chain of office
+			part(root, cyl(0.1, 0.105, 0.06, 10), metal(GOLD), Vector3(0, 0.88, 0))   # the crown
+			for i in 3:
+				var a := TAU * i / 3.0
+				part(root, sphere(0.025, 6), glow(Color("ff6a1a"), 3.0), Vector3(cos(a) * 0.1, 0.9, sin(a) * 0.1))
+			part(root, box(0.5, 0.6, 0.03), Color("26142f"), Vector3(0, 0.48, -0.2), Vector3(8, 0, 0))   # mantle
+			_staff(root, hand, Color("ff6a1a"))
+			_base_ring(root, GOLD, 0.42)
+		"dragon":
+			# Morvaunt, the Hoard-Mother: an old red-gold dragon, gold coins still stuck in her scales.
+			var holder := Node3D.new()
+			holder.scale = Vector3.ONE * 2.6
+			root.add_child(holder)
+			_wyvern(holder, Color("8a2e1a"), Color("e8b83a"), Color("5a1a10"))
+			for p: Vector3 in [Vector3(0.12, 0.5, 0.1), Vector3(-0.1, 0.55, -0.1), Vector3(0.05, 0.6, -0.2)]:
+				part(holder, cyl(0.03, 0.03, 0.008, 8), metal(GOLD), p, Vector3(60, p.x * 300.0, 0))
+			part(holder, box(0.02, 0.02, 0.02), glow(Color("ffcc33"), 3.0), Vector3(-0.04, 0.86, 0.6))
+			part(holder, box(0.02, 0.02, 0.02), glow(Color("ffcc33"), 3.0), Vector3(0.04, 0.86, 0.6))
+			_base_ring(root, GOLD, 0.9)
+	if not bool(Defs.MONSTERS.get(type_id, {}).get("boss", false)):
 		_base_ring(root, ENEMY, 0.22)
 	return root
 
@@ -1034,6 +1103,67 @@ static func lair(type_id: String) -> Node3D:
 				part(root, box(0.06, 0.12, 0.02), glow(Color("ff5a2a"), 1.4), Vector3(cos(a) * 0.3, 1.7, -0.1 + sin(a) * 0.3), Vector3(0, -rad_to_deg(a) + 90.0, 0))
 			for p: Vector3 in [Vector3(-0.5, 0, 1.15), Vector3(0.5, 0, 1.15)]:
 				_banner(root, p, ENEMY, 1.2)
+			root.scale = Vector3(1.35, 1.35, 1.35)
+		"reedmarsh_camp":
+			# Stilt huts over the marsh, reeds all round, and the raiders' red banners.
+			var water := Color("2e4a52")
+			part(root, cyl(1.15, 1.15, 0.03, 18), water, Vector3(0, 0.015, 0))
+			for hp: Vector3 in [Vector3(-0.45, 0, -0.25), Vector3(0.5, 0, -0.1), Vector3(0.0, 0, 0.5)]:
+				for leg: Vector3 in [Vector3(-0.2, 0, -0.2), Vector3(0.2, 0, -0.2), Vector3(-0.2, 0, 0.2), Vector3(0.2, 0, 0.2)]:
+					part(root, cyl(0.025, 0.03, 0.4, 5), WOOD, hp + leg + Vector3(0, 0.2, 0))
+				part(root, box(0.5, 0.05, 0.5), tex("planks", Color.WHITE, 3.0), hp + Vector3(0, 0.42, 0))
+				part(root, box(0.42, 0.3, 0.42), tex("planks", Color(0.8, 0.75, 0.65), 3.0), hp + Vector3(0, 0.6, 0))
+				part(root, prism(0.52, 0.28, 0.5), tex("thatch", Color(0.55, 0.6, 0.45), 2.0), hp + Vector3(0, 0.89, 0))
+			for i in 16:
+				var a := TAU * i / 16.0
+				part(root, cyl(0.0, 0.03, 0.4 + 0.15 * (i % 3), 4), Color("7a8a4a"), Vector3(cos(a) * 1.05, 0.2, sin(a) * 1.05))
+			_banner(root, Vector3(0.85, 0, 0.6), ENEMY, 1.3)
+			_banner(root, Vector3(-0.85, 0, 0.55), ENEMY_DARK, 1.1)
+			root.scale = Vector3(1.3, 1.3, 1.3)
+		"kharrow_camp":
+			# A walled war camp: grey tents, a palisade and the Thane's great banner.
+			for i in 18:
+				var a := TAU * i / 18.0
+				if i == 4 or i == 5:
+					continue
+				part(root, cyl(0.0, 0.05, 0.6, 5), WOOD, Vector3(cos(a) * 1.05, 0.3, sin(a) * 1.05))
+			for tp: Vector3 in [Vector3(-0.45, 0, -0.35), Vector3(0.45, 0, -0.35), Vector3(-0.45, 0, 0.3), Vector3(0.45, 0, 0.3)]:
+				part(root, prism(0.5, 0.42, 0.55), Color("8a8f99"), tp + Vector3(0, 0.21, 0))
+				part(root, box(0.12, 0.2, 0.02), Color("1a1a20"), tp + Vector3(0, 0.1, 0.28))
+			part(root, prism(0.7, 0.6, 0.7), ENEMY_DARK, Vector3(0, 0.3, -0.02))   # the command tent
+			part(root, cyl(0.03, 0.03, 1.8, 6), WOOD, Vector3(0, 0.9, -0.02))
+			part(root, box(0.02, 0.5, 0.7), ENEMY, Vector3(0, 1.5, 0.33))   # great banner
+			part(root, box(0.025, 0.1, 0.7), metal(Color("d8d0c0")), Vector3(0, 1.3, 0.33))
+			root.scale = Vector3(1.3, 1.3, 1.3)
+		"cinder_vault":
+			# A squat black vault, its seams glowing like a banked fire.
+			var ds := tex("dark_stone", Color(0.7, 0.62, 0.6), 2.0)
+			part(root, box(1.5, 0.12, 1.4), ds, Vector3(0, 0.06, 0))
+			part(root, box(1.2, 0.7, 1.1), ds, Vector3(0, 0.47, 0))
+			part(root, cyl(0.45, 0.62, 0.35, 6), ds, Vector3(0, 0.99, 0))
+			for x: float in [-0.3, 0.0, 0.3]:
+				part(root, box(0.03, 0.5, 0.02), glow(Color("ff5a1a"), 2.0), Vector3(x, 0.47, 0.56))
+			part(root, box(1.0, 0.03, 0.02), glow(Color("ff5a1a"), 2.0), Vector3(0, 0.8, 0.56))
+			part(root, box(0.3, 0.42, 0.04), Color("08060a"), Vector3(0, 0.33, 0.56))
+			part(root, sphere(0.16, 8), glow(Color("ffb02a"), 2.6), Vector3(0, 1.22, 0))   # the Mark, smouldering
+			for p: Vector3 in [Vector3(-0.8, 0, 0.6), Vector3(0.75, 0, -0.65), Vector3(0.85, 0, 0.5)]:
+				part(root, box(0.12, 0.05, 0.12), glow(Color("ff7a1a"), 1.2), p + Vector3(0, 0.025, 0))   # embers
+		"hoard_gate":
+			# A gate cut into the rock beneath the Marches, gold light spilling from behind it.
+			var rock := tex("dark_stone", Color(0.75, 0.7, 0.68), 1.5)
+			part(root, sphere(1.0, 10), rock, Vector3(0, 0.0, -0.35), Vector3.ZERO, Vector3(1.3, 1.25, 0.8))
+			for x: float in [-0.55, 0.55]:
+				part(root, box(0.3, 1.3, 0.3), tex("dark_stone", Color.WHITE, 2.0), Vector3(x, 0.65, 0.4))
+				part(root, sphere(0.08, 8), glow(Color("ff7a1a"), 2.5), Vector3(x, 1.38, 0.4))
+			part(root, box(1.4, 0.26, 0.34), tex("dark_stone", Color.WHITE, 2.0), Vector3(0, 1.38, 0.4))
+			part(root, box(0.8, 1.15, 0.06), Color("1a1006"), Vector3(0, 0.58, 0.34))
+			part(root, box(0.7, 0.5, 0.02), glow(Color("ffc23a"), 1.8), Vector3(0, 0.3, 0.38))   # the hoard's glow
+			for x: float in [-0.25, -0.08, 0.08, 0.25]:
+				part(root, box(0.03, 1.1, 0.03), metal(Color("3a3a44")), Vector3(x, 0.56, 0.42))
+			for p: Vector3 in [Vector3(-0.2, 0.03, 0.75), Vector3(0.15, 0.03, 0.85), Vector3(0.35, 0.03, 0.7)]:
+				part(root, cyl(0.05, 0.05, 0.015, 8), metal(GOLD), p)   # spilled coins
+			_banner(root, Vector3(-0.95, 0, 0.75), Color("3a1f4a"), 1.3)
+			_banner(root, Vector3(0.95, 0, 0.75), Color("3a1f4a"), 1.3)
 			root.scale = Vector3(1.35, 1.35, 1.35)
 		"outlaw_hideout":
 			_house(root, Vector3(0, 0, -0.1), 1.1, 0.55, 0.85, "planks", tex("thatch", Color(0.6, 0.55, 0.5), 2.0))

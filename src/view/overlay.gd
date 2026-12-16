@@ -117,9 +117,14 @@ func _hover_tip(w: World, font: Font) -> void:
 		if u is Hero:
 			lines = [u.full_name(), "Lv %d %s, %s" % [u.level, u.class_title(), Hud.GOAL_WORDS.get(u.goal, u.goal)], "HP %d/%d   Gold %d" % [u.hp, u.max_hp, u.gold]]
 		elif u is Monster and w.is_boss(u):
-			lines = ["%s, the Warlord (Lv %d)" % [u.display_name, u.level], "HP %d/%d" % [u.hp, u.max_hp], "Slay them to win. Double-click: Attack bounty"]
+			if w.dragon_awake:
+				lines = ["%s (Lv %d)" % [u.display_name, u.level], "HP %d/%d" % [u.hp, u.max_hp], "Slay her, or select her to pay or hire. Double-click: Attack bounty"]
+			else:
+				lines = ["%s, %s (Lv %d)" % [u.display_name, w.act_data().get("boss_role", "the Warlord"), u.level], "HP %d/%d" % [u.hp, u.max_hp], "Slay them to win the act. Double-click: Attack bounty"]
 		elif u is Monster:
 			lines = ["%s (Lv %d, %s)" % [u.display_name, u.level, u.weapon], "HP %d/%d" % [u.hp, u.max_hp], "Double-click: Attack bounty"]
+		elif u is Lair and w.vault_ids.has(u.id):
+			lines = ["%s (Lv %d)" % [u.display_name, u.level], "A Sovereign Mark lies inside (%d of %d found)" % [w.marks_recovered, w.marks_total], "Raze it to recover the Mark. Double-click: Attack bounty"]
 		elif u is Lair:
 			lines = ["%s (Lv %d)" % [u.display_name, u.level], "%d monsters inside" % u.spawned.size(), "Double-click: Attack bounty"]
 		elif u is Building:

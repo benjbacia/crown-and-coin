@@ -285,6 +285,21 @@ const MONSTERS := {
 		"acc": 80, "dodge": 10, "crit": 5, "xp": 18, "gold": 22},
 	"warlord": {"name": "Varga Blackspire", "weapon": "lance", "hp": 520, "atk": 17, "def": 7, "speed": 2.1, "range": 1.6, "cooldown": 1.2,
 		"acc": 92, "dodge": 12, "crit": 6, "xp": 500, "gold": 800, "boss": true},
+	# The later acts of the campaign (see ACTS).
+	"marsh_raider": {"name": "Reedmarsh Raider", "weapon": "axe", "hp": 36, "atk": 8, "def": 2, "speed": 2.3, "range": 1.2, "cooldown": 1.0,
+		"acc": 80, "dodge": 12, "crit": 5, "xp": 20, "gold": 24},
+	"raider_captain": {"name": "Sable Merrow", "weapon": "sword", "hp": 620, "atk": 18, "def": 7, "speed": 2.3, "range": 1.4, "cooldown": 1.0,
+		"acc": 92, "dodge": 12, "crit": 5, "xp": 650, "gold": 900, "boss": true},
+	"kharrow_pike": {"name": "Kharrow Pikeman", "weapon": "lance", "hp": 46, "atk": 10, "def": 4, "speed": 2.0, "range": 1.5, "cooldown": 1.1,
+		"acc": 82, "dodge": 6, "crit": 3, "xp": 24, "gold": 26},
+	"warmarshal": {"name": "Warmarshal Hrodna Kell", "weapon": "axe", "hp": 820, "atk": 22, "def": 9, "speed": 2.0, "range": 1.6, "cooldown": 1.2,
+		"acc": 92, "dodge": 8, "crit": 6, "xp": 800, "gold": 1000, "boss": true},
+	"cinder_sworn": {"name": "Cinder-sworn", "weapon": "dark", "hp": 50, "atk": 11, "def": 4, "speed": 2.0, "range": 2.6, "cooldown": 1.3,
+		"acc": 85, "dodge": 8, "crit": 4, "xp": 28, "gold": 30},
+	"steward": {"name": "Lord-Steward Corvane Dell", "weapon": "dark", "hp": 1100, "atk": 28, "def": 8, "speed": 2.0, "range": 3.0, "cooldown": 1.4,
+		"acc": 95, "dodge": 10, "crit": 6, "xp": 900, "gold": 1200, "boss": true},
+	"dragon": {"name": "Morvaunt, the Hoard-Mother", "weapon": "fang", "hp": 3500, "atk": 38, "def": 14, "speed": 1.8, "range": 2.2, "cooldown": 1.6,
+		"acc": 92, "dodge": 4, "crit": 4, "xp": 2000, "gold": 0, "boss": true},
 }
 
 const LAIRS := {
@@ -293,17 +308,21 @@ const LAIRS := {
 	"old_crypt": {"name": "Old Crypt", "monster": "skeleton", "hp": 260, "def": 3, "spawn_every": 16.0},
 	"outlaw_hideout": {"name": "Outlaw Hideout", "monster": "cutthroat", "hp": 200, "def": 2, "spawn_every": 13.0},
 	"poachers_lodge": {"name": "Poachers' Lodge", "monster": "poacher", "hp": 190, "def": 2, "spawn_every": 14.0},
-	# The first level's goal. Never picked at random: World places exactly one, far from the castle.
+	# Each act's goal. Never picked at random: World places them, far from the castle.
 	"blackspire_hold": {"name": "Blackspire Hold", "monster": "raider", "hp": 700, "def": 6, "spawn_every": 12.0, "boss": true, "growth_days": 6.0},
+	"reedmarsh_camp": {"name": "Reedmarsh Camp", "monster": "marsh_raider", "hp": 760, "def": 6, "spawn_every": 12.0, "boss": true, "growth_days": 6.0},
+	"kharrow_camp": {"name": "Kharrow War Camp", "monster": "kharrow_pike", "hp": 860, "def": 7, "spawn_every": 11.0, "boss": true, "growth_days": 6.0},
+	"cinder_vault": {"name": "Cinder Vault", "monster": "cinder_sworn", "hp": 620, "def": 6, "spawn_every": 13.0, "mark": true, "growth_days": 7.0},
+	"hoard_gate": {"name": "Hoard Gate", "monster": "cinder_sworn", "hp": 950, "def": 8, "spawn_every": 11.0, "boss": true, "growth_days": 6.0},
 }
 
 ## Lairs close to the castle at the start come from this gentler list: no outlaws on the doorstep
 ## while the first recruits are still learning which end of the axe to hold.
 const STARTER_LAIRS := ["goblin_camp", "wolf_den", "old_crypt", "poachers_lodge"]
 
-## Lair types that can appear anywhere (everything except the boss's stronghold).
+## Lair types that can appear anywhere (everything except the acts' strongholds and vaults).
 static func common_lairs() -> Array:
-	return LAIRS.keys().filter(func(k): return not LAIRS[k].get("boss", false))
+	return LAIRS.keys().filter(func(k): return not LAIRS[k].get("boss", false) and not LAIRS[k].get("mark", false))
 
 ## The first level: a warlord holds a fortress at the far side of the map. Slay the warlord to win.
 ## From WARBAND_START_DAY the hold sends a warband against the nearest settlement every few nights.
@@ -325,6 +344,66 @@ const WARBAND_BASE := 2           # raiders in the first warband
 const WARBAND_GROWTH_DAYS := 6    # one more raider for every this many days after the first
 const WARBAND_MAX := 6
 const WARBAND_LEVEL_EVERY := 3    # warband raiders gain a level every this many warbands (up to 3)
+
+## The campaign, "The Debt of the First Crown": five acts, one map each. Win an act and the
+## company marches on to the next map with its best heroes, the Captain and the war chest.
+##   goal "boss": slay the act's boss, who holds a stronghold far from the fort.
+##   goal "marks": raze every Cinder Vault to recover the Sovereign Marks hidden in them.
+##   rule "lances": the Gilded Lances poach Attack bounties nobody has taken for a few days.
+##   outlawed: the High Kingdom pays nothing, so the fort earns no income; only villages pay.
+##   interest: Morvaunt calls in her debt; part of the war chest turns to cinders every few days.
+##   joins: story heroes who sign on for free when the act begins.
+##   dragon: when the boss falls, Morvaunt wakes at the gate, and the campaign ends with her.
+const ACTS := [
+	{"title": "Blackspire Hold", "place": "the Bramble Marches", "goal": "boss", "boss": "warlord", "boss_lair": "blackspire_hold",
+		"boss_role": "Warlord of Blackspire Hold", "bane": "the Warlord's Bane", "warbands": true,
+		"intro": "The High Kingdom has hired the Tin Crown Company to hold the Bramble Marches. The pay is the march's taxes, the fort is borrowed, and a warlord called Varga Blackspire has made the far edge of the map his own. Old Hask Tinwright, who founded the company and now runs its stores, says the job is simple: grow the company, then put a price on Varga's head. He has said this about every job, including the ones that went badly.",
+		"outro": "In the ruins of Blackspire Hold the heroes find a strongbox of brand-new High Kingdom coin and a pay letter for Varga, with no name on it. Someone broke the wax seal off before he could read it. Old Hask turns the coins over in his hands for a long time, then packs them up. \"Fresh from the mint,\" he says. \"Somebody at court is paying for our trouble. Let's go and find out who.\""},
+	{"title": "The Paymaster's Ledger", "place": "Greywater", "goal": "boss", "boss": "raider_captain", "boss_lair": "reedmarsh_camp",
+		"boss_role": "Captain of the Reedmarsh raiders", "bane": "the Ledger-Breaker", "warbands": true, "rule": "lances",
+		"intro": "The coin leads to Greywater, a river town where the Gilded Lances have been hired to keep order. Their captain, Ysolde Marr, was Hask's squire long ago and the Captain's friend for years after. She greets the company warmly and then bids for every contract on the river. Meanwhile raiders from Reedmarsh Camp keep hitting the villages, always on the days the Lances are somewhere else.\n\nThe Gilded Lances poach any Attack bounty that no hero has taken within {poach_days} days. They clear the target and keep the reward.",
+		"outro": "Sable Merrow dies laughing, which nobody enjoys. That night Hask works through Greywater's tax ledgers by candlelight and finds it: payments from the Lord-Steward's own office, to Varga, to Merrow, to every raider on the river. Before dawn a masked knife finds Hask. He lives long enough to press the company's battered tin crown into the Captain's hands. \"Don't sell it,\" he says. \"Whatever they offer.\" The Chronicler records that Old Hask Tinwright died owed eleven gold by half the company, and forgave all of it."},
+	{"title": "The Crown Defaults", "place": "the Kharrow Road", "goal": "boss", "boss": "warmarshal", "boss_lair": "kharrow_camp",
+		"boss_role": "Warmarshal of Kharrow", "bane": "the Thane's Bane", "warbands": true, "outlawed": true,
+		"joins": [{"key": "elowen", "class": "cleric", "name": "Princess Elowen", "level": 5}],
+		"intro": "The High King is dead. Lord-Steward Corvane Dell has made himself regent, declared the Tin Crown Company outlaws for Hask's \"embezzlement\", and stopped paying the contract. The same week, the mountain realm of Kharrow invades, its army led by Warmarshal Hrodna Kell. Then Princess Elowen, the late king's youngest daughter, reaches the fort with two guards and a cleric's staff, and asks for help.\n\nThe company is outlawed: the fort earns nothing, and only the villages you find and keep will fill the war chest. Ysolde Marr has been ordered to hunt the Captain. Keep every village standing and she may think twice about it.",
+		"outro": "Hrodna Kell yields her axe and, with it, a prisoner: Thane Brask of Kharrow, barely twenty, who swears the High Kingdom murdered his father. He has letters to prove it, every one sealed by the Steward. \"He made you a war,\" Elowen tells him, \"and he made us one too.\" Brask goes very quiet. In the distance, for the first time, the ground begins to smoke."},
+	{"title": "Interest Comes Due", "place": "the Cinder Fields", "goal": "marks", "vault": "cinder_vault", "vaults": 3, "outlawed": true,
+		"interest": 0.15, "joins": [{"key": "ysolde", "class": "cavalier", "name": "Ysolde Marr", "level": 10, "promoted": true, "needs": "ysolde"}],
+		"intro": "Brask's letters tell the rest. Corvane started both wars to spill enough blood on the Marches to wake Morvaunt, the dragon who lent the first king her gold. The kingdom has not paid her tithe in three hundred years, and Corvane means to be her steward when she collects. He has sunk three of the seven Sovereign Marks, the coins that seal her contract, in Cinder Vaults across these fields.\n\nThe debt is being called in: every few days part of the war chest turns to cinders. Raze each Cinder Vault to recover its Mark. Every Mark recovered slows the interest.",
+		"outro": "With three Marks in hand, the Captain finally cuts open Hask's tin crown. Inside is the seventh Mark. Hask was never a deserter; he stole it to stop exactly this. And in the royal vault Elowen finds the original contract, signed by the first king. He was a mercenary captain with no royal blood at all. \"So the crown was always a job title,\" says the Captain. Elowen laughs for the first time in weeks. \"Then let's go and do the job.\""},
+	{"title": "Settling Accounts", "place": "the Hoard beneath the Marches", "goal": "boss", "boss": "steward", "boss_lair": "hoard_gate",
+		"boss_role": "Regent of the High Kingdom", "bane": "the Regent's Bane", "warbands": true, "outlawed": true, "interest": 0.06, "dragon": "dragon",
+		"intro": "The road ends at the Hoard Gate, deep beneath the Marches. Corvane Dell holds it with the Cinder-sworn and the three Marks he has left, and he is already wearing the crown. Behind the gate something enormous is breathing in its sleep.\n\nSlay the Steward. Then the Hoard-Mother will wake, and the company will have to settle her account: slay her, pay her, or, if Princess Elowen still stands with you, hire her.",
+		"outro": ""},
+]
+const VETERANS := 4               # heroes who march on with the Captain to the next act (story heroes come too)
+const LANCES_POACH_DAYS := 3      # an Attack bounty nobody has taken for this many days goes to the Gilded Lances
+const LANCES_POACH_CHANCE := 0.5  # each morning, once it's that old
+const INTEREST_EVERY := 2         # days between Morvaunt's interest payments
+const INTEREST_FLOOR := 500       # the dragon leaves the company this much to live on
+const INTEREST_PER_MARK := 0.04   # each recovered Mark lowers the rate by this much
+const DEBT_PAY := 4000            # gold to pay Morvaunt's debt and let her sleep
+const DEBT_HIRE := 7000           # gold to hire her into the company (needs Princess Elowen alive)
+const ACT_START_GOLD := 1500      # the war chest never starts an act with less than this
+
+## How the campaign ends, once the Steward has fallen and Morvaunt is awake.
+const ENDINGS := {
+	"slay": {"title": "The Dragon Slain",
+		"text": "Morvaunt falls, and her hoard crumbles to cinders with her. The Marches are free, and poorer than anyone expected. The Chronicler calls it the greatest victory in history and starts writing the ballad before the smoke clears. Princess Elowen is crowned in a hall with a draught, and the Tin Crown Company is paid, in full, in promises."},
+	"pay": {"title": "The Debt Paid",
+		"text": "The Captain empties the war chest onto the hoard, coin by coin, and sets the seven Marks on top. Morvaunt counts every piece, twice. Then she signs a new contract in a hand like a furnace door, and goes back to sleep. The tithe will be paid every year from now on, and the Tin Crown Company stands guarantor. The heroes agree this is the first job that ever paid in the other direction."},
+	"hire": {"title": "The Dragon Hired",
+		"text": "\"You want to hire me,\" says Morvaunt, \"with my own gold.\" The Captain points out that it's been in circulation for three hundred years and is now technically the kingdom's. Elowen tears up the old contract and lays down the company's standard terms: board, a share of the spoils, and no eating the recruits. Morvaunt signs. Elowen gives up the crown, the realm is governed by charter, and the Tin Crown Company becomes the most expensive mercenary outfit in history. Nobody ever raids the Marches again."},
+}
+const CAMPAIGN_EPILOGUE := "Three hundred years later, the Company Chronicle sits on a library shelf. Its title has been changed to The Captain Who Slew the Dragon, whatever actually happened."
+
+static func act(n: int) -> Dictionary:
+	return ACTS[clampi(n, 1, ACTS.size()) - 1]
+
+## An act's intro or outro with its numbers filled in.
+static func act_text(n: int, key: String) -> String:
+	return String(act(n).get(key, "")).replace("{poach_days}", str(LANCES_POACH_DAYS))
 
 ## Buildings the player can place. "size" is the footprint in tiles.
 const BUILDINGS := {

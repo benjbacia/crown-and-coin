@@ -313,7 +313,19 @@ func _scatter_props(r: RandomNumberGenerator) -> void:
 					kind = 2 if r.randf() < 0.7 else 3       # bush / boulder
 				else:
 					kind = 3
-				props.append([kind, p, r.randf_range(0.8, 1.25), r.randf() * TAU, t])
+				var scl := r.randf_range(0.8, 1.25)
+				var yaw := r.randf() * TAU
+				if _near_footprint(t):
+					continue   # nothing grows through a stronghold or a village
+				props.append([kind, p, scl, yaw, t])
+
+## True if t is on, or next to, the footprint of a building or lair that stood when the map was made.
+func _near_footprint(t: Vector2i) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if world.building_tiles.has(t + Vector2i(dx, dy)):
+				return true
+	return false
 
 ## Glowing mana nodes scattered over open grass, away from town.
 func _place_mana_nodes(r: RandomNumberGenerator) -> void:
