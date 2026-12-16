@@ -405,6 +405,11 @@ const LAIRS := {
 	# raid the nearest building rather than a village, and from level "big_from" sometimes send up a "big" one.
 	"undercroft": {"name": "Undercroft", "monster": "cellar_rat", "big": "sump_lurker", "big_from": 3, "big_chance": 0.3,
 		"hp": 240, "def": 2, "spawn_every": 16.0, "growth_days": 5.0, "town": true, "max_monsters": 2, "spoils": 50},
+	# Side-mission lairs (see SIDE_MISSIONS): placed by Missions, never picked at random. "look" borrows a model.
+	"supply_depot": {"name": "Raiders' Supply Depot", "monster": "raider", "hp": 300, "def": 3, "spawn_every": 18.0, "mission": true,
+		"max_monsters": 3, "spoils": 80, "look": "outlaw_hideout"},
+	"deserters_camp": {"name": "Kharrow Deserters' Camp", "monster": "kharrow_pike", "hp": 360, "def": 3, "spawn_every": 18.0, "mission": true,
+		"max_monsters": 3, "spoils": 80, "look": "goblin_camp"},
 	# Each act's goal. Never picked at random: World places them, far from the castle.
 	"blackspire_hold": {"name": "Blackspire Hold", "monster": "raider", "hp": 700, "def": 6, "spawn_every": 12.0, "boss": true, "growth_days": 6.0},
 	"reedmarsh_camp": {"name": "Reedmarsh Camp", "monster": "marsh_raider", "hp": 760, "def": 6, "spawn_every": 12.0, "boss": true, "growth_days": 6.0},
@@ -417,9 +422,9 @@ const LAIRS := {
 ## while the first recruits are still learning which end of the axe to hold.
 const STARTER_LAIRS := ["goblin_camp", "wolf_den", "old_crypt", "poachers_lodge"]
 
-## Lair types that can appear anywhere (everything except the acts' strongholds and vaults).
+## Lair types that can appear anywhere (everything except the acts' strongholds and vaults, and side-mission lairs).
 static func common_lairs() -> Array:
-	return LAIRS.keys().filter(func(k): return not LAIRS[k].get("boss", false) and not LAIRS[k].get("mark", false) and not LAIRS[k].get("town", false))
+	return LAIRS.keys().filter(func(k): return not LAIRS[k].get("boss", false) and not LAIRS[k].get("mark", false) and not LAIRS[k].get("town", false) and not LAIRS[k].get("mission", false))
 
 ## The first level: a warlord holds a fortress at the far side of the map. Slay the warlord to win.
 ## From WARBAND_START_DAY the hold sends a warband against the nearest settlement every few nights.
@@ -494,6 +499,147 @@ const ENDINGS := {
 		"text": "\"You want to hire me,\" says Morvaunt, \"with my own gold.\" The Captain points out that it's been in circulation for three hundred years and is now technically the kingdom's. Elowen tears up the old contract and lays down the company's standard terms: board, a share of the spoils, and no eating the recruits. Morvaunt signs. Elowen gives up the crown, the realm is governed by charter, and the Tin Crown Company becomes the most expensive mercenary outfit in history. Nobody ever raids the Marches again."},
 }
 const CAMPAIGN_EPILOGUE := "Three hundred years later, the Company Chronicle sits on a library shelf. Its title has been changed to The Captain Who Slew the Dragon, whatever actually happened."
+
+## Side missions: optional jobs that come up as an act goes on (see Missions). Each act has its own,
+## in the order they are offered. The Captain does them the usual way, with bounties, or not at all.
+##   kind "find": a spot in the fog; done when the company has explored it.
+##   kind "slay": a named monster ("monster", "name", "hp" and "atk" multipliers) with "guards" beside it.
+##   kind "raze": a lair, either a new one ("lair") or, with "existing", one already on the map.
+##   kind "defend": a village; a raid ("raid") marches on it "after" days. Done when the raiders are dead.
+##   kind "escort": an Escort caravan must reach a village.
+##   kind "kills": "need" monsters slain by anyone.
+##   kind "villages": "need" villages found and standing.   kind "town": "need" buildings in town.
+##   from_day: the first day it can be offered.   days: how long the company has (0 for no limit).
+##   needs: {"visited": villages found} and/or {"hero": a story hero who must be with the company}.
+##   on_fail: "leaves" (the target goes), "lances" (the Gilded Lances clear it) or nothing (it stays).
+##   reward / penalty: gold; loyalty, morale and potions for every hero; prosperity for the village;
+##     delay_warband and delay_interest in days; story sets a campaign flag (World.story).
+## Text may use {village}, {target}, {days} ("3 days"), {need}, {delay} and {discount}.
+const MISSION_MAX_ACTIVE := 3     # side missions open at once; a new one waits for room
+const MISSION_LEAD_SPOILS := 3.0  # a named mission monster is worth this many times its kind in gold and experience
+const CHARTER_DISCOUNT := 500     # Elowen's charter takes this much off the price of hiring Morvaunt
+const YSOLDE_LETTER_VILLAGES := 1 # with the letter delivered, Ysolde forgives this many lost villages
+const SIDE_MISSIONS := [
+	# Act I: Blackspire Hold
+	[
+		{"key": "hask_stores", "title": "The Missing Stores", "giver": "Old Hask Tinwright", "kind": "find", "from_day": 2, "days": 0, "dist": [18.0, 26.0],
+			"goal": "Find the lost stores wagon", "how": "Post an Explore bounty on the marker, and a hero will go and look.",
+			"offer": "Old Hask has counted the stores three times and come up one wagon short each time. It was the one with the good boots in it, and it never arrived from the last camp. He has marked where the drovers say they left it. \"Nobody steals boots out here,\" he says. \"Wolves don't wear them. It'll still be there.\"",
+			"win": "The stores wagon turns up in a ditch with one wheel off and everything still aboard. Hask counts the boots, finds them all, and is briefly a happy man.",
+			"reward": {"gold": 150, "potions": 1}},
+		{"key": "toll_keeper", "title": "A Toll on the Bramble Road", "giver": "The elders of {village}", "kind": "slay", "from_day": 4, "days": 7, "needs": {"visited": 1},
+			"monster": "cutthroat", "name": "Tolliver Pinch, Toll-Keeper", "level": 1, "hp": 4.0, "atk": 1.3, "guards": 2, "dist": [4.0, 7.0], "on_fail": "leaves",
+			"goal": "Slay Tolliver Pinch near {village}", "how": "Post an Attack bounty on him. In {days} he packs up and leaves with the takings.",
+			"offer": "A man called Tolliver Pinch has put a gate across the road outside {village} and is charging the villagers to use it. He has a ledger, two large friends, and a firm belief that this makes it legal. The elders would like him gone before market day, and have noticed that the company is in that line of work.",
+			"win": "Tolliver Pinch's toll gate is firewood, and his ledger shows he overcharged everyone, himself included. {village} sends its thanks and a share of the refund.",
+			"lose": "Tolliver Pinch has packed up his gate and left {village} with a month of its takings. The elders have stopped waving at the company's tax collectors.",
+			"reward": {"gold": 200, "prosperity": 0.2}, "penalty": {"prosperity": -0.2}},
+		{"key": "vargas_larder", "title": "Varga's Larder", "giver": "Old Hask Tinwright", "kind": "raze", "from_day": 7, "days": 8, "lair": "supply_depot", "where": "road",
+			"goal": "Raze the Raiders' Supply Depot", "how": "Post an Attack bounty on the depot. In {days} its stores go up the road to the hold.",
+			"offer": "Hask has been watching the smoke on the horizon and doing sums. \"An army that size eats,\" he says, \"and nothing grows at Blackspire.\" His scouts have found where the food comes from: a supply depot on the road to the hold, stacked with barrels. Burn it, and Varga's next warband marches late and hungry.",
+			"win": "The supply depot burns for a day and a night. Among the barrels the heroes find sacks of brand-new coin, which Hask looks at for a long time. Varga's next warband will be {delay} days late.",
+			"lose": "The depot's stores have gone up the road to Blackspire Hold. Varga's raiders will march on full stomachs, and Hask has stopped doing his sums out loud.",
+			"reward": {"gold": 250, "delay_warband": 4}},
+	],
+	# Act II: The Paymaster's Ledger
+	[
+		{"key": "ysolde_wager", "title": "Ysolde's Wager", "giver": "Ysolde Marr", "kind": "raze", "from_day": 2, "days": 5, "existing": true, "on_fail": "lances",
+			"goal": "Clear the {target} before the Gilded Lances", "how": "Post an Attack bounty on it. The Lances ride for it in {days}.",
+			"offer": "Ysolde Marr rides up to the fort with a purse and a smile the Captain remembers from years ago. \"Two hundred and fifty says my Lances clear the {target} before your company does,\" she says. \"You always were slow off the mark.\" Hask, who taught her to fence, tells the Captain to take the bet, and on no account to tell her he said so.",
+			"win": "The {target} is cleared, and Ysolde pays up in person, counting 250 gold onto the Captain's table. \"Don't get used to it,\" she says. She stays for supper anyway.",
+			"lose": "The Gilded Lances cleared the {target} while the company was still talking about it. Ysolde sends a boy to collect her winnings, and he waits very politely beside the war chest.",
+			"reward": {"gold": 250, "morale": 8}, "penalty": {"gold": -100}},
+		{"key": "ferry_books", "title": "The Ferryman's Books", "giver": "Old Hask Tinwright", "kind": "escort", "from_day": 4, "days": 8, "needs": {"visited": 1}, "village": "far",
+			"goal": "Get a caravan to {village}", "how": "Post an Escort bounty on {village}. The ferryman's offer stands for {days}.",
+			"offer": "Hask wants the toll books from {village}. Every barge on the river pays there, and the ferryman writes all of it down, including who paid in coin too new to have a scratch on it. The ferryman will lend his books to an honest trading company. Hask suggests the company look like one: send a caravan, buy something, ask nicely.",
+			"win": "The caravan comes back from {village} with salt fish, rope and the ferryman's toll books under a tarpaulin. Hask takes the books to his tent with a candle and a bottle, and is heard to say \"well, well\" several times.",
+			"lose": "The ferryman at {village} has lent his toll books to somebody else for the season. Hask says he will just have to get at the tax ledgers the hard way.",
+			"reward": {"gold": 200, "loyalty": 4}},
+		{"key": "lances_elsewhere", "title": "The Day the Lances Were Elsewhere", "giver": "A rider from {village}", "kind": "defend", "from_day": 6, "days": 5, "needs": {"visited": 1},
+			"raid": {"monster": "marsh_raider", "count": 4, "level": 2, "after": 2.0},
+			"goal": "Keep {village} standing through the raid", "how": "Post a Defend bounty on {village} before the raiders arrive, or Attack bounties on the raiders when they show.",
+			"offer": "A rider comes in from {village} at a gallop. Reedmarsh raiders are gathering in the reeds upriver, and the Gilded Lances, who are paid to guard the place, were ordered to the far bank this morning. Nobody can say who gave the order. The raiders will be at {village} within two days.",
+			"win": "The raid on {village} breaks against the company's heroes, and the village is still standing when the Lances ride back. Ysolde reads the order that sent her away twice, and puts it in her glove instead of the fire.",
+			"lose": "{village} has burned. The Gilded Lances come back to smoke, and Ysolde Marr will not look at the Captain, or at whoever signed her orders.",
+			"reward": {"gold": 300, "prosperity": 0.3}},
+	],
+	# Act III: The Crown Defaults
+	[
+		{"key": "outlaws_tithe", "title": "The Outlaw's Tithe", "giver": "Princess Elowen", "kind": "villages", "need": 4, "from_day": 2, "days": 10,
+			"goal": "Have {need} villages found and standing", "how": "Explore bounties find villages. A village counts once a hero has visited it.",
+			"offer": "The Steward's heralds have told every village on the Kharrow Road that paying the Tin Crown Company is treason. Princess Elowen thinks the villages would sooner pay people who turn up. \"Let them see us,\" she says. \"My father never visited anywhere he couldn't hunt.\" Find {need} villages and keep them standing, and she will speak to their elders herself.",
+			"win": "The villages of the Kharrow Road have met the company and decided it will do. Their elders send a gift to the fort with a note addressed to \"the Princess and her outlaws\", which Elowen has pinned up over her cot.",
+			"lose": "The heralds got round the villages faster than the company did. The elders of the Kharrow Road are keeping their doors shut and their gifts to themselves.",
+			"reward": {"gold": 250, "loyalty": 4}},
+		{"key": "thanes_outriders", "title": "The Thane's Outriders", "giver": "The watch at {village}", "kind": "slay", "from_day": 4, "days": 7, "needs": {"visited": 1},
+			"monster": "kharrow_pike", "name": "Skarn Ironbrow, Kell's Outrider", "level": 2, "hp": 4.0, "atk": 1.3, "guards": 3, "dist": [5.0, 8.0], "on_fail": "leaves",
+			"goal": "Slay Skarn Ironbrow near {village}", "how": "Post an Attack bounty on him. In {days} he rides back to the war camp with his list.",
+			"offer": "Kharrow outriders have made camp within sight of {village}. Their captain, Skarn Ironbrow, is counting its barns and making a list for Warmarshal Kell. The watch at {village} consists of one man with a bell, and he would like it known that he has rung it.",
+			"win": "Skarn Ironbrow's list never reaches the Warmarshal. The watchman at {village} has been given the outrider's helmet and wears it on duty, which has done wonders for the watch's attendance.",
+			"lose": "Skarn Ironbrow has ridden back to the war camp with his list, and with most of what was on it. {village} will have a thin winter.",
+			"reward": {"gold": 250, "prosperity": 0.2}, "penalty": {"prosperity": -0.3}},
+		{"key": "letter_for_ysolde", "title": "A Letter for Ysolde", "giver": "The Captain", "kind": "escort", "from_day": 6, "days": 9, "needs": {"visited": 1},
+			"goal": "Get a caravan to {village} with the letter", "how": "Post an Escort bounty on {village}. The Lances move camp in {days}.",
+			"offer": "Ysolde Marr has orders to hunt the company, and has so far been hunting it very slowly. The Gilded Lances buy their oats at {village}. A letter left there would reach her: not an apology, the Captain says, only the truth about Hask and the ledgers, in Hask's own hand where it can be had. It should travel with a caravan. Outlaws who post letters get noticed.",
+			"win": "The letter reaches {village}. The oat merchant swears Ysolde read it standing up, then sitting down, then had it read to her. She has not answered. She has also not moved her camp any closer.",
+			"lose": "The Gilded Lances have moved camp, and the letter is still in the Captain's coat. Some things will have to be said in person, if the chance comes.",
+			"reward": {"gold": 100, "story": "ysolde_letter"}},
+	],
+	# Act IV: Interest Comes Due
+	[
+		{"key": "feral_season", "title": "The Feral Season", "giver": "The Chronicler", "kind": "kills", "need": 20, "from_day": 2, "days": 6,
+			"goal": "Slay {need} monsters", "how": "Any monster counts, whoever strikes the blow. Attack bounties on lairs and the packs around them will speed it along.",
+			"offer": "The smoke has got into the lairs. Wolves, goblins and things that used to keep sensible hours are out at noon with cinders in their fur, and the villages are afraid to open their shutters. The Chronicler proposes a cull of {need}, and has ruled a fresh page to keep the tally. He would like it to be a round number.",
+			"win": "The cull is done: {need} monsters, counted and crossed off. The Chronicler has entered it as twice that, on the grounds that several were quite large. The villages open their shutters and send what they can spare.",
+			"lose": "The cull falls short, and the Chronicler has had to leave half a page blank, which pains him. The villages keep their shutters closed.",
+			"reward": {"gold": 250, "loyalty": 3}},
+		{"key": "cold_coin", "title": "Spend It While It's Cold", "giver": "The quartermaster", "kind": "town", "need": 7, "from_day": 3, "days": 8,
+			"goal": "Grow the town to {need} buildings", "how": "The fort counts and villages don't. Only finished buildings count.",
+			"offer": "The quartermaster has a theory, arrived at by holding a coin until it burned. Gold in the chest turns to cinders. Gold that has become a wall, a roof or a forge does not. \"She can't call in a barracks. I checked the contract.\" Build the town up to {need} buildings, and the masons will bank the fort's strongroom with wet clay while they are at it.",
+			"win": "The town has {need} roofs, and the strongroom is banked with wet clay a foot thick. Morvaunt's next interest payment will come {delay} days late. The quartermaster has taken off one oven glove.",
+			"lose": "The building work came too late. The strongroom is as warm as ever, and the quartermaster has started keeping the petty cash in a bucket of water.",
+			"reward": {"gold": 100, "delay_interest": 2}},
+		{"key": "brasks_parole", "title": "Brask's Parole", "giver": "Thane Brask of Kharrow", "kind": "raze", "from_day": 5, "days": 10, "lair": "deserters_camp", "dist": [22.0, 32.0],
+			"goal": "Raze the Kharrow Deserters' Camp", "how": "Post an Attack bounty on the camp. In {days} the deserters will have sold the banner and scattered.",
+			"offer": "Thane Brask, who is a prisoner and behaving very well about it, asks for a word. Some of his pikemen deserted when the ground began to smoke, and took his father's banner with them. They are camped out on the fields, robbing anyone who passes. \"They are mine to answer for,\" he says. \"I can't go. You can. Bring back the banner and Kharrow will owe you. We pay our debts. I am told that is unusual here.\"",
+			"win": "The deserters' camp is broken, and the banner of Kharrow comes home across a hero's saddle. Brask holds it for a while without saying anything, then writes a note of hand on his own treasury. To everyone's surprise, it is good.",
+			"lose": "The deserters have sold the banner of Kharrow to a pedlar and scattered. Brask takes the news standing up. He does not ask the company for anything else.",
+			"reward": {"gold": 300, "morale": 8}},
+	],
+	# Act V: Settling Accounts
+	[
+		{"key": "elowens_charter", "title": "Elowen's Charter", "giver": "Princess Elowen", "kind": "villages", "need": 4, "from_day": 2, "days": 10, "needs": {"hero": "elowen"},
+			"goal": "Have {need} villages found and standing", "how": "Explore bounties find villages. A village counts once a hero has visited it.",
+			"offer": "Princess Elowen has been writing something by lamplight and crossing most of it out. It is a charter: a realm run by agreement instead of by whoever holds the crown. \"If I am going to tear up a contract in front of a dragon,\" she says, \"I would like to have something to offer her in its place.\" It needs the marks of {need} villages. Find them and keep them standing, and she will ride out for the signatures.",
+			"win": "The villages have put their marks to Elowen's charter. One signed with a thumbprint, one with a drawing of a pig, and all of them meant it. With the charter in hand, hiring the Hoard-Mother will cost {discount} gold less. She respects paperwork.",
+			"lose": "The charter is still short of its marks, and the road to the Hoard Gate will not wait for it. Elowen folds it into her prayer book. She will have to bargain without it.",
+			"reward": {"gold": 150, "story": "charter"}},
+		{"key": "tithe_reeve", "title": "The Steward's Tithe", "giver": "The company's scouts", "kind": "slay", "from_day": 4, "days": 8,
+			"monster": "cinder_sworn", "name": "Osric Vane, the Tithe-Reeve", "level": 2, "hp": 4.5, "atk": 1.3, "guards": 2, "dist": [20.0, 28.0], "on_fail": "leaves",
+			"goal": "Slay Osric Vane, the Tithe-Reeve", "how": "Post an Attack bounty on him. In {days} he delivers the tithe to the Hoard Gate.",
+			"offer": "Corvane Dell is already collecting the dragon's tithe, on the assumption that she will want a steward who shows initiative. His Tithe-Reeve, Osric Vane, is working through the country with a strongbox and an escort of Cinder-sworn, taking a tenth of everything and giving a receipt for none of it. The scouts have found his camp.",
+			"win": "Osric Vane's strongbox is recovered with the tithe inside it, every coin entered in a neat hand. The company returns most of it. The Captain's definition of \"most\" has been recorded without comment.",
+			"lose": "The Tithe-Reeve has delivered his strongbox to the Hoard Gate. The Steward is a little richer, and his garrison a little better paid.",
+			"reward": {"gold": 350}},
+		{"key": "hasks_account", "title": "Hask's Last Account", "giver": "The Chronicler", "kind": "find", "from_day": 6, "days": 0, "dist": [20.0, 30.0],
+			"goal": "Find Hask's buried chest", "how": "Post an Explore bounty on the marker, and a hero will go and look.",
+			"offer": "Going through Old Hask's things at last, the Chronicler has found a page torn from a stores ledger. It lists one buried chest, \"for the day the company comes back this way\", and directions that start from a hill only Hask would have called a landmark. He was here thirty years ago with a stolen coin in his pocket. He always meant to come back.",
+			"win": "Hask's chest is where he said, under a flat stone. Inside are a fair sum in old coin, a spare bootlace and a note: \"If you're reading this, I was right about something. Spend it on the company.\" The heroes drink to him, and nobody mentions the eleven gold.",
+			"reward": {"gold": 300, "morale": 15}},
+	],
+]
+
+## The side missions of an act, in the order they come up.
+static func side_missions(n: int) -> Array:
+	return SIDE_MISSIONS[clampi(n, 1, SIDE_MISSIONS.size()) - 1]
+
+## A side mission by key, from any act; {} if there is no such mission.
+static func side_mission(key: String) -> Dictionary:
+	for list: Array in SIDE_MISSIONS:
+		for d: Dictionary in list:
+			if d["key"] == key:
+				return d
+	return {}
 
 static func act(n: int) -> Dictionary:
 	return ACTS[clampi(n, 1, ACTS.size()) - 1]

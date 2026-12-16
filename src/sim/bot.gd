@@ -21,6 +21,7 @@ func tick(dt: float) -> void:
 	_vaults()
 	if settle_debts:
 		_settle()
+	_missions()
 	_fort()
 	_bounties()
 
@@ -149,6 +150,37 @@ func _vaults() -> void:
 	var f := _flag_on(flagged[0])
 	if f != null and w.gold >= 700 and f.reward < 2000 and f.assigned.size() < 4:
 		w.raise_flag(f, 150)
+
+## Side missions: one bounty at a time on whatever the open missions ask for, when there's gold to spare.
+func _missions() -> void:
+	if w.gold < 450:
+		return
+	for m: Dictionary in Missions.active(w):
+		var kind: String = Defs.side_mission(String(m["key"]))["kind"]
+		var pos: Vector2 = m["pos"]
+		var t := w.get_unit(int(m["target_id"]))
+		var v := w.get_unit(int(m["village_id"]))
+		match kind:
+			"slay", "raze":
+				if t != null and w.is_explored(Vector2i(t.pos)) and not _flagged(t.id) and w.can_place_flag("attack", t, t.pos, 220) == "":
+					w.place_flag("attack", t, Vector2.ZERO, 220)
+					return
+			"find":
+				var looking := w.bounty_flags().any(func(f): return f.type == "explore" and f.tile.distance_to(pos) < 4.0)
+				if not looking and w.can_place_flag("explore", null, pos, 120) == "":
+					w.place_flag("explore", null, pos, 120)
+					return
+			"defend":
+				if v != null and not _has_flag("defend", v.id) and w.can_place_flag("defend", v, v.pos, 200) == "":
+					w.place_flag("defend", v, Vector2.ZERO, 200)
+					return
+			"escort":
+				if v != null and not _has_flag("escort", v.id) and w.can_place_flag("escort", v, v.pos, 150) == "":
+					w.place_flag("escort", v, Vector2.ZERO, 150)
+					return
+
+func _has_flag(type: String, id: int) -> bool:
+	return w.bounty_flags().any(func(f): return f.type == type and f.target_id == id)
 
 ## When the dragon wakes, settle her account if the war chest allows; otherwise keep fighting.
 func _settle() -> void:
