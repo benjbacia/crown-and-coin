@@ -13,8 +13,8 @@ const HOUSE := Color("c8302b")         # the kingdom's house colour: tabards, ca
 const HOUSE_DARK := Color("7e1a17")
 const GOLD := Color("ecb648")
 const IRON := Color("5f6168")
-const STEEL := Color("b4bdc8")
-const SILVER := Color("e4eaf2")
+const STEEL := Color("a6b0be")
+const SILVER := Color("eef2f8")
 const LEATHER := Color("5e3d22")
 const LEATHER_DARK := Color("3b2615")
 const WOOD := Color("7a5430")
@@ -396,7 +396,64 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 	_weapon(body_root, j, cls, weapon, ctx)
 	if promoted:
 		_promoted(body_root, j, ctx)
+	bake_scales(root)
 	return root
+
+static var _baked: Dictionary = {}
+
+## Folds each mesh's scale and squash into its vertices, so ink outlines (which grow along
+## the normals in the mesh's own space) come out the same thickness on a tiny eye as on a
+## horse's flank. Without this a blob scaled to 5 cm wide gets a line 5% as thick.
+static func bake_scales(n: Node) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		var b := mi.transform.basis
+		var sc := b.get_scale()
+		if mi.mesh is PrimitiveMesh and (absf(sc.x - 1.0) > 0.001 or absf(sc.y - 1.0) > 0.001 or absf(sc.z - 1.0) > 0.001):
+			mi.mesh = _baked_mesh(mi.mesh as PrimitiveMesh, b)
+			mi.transform = Transform3D(Basis(), mi.transform.origin)
+	for c in n.get_children():
+		bake_scales(c)
+
+static func _baked_mesh(pm: PrimitiveMesh, b: Basis) -> ArrayMesh:
+	var key := "%s|%s|%s" % [pm.get_class(), _mesh_params(pm), b]
+	if _baked.has(key):
+		return _baked[key]
+	var arr: Array = pm.get_mesh_arrays()
+	var nb := b.inverse().transposed()
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	for i in verts.size():
+		verts[i] = b * verts[i]
+	for i in norms.size():
+		norms[i] = (nb * norms[i]).normalized()
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_TANGENT] = null
+	if b.determinant() < 0.0 and arr[Mesh.ARRAY_INDEX] != null:
+		# A mirrored basis turns the triangles inside out: flip their winding back.
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		for i in range(0, idx.size() - 2, 3):
+			var t := idx[i + 1]
+			idx[i + 1] = idx[i + 2]
+			idx[i + 2] = t
+		arr[Mesh.ARRAY_INDEX] = idx
+	var am := ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_baked[key] = am
+	return am
+
+static func _mesh_params(pm: PrimitiveMesh) -> String:
+	if pm is SphereMesh:
+		var sm := pm as SphereMesh
+		return "%s,%s,%s,%s" % [sm.radius, sm.height, sm.radial_segments, sm.rings]
+	if pm is CylinderMesh:
+		var cm := pm as CylinderMesh
+		return "%s,%s,%s,%s" % [cm.top_radius, cm.bottom_radius, cm.height, cm.radial_segments]
+	if pm is CapsuleMesh:
+		var ca := pm as CapsuleMesh
+		return "%s,%s,%s" % [ca.radius, ca.height, ca.radial_segments]
+	return str(pm.get_instance_id())
 
 ## Moves the rider onto the saddle: legs astride, body upright.
 static func _seat(body_root: Node3D, j: Dictionary, saddle: Vector3, b: Dictionary) -> void:
@@ -493,7 +550,8 @@ static func _body_piece(r: Node3D, j: Dictionary, item: String, ctx: Dictionary)
 		"robe":
 			_robe(r, j, item, t, cls, legend, house)
 
-static func _cape(r: Node3D, j: Dictionary, c: Color, length := 1.0) -> void:
+static func _cape(r: Node3D, j: Dictionary, c: Color, length := 1.0, width := 1.0, lining := Color(0, 0, 0, 0)) -> void:
+	j["caped"] = true
 	var s: float = j["s"]
 	var w: float = j["w"]
 	var chest: Vector3 = j["chest"]
@@ -504,8 +562,23 @@ static func _cape(r: Node3D, j: Dictionary, c: Color, length := 1.0) -> void:
 	var bottom := Vector3(top.x, maxf(0.03, top.y - hang), top.z - 0.06 * s)
 	var mid := (top + bottom) * 0.5 - fwd * 0.012 * s
 	var ang := rad_to_deg(atan2(bottom.z - top.z, top.y - bottom.y))
-	panel(r, mid, Vector3(0.2 * w * s, hang, 0.016 * s), cloth(c, 0.85), Vector3(-ang, 0, 0))
+	panel(r, mid, Vector3(0.2 * w * s * width, hang, 0.016 * s), cloth(c, 0.85), Vector3(-ang, 0, 0))
+	if lining.a > 0.0:
+		# A coloured lining that shows at the edges and from behind the shoulders.
+		panel(r, mid + fwd * 0.006 * s, Vector3(0.19 * w * s * width, hang * 0.97, 0.014 * s), cloth(lining, 0.7), Vector3(-ang, 0, 0))
 	tube(r, top + Vector3(-0.07 * s * w, 0, 0), top + Vector3(0.07 * s * w, 0, 0), 0.01 * s, 0.01 * s, gold())
+
+## A shoulder guard: a rounded plate over the shoulder, optionally gold-edged.
+static func _pauldron(r: Node3D, j: Dictionary, side: float, m: Material, size := 1.0, trim := false) -> void:
+	var s: float = j["s"]
+	var sw := sqrt(float(j["w"]))
+	var sh: Vector3 = j["shoulder_l" if side < 0 else "shoulder_r"]
+	var up: Vector3 = j["up"]
+	var r0 := Vector3(0.05, 0.034, 0.048) * s * sw * size
+	blob(r, sh + up * 0.014 * s + Vector3(side * 0.008 * s, 0, 0), r0, m, Vector3(0, 0, side * -22))
+	blob(r, sh - up * 0.008 * s + Vector3(side * 0.016 * s, 0, 0), r0 * Vector3(0.9, 0.7, 0.95), m, Vector3(0, 0, side * -32))
+	if trim:
+		_bold(tube(r, sh + up * 0.03 * s + Vector3(side * 0.006 * s, 0, 0), sh + up * 0.036 * s + Vector3(side * 0.006 * s, 0, 0), r0.x * 0.95, r0.x * 0.85, gold()))
 
 static func _garb(r: Node3D, j: Dictionary, item: String, t: String, cls: String, legend: bool, house: Color) -> void:
 	var s: float = j["s"]
@@ -517,9 +590,9 @@ static func _garb(r: Node3D, j: Dictionary, item: String, t: String, cls: String
 	var fwd: Vector3 = j["fwd"]
 	var up: Vector3 = j["up"]
 	var sw := sqrt(w)
-	var base := {"fighter": ["6b4628", "7a5232", "8a9098"], "brigand": ["6a5038", "5c4430", "4a3826"], "pirate": ["efe6d2", "8a3a2a", "2a2f4a"],
-		"archer": ["5a4a32", "4f6b38", "3f5a2a"], "thief": ["4a4438", "2d2f3a", "24252e"], "dancer": ["e8d8b0", "f2cf5b", "f6e4a8"],
-		"myrmidon": ["d8ccb0", "e8dcc4", "f0ece0"]}
+	var base := {"fighter": ["6b4628", "7a5232", "8a9098"], "brigand": ["6a5038", "5c4430", "4a3826"], "pirate": ["d8ccb4", "8a3a2a", "2a2f4a"],
+		"archer": ["6a5638", "4f6b38", "33522a"], "thief": ["6a5a46", "3c3a54", "2e2a46"], "dancer": ["d8c8a0", "f2cf5b", "f6e4a8"],
+		"myrmidon": ["b8a07a", "e4dccb", "2a3768"]}
 	var cols: Array = base.get(cls, ["6b5a44", "7a6a50", "8a7a60"])
 	var ti := 0 if t == "iron" else (1 if t == "steel" else 2)
 	var c := Color(String(cols[ti]))
@@ -528,19 +601,29 @@ static func _garb(r: Node3D, j: Dictionary, item: String, t: String, cls: String
 	var m := cloth(c, 0.82)
 	match cls:
 		"brigand":
-			# Furs: a pelt over the shoulders, bigger and heavier by tier.
-			var fur := cloth(Color("7a5a3a").darkened(0.1 * ti), 0.95)
-			blob(r, j["neck"] - up * 0.02 * s, Vector3(0.11 * w, 0.045 + 0.01 * ti, 0.07) * s, fur, Vector3(lean, 0, 0))
-			for side: float in [-1.0, 1.0]:
-				blob(r, j["shoulder_l" if side < 0 else "shoulder_r"], Vector3(0.05 + 0.008 * ti, 0.035, 0.05) * s * sw, fur)
-			tube(r, waist - up * 0.06 * s, waist + up * 0.02 * s, 0.065 * s * w, 0.062 * s * w, cloth(LEATHER, 0.8))
-			if ti >= 1:
-				panel(r, waist + fwd * 0.05 * s * sw, Vector3(0.05, 0.12, 0.01) * s, cloth(house), Vector3(lean, 0, 8))
-			if ti >= 2 or legend:
-				tube(r, j["neck"] - up * 0.005 * s, j["neck"] + up * 0.01 * s, 0.035 * s, 0.035 * s, gold())
+			# Iron: a leather harness on a bare chest. Steel: a pelt over the shoulders and a
+			# house loincloth. Silver: a great wolf-pelt cloak, gold torc and arm rings.
+			var leather := cloth(LEATHER, 0.8)
+			tube(r, waist - up * 0.06 * s, waist + up * 0.02 * s, 0.065 * s * w, 0.062 * s * w, leather)
+			if ti == 0:
+				limb(r, j["shoulder_l"] + up * 0.005 * s, waist + Vector3(0.05 * s * w, -0.02 * s, 0.03 * s), 0.011 * s, cloth(LEATHER_DARK, 0.7))
+				blob(r, chest + fwd * 0.05 * s * sw, Vector3(0.014, 0.014, 0.006) * s, metal(IRON, 0.2))
+			else:
+				var fur := cloth(Color("8a6a46") if ti == 1 else Color("b8b2a8"), 0.95)
+				blob(r, j["neck"] - up * 0.02 * s, Vector3(0.11 * w, 0.05 + 0.012 * ti, 0.075) * s, fur, Vector3(lean, 0, 0))
+				for side: float in [-1.0, 1.0]:
+					blob(r, j["shoulder_l" if side < 0 else "shoulder_r"] + up * 0.008 * s, Vector3(0.056 + 0.01 * ti, 0.04, 0.054) * s * sw, fur)
+				panel(r, waist + fwd * 0.05 * s * sw - up * 0.07 * s, Vector3(0.06, 0.16, 0.01) * s, cloth(house), Vector3(lean, 0, 0))
+				if ti >= 2 or legend:
+					_cape(r, j, Color("a8a298") if not legend else c, 0.95, 1.35, Color("6a5a48"))
+					_bold(tube(r, j["neck"] - up * 0.005 * s, j["neck"] + up * 0.012 * s, 0.036 * s, 0.036 * s, gold()))
+					for side: float in [-1.0, 1.0]:
+						var el: Vector3 = j["elbow_l" if side < 0 else "elbow_r"]
+						var sh: Vector3 = j["shoulder_l" if side < 0 else "shoulder_r"]
+						tube(r, sh.lerp(el, 0.55), sh.lerp(el, 0.7), 0.03 * s * sw, 0.03 * s * sw, gold())
 		"dancer":
 			# Costume: a skirt that layers up by tier.
-			var skirt := cloth(Color("e85a8a") if not legend else c, 0.7)
+			var skirt := cloth(Color(["c8b48a", "e85a8a", "fff0c8"][ti]) if not legend else c, 0.7)
 			tube(r, pelvis + up * 0.03 * s, pelvis - up * (0.2 + 0.03 * ti) * s, 0.06 * s, (0.13 + 0.02 * ti) * s, skirt, 20)
 			if ti >= 1:
 				tube(r, pelvis + up * 0.03 * s, pelvis - up * 0.12 * s, 0.065 * s, 0.11 * s, cloth(house), 20)
@@ -575,7 +658,36 @@ static func _garb(r: Node3D, j: Dictionary, item: String, t: String, cls: String
 				blob(r, waist + fwd * 0.05 * s * sw - up * 0.03 * s, Vector3(0.012, 0.012, 0.006) * s, gold())
 			if cls in ["archer", "thief"] and ti >= 1:
 				# A cloak, house-lined for Thieves, house-coloured for Archers; long and gold-edged at Silver.
-				_cape(r, j, house if cls == "archer" else Color("24252e"), 0.8 if ti == 1 else 1.05)
+				var lin := Color(0, 0, 0, 0)
+				if ti >= 2:
+					lin = house if cls == "thief" else Color("2a3a1e")
+				_cape(r, j, house if cls == "archer" else Color("2a2838"), 0.8 if ti == 1 else 1.05, 1.0 if ti == 1 else 1.2, lin)
+			if cls == "myrmidon":
+				# Steel: one lacquered guard on the off-hand shoulder. Silver: a long indigo
+				# coat with guards on both shoulders, gold-edged.
+				if ti >= 1:
+					_pauldron(r, j, -1.0, cloth(house, 0.4), 0.9, ti >= 2)
+				if ti >= 2:
+					_pauldron(r, j, 1.0, cloth(house, 0.4), 0.8, true)
+			if cls == "fighter":
+				if ti >= 1:
+					_pauldron(r, j, -1.0, tier_metal(t), 1.0, ti >= 2)
+				if ti >= 2:
+					_pauldron(r, j, 1.0, tier_metal(t), 1.0, true)
+					blob(r, j["neck"] - up * 0.02 * s, Vector3(0.09 * w, 0.035, 0.065) * s, cloth(Color("8a6a46"), 0.95))   # fur collar
+			if cls == "archer" and ti >= 2:
+				_pauldron(r, j, -1.0, cloth(LEATHER, 0.6), 0.85, true)
+			if cls == "thief" and ti >= 2:
+				# A long scarf in the house colour, trailing from the neck.
+				var nk: Vector3 = j["neck"]
+				tube(r, nk - up * 0.012 * s, nk + up * 0.02 * s, 0.047 * s, 0.042 * s, cloth(house))
+				var e0 := nk + fwd * 0.035 * s + Vector3(0.02 * s, -0.01 * s, 0)
+				var e1 := e0 + fwd * 0.02 * s - up * 0.09 * s + Vector3(0.03 * s, 0, 0)
+				var e2 := e1 - up * 0.08 * s + Vector3(0.05 * s, 0, -0.04 * s)
+				limb(r, e0, e1, 0.02 * s, cloth(house))
+				limb(r, e1, e2, 0.018 * s, cloth(house))
+				limb(r, e2, e2 + Vector3(0.07 * s, -0.03 * s, -0.06 * s), 0.015 * s, cloth(house))
+				_bold(blob(r, e0, Vector3(0.012, 0.012, 0.008) * s, gold()))
 			if cls == "pirate" and ti >= 2:
 				for i in 3:
 					blob(r, chest + fwd * 0.058 * s + Vector3(0.02 * s, (0.02 - i * 0.035) * s, 0), Vector3(0.007, 0.007, 0.005) * s, gold())
@@ -595,8 +707,8 @@ static func _robe(r: Node3D, j: Dictionary, item: String, t: String, cls: String
 	var pelvis: Vector3 = j["pelvis"]
 	var fwd: Vector3 = j["fwd"]
 	var up: Vector3 = j["up"]
-	var cols := {"mage": ["7a5a3a", "2f5cc8", "6a2a9a"], "monk": ["c8b894", "f2eee4", "f6f0e0"], "shaman": ["6a6670", "2e2838", "15121c"],
-		"cleric": ["ece6da", "f6f2ea", "fbf8f0"], "troubadour": ["8a6a4a", "e8e0d0", "f8f4ec"]}
+	var cols := {"mage": ["7a5a3a", "2f5cc8", "6a2a9a"], "monk": ["b0a07c", "e8e2d4", "f0ead8"], "shaman": ["6a6670", "2e2838", "15121c"],
+		"cleric": ["a8a090", "ece6da", "f2eee4"], "troubadour": ["8a6a4a", "e2dac8", "f2ecdc"]}
 	var cl: Array = cols.get(cls, ["7a5a3a", "2f5cc8", "6a2a9a"])
 	var ti := 0 if t == "iron" else (1 if t == "steel" else 2)
 	var c := Color(String(cl[ti]))
@@ -634,6 +746,13 @@ static func _robe(r: Node3D, j: Dictionary, item: String, t: String, cls: String
 		if cls in ["mage", "troubadour", "shaman"]:
 			tube(r, j["neck"] - up * 0.02 * s, j["neck"] + up * 0.03 * s, 0.045 * s, 0.06 * s, m)   # high collar
 			_cape(r, j, house if cls != "shaman" else Color("2a0f3a"), 1.0)
+		if cls in ["cleric", "monk"]:
+			# A cope: a house-coloured cloak with a gold edge and clasp, and a mantle over
+			# the shoulders so it reads from the front too.
+			_cape(r, j, house, 1.0, 1.15, GOLD)
+			blob(r, j["neck"] - up * 0.04 * s, Vector3(0.112 * w, 0.048, 0.08) * s, cloth(house, 0.75))
+			_bold(tube(r, j["neck"] - up * 0.075 * s, j["neck"] - up * 0.062 * s, 0.108 * s * w, 0.1 * s * w, gold(), 24))
+			_bold(blob(r, j["neck"] + fwd * 0.04 * s - up * 0.02 * s, Vector3(0.018, 0.018, 0.008) * s, gold()))
 		if cls == "cleric":
 			panel(r, hem - fwd * 0.1 * s + up * 0.01 * s, Vector3(0.14, 0.02, 0.2) * s, m)   # train
 		if cls == "shaman":
@@ -1106,7 +1225,8 @@ static func _promoted(r: Node3D, j: Dictionary, ctx: Dictionary) -> void:
 	var s: float = j["s"]
 	var head: Vector3 = j["head"]
 	var up: Vector3 = j["up"]
-	_cape(r, j, HOUSE_DARK, 1.0)
+	if not j.get("caped", false):
+		_cape(r, j, HOUSE_DARK, 1.0)
 	match cls:
 		"monk":
 			var ring := tube(r, head - j["fwd"] * 0.07 * s - Vector3(0, 0.002, 0), head - j["fwd"] * 0.07 * s + Vector3(0, 0.002, 0), 0.075 * s, 0.075 * s, glow(Color("fff2a0"), 1.4), 28)

@@ -1,0 +1,96 @@
+extends SceneTree
+## Renders every hero class in Iron, Steel and Silver kits from the game's camera, close up
+## and at game size, for checking the art. Needs a display (or xvfb):
+## godot --path . --rendering-driver opengl3 --resolution 1920x1080 -s tools/hero_sheet.gd -- --out=/tmp/heroes.png [--size=9] [--dusk]
+
+const CLASSES := ["knight", "myrmidon", "fighter", "brigand", "pirate", "archer", "thief", "dancer",
+	"mage", "monk", "shaman", "cleric", "cavalier", "troubadour", "pegasus_knight", "wyvern_rider"]
+const TIERS := ["iron", "steel", "silver"]
+const OUTLINE := 0.008   # keep in step with main.gd
+
+var frames := 0
+var out_path := "/tmp/heroes.png"
+var cam: Camera3D
+
+func _init() -> void:
+	var cam_size := 12.0
+	var dusk := false
+	var only := ""
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out_path = a.substr(6)
+		elif a.begins_with("--size="):
+			cam_size = float(a.substr(7))
+		elif a == "--dusk":
+			dusk = true
+		elif a.begins_with("--only="):
+			only = a.substr(7)
+	var scene := Node3D.new()
+	root.add_child(scene)
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("5d7a3a")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.75, 0.78, 0.9) if not dusk else Color(0.35, 0.42, 0.7)
+	env.ambient_light_energy = 0.55
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.08
+	we.environment = env
+	scene.add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, -30, 0)
+	sun.shadow_enabled = true
+	if dusk:
+		sun.light_energy = 0.35
+		sun.light_color = Color("8fa0d8")
+	scene.add_child(sun)
+	var ground := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(200, 200)
+	ground.mesh = pm
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color("5d7a3a")
+	gm.roughness = 1.0
+	ground.material_override = gm
+	scene.add_child(ground)
+	var classes: Array = CLASSES if only == "" else only.split(",")
+	# Lay the heroes out in screen space: columns along the camera's right, rows along its up.
+	cam = Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = cam_size
+	cam.rotation_degrees = Vector3(-35, 45, 0)
+	scene.add_child(cam)
+	var right := cam.transform.basis.x
+	var fwd_flat := Vector3(-cam.transform.basis.z.x, 0, -cam.transform.basis.z.z).normalized()
+	var n := classes.size()
+	var spacing := cam_size * 16.0 / 9.0 / (n + 0.6)
+	for ti in TIERS.size():
+		for ci in n:
+			var cls: String = classes[ci]
+			var fams := Defs.class_gear(cls)
+			var gear := {}
+			for slot: String in fams:
+				gear[slot] = "%s_%s" % [TIERS[ti], fams[slot]]
+			var ws: Array = Defs.HERO_CLASSES[cls]["weapons"]
+			var weapon := "%s_%s" % [TIERS[ti], ws[0]] if not ws.is_empty() else ""
+			var h := Models.hero(cls, false, gear, weapon, 7 + ci * 13)
+			var col := (ci - (n - 1) * 0.5) * spacing
+			var row := (ti - 1) * cam_size * 0.3 / sin(deg_to_rad(35.0))
+			h.position = right * col - fwd_flat * row
+			h.rotation_degrees.y = 45.0 + 15.0
+			h.scale = Vector3.ONE * 1.35   # as in the game
+			Models.outline(h, OUTLINE)
+			scene.add_child(h)
+	cam.position = Vector3.ZERO - cam.transform.basis.z * -60.0 + Vector3(0, 0.5, 0)
+
+func _process(_d: float) -> bool:
+	frames += 1
+	if frames == 6:
+		var img := root.get_texture().get_image()
+		img.save_png(out_path)
+		print("saved ", out_path)
+		quit(0)
+	return false
