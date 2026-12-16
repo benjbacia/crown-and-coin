@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: art direction pass
+
+- A brighter, jewel-toned look to match the new art guide: emerald grass, turquoise water, shinier armour, and dark outlines around every unit and building so they read like painted miniatures.
+- The castle is now white marble with gilded trim, tall blue spires and stained-glass windows.
+- Glowing mana nodes with floating crystals dot the open countryside once explored, and villages have spinning waterwheels.
+- Spell hits, crits, heals and level-ups throw off coloured sparks.
+- The sidebar and panels are riveted blue iron with silver filigree and glowing crystal readouts.
+- Hero and monster cards show GBA-style half-body pixel portraits, on blue for your side and crimson for monsters.
+
 ## Unreleased: seasons, growing villages and saves
 
 - Seasons: each lasts 5 days. Spring breeds monsters and grows villages, summer is good for travel, autumn's harvest brings in half again as much village tax, and winter slows travel and taxes and covers the land in snow. The top bar shows the season and year.

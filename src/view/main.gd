@@ -155,8 +155,10 @@ func _setup_lighting() -> void:
 	env.ambient_light_energy = 0.55
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.92
-	env.adjustment_contrast = 1.12
+	# Jewel tones: punchy saturation and contrast, nothing muddy.
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.08
+	env.adjustment_brightness = 0.98
 	we.environment = env
 	add_child(we)
 
@@ -244,6 +246,7 @@ func _process(delta: float) -> void:
 	_update_ring()
 	_update_ghost()
 	_update_hover()
+	_spin(delta)
 	hud.refresh()
 	if screenshot_path != "":
 		screenshot_timer -= delta
@@ -306,12 +309,67 @@ func _update_daylight() -> void:
 		dark = clampf((t - 0.7) / 0.1, 0.0, 1.0)
 	elif t < 0.12:
 		dark = clampf(1.0 - (t - 0.02) / 0.1, 0.0, 1.0)
-	sun.light_energy = lerpf(0.8, 0.35, dark)
-	sun.light_color = Color(1.0, 0.96, 0.88).lerp(Color(0.72, 0.78, 1.0), dark)
-	env.ambient_light_energy = lerpf(0.3, 0.2, dark)
+	sun.light_energy = lerpf(0.85, 0.4, dark)
+	sun.light_color = Color(1.0, 0.95, 0.84).lerp(Color(0.62, 0.7, 1.0), dark)
+	env.ambient_light_energy = lerpf(0.38, 0.24, dark)
 	env.ambient_light_color = Color(0.75, 0.78, 0.9).lerp(Color(0.5, 0.55, 0.72), dark)
 
 # ---------------------------------------------------------------- syncing 3D nodes with the World
+
+## Waterwheels, floating mana crystals and anything else in the "spin" group.
+func _spin(delta: float) -> void:
+	for n in get_tree().get_nodes_in_group("spin"):
+		var n3 := n as Node3D
+		var axis: Vector3 = n3.get_meta("spin_axis", Vector3.UP)
+		n3.rotate_object_local(axis, float(n3.get_meta("spin_speed", 1.0)) * delta)
+
+## Spell and combat particles: a burst of glowing sparks, coloured by what caused it.
+const BURST_COLORS := {"anima": Color("ff8a2a"), "light": Color("fff2a0"), "dark": Color("b45cff"), "staff": Color("7dffb0"),
+	"crit": Color("ffd23f"), "heal": Color("7dffb0"), "level_up": Color("6fd3ff"), "promoted": Color("ffd23f")}
+
+func burst_for(e: Dictionary, u: Unit) -> void:
+	var kind: String = e["kind"]
+	var col: Color
+	var amount := 14
+	if kind == "hit" or kind == "crit":
+		var weapon: String = e.get("weapon", "")
+		if kind == "crit":
+			col = BURST_COLORS["crit"]
+			amount = 26
+		elif Defs.is_magic(weapon):
+			col = BURST_COLORS[weapon]
+			amount = 20
+		else:
+			return   # plain hits just get the damage number
+	else:
+		col = BURST_COLORS.get(kind, Color.WHITE)
+		amount = 30 if kind in ["level_up", "promoted"] else 16
+	burst(ground_pos(u.pos) + Vector3(0, 0.5, 0), col, amount)
+
+func burst(at: Vector3, col: Color, amount := 18) -> void:
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.amount = amount
+	p.lifetime = 0.6
+	p.explosiveness = 0.9
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = 1.2
+	p.initial_velocity_max = 2.6
+	p.gravity = Vector3(0, -3.0, 0)
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.0
+	var m := SphereMesh.new()
+	m.radius = 0.035
+	m.height = 0.07
+	m.radial_segments = 6
+	m.rings = 3
+	m.material = Models.glow(col, 2.5)
+	p.mesh = m
+	p.position = at
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(1.2).timeout.connect(p.queue_free)
 
 ## A key for how a unit should look; its model is rebuilt when this changes
 ## (heroes graduating or promoting, villages growing into towns).
@@ -323,6 +381,12 @@ func _look(u: Unit) -> String:
 	return ""
 
 func _make_node(u: Unit) -> Node3D:
+	var n := _make_model(u)
+	# Ink outlines: thin on people and monsters, a little heavier on buildings.
+	Models.outline(n, 0.026 if (u is Building or u is Lair) else 0.016)
+	return n
+
+func _make_model(u: Unit) -> Node3D:
 	if u is Hero:
 		return Models.hero(u.type_id, u.promoted)
 	if u is Monarch:

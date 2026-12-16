@@ -41,8 +41,9 @@ static func metal(c: Color) -> StandardMaterial3D:
 		return _mats[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
-	m.metallic = 0.6
-	m.roughness = 0.35
+	m.metallic = 0.75
+	m.roughness = 0.22   # crisp specular highlights on armour and gold
+	m.specular = 0.8
 	_mats[key] = m
 	return m
 
@@ -57,6 +58,49 @@ static func glow(c: Color, energy := 2.0) -> StandardMaterial3D:
 	m.emission_energy_multiplier = energy
 	_mats[key] = m
 	return m
+
+## A mana node: a rocky base with jewel crystals, and one crystal floating above that
+## spins (it's in the "spin" group; main.gd turns everything in that group).
+static func mana_node(c: Color) -> Node3D:
+	var root := Node3D.new()
+	part(root, cyl(0.22, 0.32, 0.14, 7), tex("rock", Color(0.8, 0.82, 0.9), 2.0), Vector3(0, 0.07, 0))
+	var g := glow(c, 0.85)
+	for i in 4:
+		var a := i * TAU / 4.0 + 0.4
+		var h := 0.32 + 0.12 * (i % 2)
+		var crystal := part(root, cyl(0.0, 0.065, h, 6), g, Vector3(cos(a) * 0.11, 0.14 + h / 2.0, sin(a) * 0.11), Vector3(14 * cos(a), 0, 14 * sin(a)))
+		crystal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var spin := Node3D.new()
+	spin.name = "spin"
+	spin.position = Vector3(0, 0.72, 0)
+	spin.add_to_group("spin")
+	spin.set_meta("spin_axis", Vector3.UP)
+	spin.set_meta("spin_speed", 1.6)
+	root.add_child(spin)
+	part(spin, cyl(0.0, 0.08, 0.14, 6), glow(c, 1.1), Vector3(0, 0.07, 0))
+	part(spin, cyl(0.08, 0.0, 0.14, 6), glow(c, 1.1), Vector3(0, -0.07, 0))
+	_shadowless(part(root, cyl(0.42, 0.42, 0.01, 20), Color(c, 0.35), Vector3(0, 0.012, 0)))
+	return root
+
+## Dark ink outlines, like a sprite's: an inverted hull drawn over every mesh in a model.
+static func outline(root: Node3D, thickness := 0.012) -> void:
+	var key := "outline-%s" % thickness
+	var m: StandardMaterial3D = _mats.get(key)
+	if m == null:
+		m = StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color("140c1c")
+		m.cull_mode = BaseMaterial3D.CULL_FRONT
+		m.grow = true
+		m.grow_amount = thickness
+		_mats[key] = m
+	_outline_walk(root, m)
+
+static func _outline_walk(n: Node, m: Material) -> void:
+	if n is MeshInstance3D and not n.has_meta("no_outline"):
+		(n as MeshInstance3D).material_overlay = m
+	for c in n.get_children():
+		_outline_walk(c, m)
 
 static func tex(name: String, tint := Color.WHITE, scale := 1.0) -> StandardMaterial3D:
 	return Tex.mat(name, tint, scale)
@@ -104,6 +148,7 @@ static func prism(x: float, y: float, z: float) -> PrismMesh:
 
 static func _shadowless(mi: MeshInstance3D) -> MeshInstance3D:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.set_meta("no_outline", true)   # flat decals on the ground don't get ink lines
 	return mi
 
 # ---------------------------------------------------------------- merged meshes (for MultiMesh flora)
@@ -555,18 +600,33 @@ static func _house(root: Node3D, at: Vector3, w: float, h: float, d: float, wall
 	if chimney:
 		part(root, box(0.1, h * 0.6, 0.1), tex("stone", Color.WHITE, 4.0), at + Vector3(w * 0.28, h + h * 0.45, -d * 0.2))
 
-static func _round_tower(root: Node3D, at: Vector3, r: float, h: float, roof: Color, crenel := true) -> void:
-	part(root, cyl(r, r * 1.1, h, 14), tex("stone", Color.WHITE, 2.0), at + Vector3(0, h / 2, 0))
-	part(root, cyl(r * 1.12, r * 1.12, 0.06, 14), tex("stone", Color(0.85, 0.85, 0.85), 3.0), at + Vector3(0, h, 0))
+static func _round_tower(root: Node3D, at: Vector3, r: float, h: float, roof: Color, crenel := true, stone := "stone", spire := 1.7) -> void:
+	part(root, cyl(r, r * 1.1, h, 14), tex(stone, Color.WHITE, 2.0), at + Vector3(0, h / 2, 0))
+	part(root, cyl(r * 1.12, r * 1.12, 0.06, 14), tex(stone, Color(0.85, 0.85, 0.85), 3.0), at + Vector3(0, h, 0))
 	if crenel:
 		for i in 8:
 			var a := TAU * i / 8.0
-			part(root, box(0.07, 0.09, 0.07), tex("stone", Color.WHITE, 4.0), at + Vector3(cos(a) * r * 1.05, h + 0.07, sin(a) * r * 1.05), Vector3(0, -rad_to_deg(a), 0))
-	part(root, cyl(0.0, r * 1.05, r * 1.7, 14), tex("roof_neutral", roof, 2.0), at + Vector3(0, h + 0.05 + r * 0.85, 0))
-	part(root, box(0.05, 0.08, 0.02), Color("1c2a3a"), at + Vector3(0, h * 0.65, r * 1.05))
-	part(root, sphere(0.035, 6), metal(GOLD), at + Vector3(0, h + 0.05 + r * 1.7, 0))
+			part(root, box(0.07, 0.09, 0.07), tex(stone, Color.WHITE, 4.0), at + Vector3(cos(a) * r * 1.05, h + 0.07, sin(a) * r * 1.05), Vector3(0, -rad_to_deg(a), 0))
+	part(root, cyl(0.0, r * 1.05, r * spire, 14), tex("roof_neutral", roof, 2.0), at + Vector3(0, h + 0.05 + r * spire / 2.0, 0))
+	if stone == "marble":
+		# Gilded band and stained glass on the High Kingdom's white towers.
+		part(root, cyl(r * 1.07, r * 1.07, 0.035, 14), metal(GOLD), at + Vector3(0, h + 0.07, 0))
+		_stained_glass(root, at + Vector3(0, h * 0.62, r * 1.04), 0.07, 0.13)
+	else:
+		part(root, box(0.05, 0.08, 0.02), Color("1c2a3a"), at + Vector3(0, h * 0.65, r * 1.05))
+	part(root, sphere(0.035, 6), metal(GOLD), at + Vector3(0, h + 0.05 + r * spire, 0))
+	part(root, cyl(0.004, 0.012, 0.12, 5), metal(GOLD), at + Vector3(0, h + 0.1 + r * spire, 0))
 
-static func _wall(root: Node3D, a: Vector3, b: Vector3, h: float, thick := 0.16) -> void:
+## A glowing stained-glass window: jewel-coloured panes in a gold frame.
+static func _stained_glass(root: Node3D, at: Vector3, w: float, h: float) -> void:
+	part(root, box(w + 0.02, h + 0.02, 0.012), metal(GOLD), at)
+	var cols := [Color("3a7bff"), Color("e8344a"), Color("f6c445"), Color("3fd18a")]
+	for i in 4:
+		var x := (i % 2 - 0.5) * w * 0.5
+		var y := (i / 2 - 0.5) * h * 0.5
+		part(root, box(w * 0.46, h * 0.46, 0.014), glow(cols[i], 0.7), at + Vector3(x, y, 0.004))
+
+static func _wall(root: Node3D, a: Vector3, b: Vector3, h: float, thick := 0.16, stone := "stone") -> void:
 	var mid := (a + b) / 2.0
 	var len := a.distance_to(b)
 	var yaw := rad_to_deg(atan2(b.x - a.x, b.z - a.z))
@@ -574,11 +634,13 @@ static func _wall(root: Node3D, a: Vector3, b: Vector3, h: float, thick := 0.16)
 	seg.position = mid
 	seg.rotation_degrees = Vector3(0, yaw, 0)
 	root.add_child(seg)
-	part(seg, box(thick, h, len), tex("stone", Color.WHITE, 2.5), Vector3(0, h / 2, 0))
+	part(seg, box(thick, h, len), tex(stone, Color.WHITE, 2.5), Vector3(0, h / 2, 0))
 	var n := int(len / 0.16)
 	for i in n:
 		if i % 2 == 0:
-			part(seg, box(thick + 0.02, 0.08, 0.08), tex("stone", Color.WHITE, 4.0), Vector3(0, h + 0.04, -len / 2 + (i + 0.5) * len / n))
+			part(seg, box(thick + 0.02, 0.08, 0.08), tex(stone, Color.WHITE, 4.0), Vector3(0, h + 0.04, -len / 2 + (i + 0.5) * len / n))
+	if stone == "marble":
+		part(seg, box(thick + 0.03, 0.025, len), metal(GOLD), Vector3(0, h - 0.02, 0))
 
 static func _banner(root: Node3D, at: Vector3, c: Color, h := 0.6) -> void:
 	part(root, cyl(0.014, 0.014, h, 5), WOOD, at + Vector3(0, h / 2, 0))
@@ -603,29 +665,34 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			var e := s * 0.44
 			var wall_h := 0.6
 			var corners: Array[Vector3] = [Vector3(-e, 0, -e), Vector3(e, 0, -e), Vector3(e, 0, e), Vector3(-e, 0, e)]
-			_wall(root, corners[0], corners[1], wall_h)
-			_wall(root, corners[1], corners[2], wall_h)
-			_wall(root, corners[3], corners[0], wall_h)
+			# The High Kingdom: white marble, gilded spires, cobalt roofs, stained glass.
+			_wall(root, corners[0], corners[1], wall_h, 0.16, "marble")
+			_wall(root, corners[1], corners[2], wall_h, 0.16, "marble")
+			_wall(root, corners[3], corners[0], wall_h, 0.16, "marble")
 			# Front wall split around the gatehouse.
-			_wall(root, corners[2], Vector3(0.28, 0, e), wall_h)
-			_wall(root, Vector3(-0.28, 0, e), corners[3], wall_h)
+			_wall(root, corners[2], Vector3(0.28, 0, e), wall_h, 0.16, "marble")
+			_wall(root, Vector3(-0.28, 0, e), corners[3], wall_h, 0.16, "marble")
 			for c in corners:
-				_round_tower(root, c, 0.24, 1.05, KINGDOM)
+				_round_tower(root, c, 0.24, 1.05, KINGDOM, true, "marble", 2.6)
 			# Gatehouse
-			part(root, box(0.56, 0.85, 0.3), tex("stone", Color.WHITE, 2.0), Vector3(0, 0.425, e))
+			part(root, box(0.56, 0.85, 0.3), tex("marble", Color.WHITE, 2.0), Vector3(0, 0.425, e))
 			part(root, box(0.26, 0.4, 0.03), tex("planks", Color(0.7, 0.55, 0.4), 4.0), Vector3(0, 0.2, e + 0.16))
 			part(root, box(0.3, 0.04, 0.035), metal(Color("555555")), Vector3(0, 0.42, e + 0.16))
 			for x: float in [-0.22, -0.07, 0.07, 0.22]:
-				part(root, box(0.08, 0.09, 0.3), tex("stone", Color.WHITE, 4.0), Vector3(x, 0.9, e))
+				part(root, box(0.08, 0.09, 0.3), tex("marble", Color.WHITE, 4.0), Vector3(x, 0.9, e))
 			_banner(root, Vector3(-0.2, 0.85, e + 0.12), KINGDOM, 0.45)
 			_banner(root, Vector3(0.2, 0.85, e + 0.12), KINGDOM, 0.45)
 			# Keep
-			part(root, box(1.2, 1.3, 1.0), tex("stone", Color(1.05, 1.03, 1.0), 2.0), Vector3(0, 0.65, -0.25))
+			part(root, box(1.2, 1.3, 1.0), tex("marble", Color.WHITE, 2.0), Vector3(0, 0.65, -0.25))
+			part(root, box(1.24, 0.04, 1.04), metal(GOLD), Vector3(0, 1.3, -0.25))
 			part(root, prism(1.3, 0.65, 1.1), team_roof, Vector3(0, 1.62, -0.25))
 			for x: float in [-0.35, 0.0, 0.35]:
-				part(root, box(0.1, 0.18, 0.02), Color("1c2a3a"), Vector3(x, 1.0, 0.26))
-				part(root, box(0.12, 0.04, 0.03), metal(GOLD), Vector3(x, 1.1, 0.26))
-			_round_tower(root, Vector3(0.45, 0, -0.6), 0.2, 1.9, KINGDOM)
+				_stained_glass(root, Vector3(x, 0.98, 0.26), 0.11, 0.2)
+			# A great rose window over the gate side of the keep.
+			part(root, cyl(0.15, 0.15, 0.02, 16), metal(GOLD), Vector3(0, 0.55, 0.255), Vector3(90, 0, 0))
+			part(root, cyl(0.12, 0.12, 0.024, 16), glow(Color("3a7bff"), 0.8), Vector3(0, 0.55, 0.258), Vector3(90, 0, 0))
+			part(root, cyl(0.05, 0.05, 0.028, 10), glow(Color("f6c445"), 1.0), Vector3(0, 0.55, 0.262), Vector3(90, 0, 0))
+			_round_tower(root, Vector3(0.45, 0, -0.6), 0.2, 1.9, KINGDOM, true, "marble", 3.2)
 			_banner(root, Vector3(0.45, 2.35, -0.6), GOLD, 0.6)
 			# Courtyard paving
 			_shadowless(part(root, box(s * 0.8, 0.02, s * 0.8), tex("cobble", Color.WHITE, 3.0), Vector3(0, 0.01, 0)))
@@ -644,6 +711,17 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 				for x: float in [-0.32, 0.12]:
 					part(root, box(0.03, 0.4, 0.03), WOOD, Vector3(x, 0.2, 0.18))
 				_banner(root, Vector3(-0.95, 0, 0.75), KINGDOM, 0.7)
+			# A little mill with a spinning wheel on its millrace.
+			_shadowless(part(root, box(0.16, 0.012, 0.75), glow(Color("27c4d8"), 0.4), Vector3(0.98, 0.012, 0.15)))
+			var wheel := Node3D.new()
+			wheel.position = Vector3(0.98, 0.24, 0.25)
+			wheel.add_to_group("spin")
+			wheel.set_meta("spin_axis", Vector3.RIGHT)
+			wheel.set_meta("spin_speed", -1.2)
+			root.add_child(wheel)
+			part(wheel, cyl(0.22, 0.22, 0.05, 14), WOOD, Vector3.ZERO, Vector3(0, 0, 90))
+			for i in 6:
+				part(wheel, box(0.07, 0.46, 0.05), Color("8a6232"), Vector3.ZERO, Vector3(i * 30.0, 0, 0))
 			part(root, cyl(0.12, 0.13, 0.16, 10), tex("stone", Color.WHITE, 4.0), Vector3(0.35, 0.08, 0.6))  # well
 			part(root, cyl(0.09, 0.09, 0.02, 10), Color("1d4a6a"), Vector3(0.35, 0.15, 0.6))
 			part(root, prism(0.3, 0.12, 0.3), clay_roof, Vector3(0.35, 0.4, 0.6))

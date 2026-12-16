@@ -22,6 +22,8 @@ func _process(delta: float) -> void:
 			game.show_toast("%s Select them and post a Rescue bounty (%s)." % [e["text"], Hotkeys.name_of(Hotkeys.FLAG["rescue"])])
 			continue
 		var u := w.get_unit(e["id"])
+		if u != null and game.is_visible_unit(u) and e["kind"] in ["hit", "crit", "heal", "level_up", "promoted"]:
+			game.burst_for(e, u)
 		if u != null and game.is_visible_unit(u):
 			var p: Dictionary = e.duplicate()
 			p["age"] = 0.0
@@ -118,7 +120,7 @@ func _hover_tip(w: World, font: Font) -> void:
 	for l in lines:
 		width = maxf(width, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
 	var r := Rect2(mp + Vector2(18, 14), Vector2(width + 16, lines.size() * 18 + 10))
-	draw_rect(r, Color("1a130d", 0.95))
+	draw_rect(r, Color("10141d", 0.95))
 	draw_rect(r, UITheme.GOLD, false, 1.0)
 	for i in lines.size():
 		draw_string(font, r.position + Vector2(8, 20 + i * 18), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.GOLD if i == 0 else UITheme.INK)
@@ -142,9 +144,9 @@ func _speech(p: Vector2, h: Hero, font: Font) -> void:
 	draw_rect(r, Color("2a4a8a"), false, 2.0)
 	var pr := Rect2(r.position + Vector2(3, 3), Vector2(pw - 2, 24))
 	draw_rect(pr, Color("2f6fd6"))
-	var tex: Texture2D = game.hud.icons.get_icon("hero:" + h.type_id)
+	var tex: Texture2D = game.hud.icons.get_icon("portrait:hero:" + h.type_id)
 	if tex != null:
-		draw_texture_rect_region(tex, pr, Rect2(Vector2(32, 8), Vector2(64, 56)))
+		draw_texture_rect_region(tex, pr, Rect2(Vector2(6, 2), Vector2(36, 31)))
 	draw_rect(pr, Color("e8b83a"), false, 1.0)
 	# Name tab
 	var name_size := font.get_string_size(h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)

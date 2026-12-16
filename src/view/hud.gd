@@ -144,7 +144,7 @@ func _build_sidebar(root: Control) -> void:
 	map_frame.add_child(Minimap.new(game))
 
 	var treasury := PanelContainer.new()
-	treasury.add_theme_stylebox_override("panel", UITheme.box(Color("120d08"), UITheme.GOLD_DIM, 1, 4, 0, 6))
+	treasury.add_theme_stylebox_override("panel", UITheme.crystal_box())
 	treasury.tooltip_text = "The royal treasury."
 	col.add_child(treasury)
 	gold_label = Label.new()
@@ -278,7 +278,7 @@ func _build_card(root: Control) -> void:
 	row.add_theme_constant_override("separation", 12)
 	card.add_child(row)
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", UITheme.box(Color("120d08"), UITheme.GOLD_DIM, 1, 4, 0, 2))
+	frame.add_theme_stylebox_override("panel", UITheme.crystal_box(2))
 	frame.custom_minimum_size = Vector2(140, 140)
 	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(frame)
@@ -321,7 +321,7 @@ func _build_chronicle(root: Control) -> void:
 	logp.offset_bottom = -6
 	logp.offset_left = 6
 	logp.offset_right = 512
-	logp.add_theme_stylebox_override("panel", UITheme.box(Color(0.08, 0.06, 0.04, 0.82), UITheme.GOLD_DIM, 1, 6, 0, 8))
+	logp.add_theme_stylebox_override("panel", UITheme.box(Color(0.06, 0.08, 0.12, 0.84), UITheme.GOLD_DIM, 1, 6, 0, 8))
 	root.add_child(logp)
 	var col := VBoxContainer.new()
 	logp.add_child(col)
@@ -492,9 +492,12 @@ func _update_card() -> void:
 		key = _icon_key_for(u)
 	else:
 		key = "building:castle"
+	if key.begins_with("hero:") or key.begins_with("monster:"):
+		key = "portrait:" + key
 	if key != _portrait_key:
 		_portrait_key = key
 		portrait.texture = icons.get_icon(key)
+		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if key.begins_with("portrait:") else CanvasItem.TEXTURE_FILTER_LINEAR
 	info.text = _selection_text()
 
 func _bar(value: float, max_value: float, color: String, width := 14) -> String:

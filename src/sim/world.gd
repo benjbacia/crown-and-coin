@@ -829,7 +829,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 		if a is Hero:
 			a.say(Chronicle.bark("crit", {}, rng), 1.5)
 	target.hp -= dmg
-	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan, "effective": eff > 1.0})
+	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan or target is Monarch, "effective": eff > 1.0, "weapon": a.weapon})
 	target.last_attacker_id = a.id
 	target.last_hit_time = time
 	if a is Hero:
