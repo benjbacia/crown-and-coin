@@ -256,12 +256,12 @@ const ENTRIES := {
 		"The veterans of the last campaign, {heroes}, have arrived. They are already telling the new recruits how much worse it used to be.",
 	],
 	"shrine_devoted": [
-		"The {shrine} has stood alone for a day, and {patron} has noticed. {blessing} burns twice as bright while the company keeps faith with one patron.",
-		"With no rival shrine in sight, {patron} leans closer over the {shrine}. {blessing} is doubled. The priests are insufferable about it.",
+		"For a full day the {shrine} has stood alone, and {patron} turns a fuller gaze upon the company. {blessing} burns doubly bright for as long as no rival shrine is raised.",
+		"No other patron shares the company's devotion, and {patron} rewards the faithful. The blessing of {blessing} is doubled.",
 	],
 	"shrine_switched": [
-		"The company has raised the {shrine} where the {old} once stood. {heroes} took it personally, and {patron} probably did too.",
-		"{heroes} watched the {shrine} go up and said nothing, very loudly. They had not finished mourning the {old}.",
+		"The {shrine} rises where the {old} once stood. {heroes} do not forget that the company turned from {patron} so quickly.",
+		"{heroes} watched the {shrine} raised in place of the fallen {old}, and their prayers to {patron} go unanswered. Their faith in the Captain has cooled.",
 	],
 	"lances_poach": [
 		"The Gilded Lances got to {target} first and kept the {reward} gold. Ysolde Marr sends her compliments, and no refund.",
@@ -366,6 +366,9 @@ const BARKS := {
 	"weapon_broke": ["My {item}!", "Oh, come ON.", "That was my favourite {item}.", "Anyone got a spare?"],
 	"rescued": ["{hero}! Never been so glad to see anyone.", "Took your time, {hero}.", "I owe you one, {hero}. Maybe two."],
 	"train": ["Again!", "Footwork, footwork.", "One more round."],
+	"restless": ["I need some air.", "These walls are closing in.", "Anyone seen the outside lately?", "My boots are getting bored."],
+	"fieldwork": ["Hold still, this is for science.", "Now, what happens if I...", "Interesting. Do that again.", "Nobody touch anything."],
+	"fieldwork_done": ["Just as I suspected! Mostly.", "That's going in the book.", "Inconclusive. Wonderful!", "Nature has explained itself."],
 	"silver_gear": ["Look at the shine on this {item}!", "Silver. I've arrived.", "Tell me this {item} doesn't suit me.", "Someone fetch a mirror."],
 	"legend_gear": ["The {item}. They wrote songs about this.", "I'll take good care of it. Promise.", "The {item} fits like it was waiting for me."],
 	"trap_spotted": ["Needle in the lock. Cute.", "Nice try, chest.", "Who traps a chest? Amateurs.", "And a false bottom, too!"],

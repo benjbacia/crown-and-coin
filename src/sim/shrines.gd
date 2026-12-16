@@ -109,7 +109,7 @@ static func night_sight(w: World) -> float:
 
 ## Lamplight: extra damage against the undead.
 static func undead_bonus(w: World, t: Unit) -> float:
-	if t is Monster and t.type_id == "skeleton":
+	if t is Monster and Defs.is_undead(t.type_id):
 		return Defs.LAMPLIGHT_UNDEAD * blessing(w, "lamp_chapel")
 	return 0.0
 
