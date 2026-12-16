@@ -21,6 +21,9 @@ func _process(delta: float) -> void:
 		if e["kind"] == "trouble":
 			game.show_toast("%s Select them and post a Rescue bounty (%s)." % [e["text"], Hotkeys.name_of(Hotkeys.FLAG["rescue"])])
 			continue
+		if e["kind"] == "alert":
+			game.show_toast(String(e["text"]))
+			continue
 		var u := w.get_unit(e["id"])
 		if u != null and game.is_visible_unit(u) and e["kind"] in ["hit", "crit", "heal", "level_up", "promoted"]:
 			game.burst_for(e, u)
@@ -71,6 +74,19 @@ func _draw() -> void:
 		var txt := "%dg" % f.reward
 		draw_string_outline(font, sp + Vector2(-10, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, 0.85))
 		draw_string(font, sp + Vector2(-10, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("f6e05e"))
+	# The muster point, while a bounty on the warlord is up and the party hasn't gone in yet.
+	for f in w.active_flags():
+		if f.type == "attack" and (f.target_id == w.boss_id or f.target_id == w.hold_id) and not f.charging:
+			var mp := w.muster_point()
+			if w.is_explored(Vector2i(mp)):
+				var at := _screen(mp, 0.05)
+				draw_circle(at, 9.0, Color(1, 0.85, 0.3, 0.35))
+				draw_arc(at, 9.0, 0.0, TAU, 20, Color("f6e05e"), 2.0)
+				var txt := "Muster point"
+				var sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+				draw_string_outline(font, at + Vector2(-sz.x / 2, -14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
+				draw_string(font, at + Vector2(-sz.x / 2, -14), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("f6e05e"))
+			break
 	for h in w.heroes():
 		if h.bark_timer > 0.0 and h.inside_id == 0:
 			_speech(_screen(h.pos, 1.3), h, font)
@@ -100,6 +116,8 @@ func _hover_tip(w: World, font: Font) -> void:
 	elif u != null and u.alive:
 		if u is Hero:
 			lines = [u.full_name(), "Lv %d %s, %s" % [u.level, u.class_title(), Hud.GOAL_WORDS.get(u.goal, u.goal)], "HP %d/%d   Gold %d" % [u.hp, u.max_hp, u.gold]]
+		elif u is Monster and w.is_boss(u):
+			lines = ["%s, the Warlord (Lv %d)" % [u.display_name, u.level], "HP %d/%d" % [u.hp, u.max_hp], "Slay them to win. Double-click: Attack bounty"]
 		elif u is Monster:
 			lines = ["%s (Lv %d, %s)" % [u.display_name, u.level, u.weapon], "HP %d/%d" % [u.hp, u.max_hp], "Double-click: Attack bounty"]
 		elif u is Lair:

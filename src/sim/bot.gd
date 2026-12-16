@@ -15,6 +15,8 @@ func tick(dt: float) -> void:
 	think_timer = 3.0
 	_recruit()
 	_build()
+	_warbands()
+	_boss()
 	_bounties()
 
 func _build() -> void:
@@ -66,12 +68,12 @@ func _bounties() -> void:
 				and h.inside_id == 0 and w.gold >= 150 and w.can_place_flag("rescue", h, h.pos, 150) == "":
 			w.place_flag("rescue", h, Vector2.ZERO, 150)
 			return
-	if w.active_flags().size() >= 3 or w.gold < 300:
+	if w.active_flags().filter(func(f): return f.target_id != w.boss_id).size() >= 3 or w.gold < 300:
 		return
 	var heroes := w.heroes()
 	if heroes.is_empty():
 		return
-	var lair = w.nearest(w.castle().pos, w.lairs().filter(func(l): return w.is_explored(Vector2i(l.pos))))
+	var lair = w.nearest(w.castle().pos, w.lairs().filter(func(l): return w.is_explored(Vector2i(l.pos)) and l.id != w.hold_id))
 	var r := w.rng.randf()
 	if lair != null and r < 0.4 and not _flagged(lair.id):
 		w.place_flag("attack", lair, Vector2.ZERO, 200 + 100 * lair.level)
@@ -91,6 +93,37 @@ func _bounties() -> void:
 		var m = w.nearest(w.castle().pos, w.monsters().filter(func(m): return w.is_explored(Vector2i(m.pos))), 20.0)
 		if m != null and not _flagged(m.id):
 			w.place_flag("attack", m, Vector2.ZERO, 60)
+
+## Meet a warband on the road: an Attack bounty on any raider that gets close to town.
+func _warbands() -> void:
+	var c := w.castle().pos
+	for m in w.monsters():
+		if m.warband and m.pos.distance_to(c) < 26.0 and not _flagged(m.id) and w.gold >= 150 \
+				and w.can_place_flag("attack", m, m.pos, 120) == "":
+			w.place_flag("attack", m, Vector2.ZERO, 120)
+			return
+
+## Once the heroes have some levels on them, put a big price on the warlord's head and keep raising it.
+func _boss() -> void:
+	var lord := w.boss()
+	if lord == null:
+		return
+	var fighters := w.heroes().filter(func(h): return h.can_fight())
+	var seasoned := fighters.filter(func(h): return h.level >= Defs.BOSS_MIN_LEVEL)
+	var f := _flag_on(lord.id)
+	if f == null:
+		if seasoned.size() >= 4 and w.gold >= 1500 and w.can_place_flag("attack", lord, lord.pos, 1200) == "":
+			w.place_flag("attack", lord, Vector2.ZERO, 1200)
+	elif seasoned.size() < 3 and f.assigned.is_empty() and w.day_number() - f.created_day > 4.0:
+		w.cancel_flag(f)   # the first push failed; train up a new band and try again later
+	elif w.gold >= 900 and f.reward < 3000 and f.assigned.size() < Defs.BOSS_MUSTER + 1:
+		w.raise_flag(f, 200)
+
+func _flag_on(id: int) -> RewardFlag:
+	for f in w.active_flags():
+		if f.target_id == id:
+			return f
+	return null
 
 func _flagged(id: int) -> bool:
 	for f in w.active_flags():

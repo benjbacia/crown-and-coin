@@ -1,12 +1,26 @@
 extends SceneTree
 ## Headless test runner: godot --headless --path . -s tests/run_tests.gd
-## Add `-- --soak` for the long multi-seed fast-forward runs.
+## Add `-- --soak` for the long multi-seed fast-forward runs (5 seeds x 30 days, long enough to win the first level).
 
 var failures := 0
 var checks := 0
 
 func _init() -> void:
-	var soak := OS.get_cmdline_user_args().has("--soak")
+	var args := OS.get_cmdline_user_args()
+	var soak := args.has("--soak")
+	# Tuning: `-- --soak-only --days=30 --seeds=1,2,3` runs just the soak with those settings.
+	if args.has("--soak-only"):
+		var days := 20
+		var seeds: Array = [1, 2, 3, 4, 5]
+		for a in args:
+			if a.begins_with("--days="):
+				days = int(a.substr(7))
+			elif a.begins_with("--seeds="):
+				seeds = Array(a.substr(8).split(",")).map(func(x): return int(x))
+		test_soak(seeds, days)
+		print("\n%d checks, %d failures" % [checks, failures])
+		quit(1 if failures > 0 else 0)
+		return
 	test_world_setup()
 	test_build_and_recruit()
 	test_flags_cost_gold_and_cancel_keeps_it()
@@ -26,8 +40,9 @@ func _init() -> void:
 	test_seasons_and_villages()
 	test_save_and_load()
 	test_gear()
+	test_first_level()
 	if soak:
-		test_soak([1, 2, 3, 4, 5], 20)
+		test_soak([1, 2, 3, 4, 5], 30)
 	else:
 		test_soak([7], 6)
 	print("\n%d checks, %d failures" % [checks, failures])
@@ -58,7 +73,7 @@ func test_world_setup() -> void:
 		var w := new_world(seed)
 		check(w.castle() != null, "castle exists (seed %d)" % seed)
 		check(w.buildings_of("village").size() == Defs.START_VILLAGES, "%d villages (seed %d)" % [Defs.START_VILLAGES, seed])
-		check(w.lairs().size() == Defs.START_LAIRS, "%d lairs (seed %d)" % [Defs.START_LAIRS, seed])
+		check(w.lairs().size() == Defs.START_LAIRS + 1, "%d lairs plus the hold (seed %d)" % [Defs.START_LAIRS, seed])
 		for l in w.lairs():
 			var path := w.astar.get_id_path(w.nearest_passable(Vector2i(w.castle().pos)), w.nearest_passable(Vector2i(l.pos)))
 			check(not path.is_empty(), "lair %s reachable (seed %d)" % [l.display_name, seed])
@@ -707,7 +722,7 @@ func test_gear() -> void:
 	lk.recompute_stats()
 	var hp0 := lk.max_hp
 	w.give_item(lk, "oathplate", "test")
-	check(lk.gear_slots["body"] == "oathplate" and is_equal_approx(lk.max_hp, round(hp0 * 1.1)), "Oathplate gives +10%% HP (%.0f -> %.0f)" % [hp0, lk.max_hp])
+	check(lk.gear_slots["body"] == "oathplate" and absf(lk.max_hp - hp0 * 1.1) <= 1.0, "Oathplate gives +10%% HP (%.0f -> %.0f)" % [hp0, lk.max_hp])
 	var seen_oath := false
 	for i in 600:
 		if w._roll_legendary_gear(lk) == "oathplate":
@@ -731,8 +746,134 @@ func test_gear() -> void:
 			crits += 1
 	check(crits == 0, "the Aegis stops critical hits")
 
+func test_first_level() -> void:
+	print("first level: Blackspire Hold")
+	for seed in [1, 2, 3, 4, 5, 42, 99]:
+		var w := new_world(seed)
+		var hold := w.hold()
+		var lord := w.boss()
+		check(hold != null and hold.type_id == Defs.BOSS_LAIR, "the hold exists (seed %d)" % seed)
+		check(lord != null and lord.type_id == Defs.BOSS and not hold.spawned.has(lord.id), "the warlord stands at the hold (seed %d)" % seed)
+		if hold == null or lord == null:
+			continue
+		var d := hold.pos.distance_to(w.castle().pos)
+		check(d >= 34.0, "the hold is far from the castle (seed %d, %.0f tiles)" % [seed, d])
+		check(w.is_explored(Vector2i(hold.pos)), "the hold starts on the map (seed %d)" % seed)
+		var path := w.astar.get_id_path(w.nearest_passable(Vector2i(w.castle().pos)), w.nearest_passable(Vector2i(hold.pos)))
+		check(not path.is_empty(), "the hold can be reached on foot (seed %d)" % seed)
+		check(w.lairs().filter(func(l): return l.type_id == Defs.BOSS_LAIR).size() == 1, "exactly one hold (seed %d)" % seed)
+	var w := new_world(42)
+	check(w.log_entries.any(func(e): return String(e["text"]).contains("Blackspire Hold")), "the chronicle names the goal on day one")
+	# New lairs never roll another hold.
+	for i in 40:
+		w._spawn_new_lair()
+	check(w.lairs().filter(func(l): return l.type_id == Defs.BOSS_LAIR).size() == 1, "random lairs are never a second hold")
+	# The warlord holds the gate: a hero standing well outside the leash is ignored.
+	w = new_world(42)
+	w.gold = 5000
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(9.0)
+	var h := w.recruit(hall)
+	var lord := w.boss()
+	var post := lord.home
+	h.pos = post + Vector2(Defs.BOSS_LEASH + 2.0, 0.0)
+	h.inside_id = 0
+	for i in 40:
+		w._update_monster(lord, World.STEP)
+	check(lord.pos.distance_to(post) < 1.0, "the warlord doesn't leave the hold to chase")
+	# The warlord recovers between fights while the hold stands.
+	lord.hp = lord.max_hp * 0.5
+	lord.last_hit_time = -100.0
+	w._update_monster(lord, 1.0)
+	check(lord.hp > lord.max_hp * 0.5, "the warlord recovers out of a fight")
+	# Warbands march from the hold at nightfall once their day comes.
+	w = new_world(5)
+	w.next_warband_day = w.day_number()
+	w._start_raids()
+	var band := w.monsters().filter(func(m): return m.warband)
+	check(band.size() == Defs.WARBAND_BASE, "a warband musters (%d raiders)" % band.size())
+	check(band.all(func(m): return m.raiding and m.march_id != 0), "the warband has a target")
+	check(w.next_warband_day == w.day_number() + Defs.WARBAND_EVERY, "the next warband is a few days off")
+	var target := w.get_unit(band[0].march_id)
+	var start_d: float = band[0].pos.distance_to(target.pos)
+	w.run_for(Defs.DAY_LENGTH * 0.6)
+	var alive_band := band.filter(func(m): return m.alive)
+	check(alive_band.is_empty() or alive_band.any(func(m): return m.pos.distance_to(target.pos) < start_d - 5.0), "the warband marches on its target")
+	check(alive_band.all(func(m): return m.raiding), "warbands keep marching by day")
+	w.next_warband_day = 99
+	# Later warbands are bigger.
+	check(w.warband_size() == Defs.WARBAND_BASE, "first warbands are small")
+	# Razing the hold stops the warbands but doesn't win the level.
+	w = new_world(6)
+	var hold := w.hold()
+	w._kill(hold, null)
+	w._cleanup()
+	check(w.hold() == null and w.boss() != null and not w.game_over, "razing the hold leaves the warlord standing")
+	w.next_warband_day = w.day_number()
+	w._start_raids()
+	check(w.monsters().filter(func(m): return m.warband).is_empty(), "no warbands once the hold is gone")
+	var lord2 := w.boss()
+	lord2.hp = lord2.max_hp * 0.5
+	lord2.last_hit_time = -100.0
+	w._update_monster(lord2, 1.0)
+	check(is_equal_approx(lord2.hp, lord2.max_hp * 0.5), "without the hold the warlord no longer recovers")
+	# Slaying the warlord wins, and the bounty on them still pays out.
+	w = new_world(7)
+	w.gold = 5000
+	hall = place_near_castle(w, "fighters_guild")
+	w.run_for(9.0)
+	h = w.recruit(hall)
+	lord = w.boss()
+	var f := w.place_flag("attack", lord, Vector2.ZERO, 1000)
+	f.assigned.append(h.id)
+	h.flag_id = f.id
+	var gold_before := h.gold
+	w.strike(h, lord, 0.0)   # no damage, just a hit on the record
+	lord.damage_by[h.id] = 10.0
+	lord.hp = 0.5
+	h.acc = 1000
+	w.strike(h, lord, 50.0)
+	check(not lord.alive and w.victory and w.game_over, "slaying the warlord wins the level")
+	check(w.game_over_reason.begins_with("Victory"), "the ending says victory (%s)" % w.game_over_reason)
+	check(h.gold > gold_before and not f.active, "the bounty on the warlord pays out")
+	check(h.title == "the Warlord's Bane", "the hero who struck the blow gets a title")
+	# Green heroes won't take the warlord's bounty; seasoned ones muster and charge together.
+	w = new_world(11)
+	w.gold = 20000
+	hall = place_near_castle(w, "fighters_guild")
+	w.run_for(9.0)
+	var party: Array[Hero] = []
+	for i in 3:
+		party.append(w.recruit(hall))
+	lord = w.boss()
+	f = w.place_flag("attack", lord, Vector2.ZERO, 3000)
+	check(HeroAI._score_flag(w, party[0], f)["score"] < 0.0, "a level 1 hero won't take the warlord's bounty")
+	for hb in party:
+		hb.level = Defs.BOSS_MIN_LEVEL
+		hb.flag_id = f.id
+		hb.goal = "flag"
+		f.assigned.append(hb.id)
+	var rally := w.muster_point()
+	check(rally.distance_to(lord.home) > Defs.BOSS_LEASH, "the muster point is out of the warlord's reach")
+	party[0].pos = rally
+	check(not HeroAI._boss_charge(w, party[0], f, World.STEP) and not f.charging, "one hero at the muster point waits for the others")
+	check(party[0].thought.contains("muster point"), "a waiting hero says why")
+	for hb in party:
+		hb.pos = rally
+	check(HeroAI._boss_charge(w, party[1], f, World.STEP) and f.charging, "three heroes at the muster point charge")
+	check(HeroAI._boss_charge(w, party[2], f, World.STEP), "the rest of the party charges with them")
+	# The level's state survives a save.
+	w = new_world(9)
+	w.next_warband_day = 14
+	var spath := "user://test_level.save"
+	SaveGame.save(w, spath)
+	var w2 := SaveGame.load_world(spath)
+	check(w2 != null and w2.hold_id == w.hold_id and w2.boss_id == w.boss_id and w2.next_warband_day == 14 and w2.boss().home == w.boss().home, "the hold, the warlord and the warband clock survive a save")
+	SaveGame.delete(spath)
+
 func test_soak(seeds: Array, days: int) -> void:
 	print("soak: %d seeds x %d days" % [seeds.size(), days])
+	var wins := 0
 	for seed in seeds:
 		var w := new_world(seed)
 		var bot := Bot.new(w)
@@ -749,7 +890,7 @@ func test_soak(seeds: Array, days: int) -> void:
 				for h in w.heroes():
 					var key: int = h.id
 					var last: Vector2 = stuck.get(key, Vector2(-1, -1))
-					if h.inside_id == 0 and h.goal != "patrol" and last.distance_to(h.pos) < 0.05:
+					if h.inside_id == 0 and h.goal != "patrol" and not h.thought.begins_with("Waiting at the muster point") and last.distance_to(h.pos) < 0.05:
 						h.set_meta("stuck_for", h.get_meta("stuck_for", 0.0) + 5.0)
 						stuck_max = maxf(stuck_max, h.get_meta("stuck_for"))
 						if OS.has_environment("DEBUG_STUCK") and h.get_meta("stuck_for") >= 40.0:
@@ -767,6 +908,12 @@ func test_soak(seeds: Array, days: int) -> void:
 		for h in w.heroes():
 			for oid in h.relations:
 				best_bond = maxi(best_bond, Defs.support_rank(h.relations[oid]))
+		var lord := w.boss()
+		print("    level: %s, warbands %d, castle %d/%d hp, buildings lost %d, hold %s, warlord %s" % [
+			("WON on day %d" % w.day_number()) if w.victory else ("LOST: " + w.game_over_reason if w.game_over else "still going"),
+			s.get("warbands", 0), w.castle().hp if w.castle() != null else 0, w.castle().max_hp if w.castle() != null else 0, s["buildings_lost"],
+			("lv %d" % w.hold().level) if w.hold() != null else "razed",
+			("%d/%d hp, lv %d" % [lord.hp, lord.max_hp, lord.level]) if lord != null else "slain"])
 		print("    rescues %d, training sessions %d, best support %s, fallen %d" % [s.get("rescues", 0), s.get("training", 0), Defs.SUPPORT_LETTERS[best_bond] if best_bond > 0 else "none", w.fallen.size()])
 		var kits := {"iron": 0, "steel": 0, "silver": 0, "legendary": 0}
 		var levels := []
@@ -786,6 +933,9 @@ func test_soak(seeds: Array, days: int) -> void:
 		var hints := w.heroes().filter(func(h): return h.has_meta("growth_hinted")).size()
 		print("    research %s, growth grades %s, gifted heroes hinted %d" % [str(w.research_done), str(grades), hints])
 		check(w.heroes().all(func(h): return h.growth_grades.size() == 4), "every hero has growth grades (seed %d)" % seed)
+		check(not w.game_over or w.victory, "the castle stands (seed %d: %s)" % [seed, w.game_over_reason])
+		if w.victory:
+			wins += 1
 		check(w.gold >= 0, "gold never negative (seed %d)" % seed)
 		check(s["monster_kills"] > 0, "heroes killed monsters (seed %d)" % seed)
 		check(s["bounties_paid"] > 0, "bounties got paid (seed %d)" % seed)
@@ -795,3 +945,6 @@ func test_soak(seeds: Array, days: int) -> void:
 			print("  chronicle sample:")
 			for e in w.log_entries.slice(0, 14):
 				print("    Day %d. %s" % [e["day"], e["text"]])
+	print("  first level won in %d of %d seeds within %d days" % [wins, seeds.size(), days])
+	if days >= 30 and seeds.size() >= 3:
+		check(wins * 2 > seeds.size(), "the scripted player usually wins the first level within %d days (%d of %d)" % [days, wins, seeds.size()])

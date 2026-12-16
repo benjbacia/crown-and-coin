@@ -229,6 +229,10 @@ static func _risk_weight(h: Hero) -> float:
 static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 	if f.target_id == h.id:
 		return {}  # nobody gets paid to guard themselves
+	if (f.target_id == w.boss_id or f.target_id == w.hold_id) and h.level < Defs.BOSS_MIN_LEVEL and not h.promoted:
+		# Green recruits know their limits, at least where the warlord is concerned.
+		return {"goal": "flag", "flag": f.id, "target": f.target_id, "score": -99.0, "why": "",
+			"why_not": "Not ready to face Blackspire yet. Needs level %d." % Defs.BOSS_MIN_LEVEL}
 	var target_pos: Vector2 = f.tile
 	var others := f.assigned.filter(func(id): return id != h.id)
 	var share := f.reward / 100.0
@@ -258,6 +262,8 @@ static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 	if lair != null:
 		fear = h.fears.get(lair.id, 0.0)
 	danger *= 1.0 + fear
+	if f.target_id == w.boss_id or f.target_id == w.hold_id:
+		danger /= 1.0 + Defs.BOSS_PARTY * others.size()   # nobody storms a fortress alone
 	var dist := h.pos.distance_to(target_pos)
 	var s := share * pref * greed * wealth * loyal * health - danger * _risk_weight(h) * 0.6 - dist / 50.0
 	if f.type == "escort":
@@ -432,13 +438,17 @@ static func _do_flag(w: World, h: Hero, dt: float) -> void:
 		if f.type == "attack" and (t0 == null or not t0.alive):
 			_reset(h)
 			return
-		var team: Array = f.assigned.filter(func(id): return id != h.id and w.units.has(id) and w.units[id].alive and w.units[id].can_fight())
+		var team: Array = f.assigned.filter(func(id): return id != h.id and w.units.has(id) and w.units[id].alive and w.units[id].can_fight() and w.units[id].inside_id == 0)
 		var ally := _support_target(w, h, 12.0)
 		if ally != null:
 			_support(w, h, ally, dt)
 		elif not team.is_empty():
+			# Stay a couple of steps from the lead fighter, shifting about rather than standing frozen.
 			var lead: Unit = w.units[team[0]]
-			w.move_unit(h, lead.pos + (h.pos - lead.pos).normalized() * 2.0, dt, 0.8)
+			if h.goal_pos.distance_to(lead.pos) > 3.0 or h.goal_pos.distance_to(lead.pos) < 1.0:
+				h.goal_pos = lead.pos + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(1.5, 2.5)
+			if w.move_unit(h, h.goal_pos, dt, 0.5):
+				h.goal_pos = lead.pos + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(1.5, 2.5)
 		elif t0 != null and h.pos.distance_to(t0.pos) > 4.0:
 			w.move_unit(h, t0.pos, dt, 3.0)
 		elif t0 != null:
@@ -453,6 +463,8 @@ static func _do_flag(w: World, h: Hero, dt: float) -> void:
 			var t := w.get_unit(f.target_id)
 			if t == null or not t.alive:
 				_reset(h)
+				return
+			if (t.id == w.boss_id or t.id == w.hold_id) and not _boss_charge(w, h, f, dt):
 				return
 			w.engage(h, t, dt)
 		"explore":
@@ -503,6 +515,35 @@ static func _do_flag(w: World, h: Hero, dt: float) -> void:
 				w.engage(h, raider, dt)
 			elif h.pos.distance_to(c.pos) > 1.8:
 				w.move_unit(h, c.pos + Vector2(0.8, 0.8), dt, 0.6)
+
+## Nobody storms Blackspire alone: heroes on the warlord's bounty gather at a muster point just
+## out of reach, and charge together once enough of them are there. Returns true once charging.
+static func _boss_charge(w: World, h: Hero, f: RewardFlag, dt: float) -> bool:
+	var rally := w.muster_point()
+	var fighters: Array = f.assigned.filter(func(id): return w.units.has(id) and w.units[id].alive and w.units[id].can_fight())
+	if f.charging:
+		# Everyone who went in is down or running: the next attempt musters again.
+		var lord := w.boss()
+		var hold := w.hold()
+		var at := lord.pos if lord != null else (hold.pos if hold != null else rally)
+		var in_fight := fighters.filter(func(id): return w.units[id].pos.distance_to(at) < Defs.BOSS_LEASH + 3.0 and w.units[id].goal == "flag")
+		if in_fight.is_empty() and h.pos.distance_to(at) > Defs.BOSS_LEASH + 3.0:
+			f.charging = false
+		else:
+			return true
+	var here := fighters.filter(func(id): return w.units[id].pos.distance_to(rally) < 3.0)
+	var need := mini(Defs.BOSS_MUSTER, maxi(1, fighters.size()))
+	if fighters.size() < Defs.BOSS_MUSTER:
+		need = Defs.BOSS_MUSTER   # wait for more to sign on
+	if here.size() >= need:
+		f.charging = true
+		h.say(Chronicle.bark("charge", {}, w.rng), 2.0)
+		return true
+	if w.move_unit(h, rally, dt, 1.5):
+		h.thought = "Waiting at the muster point for the others (%d of %d here)." % [here.size(), need]
+	else:
+		h.thought = "Heading for the muster point. Nobody storms %s alone." % Defs.LAIRS[Defs.BOSS_LAIR]["name"]
+	return false
 
 static func _enter(w: World, h: Hero, b: Unit) -> void:
 	h.inside_id = b.id

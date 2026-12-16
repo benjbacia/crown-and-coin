@@ -45,9 +45,16 @@ func _repaint() -> void:
 			for dy in range(u.tile.y, u.tile.y + u.size):
 				for dx in range(u.tile.x, u.tile.x + u.size):
 					_px(dx, dy, Color("5aa0ff") if u.built else Color("2c4f80"))
+		elif u is Lair and u.id == w.hold_id:
+			for dy in range(-2, 2):
+				for dx in range(-2, 2):
+					_px(p.x + dx, p.y + dy, Color("1a0d0d") if dx in [-2, 1] or dy in [-2, 1] else Color("ff2a1a"))
 		elif u is Lair:
 			for d in [Vector2i(0, 0), Vector2i(-1, 0), Vector2i(0, -1), Vector2i(-1, -1)]:
 				_px(p.x + d.x, p.y + d.y, Color("e03a2f"))
+		elif u is Monster and w.is_boss(u):
+			for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+				_px(p.x + d.x, p.y + d.y, Color("ffd23f"))
 		elif u is Monster:
 			for d in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
 				_px(p.x + d.x, p.y + d.y, Color("ff6b5b"))

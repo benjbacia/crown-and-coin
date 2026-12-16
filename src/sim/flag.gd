@@ -13,6 +13,7 @@ var active: bool = true
 var assigned: Array[int] = []   # hero ids currently pursuing this
 var presence: Dictionary = {}   # defend: hero id -> seconds on guard; rescue: heroes who reached the target
 var caravan_id: int = 0         # escort
+var charging: bool = false      # attack on the warlord or the hold: the party has mustered and gone in
 
 func label(world) -> String:
 	var t: String = Defs.FLAG_TYPES[type]["name"]

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased: the first level, Blackspire Hold
+
+- The map now has a goal. A warlord, Varga Blackspire, holds **Blackspire Hold**, a black fortress at the far edge of the map. It's on the map from day one, and the top bar shows the goal. Slay Varga to win.
+- Varga is tough, stays close to the hold and recovers quickly between fights. Heroes below level 4 won't take a bounty on Varga. Those who do wait at a **muster point** just out of reach until three of them are there, then charge together. The muster point shows on the map while the bounty is up.
+- From day 10 the hold sends a **warband** every 4 nights against the settlement nearest to it, bigger each time. Warbands keep marching by day until they're stopped. The top bar counts down to the next one, and a raider's card says where it's heading.
+- The hold grows every 6 days, and Varga grows with it. Razing the hold stops the warbands and ends Varga's recovery, but only slaying Varga wins.
+- A victory screen with the tally of the campaign. The hero who strikes the final blow is known as the Warlord's Bane.
+- Balance:
+  - The three lairs closest to the castle at the start are never outlaw hideouts. Cutthroats' swords beat the Fighters' Guild's axes, and on some maps they used to kill every early recruit.
+  - Heroes judge danger better: an enemy's accuracy and dodge now count, so they're less keen on fights they'd lose.
+  - Support heroes on a bounty shift about near the fighter they follow instead of standing frozen beside them.
+  - In tests, the scripted player wins on 13 of 14 maps, in 15 to 27 days, losing 0 to 7 heroes. On the 14th map the warlord outgrows the heroes and it's still a standoff at day 40. The castle never falls.
+- Reigns saved before this update carry on as they were, without a hold or a warlord.
+- For developers: the soak test now runs 30 days and checks that the castle stands and that most seeds win. `-- --soak-only --days=N --seeds=1,2,3` runs just the soak. `tools/boss_shot.gd` stages the hold and the victory screen.
+
 ## Unreleased: heroes in ink, and gear you can read at a glance
 
 - Heroes finally get the dark ink outlines the rest of the world has, so they stand out from the grass like proper late-90s strategy units. The lines were there before but came out far too thin to see on anything smaller than a horse.
