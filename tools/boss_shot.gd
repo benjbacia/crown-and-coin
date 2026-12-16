@@ -46,8 +46,8 @@ func _process(_d: float) -> bool:
 			var killer: Hero = w.get_unit(f.assigned[0])
 			killer.acc = 1000
 			w.strike(killer, lord, 999.0)
-		main.focus(hold.pos.lerp(rally, 0.4))
-		main.cam_size = 11.0
+		main.focus(hold.pos + Vector2(0.5, 1.5))
+		main.cam_size = 8.0
 		main._update_camera(0.0)
 		main._sync_units(0.1)
 		if not victory:
