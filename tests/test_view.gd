@@ -259,6 +259,33 @@ func _monarch_checks(w: World, c: Building) -> void:
 	_check(m.order_pos.distance_to(dest2) < 0.5 and main.selected_id == m.id, "a tap orders the Captain to walk")
 	main.monarch_key()
 	_check(m.returning, "M again sends the Captain home")
+	_side_missions()
+
+## Side missions: the tracker lists an open job, a notice post marks it, and its letter opens and pauses.
+func _side_missions() -> void:
+	var sw: World = main.world
+	_check(not main.hud.mission_panel.visible, "no side mission tracker while there are no jobs")
+	var job := Missions.offer(sw, Defs.side_mission("vargas_larder"))
+	main.hud.refresh()
+	main._sync_missions()
+	main._sync_units(0.1)
+	_check(not job.is_empty() and main.hud.mission_panel.visible and main.hud.mission_list.get_child_count() == 1, "the tracker lists an open side mission")
+	var row: Button = main.hud.mission_list.get_child(0)
+	_check(row.text.contains("Varga's Larder") and row.text.contains("8 days") and row.tooltip_text.contains("250 gold"), "its row has the title, the time left and the reward (%s)" % row.text.replace("\n", " / "))
+	_check(main.mission_nodes.has("vargas_larder"), "a notice post marks the job on the map")
+	_check(Models.lair("supply_depot").get_child_count() > 0 and main.unit_nodes.has(int(job["target_id"])), "the supply depot has a model")
+	main.set_speed(1.0)
+	main.open_mission("vargas_larder")
+	var sp: StoryPanel = main.hud.story_panel
+	_check(sp.visible and sp.title.text == "Varga's Larder" and sp.body.text.contains("Reward: 250 gold") and main.speed == 0.0, "its letter opens and pauses the game")
+	sp.close()
+	_check(not sp.visible and main.speed == 1.0, "closing the letter carries on")
+	var depot: Unit = sw.get_unit(int(job["target_id"]))
+	depot.alive = false
+	Missions.update(sw)
+	main.hud.refresh()
+	main._sync_missions()
+	_check(not main.hud.mission_panel.visible and main.mission_nodes.is_empty(), "a finished job leaves the tracker and the map")
 
 ## The field book: a page per class and monster, opened from a hero's card, the K key or the top bar.
 func _codex_checks(w: World, h: Hero) -> void:

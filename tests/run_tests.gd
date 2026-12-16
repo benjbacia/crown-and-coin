@@ -75,6 +75,7 @@ func _init() -> void:
 	test_captains_orders()
 	test_rival_shrines()
 	test_graves_chests_and_elites()
+	test_side_missions()
 	test_field_book()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 30)
@@ -2254,6 +2255,8 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 	print("campaign soak: %d seeds, up to %d days an act" % [seeds.size(), days_per_act])
 	var finished := 0
 	var acts_won := 0
+	var missions_offered := 0
+	var missions_done := 0
 	for seed in seeds:
 		var w := new_world(seed)
 		var bot := Bot.new(w)
@@ -2290,6 +2293,14 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 					casters[h.type_id] = int(casters.get(h.type_id, 0)) + 1
 			print("    shrines: %s, sole devotion %s, casters %s" % [str(Shrines.standing(w).map(func(b): return b.display_name)), w.shrine_devoted, str(casters)])
 			check(Shrines.standing(w).size() <= Defs.SHRINE_MAX, "no more than %d shrines stand (seed %d, act %d)" % [Defs.SHRINE_MAX, seed, w.act])
+			var by_state := {"done": [], "failed": [], "active": []}
+			for sm: Dictionary in w.missions:
+				(by_state[sm["state"]] as Array).append(sm["key"])
+			missions_offered += w.missions.size()
+			missions_done += (by_state["done"] as Array).size()
+			print("    missions: offered %d, done %s, failed %s, open %s, gold %d" % [
+				w.missions.size(), str(by_state["done"]), str(by_state["failed"]), str(by_state["active"]), int(s.get("mission_gold", 0))])
+			check(int(s.get("mission_gold", 0)) <= 1000, "side missions pay modestly (seed %d, act %d: %d gold)" % [seed, w.act, int(s.get("mission_gold", 0))])
 			check(w.gold >= 0, "gold never negative (seed %d, act %d)" % [seed, w.act])
 			check(not w.game_over or w.victory, "the fort and the Captain stand (seed %d, act %d: %s)" % [seed, w.act, w.game_over_reason])
 			if w.act == 5 and w.dragon_awake:
@@ -2305,6 +2316,9 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 			acts_won += 1
 			print("    campaign finished: %s, %d days in all, %d ms" % [w.ending, int(w.campaign.get("days", 0)) + w.day_number(), Time.get_ticks_msec() - t0])
 	print("  campaign: %d of %d seeds finished, %d acts won" % [finished, seeds.size(), acts_won])
+	print("  side missions: %d offered, %d done" % [missions_offered, missions_done])
+	if seeds.size() >= 3 and days_per_act >= 40:
+		check(missions_offered >= acts_won and missions_done * 4 >= missions_offered, "the scripted Captain is offered side missions and finishes a fair share (%d of %d)" % [missions_done, missions_offered])
 	if seeds.size() >= 3 and days_per_act >= 40:
 		check(finished * 2 > seeds.size(), "the scripted Captain usually finishes the campaign (%d of %d)" % [finished, seeds.size()])
 
@@ -2562,6 +2576,385 @@ func test_graves_chests_and_elites() -> void:
 	var le: Monster = lw.get_unit(se.id) if lw != null else null
 	check(le != null and le.elite and le.display_name == se.display_name, "an elite stays elite")
 	SaveGame.delete(path)
+
+# ---------------------------------------------------------------- side missions
+
+## Jumps a world to the morning of a day without playing the days between.
+func _to_day(w: World, d: int) -> void:
+	w.time = Defs.DAY_LENGTH * (d - 1) + 1.0
+	w.last_day = d
+
+## Offers a side mission now, whatever the day.
+func _offer(w: World, key: String) -> Dictionary:
+	return Missions.offer(w, Defs.side_mission(key))
+
+func _visit_all(w: World) -> Array:
+	var vs := w.buildings_of("village")
+	for v: Building in vs:
+		v.visited = true
+	return vs
+
+func test_side_missions() -> void:
+	print("side missions")
+	# The definitions: several an act, each one complete and modest.
+	var keys := {}
+	for n in range(1, Defs.ACTS.size() + 1):
+		var list := Defs.side_missions(n)
+		check(list.size() >= 3, "act %d has several side missions (%d)" % [n, list.size()])
+		var kinds := {}
+		for d: Dictionary in list:
+			var k: String = d["key"]
+			check(not keys.has(k), "side mission keys are unique (%s)" % k)
+			keys[k] = true
+			kinds[d["kind"]] = true
+			for field in ["title", "giver", "goal", "how", "offer", "win", "reward"]:
+				check(d.has(field), "%s has its %s" % [k, field])
+			check(int(d.get("days", 0)) == 0 or d.has("lose"), "%s says what happens when time runs out" % k)
+			check(int((d["reward"] as Dictionary).get("gold", 0)) <= 400, "%s pays modestly" % k)
+			check(Missions.reward_text(d) != "", "%s's reward can be put in words" % k)
+			if d.has("monster"):
+				check(Defs.MONSTERS.has(d["monster"]), "%s's monster exists" % k)
+			if d.has("lair"):
+				check(Defs.LAIRS.has(d["lair"]) and not Defs.common_lairs().has(d["lair"]), "%s's lair exists and never turns up at random" % k)
+			if d.has("raid"):
+				check(Defs.MONSTERS.has((d["raid"] as Dictionary)["monster"]), "%s's raiders exist" % k)
+		check(kinds.size() >= 3, "act %d's side missions are different kinds of job (%s)" % [n, str(kinds.keys())])
+	check(Defs.side_mission("no_such_mission").is_empty(), "an unknown side mission is nothing")
+
+	# Offering: nothing on day 1, the first job on its day, one new job a morning, and the map is untouched.
+	var w := new_world(42)
+	var plain := new_world(42)
+	Missions.daily(w)
+	check(w.missions.is_empty(), "no side mission on the first morning")
+	var units0 := w.units.size()
+	_to_day(w, 2)
+	var log0 := w.log_entries.size()
+	Missions.daily(w)
+	check(w.missions.size() == 1 and w.missions[0]["key"] == "hask_stores" and Missions.active(w).size() == 1, "the first side mission is offered on its day")
+	check(w.log_entries.size() == log0 + 1 and String(w.log_entries[-1]["text"]).contains("The Missing Stores"), "the Chronicle announces it (%s)" % w.log_entries[-1]["text"])
+	check(w.fx_events.any(func(e): return e["kind"] == "alert" and String(e["text"]).contains("The Missing Stores")), "and the Captain is told")
+	check(w.units.size() == units0 and w.terrain == plain.terrain, "a job to find something adds nothing to the map")
+	var m: Dictionary = w.missions[0]
+	var site: Vector2 = m["pos"]
+	check(not w.is_explored(Vector2i(site)) and site.distance_to(w.castle().pos) >= 10.0 and w.passable(Vector2i(site)), "the lost wagon is out in the fog (%s)" % site)
+	check(Missions.letter(w, m).contains("Hask") and Missions.letter(w, m).contains("Reward: 150 gold") and not Missions.letter(w, m).contains("{"), "its letter tells the story, the job and the pay")
+	Missions.daily(w)
+	check(w.missions.size() == 1, "a side mission is only offered once")
+	_visit_all(w)
+	_to_day(w, 9)
+	Missions.daily(w)
+	check(w.missions.size() == 2 and w.missions[1]["key"] == "toll_keeper", "one new side mission a morning, in order")
+	Missions.daily(w)
+	Missions.daily(w)
+	check(w.missions.size() == 3 and Missions.active(w).size() == Defs.MISSION_MAX_ACTIVE, "never more than %d open at once" % Defs.MISSION_MAX_ACTIVE)
+
+	# Find: exploring the spot finishes the job and pays.
+	var h := _hero_for(w)
+	h.potions = 0
+	var g0 := w.gold
+	Missions.update(w)
+	check(m["state"] == "active", "an unexplored spot is still a job")
+	check(w.can_place_flag("explore", null, site, 100) == "", "an Explore bounty can go on the marker")
+	w.reveal(site, 2.0)
+	Missions.update(w)
+	check(m["state"] == "done" and w.gold == g0 + 150 and h.potions == 1, "finding the wagon pays 150 gold and a potion each (%d, %d)" % [w.gold - g0, h.potions])
+	check(int(w.stats.get("missions_done", 0)) == 1 and int(w.stats.get("mission_gold", 0)) == 150, "the tally counts it")
+	check(String(w.log_entries[-1]["text"]).contains("stores wagon"), "the Chronicle tells how it ended")
+	check(Missions.letter(w, m).contains("seen to smile"), "a finished job's letter has its ending")
+
+	# Slay: a named monster with guards beside a village; killing it pays, and the village does better.
+	var toll := Missions.find(w, "toll_keeper")
+	var pinch: Monster = w.get_unit(int(toll["target_id"]))
+	var tv: Building = w.get_unit(int(toll["village_id"]))
+	check(pinch != null and pinch.display_name == "Tolliver Pinch, Toll-Keeper" and pinch.marked() and not pinch.elite, "the toll-keeper is a named monster, marked on the map")
+	check(pinch.max_hp > float(Defs.MONSTERS["cutthroat"]["hp"]) * 3.0 and (toll["ids"] as Array).size() == 2, "he is tough and has two friends")
+	check(tv != null and tv.visited and pinch.pos.distance_to(tv.pos) < 10.0 and w.is_explored(Vector2i(pinch.pos)), "he is camped beside a village the company knows (%.1f tiles)" % pinch.pos.distance_to(tv.pos))
+	check(String(toll["village"]) == tv.display_name and Missions.text(w, toll, "goal").contains(tv.display_name), "the job names the village")
+	check(Missions.is_target(w, pinch.id) and Missions.mission_of(w, pinch) == toll, "the game knows whose job he is")
+	check(w.elites().is_empty(), "a mission monster doesn't count as an elite")
+	var post := pinch.pos
+	for i in 600:
+		w._update_monster(pinch, World.STEP)
+	check(pinch.pos.distance_to(post) < 8.0, "he keeps to his post (%.1f tiles)" % pinch.pos.distance_to(post))
+	check(w.can_place_flag("attack", pinch, pinch.pos, 100) == "", "an Attack bounty can go on him")
+	var p0 := tv.prosperity
+	g0 = w.gold
+	slay(w, pinch, h)
+	w._cleanup()
+	Missions.update(w)
+	check(toll["state"] == "done" and w.gold >= g0 + 200 and is_equal_approx(tv.prosperity, p0 + 0.2), "slaying him pays, and the village prospers")
+	check(not Missions.is_target(w, pinch.id), "a finished job has no target")
+
+	# Slay, out of time: he leaves with the takings.
+	var w2 := new_world(43)
+	_visit_all(w2)
+	_to_day(w2, 4)
+	var toll2 := _offer(w2, "toll_keeper")
+	var pinch2: Monster = w2.get_unit(int(toll2["target_id"]))
+	var tv2: Building = w2.get_unit(int(toll2["village_id"]))
+	var guard_ids: Array = toll2["ids"]
+	check(Missions.days_left(w2, toll2) == 7 and Missions.text(w2, toll2, "how").contains("7 days"), "the job says how long there is")
+	_to_day(w2, 10)
+	Missions.update(w2)
+	check(toll2["state"] == "active" and Missions.days_left(w2, toll2) == 1 and Missions.text(w2, toll2, "how").contains("In 1 day he"), "still open on the last day")
+	p0 = tv2.prosperity
+	_to_day(w2, 11)
+	Missions.update(w2)
+	w2._cleanup()
+	check(toll2["state"] == "failed" and w2.get_unit(pinch2.id) == null and guard_ids.all(func(id): return w2.get_unit(id) == null), "out of time, he and his friends are gone")
+	check(is_equal_approx(tv2.prosperity, p0 - 0.2) and int(w2.stats.get("missions_failed", 0)) == 1, "and the village is the poorer for it")
+	check(String(w2.log_entries[-1]["text"]).contains("taken down his gate"), "the Chronicle says so")
+
+	# Raze a new lair: the supply depot on the road to the hold; burning it delays the warband.
+	_to_day(w2, 12)
+	var larder := _offer(w2, "vargas_larder")
+	var depot: Lair = w2.get_unit(int(larder["target_id"]))
+	check(depot != null and depot.type_id == "supply_depot" and depot.display_name == "Raiders' Supply Depot" and depot.spawned.size() == 2, "the depot is on the map with a garrison")
+	var mid := w2.castle().pos.lerp(w2.hold().pos, 0.5)
+	check(depot.pos.distance_to(mid) < 12.0 and w2.is_explored(Vector2i(depot.pos)), "it stands on the road to the hold, in plain sight (%.1f tiles from halfway)" % depot.pos.distance_to(mid))
+	check(w2._reachable(Vector2i(w2.castle().pos), Vector2i(depot.pos)), "heroes can walk to it")
+	var wb0 := w2.next_warband_day
+	var h2 := _hero_for(w2)
+	g0 = w2.gold
+	slay(w2, depot, h2)
+	w2._cleanup()
+	Missions.update(w2)
+	check(larder["state"] == "done" and w2.next_warband_day == maxi(wb0, 12) + 4 and w2.gold >= g0 + 250, "razing it pays and delays the next warband (%d to %d)" % [wb0, w2.next_warband_day])
+	check(String(w2.log_entries[-1]["text"]).contains("4 days late"), "the Chronicle counts the days")
+
+	# Act II. Ysolde's wager is on a lair already on the map; the Lances never poach it early, and take it when time is up.
+	var a2 := act_world(2, 42)
+	check(Missions.offer(a2, Defs.side_mission("ysolde_wager")).is_empty(), "no wager until the company knows of a lair")
+	var known: Lair = null
+	for l: Lair in a2.lairs():
+		if l.id != a2.hold_id and (known == null or l.pos.distance_to(a2.castle().pos) < known.pos.distance_to(a2.castle().pos)):
+			known = l
+	a2.reveal(known.pos, 3.0)
+	_to_day(a2, 2)
+	Missions.daily(a2)
+	var wager := Missions.find(a2, "ysolde_wager")
+	check(not wager.is_empty() and int(wager["target_id"]) == known.id and Missions.text(a2, wager, "offer").contains(known.display_name), "Ysolde bets on the nearest lair the company knows")
+	a2.gold = 5000
+	var af := a2.place_flag("attack", known, Vector2.ZERO, 300)
+	_to_day(a2, 6)
+	a2.rng.seed = 1
+	for i in 40:
+		a2._lances_poach()
+	check(af.active and known.alive, "the Lances leave a wagered lair alone until the wager is up")
+	g0 = a2.gold
+	_to_day(a2, 7)
+	Missions.update(a2)
+	check(wager["state"] == "failed" and not known.alive, "when time is up the Lances clear it")
+	check(not af.active and a2.gold == g0 - 100 + 300, "the Captain pays the 100 gold wager and gets the bounty back (%d)" % (a2.gold - g0))
+	# ...and winning the wager.
+	var a2b := act_world(2, 42)
+	for l: Lair in a2b.lairs():
+		a2b.reveal(l.pos, 3.0)
+	var wager2 := _offer(a2b, "ysolde_wager")
+	var hb := _hero_for(a2b)
+	hb.morale = 50.0
+	g0 = a2b.gold
+	slay(a2b, a2b.get_unit(int(wager2["target_id"])), hb)
+	a2b._cleanup()
+	Missions.update(a2b)
+	check(wager2["state"] == "done" and a2b.gold >= g0 + 250 and hb.morale > 50.0, "beating the Lances to it wins the wager")
+
+	# Escort: a caravan that reaches the village finishes the job. Another village's caravan doesn't.
+	var vs := _visit_all(a2b)
+	_to_day(a2b, 4)
+	var books := _offer(a2b, "ferry_books")
+	var far: Building = a2b.get_unit(int(books["village_id"]))
+	check(vs.all(func(v): return v.pos.distance_to(a2b.castle().pos) <= far.pos.distance_to(a2b.castle().pos) + 0.01), "the ferryman lives at the far end of the river")
+	var other: Building = vs.filter(func(v): return v.id != far.id)[0]
+	a2b.gold = 5000
+	for dest: Building in [other, far]:
+		var ef := a2b.place_flag("escort", dest, Vector2.ZERO, 120)
+		var car: Caravan = a2b.get_unit(ef.caravan_id)
+		car.pos = dest.pos + Vector2(dest.radius + 0.3, 0)
+		car.waiting = 30.0
+		g0 = a2b.gold
+		a2b._update_caravan(car, World.STEP)
+		check(not car.alive, "the caravan arrives")
+		check((books["state"] == "done") == (dest == far), "only a caravan to %s counts" % far.display_name)
+	check(a2b.gold >= g0 + 200, "the ferryman's books pay 200 gold")
+
+	# Defend: raiders march on the village two days later; beat them and it pays.
+	_to_day(a2b, 6)
+	var raid := _offer(a2b, "lances_elsewhere")
+	var rv: Building = a2b.get_unit(int(raid["village_id"]))
+	Missions.update(a2b)
+	check(not raid["raided"] and (raid["ids"] as Array).is_empty(), "the raid takes two days to arrive")
+	check(a2b.can_place_flag("defend", rv, rv.pos, 150) == "", "a Defend bounty can go on the village")
+	_to_day(a2b, 8)
+	a2b.time += 10.0
+	Missions.update(a2b)
+	var raiders: Array = (raid["ids"] as Array).map(func(id): return a2b.get_unit(id))
+	check(raid["raided"] and raiders.size() == 4 and raiders.all(func(r): return r.warband and r.march_id == rv.id and r.type_id == "marsh_raider"), "four raiders march on the village")
+	check(raiders.all(func(r): return r.pos.distance_to(rv.pos) > 8.0 and r.pos.distance_to(rv.pos) < 24.0), "they start a march away")
+	Missions.update(a2b)
+	check(raid["state"] == "active", "the job is open while a raider lives")
+	p0 = rv.prosperity
+	g0 = a2b.gold
+	for r: Monster in raiders:
+		slay(a2b, r, hb)
+	a2b._cleanup()
+	Missions.update(a2b)
+	check(raid["state"] == "done" and a2b.gold >= g0 + 300 and rv.prosperity > p0, "seeing off the raid pays, and the village prospers")
+	# ...and losing the village.
+	var a2c := act_world(2, 44)
+	_visit_all(a2c)
+	var raid2 := _offer(a2c, "lances_elsewhere")
+	var rv2: Building = a2c.get_unit(int(raid2["village_id"]))
+	rv2.hp = 0.0
+	rv2.alive = false
+	Missions.update(a2c)
+	check(raid2["state"] == "failed" and String(a2c.log_entries[-1]["text"]).contains("has burned"), "if the village falls, the job is lost")
+
+	# Act III. Villages found and standing; and the letter that lets Ysolde forgive one lost village.
+	var a3 := act_world(3, 42)
+	_to_day(a3, 2)
+	Missions.daily(a3)
+	var tithe := Missions.find(a3, "outlaws_tithe")
+	check(not tithe.is_empty() and Missions.progress(tithe) == "0 of 4", "Elowen's job counts villages (%s)" % Missions.progress(tithe))
+	var a3v := a3.buildings_of("village")
+	for i in 3:
+		(a3v[i] as Building).visited = true
+	Missions.update(a3)
+	check(tithe["state"] == "active" and Missions.progress(tithe) == "3 of 4", "three villages are not four")
+	(a3v[3] as Building).visited = true
+	g0 = a3.gold
+	Missions.update(a3)
+	check(tithe["state"] == "done" and a3.gold == g0 + 250, "four villages found and standing does it")
+	_to_day(a3, 6)
+	var note := _offer(a3, "letter_for_ysolde")
+	check(not note.is_empty() and not bool(a3.story.get("ysolde_letter", false)), "the letter is a job, not yet a fact")
+	Missions.on_escort(a3, a3.get_unit(int(note["village_id"])))
+	check(note["state"] == "done" and bool(a3.story.get("ysolde_letter", false)), "delivering it is remembered")
+	a3.victory = true
+	a3.game_over = true
+	a3.stats["villages_lost"] = 1
+	var a4 := World.next_act(a3)
+	check(bool(a4.story.get("ysolde", false)) and a4.story_hero("ysolde") != null, "with the letter delivered, Ysolde forgives one lost village")
+	check(a4.log_entries.any(func(e): return String(e["text"]).contains("I can count")), "and says why she came")
+	check(int(a4.campaign.get("missions_done", 0)) == 2 and a4.missions.is_empty(), "the campaign remembers the jobs done, and the new act starts with none")
+	a3.stats["villages_lost"] = 2
+	check(not bool(World.next_act(a3).story.get("ysolde", true)), "two lost villages is more than a letter can mend")
+	a3.stats["villages_lost"] = 1
+	a3.story.erase("ysolde_letter")
+	check(not bool(World.next_act(a3).story.get("ysolde", true)), "without the letter she still wants every village standing")
+	a3.stats["villages_lost"] = 0
+	var a4clean := World.next_act(a3)
+	check(bool(a4clean.story.get("ysolde", false)) and a4clean.log_entries.any(func(e): return String(e["text"]).contains("You kept every village standing")), "a clean record needs no letter")
+	# Out of time with too few villages.
+	var a3b := act_world(3, 42)
+	var tithe2 := _offer(a3b, "outlaws_tithe")
+	_to_day(a3b, 11)
+	Missions.update(a3b)
+	check(tithe2["state"] == "failed", "the tithe job fails if the villages aren't found in time")
+
+	# Act IV. The cull counts kills; the town job counts buildings and delays the interest.
+	_to_day(a4, 2)
+	var cull := _offer(a4, "feral_season")
+	var h4 := _hero_for(a4)
+	var prey: Array = []
+	for i in 20:
+		prey.append(a4.make_monster("wolf", 1, a4.castle().pos + Vector2(12, 0)))
+	for i in 19:
+		slay(a4, prey[i], h4)
+	Missions.update(a4)
+	check(cull["state"] == "active" and Missions.progress(cull) == "19 of 20", "the cull keeps a tally (%s)" % Missions.progress(cull))
+	slay(a4, prey[19], h4)
+	Missions.update(a4)
+	check(cull["state"] == "done", "twenty monsters finishes the cull")
+	_to_day(a4, 3)
+	var coin := _offer(a4, "cold_coin")
+	var want := int(coin["need"])
+	check(want >= 5 and Missions.progress(coin) == "%d of %d" % [a4.town_size(), want], "the town job counts what is built (%s)" % Missions.progress(coin))
+	a4.gold = 20000
+	for t in ["market", "tavern", "temple", "barracks", "archery_range", "guard_tower", "kindlers_hearth", "fencing_hall"]:
+		if a4.town_size() < want - 1:
+			place_near_castle(a4, t).built = true
+	Missions.update(a4)
+	check(coin["state"] == "active" and a4.town_size() == want - 1, "one building short is not enough")
+	var due0 := a4.interest_due_in()
+	var last0 := a4.last_interest_day
+	place_near_castle(a4, "cavalry_stable").built = true
+	Missions.update(a4)
+	check(coin["state"] == "done" and a4.last_interest_day == last0 + 2 and a4.interest_due_in() == due0 + 2, "a big enough town puts the interest off by two days")
+	_to_day(a4, 5)
+	var parole := _offer(a4, "brasks_parole")
+	var camp: Lair = a4.get_unit(int(parole["target_id"]))
+	check(camp != null and camp.type_id == "deserters_camp" and not a4.vault_ids.has(camp.id), "Brask's deserters have a camp, and it's no Cinder Vault")
+	var marks0 := a4.marks_recovered
+	slay(a4, camp, h4)
+	a4._cleanup()
+	Missions.update(a4)
+	check(parole["state"] == "done" and a4.marks_recovered == marks0 and not a4.victory, "razing it finishes the job, and wins no Mark")
+	# A job left to run out leaves its lair standing.
+	var a4b := act_world(4, 42)
+	var parole2 := _offer(a4b, "brasks_parole")
+	var camp2: Lair = a4b.get_unit(int(parole2["target_id"]))
+	_to_day(a4b, 11)
+	Missions.update(a4b)
+	check(parole2["state"] == "failed" and camp2.alive and not Missions.is_target(a4b, camp2.id), "out of time, the camp stays as an ordinary lair")
+
+	# Act V. The charter needs Elowen, and takes 500 gold off hiring the dragon.
+	var a5 := act_world(5, 42)
+	_to_day(a5, 2)
+	Missions.daily(a5)
+	check(Missions.find(a5, "elowens_charter").is_empty(), "no charter without Princess Elowen")
+	a5.add_story_hero({"key": "elowen", "class": "cleric", "name": "Princess Elowen", "level": 5})
+	Missions.daily(a5)
+	var charter := Missions.find(a5, "elowens_charter")
+	check(not charter.is_empty() and a5.hire_cost() == Defs.DEBT_HIRE, "with her, the charter is offered; the price is still full")
+	_visit_all(a5)
+	Missions.update(a5)
+	check(charter["state"] == "done" and a5.hire_cost() == Defs.DEBT_HIRE - Defs.CHARTER_DISCOUNT, "the charter takes %d gold off hiring Morvaunt" % Defs.CHARTER_DISCOUNT)
+	a5._wake_dragon()
+	a5.gold = Defs.DEBT_HIRE - Defs.CHARTER_DISCOUNT
+	check(a5.can_settle("hire") == "" and a5.settle("hire") and a5.gold == 0 and a5.ending == "hire", "and the discount is honoured at the gate")
+	var a5b := act_world(5, 42)
+	_to_day(a5b, 4)
+	var reeve := _offer(a5b, "tithe_reeve")
+	var vane: Monster = a5b.get_unit(int(reeve["target_id"]))
+	check(vane != null and vane.type_id == "cinder_sworn" and vane.display_name.begins_with("Osric Vane") and vane.pos.distance_to(a5b.castle().pos) >= 18.0, "the Tithe-Reeve camps out in the wilds")
+	_to_day(a5b, 6)
+	var account := _offer(a5b, "hasks_account")
+	check(not account.is_empty() and Missions.days_left(a5b, account) == -1, "Hask's chest waits as long as it takes")
+
+	# Saving and loading keeps the jobs, their targets and their marks.
+	var spath := "user://test_missions.save"
+	check(SaveGame.save(a5b, spath), "a campaign with side missions saves")
+	var l5 := SaveGame.load_world(spath)
+	check(l5 != null and l5.missions.size() == 2 and Missions.active(l5).size() == 2, "the jobs load")
+	if l5 != null:
+		var lreeve := Missions.find(l5, "tithe_reeve")
+		var lvane: Monster = l5.get_unit(int(lreeve["target_id"]))
+		check(lvane != null and lvane.marked() and Missions.is_target(l5, lvane.id) and lvane.home == vane.home, "the Tithe-Reeve is still the target, at his post")
+		check((Missions.find(l5, "hasks_account")["pos"] as Vector2) == (account["pos"] as Vector2), "Hask's chest is where it was")
+		slay(l5, lvane, _hero_for(l5))
+		l5._cleanup()
+		Missions.update(l5)
+		check(lreeve["state"] == "done", "a loaded job can still be finished")
+	SaveGame.delete(spath)
+	# A save from before side missions loads with none and picks them up the next morning, one a day.
+	var old := new_world(42)
+	_to_day(old, 9)
+	_visit_all(old)
+	old._new_day()
+	check(old.missions.size() == 1, "a campaign already under way is offered its jobs one morning at a time")
+
+	# A short live run: the scripted Captain takes the jobs on with ordinary bounties.
+	var live := new_world(3)
+	var bot := Bot.new(live)
+	for i in int(12 * Defs.DAY_LENGTH / World.STEP):
+		bot.tick(World.STEP)
+		live.tick(World.STEP)
+		if live.game_over:
+			break
+	var done := live.missions.filter(func(x): return x["state"] == "done").size()
+	print("    live run: day %d, offered %d, done %d, failed %d" % [live.day_number(), live.missions.size(), done, int(live.stats.get("missions_failed", 0))])
+	check(live.missions.size() >= 2 and done >= 1, "twelve days of play offers side missions and finishes one (%d offered, %d done)" % [live.missions.size(), done])
 
 func test_field_book() -> void:
 	print("field book: lore and typing for every class and monster")

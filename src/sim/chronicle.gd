@@ -270,6 +270,18 @@ const ENTRIES := {
 	"joins_elowen": [
 		"Princess Elowen, the late king's youngest, has joined the company as a cleric. She asked to be paid the same as everyone else, then asked what everyone else is paid, then went quiet.",
 	],
+	"joins_ysolde_letter": [
+		"Ysolde Marr rides up to the fort gate alone, with a letter in Hask's hand folded in her glove. \"You lost a village,\" she tells the Captain. \"The Steward sold a kingdom. I can count.\" The Gilded Lances follow her in.",
+	],
+	"mission_offered": [
+		"A job on the side, from {from}: \"{title}\". Nobody is obliged to take it, which is how the Captain knows it will be trouble.",
+		"From {from}, this morning: \"{title}\". There is a reward in it for a company with time on its hands.",
+		"Pinned up by the fort gate this morning: \"{title}\", by way of {from}. The heroes have read it and are waiting to hear what it pays.",
+	],
+	"mission_raid": [
+		"{count} raiders have come out of the reeds and are marching on {village}. The village bell has not stopped ringing.",
+		"The raid on {village} has begun: {count} raiders, in no hurry and in very good spirits.",
+	],
 	"joins_ysolde": [
 		"Ysolde Marr rides up to the fort gate alone and asks to sign on. \"You kept every village standing,\" she tells the Captain. \"The Steward never kept anything.\" The Gilded Lances follow her in.",
 	],
