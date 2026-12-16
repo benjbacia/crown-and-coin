@@ -38,6 +38,8 @@ var trained_day: int = -1        # one practice session a day
 var rescues: int = 0             # times this hero saved someone
 var trouble_day: int = -1        # last day the crown was told this hero was in trouble
 var motive_fed_day: int = -1     # last day something fed this hero's motive (see HeroAI.feel)
+var fight_target_id: int = 0     # the last thing this hero swung at, so a new foe gets a battle cry
+var battle_cry_time: float = -100.0
 
 ## Guild skills this hero has learned (keys of Defs.SKILLS), and when each active one is ready again.
 var skills: Array[String] = []

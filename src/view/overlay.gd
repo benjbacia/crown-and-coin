@@ -18,6 +18,8 @@ func _init(p_game) -> void:
 func _process(delta: float) -> void:
 	var w: World = game.world
 	for e: Dictionary in w.fx_events:
+		if game.sfx != null:
+			game.sfx.on_event(e)
 		if e["kind"] == "trouble":
 			game.show_toast("%s Select them and post a Rescue bounty (%s)." % [e["text"], Hotkeys.name_of(Hotkeys.FLAG["rescue"])])
 			continue

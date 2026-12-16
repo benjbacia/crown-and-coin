@@ -29,6 +29,7 @@ var ring: MeshInstance3D
 var ghost: MeshInstance3D
 var hud: Hud
 var overlay: Overlay
+var sfx: Sfx
 var dragging := false
 var right_press := Vector2(-1, -1)  # where a right-click started, to tell a click from a drag
 var hover_id := 0         # unit under the mouse, for world tooltips
@@ -151,6 +152,8 @@ func _ready() -> void:
 	add_child(overlay_layer)
 	overlay = Overlay.new(self)
 	overlay_layer.add_child(overlay)
+	sfx = Sfx.new(self)
+	add_child(sfx)
 	hud = Hud.new(self)
 	add_child(hud)
 	hud.build()
