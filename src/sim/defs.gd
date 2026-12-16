@@ -445,7 +445,7 @@ const BUILDINGS := {
 		"recruits": ["recruit", "journeyman", "pupil"], "sight": 4},
 	"trading_wagon": {"name": "Trading Wagon", "desc": "Heroes sell loot they can't use and buy what suits them from each other. The company takes a 10% cut.", "cost": 280, "hp": 200, "size": 2, "build_time": 6.0, "buildable": true, "sight": 4},
 	"market": {"name": "Market", "desc": "Heroes buy Steel weapons and gear, and potions, here. Every coin they spend goes to the war chest. Add an Armoury to stock Silver gear.", "cost": 350, "hp": 250, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
-	"tavern": {"name": "Tavern", "desc": "Heroes rest faster, drink, raise their morale and make friends. Takes their gold too. Dancers can be hired here.", "cost": 250, "hp": 220, "size": 2, "build_time": 7.0, "buildable": true, "sight": 4,
+	"tavern": {"name": "Tavern", "desc": "Heroes rest faster, drink, raise their morale and make friends, and friends who drink together may form a party. The Captain can also pay to charter one here. Takes their gold too. Dancers can be hired here.", "cost": 250, "hp": 220, "size": 2, "build_time": 7.0, "buildable": true, "sight": 4,
 		"recruits": ["dancer"]},
 	"guard_tower": {"name": "Guard Tower", "desc": "Shoots monsters in range without needing heroes. Good near villages.", "cost": 200, "hp": 300, "size": 1, "build_time": 6.0, "buildable": true,
 		"atk": 9, "range": 5.0, "cooldown": 1.5, "sight": 7, "weapon": "bolt", "acc": 85},
@@ -512,6 +512,19 @@ const SUPPORT_CRIT := 2.0
 const SHARED_FIGHT_BOND := 3.0   # relation gained by heroes who killed something together
 const RESCUE_BOND := 25.0
 const HISTORY_MAX := 40
+## Adventuring parties (see party.gd).
+const PARTY_MAX := 4                 # heroes in one party
+const PARTY_BOND := 40.0             # relation (support C) needed to team up or to be welcomed in
+const PARTY_LEAVE := -20.0           # a member this sour on another walks out at dawn
+const PARTY_TAVERN_CHANCE := 0.5    # friends sharing a drink team up
+const PARTY_DAWN_CHANCE := 0.2       # friends idling in town at dawn team up
+const PARTY_FOLLOW := 1.5            # how much a member wants to go where the leader goes
+const PARTY_RANGE := 9.0             # members this close to a kill or a bounty share in it
+const PARTY_NERVE := 0.6             # share of nearby members' power that counts toward a hero's nerve
+const PARTY_DAILY_BOND := 2.0        # relation gained each day travelling together
+const PARTY_CHARTER_COST := 150      # the crown bankrolls a party at the Tavern
+const PARTY_CHARTER_BOND := 15.0     # relation the chartered members gain with each other
+const PARTY_CHARTER_LOYALTY := 8.0
 
 static func train_xp(level: int) -> int:
 	return 20 + 3 * level
