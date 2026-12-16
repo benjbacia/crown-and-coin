@@ -109,3 +109,19 @@ static func hero_name(rng: RandomNumberGenerator, cls := "", taken: Array = []) 
 		if not taken.has(picked):
 			break
 	return picked
+
+## Names for the lairs' elite spawns, by monster type (see World.make_elite).
+const ELITE_NAMES := {
+	"goblin": ["Snagtooth", "Grisk", "Murkle", "Old Nubbins", "Gutbucket", "Skreeve"],
+	"wolf": ["Ashfang", "Old Greymaw", "Thornpelt", "Hush", "Ragged Ear", "Frostjaw"],
+	"skeleton": ["Rattleknee", "Sir Hollowmere", "the Grinning Reeve", "Old Clatter", "Marrowless Ned"],
+	"poacher": ["Black Tam", "Ottilie Snare", "Long Wat", "Mother Hask", "Fennick Quill"],
+	"cutthroat": ["Gentleman Ruel", "Nan Ninefingers", "Scab Morrow", "Dapper Jory", "Velvet Kett"],
+	"cinder_sworn": ["the Ash Cantor", "Brother Ember", "Sister Soot", "the Kindled One"],
+}
+const ELITE_FALLBACK := ["Grimtusk", "Old Scar", "Bonegnaw", "the Nameless", "Blackhide"]
+
+## A name for an elite monster. Always draws one number from `rng`.
+static func elite_name(rng: RandomNumberGenerator, type_id: String) -> String:
+	var pool: Array = ELITE_NAMES.get(type_id, ELITE_FALLBACK)
+	return pool[rng.randi() % pool.size()]

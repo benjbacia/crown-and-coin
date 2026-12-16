@@ -21,6 +21,13 @@ func _init() -> void:
 		print("\n%d checks, %d failures" % [checks, failures])
 		quit(1 if failures > 0 else 0)
 		return
+	# `-- --only=graves_chests_and_elites` runs one test function (without the test_ prefix).
+	for a in args:
+		if a.begins_with("--only="):
+			call("test_" + a.substr(7))
+			print("\n%d checks, %d failures" % [checks, failures])
+			quit(1 if failures > 0 else 0)
+			return
 	if args.has("--soak-only"):
 		var days := 20
 		var seeds: Array = [1, 2, 3, 4, 5]
@@ -65,6 +72,8 @@ func _init() -> void:
 	test_fort_ranks_and_upgrades()
 	test_guild_skills()
 	test_captains_orders()
+	test_graves_chests_and_elites()
+	test_field_book()
 	test_veterans_roll()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 30)
@@ -92,6 +101,17 @@ func place_near_castle(w: World, type: String) -> Building:
 		if w.can_place_building(type, t) == "":
 			return w.place_building(type, t)
 	return null
+
+## Recruits from a guild, or from a finished twin of it placed near the fort once the guild is full.
+func recruit_more(w: World, g: Building, cls := "") -> Hero:
+	if w.can_recruit(g, cls) == "This guild is full.":
+		var c := w.castle().pos
+		for i in 500:
+			var t := Vector2i(c + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(3.5, 9.0))
+			if w.can_place_building(g.type_id, t) == "":
+				g = w.add_building(g.type_id, t, true)
+				break
+	return w.recruit(g, cls)
 
 func test_world_setup() -> void:
 	print("world setup")
@@ -121,11 +141,11 @@ func test_build_and_recruit() -> void:
 	check(h != null and h.type_id == "fighter" and h.weapon == "axe", "recruits an axe-wielding fighter")
 	check(h.traits.size() >= 2, "hero has traits")
 	check(not (h.has_trait("brave") and h.has_trait("coward")), "no opposed traits")
-	for i in 3:
+	for i in Defs.MAX_HEROES_PER_GUILD - 1:
 		w.gold += 500
 		w.recruit(hall)
 	w.gold += 500
-	check(w.can_recruit(hall) == "This guild is full.", "guild caps at 4 heroes")
+	check(w.can_recruit(hall) == "This guild is full.", "guild caps at %d heroes" % Defs.MAX_HEROES_PER_GUILD)
 	check(w.can_place_building("market", Vector2i(1, 1)) != "", "can't build at the map edge / in fog")
 
 func _has_fx(w: World, kind: String, id: int) -> bool:
@@ -255,10 +275,12 @@ func test_attack_flag_pays_heroes() -> void:
 	var w := new_world(11)
 	var hall := place_near_castle(w, "fighters_guild")
 	w.run_for(9.0)
+	var hall2 := place_near_castle(w, "fighters_guild")
+	w.run_for(9.0)
 	var heroes: Array[Hero] = []
 	for i in 3:
 		w.gold += 300
-		heroes.append(w.recruit(hall))
+		heroes.append(w.recruit(hall if i < 2 else hall2))
 	# Put a lone goblin near town and pin a fat bounty on it.
 	var lair: Lair = w.lairs()[0]
 	var m := w.spawn_monster(lair)
@@ -345,15 +367,14 @@ func test_all_classes() -> void:
 	var w := new_world(8)
 	w.gold = 100000
 	w.fort_rank = Fort.max_rank()   # some guilds wait for the Citadel
-	var guilds := {}
+	var guilds := {}   # one building per class, so a guild's hero cap never gets in the way
 	for cls: String in Defs.HERO_CLASSES:
 		var g: String = Defs.HERO_CLASSES[cls]["guild"]
 		check(Defs.BUILDINGS.has(g) and (Defs.BUILDINGS[g]["recruits"] as Array).has(cls), "%s trains at %s" % [cls, g])
-		if not guilds.has(g):
-			guilds[g] = place_near_castle(w, g)
+		guilds[cls] = place_near_castle(w, g)
 	w.run_for(15.0)
 	for cls: String in Defs.HERO_CLASSES:
-		var g: Building = guilds[Defs.HERO_CLASSES[cls]["guild"]]
+		var g: Building = guilds[cls]
 		var h := w.recruit(g, cls)
 		check(h != null and h.type_id == cls, "recruited a %s" % cls)
 		if h == null:
@@ -491,6 +512,13 @@ func test_trainees_graduate() -> void:
 	var yard := place_near_castle(w, "training_yard")
 	w.run_for(15.0)
 	var p := w.recruit(yard, "pupil")
+	var grad := Hero.new()
+	grad.type_id = "mage"
+	var green := Hero.new()
+	green.type_id = "pupil"
+	HeroAI.gain_xp(w, grad, 10)
+	HeroAI.gain_xp(w, green, 10)
+	check(green.xp == grad.xp * Defs.TRAINEE_XP_MULT, "trainees earn xp %d times as fast (%d vs %d)" % [Defs.TRAINEE_XP_MULT, green.xp, grad.xp])
 	HeroAI.gain_xp(w, p, 10000)
 	check(p.type_id == "mage" and not p.promoted, "a Pupil graduates into a Mage (%s)" % p.class_title())
 
@@ -577,6 +605,35 @@ func test_temperaments() -> void:
 	for x in [by_knight, by_town, big]:
 		x.alive = false
 
+	# Restlessness: town bores everyone in the end, and a bored hero goes for a look outside.
+	for y in World.H:
+		for x in World.W:
+			w.reveal(Vector2(x, y), 1.0)   # nothing left to discover: the frontier is gone
+	fighter.pos = c + Vector2(2, 2)
+	fighter.goal = "patrol"; fighter.restless = 0.0
+	HeroAI._update_restless(w, fighter, Defs.RESTLESS_TIME * 0.5)
+	knight.pos = c; knight.goal = "patrol"; knight.restless = 0.0
+	HeroAI._update_restless(w, knight, Defs.RESTLESS_TIME * 0.5)
+	check(fighter.restless > 0.3 and knight.restless < fighter.restless, "loitering in town makes a hero restless, a warden more slowly")
+	fighter.restless = 1.2; fighter.fatigue = 0.0; fighter.hp = fighter.max_hp; fighter.gold = 0; fighter.goal = "idle"
+	HeroAI.think(w, fighter)
+	check(fighter.goal == "wander" and fighter.goal_pos.distance_to(c) > Defs.HOME_RANGE, "a restless hero heads out of town even with nothing left to explore (%s)" % fighter.goal)
+	fighter.pos = c + Vector2(Defs.HOME_RANGE + 5.0, 0)
+	HeroAI._update_restless(w, fighter, Defs.RESTLESS_COOL)
+	check(fighter.restless < 0.3, "time out of town works the restlessness off")
+	# Fieldwork: a mage walks out to study nature and comes back knowing more.
+	mage.pos = c + Vector2(3, 0); mage.goal = "idle"; mage.restless = 0.6; mage.fatigue = 0.0; mage.gold = 0
+	var site := HeroAI._field_site(w, mage)
+	check(not site.is_empty() and (site["pos"] as Vector2).distance_to(c) >= Defs.HOME_RANGE, "a scholar finds a field site outside town")
+	HeroAI.think(w, mage)
+	check(mage.goal == "study", "a scholar with time on their hands goes on a field trip (%s)" % mage.goal)
+	var xp0 := mage.xp + mage.level * 1000
+	mage.pos = mage.goal_pos
+	for i in int((Defs.FIELDWORK_TIME + 2.0) / World.STEP):
+		HeroAI._do_study(w, mage, World.STEP)
+	check(mage.xp + mage.level * 1000 > xp0 and w.stats.get("fieldwork", 0) == 1 and mage.restless == 0.0, "the experiment teaches them something")
+	check(mage.motive_fed_day == w.day_number(), "fieldwork feeds a scholar's motive")
+
 func test_parties() -> void:
 	print("parties")
 	var w := new_world(21)
@@ -588,7 +645,7 @@ func test_parties() -> void:
 	var a := w.recruit(hall)
 	var b := w.recruit(hall)
 	var c := w.recruit(temple, "cleric")
-	var d := w.recruit(hall)
+	var d := recruit_more(w, hall)
 	a.level = 6
 	a.recompute_stats()
 	# Strangers don't team up; friends who share a drink do.
@@ -676,7 +733,7 @@ func test_parties() -> void:
 	var tav3 := place_near_castle(w3, "tavern")
 	w3.run_for(15.0)
 	check(Party.can_charter(w3, tav3) != "", "no charter with nobody in town")
-	var hs: Array[Hero] = [w3.recruit(hall3), w3.recruit(hall3), w3.recruit(temple3, "cleric"), w3.recruit(temple3, "cleric"), w3.recruit(hall3), w3.recruit(hall3)]
+	var hs: Array[Hero] = [w3.recruit(hall3), w3.recruit(hall3), w3.recruit(temple3, "cleric"), w3.recruit(temple3, "cleric"), recruit_more(w3, hall3), recruit_more(w3, hall3)]
 	for h in hs:
 		h.pos = tav3.pos + Vector2(1, 1)
 	var gold0 := w3.gold
@@ -1106,7 +1163,7 @@ func test_gear() -> void:
 	check(w.can_research("muster_rolls") != "", "research is done once")
 	# Saves: old gear numbers become pieces without losing defence.
 	for g in 4:
-		var f := w.recruit(guild)
+		var f := recruit_more(w, guild)
 		SaveGame.convert_gear(f, g)
 		f.recompute_stats()
 		var expect := {0: {"body": "iron_garb", "head": "iron_helm"}, 1: {"body": "steel_garb", "head": "iron_helm"},
@@ -1169,7 +1226,7 @@ func test_gear() -> void:
 	w.wagon.clear()
 	w.wagon_sell(fi)
 	check(w.wagon.size() == 1 and w.wagon[0]["item"] == "silver_hood", "the Fighter lists the Hood")
-	var mage := w.recruit(tower)
+	var mage := recruit_more(w, tower)
 	mage.level = 5
 	mage.gold = 1000
 	var wp := w.wagon_pick(mage)
@@ -1190,7 +1247,7 @@ func test_gear() -> void:
 	var listed: Array = w.wagon.map(func(l): return l["item"])
 	check(listed.has("hearthward_aegis") and listed.all(func(it): return int(w.wagon[listed.find(it)]["seller_id"]) == -1), "legendary pieces always reach the Wagon as an estate sale (%s)" % str(listed))
 	# Legendary gear: Oathplate gives 10% HP, and only one is out at a time.
-	var lk := w.recruit(barracks)
+	var lk := recruit_more(w, barracks)
 	lk.level = 8
 	lk.recompute_stats()
 	var hp0 := lk.max_hp
@@ -1203,10 +1260,10 @@ func test_gear() -> void:
 	check(not seen_oath, "a second Oathplate never drops while the first is out")
 	check(w.legendary_gear_out().has("hearthward_aegis"), "a piece listed at the Wagon counts as out")
 	# The Hearthward Aegis: no critical hits.
-	var aeg := w.recruit(barracks2)
+	var aeg := recruit_more(w, barracks2)
 	aeg.gear_slots["extra"] = "hearthward_aegis"
 	aeg.recompute_stats()
-	var foe := w.recruit(guild2)
+	var foe := recruit_more(w, guild2)
 	foe.crit = 100.0
 	foe.acc = 500.0
 	var crits := 0
@@ -1317,7 +1374,7 @@ func test_first_level() -> void:
 	w.run_for(9.0)
 	var party: Array[Hero] = []
 	for i in 3:
-		party.append(w.recruit(hall))
+		party.append(recruit_more(w, hall))
 	lord = w.boss()
 	f = w.place_flag("attack", lord, Vector2.ZERO, 3000)
 	check(HeroAI._score_flag(w, party[0], f)["score"] < 0.0, "a level 1 hero won't take the warlord's bounty")
@@ -1365,6 +1422,9 @@ func test_soak(seeds: Array, days: int) -> void:
 					var tid: String = h.class_data().get("temperament", "")
 					var hb: Dictionary = habits.get(tid, {})
 					hb[h.goal] = hb.get(h.goal, 0) + 1
+					hb["_n"] = hb.get("_n", 0) + 1
+					if w.castle() != null and h.pos.distance_to(w.castle().pos) > Defs.HOME_RANGE:
+						hb["_out"] = hb.get("_out", 0) + 1
 					habits[tid] = hb
 					var key: int = h.id
 					var last: Vector2 = stuck.get(key, Vector2(-1, -1))
@@ -1392,6 +1452,7 @@ func test_soak(seeds: Array, days: int) -> void:
 			s.get("warbands", 0), w.castle().hp if w.castle() != null else 0, w.castle().max_hp if w.castle() != null else 0, s["buildings_lost"],
 			("lv %d" % w.hold().level) if w.hold() != null else "razed",
 			("%d/%d hp, lv %d" % [lord.hp, lord.max_hp, lord.level]) if lord != null else "slain"])
+		print("    field trips %d" % s.get("fieldwork", 0))
 		print("    rescues %d, training sessions %d, best support %s, fallen %d, motives fed %d" % [s.get("rescues", 0), s.get("training", 0), Defs.SUPPORT_LETTERS[best_bond] if best_bond > 0 else "none", w.fallen.size(), s.get("motives_fed", 0)])
 		var kits := {"iron": 0, "steel": 0, "silver": 0, "legendary": 0}
 		var levels := []
@@ -1427,6 +1488,13 @@ func test_soak(seeds: Array, days: int) -> void:
 		print("    taxes: collected %dg of %dg paid in, uncollected %dg, collectors %d (lost %d), purses stolen %dg (recovered %dg), coffers razed %dg; undercrofts opened %d, open now %d, town size %d" % [
 			s.get("taxes_collected", 0), s.get("coffers_in", 0), w.uncollected(), w.collectors().size(), s.get("collectors_lost", 0),
 			s.get("purses_stolen", 0), s.get("purses_recovered", 0), s.get("coffers_lost", 0), s.get("undercrofts", 0), w.undercrofts().size(), w.town_size()])
+		print("    treasure: chests opened %d of %d rumoured+%d (%dg, traps sprung %d), graves dug %d, robbed %d (%dg, grudges %d), barrows woken %d; elites %d, slain %d, alive %d" % [
+			s.get("chests_opened", 0), s.get("chests_rumoured", 0), Defs.START_CHESTS, s.get("chest_gold", 0), s.get("traps_sprung", 0),
+			s.get("graves", 0), s.get("graves_robbed", 0), s.get("grave_gold", 0), s.get("grave_grudges", 0), s.get("barrows_woken", 0),
+			s.get("elites", 0), s.get("elites_slain", 0), w.elites().size()])
+		check(int(s.get("chests_opened", 0)) > 0, "heroes opened treasure chests (seed %d)" % seed)
+		check(w.unopened("chest").size() <= Defs.CHEST_MAX, "chests stay under the cap (seed %d)" % seed)
+		check(w.elites().size() <= Defs.ELITE_MAX, "elites stay rare (seed %d)" % seed)
 		check(int(s.get("taxes_collected", 0)) > 0, "tax collectors brought gold home (seed %d)" % seed)
 		check(w.heroes().all(func(h): return h.growth_grades.size() == 4), "every hero has growth grades (seed %d)" % seed)
 		check(not w.game_over or w.victory, "the castle stands (seed %d: %s)" % [seed, w.game_over_reason])
@@ -1442,18 +1510,16 @@ func test_soak(seeds: Array, days: int) -> void:
 			for e in w.log_entries.slice(0, 14):
 				print("    Day %d. %s" % [e["day"], e["text"]])
 	print("  first level won in %d of %d seeds within %d days" % [wins, seeds.size(), days])
-	print("  habits by temperament (share of time; motives fed shown per seed above):")
+	print("  habits by temperament (share of time, and time spent beyond HOME_RANGE of the castle):")
 	for tid: String in habits:
 		var hb: Dictionary = habits[tid]
-		var total := 0
-		for g in hb:
-			total += hb[g]
-		var goals: Array = hb.keys()
+		var total: int = hb["_n"]
+		var goals: Array = hb.keys().filter(func(g): return not String(g).begins_with("_"))
 		goals.sort_custom(func(a, b): return hb[a] > hb[b])
 		var parts: Array[String] = []
 		for g in goals.slice(0, 6):
 			parts.append("%s %d%%" % [g, roundi(100.0 * hb[g] / total)])
-		print("    %s: %s" % [tid, ", ".join(parts)])
+		print("    %s: out of town %d%%; %s" % [tid, roundi(100.0 * hb.get("_out", 0) / total), ", ".join(parts)])
 	if days >= 30 and seeds.size() >= 3:
 		check(wins * 2 > seeds.size(), "the scripted player usually wins the first level within %d days (%d of %d)" % [days, wins, seeds.size()])
 
@@ -2211,6 +2277,9 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 			var skilled := w.heroes().filter(func(h): return not h.skills.is_empty()).size()
 			print("    fort: %s, upgrades %d, heroes with skills %d of %d, skills used %d, orders %d, keep out signs %d" % [
 				Fort.rank_name(w), s.get("upgrades", 0), skilled, w.heroes().size(), s.get("skills_used", 0), s.get("orders", 0), s.get("keep_out_signs", 0)])
+			print("    treasure: chests %d, traps %d, graves robbed %d of %d, barrows woken %d, elites %d (slain %d)" % [
+				s.get("chests_opened", 0), s.get("traps_sprung", 0), s.get("graves_robbed", 0), s.get("graves", 0), s.get("barrows_woken", 0),
+				s.get("elites", 0), s.get("elites_slain", 0)])
 			check(w.gold >= 0, "gold never negative (seed %d, act %d)" % [seed, w.act])
 			check(not w.game_over or w.victory, "the fort and the Captain stand (seed %d, act %d: %s)" % [seed, w.act, w.game_over_reason])
 			if w.act == 5 and w.dragon_awake:
@@ -2230,3 +2299,302 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 	print("  campaign: %d of %d seeds finished, %d acts won" % [finished, seeds.size(), acts_won])
 	if seeds.size() >= 3 and days_per_act >= 40:
 		check(finished * 2 > seeds.size(), "the scripted Captain usually finishes the campaign (%d of %d)" % [finished, seeds.size()])
+
+func test_graves_chests_and_elites() -> void:
+	print("graves, treasure chests and elite spawns")
+	for seed in [1, 2, 3, 42]:
+		var w := new_world(seed)
+		var chests := w.unopened("chest")
+		var barrows := w.unopened("barrow")
+		check(chests.size() == Defs.START_CHESTS, "%d chests hidden in the wilds (seed %d, got %d)" % [Defs.START_CHESTS, seed, chests.size()])
+		check(barrows.size() == Defs.START_BARROWS, "%d old barrows (seed %d, got %d)" % [Defs.START_BARROWS, seed, barrows.size()])
+		var c := w.castle().pos
+		check(w.treasures().all(func(t): return t.pos.distance_to(c) >= 14.0 and w.passable(Vector2i(t.pos))), "treasure lies out in the wilds, on open ground (seed %d)" % seed)
+		check(w.treasures().all(func(t): return not w.astar.get_id_path(w.nearest_passable(Vector2i(c)), Vector2i(t.pos)).is_empty()), "every treasure can be reached on foot (seed %d)" % seed)
+		check(chests.all(func(t): return t.level == (1 if t.pos.distance_to(c) < 26.0 else (2 if t.pos.distance_to(c) < 42.0 else 3))), "chests further out are richer (seed %d)" % seed)
+	# Treasure draws on its own numbers: the map is the same as it would be without it.
+	var a := new_world(8)
+	var b := new_world(8)
+	check(a.lairs().map(func(l): return l.pos) == b.lairs().map(func(l): return l.pos) and a.rng.state == b.rng.state, "setting out treasure doesn't shift the rest of the map")
+
+	var w := new_world(11)
+	w.gold = 100000
+	w.fort_rank = 3
+	w.reveal(w.castle().pos, 14.0)
+	var den := place_near_castle(w, "thieves_den")
+	den.built = true
+	var hall := place_near_castle(w, "fighters_guild")
+	hall.built = true
+	var thief := w.recruit(den)
+	var fighter := w.recruit(hall)
+	check(thief.robs_graves() and not fighter.robs_graves(), "only Thieves rob graves")
+
+	# Chests: anyone can open one. A trap hurts a fighter but never kills; a Thief spots it and finds more.
+	var chest: Treasure = w._hide_chest(false)
+	chest.trapped = true
+	chest.gold = 100
+	fighter.hp = fighter.max_hp
+	var g0 := fighter.gold
+	w.open_treasure(fighter, chest)
+	check(fighter.gold - g0 >= 100 and fighter.hp < fighter.max_hp and fighter.hp >= 1.0, "a trapped chest hurts whoever opens it, and pays out")
+	check(not chest.alive and chest.opened, "an opened chest is gone")
+	g0 = thief.gold
+	w.open_treasure(thief, chest)
+	check(thief.gold == g0, "an empty chest pays nobody twice")
+	var chest2: Treasure = w._hide_chest(false)
+	chest2.trapped = true
+	chest2.gold = 100
+	thief.hp = thief.max_hp
+	g0 = thief.gold
+	w.open_treasure(thief, chest2)
+	check(thief.hp == thief.max_hp and thief.gold - g0 >= 100 + int(100 * Defs.THIEF_CHEST_BONUS), "a Thief spots the trap and finds the false bottom")
+	check(int(w.stats.get("chests_opened", 0)) == 2, "chests opened are counted")
+	w._cleanup()
+
+	# Heroes go for chests they know about; a hero won't walk under a Keep Out sign for one.
+	for t in w.treasures():
+		t.alive = false
+	w._cleanup()
+	var near := w._add_treasure("chest", Vector2(w.nearest_passable(Vector2i(w.castle().pos + Vector2(9, 0)))) + Vector2(0.5, 0.5))
+	near.gold = 60
+	w.reveal(near.pos, 3.0)
+	var opt := HeroAI._pick_treasure(w, fighter, 1.0, 1.0, false)
+	check(opt.get("goal", "") == "open" and opt.get("target", 0) == near.id, "a hero considers a chest they know about")
+	check(HeroAI._pick_treasure(w, fighter, 1.0, 1.0, false).get("goal", "") != "rob", "a fighter never thinks about robbing graves")
+
+	# Graves: a fallen hero is buried with their weapon and half their purse.
+	var doomed := w.recruit(hall)
+	doomed.gold = 200
+	doomed.weapon_item = "steel_sword"
+	doomed.weapon_uses = 11
+	doomed.pos = w.castle().pos + Vector2(12, 3)
+	var friend := w.recruit(den)
+	friend.relations[doomed.id] = 60.0
+	w._kill(doomed, null)
+	var graves := w.unopened("grave")
+	check(graves.size() == 1, "a fallen hero gets a grave")
+	var grave: Treasure = graves[0]
+	check(grave.gold == 100 and grave.item == "steel_sword" and grave.buried_name == doomed.full_name(), "buried with their weapon and half their purse")
+	check(grave.pos.distance_to(doomed.pos) < 2.0, "buried where they fell")
+	w.reveal(grave.pos, 3.0)
+	# Fighters walk past graves; the Thief sees an opportunity, unless it's a friend.
+	var fopt := HeroAI._pick_treasure(w, fighter, 1.0, 1.0, false)
+	check(fopt.is_empty() or fopt["target"] != grave.id, "a fighter leaves the grave alone")
+	near.alive = false
+	w._cleanup()
+	thief.relations[doomed.id] = 50.0
+	check(HeroAI._pick_treasure(w, thief, 1.0, 1.0, false).is_empty(), "a Thief won't rob a friend's grave")
+	thief.relations[doomed.id] = 0.0
+	var day_opt := HeroAI._pick_treasure(w, thief, 1.0, 1.0, false)
+	var night_opt := HeroAI._pick_treasure(w, thief, 1.0, 1.0, true)
+	check(day_opt.get("goal", "") == "rob" and day_opt.get("target", 0) == grave.id, "a Thief eyes a stranger's grave")
+	check(float(night_opt.get("score", 0.0)) > float(day_opt.get("score", 0.0)), "and likes it better after dark")
+	# Walk them there and let them dig.
+	thief.pos = grave.pos + Vector2(4, 0)
+	thief.goal = "rob"
+	thief.goal_target = grave.id
+	g0 = thief.gold
+	for i in 200:
+		HeroAI._execute_goal(w, thief, World.STEP)
+		if grave.opened:
+			break
+	check(grave.opened and grave.alive, "the Thief digs it up, and the grave stays as a marker")
+	check(thief.gold - g0 == 100 and (thief.bag.has("steel_sword") or thief.weapon_item == "steel_sword"), "the Thief takes the gold and the weapon")
+	check(friend.relation(thief.id) < 0.0 or friend.relation(thief.id) <= Defs.GRAVE_ROB_GRUDGE + 1.0, "the dead hero's friend holds a grudge (%.0f)" % friend.relation(thief.id))
+	check(w.log_entries.any(func(e): return String(e["text"]).contains(doomed.full_name()) and String(e["text"]).contains(thief.display_name)), "the Chronicle tells on the grave robber")
+	check(HeroAI._pick_treasure(w, thief, 1.0, 1.0, true).is_empty(), "a robbed grave is not robbed twice")
+
+	# Barrows: old gold, and sometimes an old guardian.
+	var woke := 0
+	var paid := 0
+	for i in 40:
+		var bw := w._add_treasure("barrow", grave.pos + Vector2(0.5, 0.5))
+		bw.gold = 80
+		bw.level = 2
+		var before := w.monsters().size()
+		g0 = thief.gold
+		w.open_treasure(thief, bw)
+		paid += thief.gold - g0
+		if w.monsters().size() > before:
+			woke += 1
+		for m in w.monsters():
+			if m.display_name == "Barrow Guardian":
+				m.alive = false
+		w._cleanup()
+	check(paid >= 80 * 40, "barrows pay out (%d gold from 40)" % paid)
+	check(woke > 0 and woke < 40, "some barrows have a guardian (%d of 40)" % woke)
+
+	# Chests turn up over time, up to a limit.
+	for t in w.treasures():
+		t.alive = false
+	w._cleanup()
+	for d in 60:
+		w.time += Defs.DAY_LENGTH
+		w._new_day()
+	var n := w.unopened("chest").size()
+	check(n > 0 and n <= Defs.CHEST_MAX, "word comes of new chests, up to %d (%d)" % [Defs.CHEST_MAX, n])
+
+	# Elites: rare, one per lair, tougher, and they always carry something.
+	var ew := new_world(21)
+	ew.time = Defs.DAY_LENGTH * (Defs.ELITE_FIRST_DAY + 1)
+	var lair: Lair = null
+	for l in ew.lairs():
+		if not l.def_data().get("boss", false) and not l.is_town():
+			lair = l
+			break
+	lair.level = 3
+	var made := 0
+	var tries := 400
+	for i in tries:
+		var m := ew.spawn_monster(lair)
+		if m.elite:
+			made += 1
+		else:
+			m.alive = false
+			ew._cleanup()
+	check(made == 1, "a lair has one elite out at a time (%d)" % made)
+	var elite: Monster = ew.elites()[0]
+	var plain: Dictionary = Defs.MONSTERS[elite.type_id]
+	check(elite.max_hp > float(plain["hp"]) * 2.0 and elite.gold_value > int(plain["gold"]) * 3, "an elite is much tougher and richer than its kin")
+	check(elite.display_name.contains(String(Defs.ELITES.get(elite.type_id, "Champion"))), "an elite has a name and a title (%s)" % elite.display_name)
+	check(ew.log_entries.any(func(e): return String(e["text"]).contains(elite.display_name)), "the Chronicle reports an elite")
+	var hold := ew.hold()
+	var any_hold_elite := false
+	for i in 300:
+		var hm := ew.spawn_monster(hold)
+		any_hold_elite = any_hold_elite or hm.elite
+		hm.alive = false
+	ew._cleanup()
+	check(not any_hold_elite, "the act's stronghold never sends an elite")
+	# Chance per spawn, roughly what Defs says.
+	var ew2 := new_world(22)
+	ew2.time = Defs.DAY_LENGTH * (Defs.ELITE_FIRST_DAY + 1)
+	var l2: Lair = null
+	for l in ew2.lairs():
+		if not l.def_data().get("boss", false) and not l.is_town():
+			l2 = l
+			break
+	var hits := 0
+	for i in 2000:
+		var m := ew2.spawn_monster(l2)
+		if m.elite:
+			hits += 1
+		m.alive = false
+		ew2._cleanup()
+	check(hits > 20 and hits < 120, "elites are rare: %d in 2000 spawns at level 1" % hits)
+	# Nothing before ELITE_FIRST_DAY.
+	var ew3 := new_world(23)
+	var early := false
+	for i in 500:
+		var m := ew3.spawn_monster(ew3.lairs().filter(func(l): return not l.def_data().get("boss", false))[0])
+		early = early or m.elite
+		m.alive = false
+	check(not early, "no elites in the first days")
+	# Slaying one: the hero who did the most gets its loot.
+	ew.gold = 100000
+	var ehall := place_near_castle(ew, "fighters_guild")
+	ehall.built = true
+	var slayer := ew.recruit(ehall)
+	var helper := ew.recruit(ehall)
+	elite.damage_by[slayer.id] = 100.0
+	elite.damage_by[helper.id] = 10.0
+	var items0 := slayer.bag.size() + (1 if slayer.weapon_item != "" else 0)
+	var g1 := slayer.gold + slayer.potions
+	ew._kill(elite, slayer)
+	check(slayer.bag.size() + (1 if slayer.weapon_item != "" else 0) > items0 or slayer.gold + slayer.potions > g1, "the slayer gets the elite's loot")
+	check(int(ew.stats.get("elites_slain", 0)) == 1, "elites slain are counted")
+
+	# Live: Thieves left to themselves find the barrows and dig them up, without getting stuck.
+	var lw0 := new_world(12)
+	lw0.gold = 100000
+	lw0.fort_rank = 3
+	lw0.reveal(lw0.castle().pos, 14.0)
+	var lden := place_near_castle(lw0, "thieves_den")
+	lden.built = true
+	var thieves: Array[Hero] = []
+	for i in 3:
+		var th0 := lw0.recruit(lden)
+		if th0 != null:   # a guild trains only Defs.MAX_HEROES_PER_GUILD heroes now
+			thieves.append(th0)
+	for t in lw0.treasures():
+		lw0.reveal(t.pos, 4.0)
+	var stuck_for := 0.0
+	var last := {}
+	for i in int(4 * Defs.DAY_LENGTH / World.STEP):
+		lw0.tick(World.STEP)
+		if i % 50 == 0:
+			for th in thieves:
+				if th.alive and th.inside_id == 0 and th.goal in ["open", "rob"] and Vector2(last.get(th.id, Vector2(-9, -9))).distance_to(th.pos) < 0.05:
+					stuck_for += 5.0
+				last[th.id] = th.pos
+	var ls := lw0.stats
+	print("    live thieves: chests %d, barrows/graves robbed %d (%dg), barrows woken %d, stuck %.0fs" % [ls.get("chests_opened", 0), ls.get("graves_robbed", 0), ls.get("grave_gold", 0), ls.get("barrows_woken", 0), stuck_for])
+	check(int(ls.get("graves_robbed", 0)) > 0, "Thieves go grave robbing on their own")
+	check(int(ls.get("chests_opened", 0)) > 0, "and open chests")
+	check(stuck_for < 40.0, "nobody gets stuck on the way to a chest or a grave (%.0fs)" % stuck_for)
+
+	# Save and load keep treasure and elites.
+	var sw := new_world(31)
+	sw.time = Defs.DAY_LENGTH * (Defs.ELITE_FIRST_DAY + 1)
+	var sl: Lair = sw.lairs().filter(func(l): return not l.def_data().get("boss", false))[0]
+	var se := sw.spawn_monster(sl)
+	if not se.elite:
+		sw.make_elite(se)
+	var gr := sw._add_treasure("grave", Vector2(40.5, 40.5))
+	gr.buried_name = "Someone Brave"
+	gr.gold = 77
+	gr.item = "steel_lance"
+	var path := "user://test_treasure.save"
+	check(SaveGame.save(sw, path), "a world with treasure saves")
+	var lw := SaveGame.load_world(path)
+	check(lw != null and lw.treasures().size() == sw.treasures().size(), "treasure survives a save and load")
+	var lg: Treasure = lw.get_unit(gr.id) if lw != null else null
+	check(lg != null and lg.gold == 77 and lg.item == "steel_lance" and lg.buried_name == "Someone Brave", "a grave keeps what's in it")
+	var le: Monster = lw.get_unit(se.id) if lw != null else null
+	check(le != null and le.elite and le.display_name == se.display_name, "an elite stays elite")
+	SaveGame.delete(path)
+
+func test_field_book() -> void:
+	print("field book: lore and typing for every class and monster")
+	check(Codex.classes().size() == Defs.HERO_CLASSES.size(), "every hero class has a page (%d of %d)" % [Codex.classes().size(), Defs.HERO_CLASSES.size()])
+	check(Codex.monsters().size() == Defs.MONSTERS.size(), "every monster type has a page (%d of %d)" % [Codex.monsters().size(), Defs.MONSTERS.size()])
+	for cid: String in Defs.HERO_CLASSES:
+		var e := Codex.class_entry(cid)
+		check(String(e["lore"]).length() > 80, "%s has lore" % cid)
+		check(not (e["tags"] as Array).is_empty(), "%s has typing" % cid)
+	for mid: String in Defs.MONSTERS:
+		var e := Codex.monster_entry(mid)
+		check(String(e["lore"]).length() > 80, "%s has lore" % mid)
+		check((e["tags"] as Array).size() >= 1 and e["tags"][0]["name"] == Codex.WEAPON_NAMES[Defs.MONSTERS[mid]["weapon"]], "%s's typing starts with its weapon" % mid)
+	var names := func(e: Dictionary) -> Array: return (e["tags"] as Array).map(func(t): return t["name"])
+	# Typing follows the rules the fights actually use.
+	var lance := Codex.weapon_tag("lance")
+	check(String(lance["good"][0]).contains("swords") and String(lance["bad"][0]).contains("axes"), "lances beat swords and lose to axes")
+	check(String(Codex.weapon_tag("bow")["good"][0]).contains("fliers"), "bows are good against fliers")
+	check(names.call(Codex.class_entry("pegasus_knight")).has("Flier") and names.call(Codex.class_entry("wyvern_rider")).has("Flier"), "fliers are typed as fliers")
+	check(names.call(Codex.class_entry("cavalier")).has("Mounted") and names.call(Codex.class_entry("troubadour")).has("Mounted") and not names.call(Codex.class_entry("knight")).has("Mounted"), "riders are typed as mounted")
+	check(names.call(Codex.class_entry("cleric")).has("Healer") and names.call(Codex.class_entry("dancer")).has("Dancer"), "healers and dancers are typed by role")
+	check(names.call(Codex.class_entry("pirate")).has("Wader") and names.call(Codex.class_entry("brigand")).has("Climber"), "pirates wade and brigands climb")
+	check(names.call(Codex.class_entry("recruit")).has("Trainee") and names.call(Codex.class_entry("myrmidon")).has("Promotion"), "trainees and promotions are listed")
+	check(names.call(Codex.monster_entry("skeleton")).has("Undead") and not names.call(Codex.monster_entry("goblin")).has("Undead"), "only the undead are typed undead")
+	check(names.call(Codex.monster_entry("cinder_sworn")).has("Dark caster"), "dark casters are typed")
+	check(names.call(Codex.monster_entry("warlord")).has("Boss"), "bosses are typed")
+	# The undead tag drives the fights: light still hits a Bone Spearman twice as hard.
+	var w := new_world(5)
+	var at := w.castle().pos + Vector2(6, 0)
+	var bones := w.make_monster("skeleton", 1, at)
+	var gob := w.make_monster("goblin", 1, at + Vector2(1, 0))
+	check(Defs.is_undead("skeleton") and not Defs.is_undead("goblin"), "skeletons are undead and goblins aren't")
+	var temple := place_near_castle(w, "temple")
+	temple.built = true
+	w.gold = 100000
+	var monk := w.recruit(temple, "monk")
+	check(HeroAI._effectiveness(monk, bones) > HeroAI._effectiveness(monk, gob), "a Monk rates light effective against the undead")
+	check(HeroAI._unholy(bones) and not HeroAI._unholy(gob), "the undead count as unholy for Devotion")
+	# Campaign foes stay out of the book until the company meets them.
+	check(Codex.monster_known(w, "goblin") and Codex.monster_known(w, "cellar_rat"), "the wilds' monsters are in the book from the start")
+	check(Codex.monster_known(w, "warlord") and not Codex.monster_known(w, "kharrow_pike") and not Codex.monster_known(w, "dragon"), "later acts' foes are hidden in act 1")
+	w.act = 5
+	check(Codex.monster_known(w, "steward") and not Codex.monster_known(w, "dragon"), "the dragon stays hidden until she wakes")
+	w.dragon_awake = true
+	check(Codex.monster_known(w, "dragon"), "and appears once she does")

@@ -9,8 +9,8 @@ const SIDEBAR_W := 316
 const CARD_H := 178
 const FLAG_COLORS := {"attack": "#e53e3e", "explore": "#3182ce", "defend": "#38a169", "escort": "#d69e2e", "rescue": "#9f7aea", "keepout": "#5a5f6b"}
 const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
-	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training",
-	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon"}
+	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training", "study": "doing fieldwork",
+	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon", "open": "after a treasure chest", "rob": "digging up a grave"}
 
 var game  # main.gd
 var world: World:
@@ -47,6 +47,7 @@ var muster_box: VBoxContainer
 var new_campaign_btn: Button
 var game_menu: GameMenu
 var story_panel: StoryPanel
+var codex: CodexPanel
 var _settle_armed := ""
 
 var _roster_sig := ""
@@ -79,6 +80,8 @@ func build() -> void:
 	root.add_child(game_menu)
 	story_panel = StoryPanel.new(game)
 	root.add_child(story_panel)
+	codex = CodexPanel.new(game)
+	root.add_child(codex)
 	show_mode_hint("")
 	show_tab("build")
 
@@ -134,6 +137,11 @@ func _build_top_bar(root: Control) -> void:
 		b.pressed.connect(game.set_speed.bind(s))
 		row.add_child(b)
 		speed_buttons[s] = b
+	var book := Button.new()
+	book.text = "Book"
+	book.tooltip_text = "The Captain's field book: lore and typing for every hero class and monster (%s)" % Hotkeys.name_of(Hotkeys.CODEX)
+	book.pressed.connect(func(): codex.toggle())
+	row.add_child(book)
 	var help := Button.new()
 	help.text = "?"
 	help.custom_minimum_size = Vector2(36, 0)
@@ -502,7 +510,9 @@ func toggle_help() -> void:
 	help_panel.visible = not help_panel.visible
 
 func toggle_menu() -> void:
-	if story_panel.visible:
+	if codex.visible:
+		codex.close()
+	elif story_panel.visible:
 		story_panel.close()
 	elif game_menu.visible:
 		game_menu.close()
@@ -511,7 +521,7 @@ func toggle_menu() -> void:
 		game_menu.open()
 
 func menu_open() -> bool:
-	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible)
+	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible) or (codex != null and codex.visible)
 
 func show_mode_hint(m: String) -> void:
 	var cancel := "Long-press to cancel" if game.touch_used else "Right-click to cancel"
@@ -734,6 +744,7 @@ func _icon_key_for(u: Unit) -> String:
 	if u is Lair: return "lair:" + u.type_id
 	if u is Caravan: return "caravan:"
 	if u is TaxCollector: return "collector:"
+	if u is Treasure: return "treasure:%s:%d:%d" % [u.type_id, u.level, 1 if u.opened else 0]
 	return ""
 
 func _update_card() -> void:
@@ -830,6 +841,23 @@ func _selection_text() -> String:
 	if u is Lair and world.vault_ids.has(u.id):
 		return "[b]%s[/b]   [color=#a3160d]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#6b5232]A Sovereign Mark is sinking into the ground inside. Raze it to recover the Mark: %d of %d found so far.[/color]" % [
 			u.display_name, u.level, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), world.marks_recovered, world.marks_total]
+	if u is Monster and u.elite:
+		return "[b]%s[/b]   [color=#a3160d]Elite, Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f  Def %.0f\n\n[color=#6b5232]One of the %s's best. Much tougher than the rest, worth %d gold, and always carrying something worth having for whoever does the most to bring it down.[/color]" % [
+			u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, u.def,
+			world.get_unit(u.lair_id).display_name if world.get_unit(u.lair_id) != null else "wilds", u.gold_value]
+	if u is Treasure:
+		var tr: Treasure = u
+		var desc: String = tr.def_data()["desc"]
+		if tr.type_id == "grave":
+			var t := "[b]%s[/b]\n[i]%s, fell on day %d.[/i]\n" % [tr.display_name, tr.buried_name, tr.day]
+			if tr.opened:
+				t += "[color=#a3160d]Dug up by %s.[/color]" % tr.opened_by
+			else:
+				t += "Buried with %s%d gold.\n\n[color=#6b5232]%s[/color]" % [("the %s and " % Hero.item_name(tr.item)) if tr.item != "" else "", tr.gold, desc]
+			return t
+		if tr.opened:
+			return "[b]%s[/b]\n[color=#a3160d]Dug up by %s.[/color]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, tr.opened_by, desc]
+		return "[b]%s[/b]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, desc]
 	if u is Monster:
 		return "[b]%s[/b]   [color=#a3160d]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, ("Marching on %s!" % world.get_unit(u.march_id).display_name if world.get_unit(u.march_id) != null else "On the warpath!") if u.warband else ("Raiding!" if u.raiding else "")]
 	if u is Lair and u.id == world.hold_id:
@@ -981,6 +1009,11 @@ func _update_actions() -> void:
 		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["rescue"]), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s%s" % [
 			u.display_name, Defs.FLAG_TYPES["rescue"]["default_reward"], _takers_tip("rescue", u), "" if rwhy == "" else "\n\n" + rwhy],
 			func(): game.post_flag("rescue", u, u.pos), rwhy == "")
+	var book_key := CodexPanel.key_for(u) if u != null and u.alive else ""
+	if book_key != "":
+		var what := String(Defs.HERO_CLASSES[u.type_id]["name"]) if u is Hero else String(Defs.MONSTERS[u.type_id]["name"])
+		_action("codex", "About: %s  (%s)" % [what, Hotkeys.name_of(Hotkeys.CODEX)], "Open the field book at this page: lore, and what it's strong and weak against.",
+			func(): codex.open(book_key), true)
 	if u != null and u.alive and (u is Monster or u is Lair):
 		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["attack"]), "Pay heroes to kill this. Default reward %d gold.%s" % [Defs.FLAG_TYPES["attack"]["default_reward"], _takers_tip("attack", u)],
 			func(): game.post_flag("attack", u, u.pos), world.gold >= Defs.FLAG_TYPES["attack"]["default_reward"])

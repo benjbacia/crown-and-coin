@@ -7,7 +7,7 @@ const START_GOLD := 1500
 const CASTLE_INCOME := 50         # gold per day
 const VILLAGE_INCOME := 40        # gold per day at 25% tax, before prosperity
 const DEFAULT_TAX := 0.2
-const MAX_HEROES_PER_GUILD := 4
+const MAX_HEROES_PER_GUILD := 2
 const LAIR_GROWTH_DAYS := 4.0     # an uncleared lair levels up this often
 const LAIR_MAX_LEVEL := 5
 const START_VILLAGES := 6       # two near the castle, the rest out in the wilds
@@ -42,6 +42,55 @@ const UNDERCROFT_REOPEN_DAYS := 5
 const UNDERCROFT_RAID_LEVEL := 3    # from this level its vermin raid the nearest building at night
 const UNDERCROFT_FIRST_DAY := 4      # the cellars stay quiet for the first few days
 
+# Graves, chests and elite spawns: things worth finding out in the wilds.
+## Every fallen hero gets a grave where they fell, with their weapon and part of their purse in it.
+## Old barrows from before the company dot the wilds too. Only Thieves rob graves.
+const GRAVE_GOLD_SHARE := 0.5      # of a fallen hero's purse that goes in the ground with them
+const START_BARROWS := 4
+const BARROW_GOLD := [50, 140]     # before the distance bonus
+const BARROW_ITEM_CHANCE := 0.45
+const BARROW_LOOT := [["steel", 40], ["keen", 22], ["silver", 26], ["promo", 6], ["legendary", 6]]
+const BARROW_RESTLESS := 0.35      # chance something old climbs out when a barrow is disturbed
+const GRAVE_ROB_GRUDGE := -25.0    # how a dead hero's friends feel about whoever robbed them
+const GRAVE_FRIEND := 30.0         # a Thief won't rob the grave of someone they liked this much
+const ROB_NIGHT := 1.5             # Thieves prefer to do it after dark
+## Treasure chests: hidden in the wilds at the start, and a few more turn up as the act goes on.
+## Any hero can open one. Some are trapped; a Thief spots the trap and finds the false bottom.
+const START_CHESTS := 7
+const CHEST_MAX := 9               # never more than this many waiting on the map
+const CHEST_DAILY := 0.35          # chance each dawn that word comes of another
+const CHEST_GOLD := [40, 110]      # times the chest's level (1 to 3, further out is richer)
+const CHEST_ITEM_CHANCE := 0.25    # plus CHEST_ITEM_LEVEL per level
+const CHEST_ITEM_LEVEL := 0.15
+const CHEST_LOOT := [["steel", 36], ["keen", 18], ["gold", 14], ["potion", 14], ["silver", 12], ["promo", 3], ["legendary", 3]]
+const CHEST_TRAP := 0.25           # chance a chest is trapped
+const CHEST_TRAP_HURT := 0.3       # share of max HP a sprung trap takes (it never kills)
+const THIEF_CHEST_BONUS := 0.5     # extra gold a Thief finds in a chest
+const TREASURES := {
+	"chest": {"name": "Treasure Chest", "desc": "Somebody hid this out here and never came back for it. Any hero can open it; some are trapped."},
+	"barrow": {"name": "Old Barrow", "desc": "A grave from before the company came. Thieves will dig it up. Something may not like that."},
+	"grave": {"name": "Grave", "desc": "A fallen hero, buried with their weapon and some of their gold. Only a Thief would dig it up."},
+}
+## Elite spawns: now and then a lair sends out one of its best. Tougher, richer, and they always
+## carry something worth having. One per lair at a time, and never more than ELITE_MAX on the map.
+const ELITE_FIRST_DAY := 3
+const ELITE_CHANCE := 0.03         # per spawn, plus ELITE_CHANCE_LEVEL per lair level above 1
+const ELITE_CHANCE_LEVEL := 0.015
+const ELITE_MAX := 2
+const ELITE_HP := 2.6
+const ELITE_ATK := 1.45
+const ELITE_DEF := 2.0
+const ELITE_ACC := 8.0
+const ELITE_CRIT := 5.0
+const ELITE_XP := 4.0
+const ELITE_GOLD := 5.0
+const ELITE_LOOT := [["steel", 30], ["keen", 20], ["silver", 34], ["promo", 6], ["legendary", 10]]
+## What a lair's best is called, by monster type. Unlisted types become "<name> Champion".
+const ELITES := {
+	"goblin": "Goblin Big-Boss", "wolf": "Greymane Alpha", "skeleton": "Bone Captain", "poacher": "Master Poacher",
+	"cutthroat": "Cutthroat Ringleader", "cinder_sworn": "Cinder-sworn Herald",
+}
+
 const TERRAIN_GRASS := 0
 const TERRAIN_FOREST := 1
 const TERRAIN_WATER := 2
@@ -59,8 +108,11 @@ const TRIANGLE_HIT := 15          # +/-15 hit chance
 const CRIT_MULT := 3.0
 const PROMOTION_LEVEL := 10       # level a hero must reach before a promotion item works
 const GRADUATION_LEVEL := 10      # trainees become a full class at this level
+const TRAINEE_XP_MULT := 5        # trainees (Recruit, Journeyman, Pupil) earn xp this many times as fast
 const BOW_VS_FLYING := 2.5        # bows are deadly to anything with wings
 const LIGHT_VS_UNDEAD := 2.0
+const FOREST_SLOW := 0.65         # speed in forest on foot (fliers ignore it)
+const FOREST_SLOW_MOUNTED := 0.45 # horses hate trees
 ## XP from fighting: a monster's xp is paid half hit by hit (by the share of its health each hero
 ## takes off) and half when it dies (split by damage dealt, as before). A solo kill earns the same.
 const HIT_XP_SHARE := 0.5
@@ -314,7 +366,7 @@ const MONSTERS := {
 		"acc": 75, "dodge": 10, "crit": 3, "xp": 10, "gold": 12},
 	"wolf": {"name": "Wolf", "weapon": "fang", "hp": 24, "atk": 6, "def": 0, "speed": 3.2, "range": 1.1, "cooldown": 0.8,
 		"acc": 80, "dodge": 20, "crit": 5, "xp": 8, "gold": 4},
-	"skeleton": {"name": "Bone Spearman", "weapon": "lance", "hp": 40, "atk": 8, "def": 3, "speed": 1.8, "range": 1.5, "cooldown": 1.2,
+	"skeleton": {"name": "Bone Spearman", "weapon": "lance", "undead": true, "hp": 40, "atk": 8, "def": 3, "speed": 1.8, "range": 1.5, "cooldown": 1.2,
 		"acc": 75, "dodge": 5, "crit": 0, "xp": 14, "gold": 10},
 	"poacher": {"name": "Poacher", "weapon": "bow", "hp": 28, "atk": 7, "def": 1, "speed": 2.2, "range": 4.0, "cooldown": 1.4,
 		"acc": 80, "dodge": 8, "crit": 3, "xp": 13, "gold": 16},
@@ -728,7 +780,7 @@ const RESEARCH := {
 	"royal_ledger": {"name": "Paymaster's Ledger", "cost": 700, "days": 4.0, "needs": "muster_rolls",
 		"desc": "Double-entry bookkeeping for heroes. Shows the exact growth numbers behind the grades."},
 	"long_march": {"name": "Long March", "cost": 800, "days": 3.0, "needs": "",
-		"desc": "Bigger wagons, sturdier boots and a quartermaster who can count past four. One more hero marches on at the end of each act."},
+		"desc": "More wagons, stouter boots and stores for one more sword. One more hero marches on at the end of each act."},
 }
 
 ## Per-class growth: multipliers on the shared per-level gains (hp and atk 12% of base,
@@ -780,6 +832,7 @@ const TRAITS := {
 ##   range (rides a wide ring outside town), temple, crowd (wherever other heroes are).
 ## "rest_at": temple or guild, if they'd rather rest there than at the tavern.
 ## "joys": events that feed their motive (see HeroAI.feel). A hero whose motive was fed that
+## "restless": how fast town bores them (see RESTLESS_TIME). "fieldwork": goes on field trips.
 ##   day gains MOTIVE_LOYALTY at dawn. "thoughts": what they think when they pick an option
 ##   (a %s in it becomes the building's name). "idle_pain": multiplies the loyalty lost on days the
 ##   crown posts no bounties.
@@ -789,8 +842,8 @@ const TEMPERAMENTS := {
 		"greed": 0.9, "risk": 0.95, "prey": "strongest", "thoughts": {"train": "Sharpening their form. Somebody worth beating is out there.", "shop": "A duellist should look the part."},
 		"joys": ["worthy_kill", "boss"]},
 	"errant": {"motive": "The open road", "desc": "Rides out to see what's past the map's edge, and drops in on every village.",
-		"acts": {"wander": 1.7, "visit": 1.6, "rest": 0.8, "patrol": 0.6, "train": 0.7},
-		"greed": 1.0, "risk": 1.0, "patrol": "range", "thoughts": {"wander": "The road goes on past the last map, and so do they.", "visit": "Every village has a story. %s has one they haven't heard yet.", "patrol": "Riding a wide circle round the town."},
+		"acts": {"wander": 1.7, "visit": 1.6, "open": 1.3, "rest": 0.8, "patrol": 0.6, "train": 0.7},
+		"greed": 1.0, "risk": 1.0, "patrol": "range", "restless": 1.5, "thoughts": {"wander": "The road goes on past the last map, and so do they.", "visit": "Every village has a story. %s has one they haven't heard yet.", "patrol": "Riding a wide circle round the town."},
 		"joys": ["discover"]},
 	"sellsword": {"motive": "Coin", "desc": "Works for pay and drinks the pay. Grumbles hardest when there's nothing posted.",
 		"acts": {"drink": 1.4, "trade": 1.3, "hunt": 0.75, "train": 0.7, "wander": 0.6},
@@ -798,15 +851,15 @@ const TEMPERAMENTS := {
 		"joys": ["paid"], "idle_pain": 2.0},
 	"warden": {"motive": "Duty", "desc": "Walks the rounds of the town, and goes a long way for anything that threatens it.",
 		"acts": {"patrol": 1.2, "drink": 0.6, "wander": 0.4, "visit": 0.6, "shop": 0.9},
-		"greed": 0.9, "risk": 0.9, "flee": -0.05, "prey": "home", "patrol": "works", "thoughts": {"patrol": "Walking the rounds of the town.", "rest": "Off duty. Boots off, sword in reach."},
+		"greed": 0.9, "risk": 0.9, "flee": -0.05, "prey": "home", "patrol": "works", "restless": 0.5, "thoughts": {"patrol": "Walking the rounds of the town.", "rest": "Off duty. Boots off, sword in reach."},
 		"joys": ["guard"], "idle_pain": 0.0},
 	"marksman": {"motive": "The perfect shot", "desc": "Hunts what their bow is best against, and keeps their distance doing it.",
 		"acts": {"hunt": 1.3, "train": 1.2, "drink": 0.8},
 		"greed": 1.0, "risk": 1.1, "prey": "effective", "thoughts": {"train": "Putting arrows in a straw man, one after another."},
 		"joys": ["clean_kill"]},
-	"scholar": {"motive": "Knowledge", "desc": "Drills, studies and pokes at the unknown. Rests in the guild with a book.",
-		"acts": {"train": 1.8, "wander": 1.3, "visit": 1.3, "hunt": 0.7, "drink": 0.6, "shop": 0.9},
-		"greed": 1.0, "risk": 1.1, "rest_at": "guild", "thoughts": {"train": "Studying forms at the %s.", "wander": "There is a blank space on the map, and it offends them.", "rest": "Resting with a good book at the %s."},
+	"scholar": {"motive": "Knowledge", "desc": "Heads out to the woods, the water and the hills to run experiments, and pokes at the unknown. Rests in the guild with a book.",
+		"acts": {"train": 1.5, "study": 1.3, "wander": 1.3, "visit": 1.3, "hunt": 0.7, "drink": 0.6, "shop": 0.9, "patrol": 0.8},
+		"greed": 1.0, "risk": 1.1, "rest_at": "guild", "restless": 1.4, "fieldwork": true, "thoughts": {"train": "Studying forms at the %s.", "wander": "There is a blank space on the map, and it offends them.", "rest": "Resting with a good book at the %s."},
 		"joys": ["learn", "discover"]},
 	"zealot": {"motive": "Faith", "desc": "Seeks out the restless dead and their dark masters. Prays at the temple, never the tavern.",
 		"acts": {"hunt": 1.1, "drink": 0.3, "rest": 1.1, "patrol": 1.2},
@@ -822,8 +875,8 @@ const TEMPERAMENTS := {
 		"greed": 1.0, "risk": 0.9, "thoughts": {"rest": "Sleeping off the daylight at the %s."},
 		"joys": ["night_kill"]},
 	"scoundrel": {"motive": "Plunder", "desc": "After whatever isn't nailed down: villages, loot, the wagon. Only fights what's already losing.",
-		"acts": {"visit": 1.8, "trade": 1.6, "wander": 1.4, "hunt": 0.7, "train": 0.5, "patrol": 0.6},
-		"greed": 1.3, "risk": 1.3, "flee": 0.1, "prey": "weakest", "thoughts": {"visit": "Heard %s keeps a little something for the first hero through the gate.", "trade": "Off to the wagon. Some of this was nearly theirs to begin with.", "wander": "Unexplored means unlooted."},
+		"acts": {"visit": 1.8, "trade": 1.6, "wander": 1.4, "open": 1.8, "rob": 1.0, "hunt": 0.7, "train": 0.5, "patrol": 0.6},
+		"greed": 1.3, "risk": 1.3, "flee": 0.1, "prey": "weakest", "thoughts": {"visit": "Heard %s keeps a little something for the first hero through the gate.", "trade": "Off to the wagon. Some of this was nearly theirs to begin with.", "wander": "Unexplored means unlooted.", "open": "A chest nobody's opened. Not for long.", "rob": "The dead don't spend it. They do, though."},
 		"joys": ["loot"]},
 	"brute": {"motive": "A good brawl", "desc": "Looks for a fight, then a drink, then another fight.",
 		"acts": {"hunt": 1.6, "drink": 1.5, "rest": 0.7, "train": 0.4, "shop": 0.7, "patrol": 0.5},
@@ -831,18 +884,47 @@ const TEMPERAMENTS := {
 		"joys": ["kill"]},
 	"performer": {"motive": "An audience", "desc": "Goes where the heroes are, and the tavern is where the heroes are.",
 		"acts": {"support": 1.4, "drink": 1.5, "rest": 0.9},
-		"greed": 1.0, "risk": 1.1, "patrol": "crowd", "thoughts": {"drink": "The tavern needs a show, and they need an audience.", "patrol": "Going where the crowd is."},
+		"greed": 1.0, "risk": 1.1, "patrol": "crowd", "restless": 0.7, "thoughts": {"drink": "The tavern needs a show, and they need an audience.", "patrol": "Going where the crowd is."},
 		"joys": ["dance"]},
 }
 const MOTIVE_MORALE := 8.0       # morale when something feeds a hero's motive
 const MOTIVE_LOYALTY := 1.5      # loyalty at dawn for a hero whose motive was fed the day before
 const MOTIVE_BARK_CHANCE := 0.35
+## Restlessness: a hero kicking about town with nothing to do slowly gets itchy feet, and
+## sooner or later goes for a look around outside, wherever the frontier has got to.
+## A temperament's "restless" multiplies how fast it builds (1.0 if not given).
+const RESTLESS_TIME := 150.0     # seconds of loitering in town until fully restless
+const RESTLESS_COOL := 25.0      # seconds out of town to work it off again
+const RESTLESS_START := 0.6      # how restless before a hero who isn't the wandering sort sets out
+const RESTLESS_PULL := 0.6       # score a fully restless hero puts on getting out of town
+const RESTLESS_MAX := 1.5
+const OUTING_NEAR := 3.0         # an outing goes this far past HOME_RANGE at least...
+const OUTING_FAR := 10.0         # ...and this far at most
+## Fieldwork: temperaments with "fieldwork" walk out to a wood, a waterside or a rock face,
+## spend FIELDWORK_TIME on an experiment and come back knowing more (xp, and their motive fed).
+const FIELDWORK_TIME := 6.0
+const FIELDWORK_COOLDOWN := 60.0  # seconds between field trips
+const FIELDWORK_XP := 0.6         # of a paid training session's xp
+const FIELDWORK_REACH := 24.0     # how far from where they stand they'll look for a site
+const FIELD_STUDIES := {
+	"forest": {"why": ["Off to the woods to count the rings on a fallen oak.", "Wants to know why moss prefers one side of a tree. Going to ask the moss.", "Collecting leaves, bark and one very reluctant beetle."],
+		"doing": ["Up to the elbows in leaf litter, taking notes.", "Measuring a tree. The tree is being patient about it."]},
+	"water": {"why": ["Off to the water to see whether fire floats. For science.", "Wants to time the current with a stick and a lot of counting.", "Going to ask a frog some pointed questions."],
+		"doing": ["Ankle deep, timing a stick as it goes by.", "Setting fire to small things over the water, carefully."]},
+	"rock": {"why": ["Off to the hills to find out what the rocks are made of.", "Wants to see how loud an echo gets before it's rude.", "Going to chip a bit off the mountain and bring it home."],
+		"doing": ["Tapping rocks and listening closely.", "Sorting pebbles into piles only they understand."]},
+}
 const HOME_RANGE := 16.0         # wardens hunt anything this close to the castle, however far they are
 const WORTHY_FRACTION := 0.5     # a kill is worthy if the foe's level is at least this fraction of the hero's
 
 const OPPOSED_TRAITS := [["brave", "coward"], ["lazy", "glory_hound"]]
 
 ## Returns +1 if weapon a beats b, -1 if b beats a, else 0.
+## Monster types marked "undead" take LIGHT_VS_UNDEAD from light magic.
+static func is_undead(monster_type: String) -> bool:
+	var md: Dictionary = MONSTERS.get(monster_type, {})
+	return md.get("undead", false)
+
 static func is_magic(weapon: String) -> bool:
 	return MAGIC.has(weapon)
 
