@@ -4,7 +4,7 @@
 
 - The game has **sound**. A finished building gets hammer knocks and a bell, a new hire gets coins and a short fanfare, heroes' swings clang, thud, twang or crackle by weapon, a hero running away scrambles off in a clatter, and a death lands with a thud and a low horn.
 - Heroes **speak**, out loud and in their speech bubble: a line when they sign on, a battle cry now and then as they pick a fight, a yelp when they run, and last words when they fall. Every class has its own lines and its own pair of voices, and a hero's lines change as they grow: greenhorns until level 5, veterans after that, and a new set once promoted (a Swordmaster doesn't sound like a nervous Myrmidon). 338 lines in all.
-- A hero keeps one voice for life: the class's masculine or feminine voice, chosen by their first name, with a small pitch of their own.
+- A hero keeps one voice for life: the class's masculine or feminine voice, chosen by their first name, with a small pitch of their own. The delivery follows the hero: greenhorns sound young and quick, promoted heroes slower and weightier; battle cries are shouted, running away is breathless and shaky, and last words fade. Temple and spirit classes speak with a touch of echo, rough trades with some grit.
 - Sounds fade away for things off screen, no more than two heroes talk at once, and a big brawl is kept from turning into noise. **Sound: on/off** is in the game menu (Esc), and the title screen's backdrop stays quiet.
 - For developers: lines live in `src/sim/voice_lines.gd`; `tools/gen_voices.py` records them with the open Kokoro text-to-speech model (only changed lines are redone). `tools/gen_audio.py` synthesises the effects. `src/view/sfx.gd` plays both from `World.fx_events`.
 
