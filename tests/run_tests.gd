@@ -2765,7 +2765,7 @@ func test_graves_chests_and_elites() -> void:
 	check(slayer.bag.size() + (1 if slayer.weapon_item != "" else 0) > items0 or slayer.gold + slayer.potions > g1, "the slayer gets the elite's loot")
 	check(int(ew.stats.get("elites_slain", 0)) == 1, "elites slain are counted")
 
-	# Live: Thieves left to themselves find the barrows and dig them up, without getting stuck.
+	# Live: a full Den of Thieves, left to themselves, find the barrows and dig them up, without getting stuck.
 	var lw0 := new_world(12)
 	lw0.gold = 100000
 	lw0.fort_rank = 3
@@ -2773,10 +2773,11 @@ func test_graves_chests_and_elites() -> void:
 	var lden := place_near_castle(lw0, "thieves_den")
 	lden.built = true
 	var thieves: Array[Hero] = []
-	for i in 3:
-		var th0 := lw0.recruit(lden)
-		if th0 != null:   # a guild trains only Defs.MAX_HEROES_PER_GUILD heroes now
-			thieves.append(th0)
+	for i in Defs.MAX_HEROES_PER_GUILD:
+		var th := lw0.recruit(lden)
+		check(th != null, "the Thieves' Den signs on Thief %d of %d" % [i + 1, Defs.MAX_HEROES_PER_GUILD])
+		if th != null:
+			thieves.append(th)
 	for t in lw0.treasures():
 		lw0.reveal(t.pos, 4.0)
 	var stuck_for := 0.0
