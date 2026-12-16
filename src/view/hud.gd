@@ -536,7 +536,8 @@ func _selection_text() -> String:
 			elif rel <= -30: friends.append("[color=#fc8181]%s (rival)[/color]" % o.display_name)
 		var t := "[b]%s[/b]   [color=#d9b25f]Lv %d %s[/color]\n" % [h.full_name(), h.level, h.class_title()]
 		t += "HP %s %d/%d   XP %s\n" % [_bar(h.hp, h.max_hp, "#48bb78"), h.hp, h.max_hp, _bar(h.xp, Defs.xp_for_level(h.level), "#63b3ed", 8)]
-		t += "Atk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Gold %d  Potions %d  Armour +%d\n" % [h.atk, h.def, h.acc, h.dodge, h.crit, h.gold, h.potions, h.gear]
+		t += "Atk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Gold %d  Potions %d\n" % [h.atk, h.def, h.acc, h.dodge, h.crit, h.gold, h.potions]
+		t += _armour_line(h) + "\n"
 		t += "Traits: %s   Morale %d  Loyalty %d  Fatigue %d\n" % [", ".join(traits), h.morale, h.loyalty, h.fatigue]
 		t += _gear_line(h) + "\n"
 		if friends.size() > 0:
@@ -576,6 +577,8 @@ func _selection_text() -> String:
 		if b.is_guild():
 			var living := b.recruits.filter(func(id): return world.units.has(id) and world.units[id].alive)
 			t += "Heroes from here: %d of %d\n" % [living.size(), Defs.MAX_HEROES_PER_GUILD]
+		if b.type_id == "market":
+			t += ("[color=#f2c14e]Armoury: Silver gear on sale.[/color]\n" if b.armoury else "Sells Steel weapons and gear. No Armoury yet, so Silver only comes from loot and the Wagon.\n")
 		if b.type_id == "trading_wagon":
 			if world.wagon.is_empty():
 				t += "Nothing for sale yet.\n"
@@ -615,6 +618,10 @@ func _update_actions() -> void:
 			_action("recruit" if first else "recruit:" + cid, "Recruit %s %dg%s" % [cls["name"], cls["cost"], "  (R)" if first else ""], tip,
 				func(): world.recruit(u, cid); _actions_sig = "", why == "")
 			first = false
+	if u is Building and u.type_id == "market" and u.built and not u.armoury:
+		var awhy := world.can_buy_armoury(u)
+		_action("armoury", "Build Armoury %dg" % Defs.ARMOURY_COST, "Stock Silver gear at this Market. Heroes level %d and up buy it with their own gold, and every coin comes back to the treasury.%s" % [
+			int(Defs.GEAR_MIN_LEVEL["silver"]), "" if awhy == "" else "\n\n" + awhy], func(): world.buy_armoury(u); _actions_sig = "", awhy == "")
 	if u != null and u.alive and (u is Building or u is Hero or u is Caravan):
 		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold." % Defs.FLAG_TYPES["defend"]["default_reward"],
 			func(): game.post_flag("defend", u, u.pos), world.gold >= Defs.FLAG_TYPES["defend"]["default_reward"])
@@ -635,6 +642,43 @@ func _update_actions() -> void:
 	if u != null and u.alive and (u is Monster or u is Lair):
 		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["attack"]), "Pay heroes to kill this. Default reward %d gold." % Defs.FLAG_TYPES["attack"]["default_reward"],
 			func(): game.post_flag("attack", u, u.pos), world.gold >= Defs.FLAG_TYPES["attack"]["default_reward"])
+
+const TIER_COLORS := {"iron": "#9a9fa8", "steel": "#d6dee8", "silver": "#f2c14e", "legendary": "#ffb347"}
+
+## Body, head and extra pieces, coloured by tier.
+func _armour_line(h: Hero) -> String:
+	var parts: Array[String] = []
+	for slot: String in Defs.GEAR_SLOTS:
+		if not h.gear_slots.has(slot):
+			continue
+		var it: String = h.gear_slots[slot]
+		var tier: String = Defs.GEAR[it]["tier"]
+		parts.append("[hint=\"%s\"][color=%s]%s[/color][/hint]" % [_gear_tip(it), TIER_COLORS[tier], h.gear_display(slot)])
+	var t := "Wears: " + ", ".join(parts)
+	if world.growth_revealed and not h.growth_luck.is_empty():
+		var g: Array[String] = []
+		for stat: String in Defs.GROWTH_STATS:
+			g.append("%s %.1fx" % [stat.to_upper() if stat == "hp" else stat.capitalize(), h.growth(stat)])
+		t += "   [color=#b9a98a]Growth: %s[/color]" % ", ".join(g)
+	return t
+
+static func _gear_tip(item: String) -> String:
+	var d: Dictionary = Defs.GEAR[item]
+	var bits: Array[String] = []
+	var st: Dictionary = d["stats"]
+	for k: String in st:
+		match k:
+			"def": bits.append("Def +%d" % int(st[k]))
+			"dodge": bits.append("Dodge +%d" % int(st[k]))
+			"crit": bits.append("Crit +%d" % int(st[k]))
+			"speed": bits.append("Speed +%.1f" % float(st[k]))
+			"focus": bits.append("Focus %d (+%d hit, or +%d%% healing, or +%d dodge for Dancers)" % [int(st[k]), int(st[k] * Defs.FOCUS_HIT), int(st[k] * Defs.FOCUS_HEAL * 100), int(st[k] * Defs.FOCUS_DODGE)])
+			"dance": bits.append("Dances refresh %d%% more" % int(float(st[k]) * 100))
+	var tip := "%s (%s, %s slot). %s" % [d["name"], Defs.GEAR_FAMILIES[d["family"]]["noun"], d["slot"], ", ".join(bits) if not bits.is_empty() else "No bonus"]
+	if Defs.LEGENDARY_GEAR.has(item):
+		tip += ". " + String(Defs.LEGENDARY_GEAR[item]["desc"])
+	tip += ". Needs Lv %d. Worth %dg. Never wears out." % [d["min_level"], d["value"]]
+	return tip
 
 ## Weapon with wear, carried loot, and what would promote them.
 func _gear_line(h: Hero) -> String:
@@ -670,6 +714,8 @@ func _item_bb(item: String) -> String:
 		tip = "%s (%s). %s, Hit %+d, Crit +%d. %d uses. Needs Lv %d. Worth %dg." % [d["name"], d["type"], stat, d["hit"], d["crit"], d["uses"], d["min_level"], d["value"]]
 	elif Defs.PROMO_ITEMS.has(item):
 		tip = Defs.PROMO_ITEMS[item]["desc"]
+	elif Defs.GEAR.has(item):
+		tip = _gear_tip(item)
 	return "[hint=\"%s\"][color=%s]%s[/color][/hint]" % [tip, RARITY_COLORS.get(World.item_rarity(item), "#e8dcc0"), Hero.item_name(item)]
 
 ## One line about what a class is for, for tooltips.

@@ -6,8 +6,11 @@ var promoted: bool = false
 var xp: int = 0
 var gold: int = 30
 var potions: int = 2
-var gear: int = 0
+var gear_slots: Dictionary = {}  # slot ("body", "head", "extra") -> gear key, e.g. "steel_armor"
 var traits: Array[String] = []
+## This hero's own growth: a multiplier on the class's leaning for each of hp, atk, def and
+## dodge, rolled at recruitment. Hidden from the player until the crown can reveal it.
+var growth_luck: Dictionary = {}
 var fatigue: float = 0.0      # 0..100
 var morale: float = 70.0      # 0..100
 var loyalty: float = 60.0     # 0..100, how the hero feels about the crown
@@ -75,23 +78,40 @@ func full_name() -> String:
 func base_stat(key: String) -> float:
 	return float(class_data()[key])
 
+## Per-level growth for a stat: the class's leaning times this hero's own roll.
+func growth(stat: String) -> float:
+	var g: Dictionary = Defs.GROWTH.get(type_id, {})
+	return float(g.get(stat, 1.0)) * float(growth_luck.get(stat, 1.0))
+
+## Rolls this hero's growth. Each roll clusters around 1.0 (the class's leaning) and only
+## rarely reaches the edges, so most heroes are typical for their class and a few stand out.
+func roll_growth(rng: RandomNumberGenerator) -> void:
+	for stat: String in Defs.GROWTH_STATS:
+		var t := 0.0
+		for i in Defs.GROWTH_ROLL_DICE:
+			t += rng.randf()
+		t /= Defs.GROWTH_ROLL_DICE
+		growth_luck[stat] = snappedf(lerpf(Defs.GROWTH_LUCK_MIN, Defs.GROWTH_LUCK_MAX, t), 0.05)
+
 func recompute_stats() -> void:
-	var mult := 1.0 + 0.12 * (level - 1)
 	var ratio := hp_ratio()
 	var promo: Dictionary = class_data()["promotion"] if promoted else {}
-	max_hp = round((base_stat("hp") + promo.get("hp", 0)) * mult)
+	var hp_mult := 1.0 + 0.12 * growth("hp") * (level - 1)
+	var atk_g := growth("atk") if base_stat("atk") > 0.0 else 1.0
+	var atk_mult := 1.0 + 0.12 * atk_g * (level - 1)
+	max_hp = round((base_stat("hp") + promo.get("hp", 0)) * hp_mult * (1.0 + gear_bonus("hp_pct")))
 	hp = max_hp * ratio
 	var wd: Dictionary = Defs.WEAPONS.get(weapon_item, {})
 	var w_might: float = wd.get("might", 0)
 	var is_staff: bool = wd.get("type", "") == "staff"
 	var base_atk: float = base_stat("atk") + promo.get("atk", 0)
-	atk = base_atk * mult + (0.0 if is_staff else w_might) if base_atk > 0.0 else 0.0
+	atk = base_atk * atk_mult + (0.0 if is_staff else w_might) if base_atk > 0.0 else 0.0
 	if weapon_item == "" and role() == "fighter":
 		atk *= Defs.BARE_HANDED
-	def = base_stat("def") + promo.get("def", 0) + floor((level - 1) / 2.0) + gear * 2
+	def = base_stat("def") + promo.get("def", 0) + floor((level - 1) / 2.0 * growth("def")) + gear_bonus("def")
 	acc = base_stat("acc") + promo.get("acc", 0) + level + float(wd.get("hit", 0))
-	dodge = base_stat("dodge") + promo.get("dodge", 0) + level * 0.5
-	crit = base_stat("crit") + promo.get("crit", 0) + float(wd.get("crit", 0))
+	dodge = base_stat("dodge") + promo.get("dodge", 0) + level * 0.5 * growth("dodge") + gear_bonus("dodge")
+	crit = base_stat("crit") + promo.get("crit", 0) + float(wd.get("crit", 0)) + gear_bonus("crit")
 	weapon = class_data()["weapon"]
 	if wd.has("type") and not is_staff:
 		weapon = wd["type"]
@@ -99,8 +119,133 @@ func recompute_stats() -> void:
 	attack_range = base_stat("range") + promo.get("range", 0.0)
 	heal_power = (float(class_data().get("heal", 0)) + promo.get("heal", 0.0) + (w_might if is_staff else 0.0)) * (1.0 + 0.08 * (level - 1))
 	cooldown = base_stat("cooldown")
-	speed = base_stat("speed") + promo.get("speed", 0.0)
-	sight = base_stat("sight")
+	speed = base_stat("speed") + promo.get("speed", 0.0) + gear_bonus("speed")
+	sight = base_stat("sight") + gear_bonus("sight")
+	# A Hood's focus sharpens whatever the hero does best.
+	var focus := gear_bonus("focus")
+	match role():
+		"healer": heal_power *= 1.0 + Defs.FOCUS_HEAL * focus
+		"dancer": dodge += Defs.FOCUS_DODGE * focus
+		_: acc += Defs.FOCUS_HIT * focus
+
+# ---------------------------------------------------------------- gear
+
+static func is_gear(item: String) -> bool:
+	return Defs.GEAR.has(item)
+
+## Slot -> family for this hero's class.
+func gear_families() -> Dictionary:
+	return Defs.class_gear(type_id)
+
+## The family fits one of this hero's slots.
+func fits_gear(item: String) -> bool:
+	if not Defs.GEAR.has(item):
+		return false
+	var d: Dictionary = Defs.GEAR[item]
+	return gear_families().get(d["slot"], "") == d["family"]
+
+## Fits, and the hero is high enough level to wear it.
+func can_wear(item: String) -> bool:
+	return fits_gear(item) and level >= int(Defs.GEAR[item]["min_level"])
+
+## Total of one stat over every worn piece.
+func gear_bonus(stat: String) -> float:
+	var total := 0.0
+	for slot in gear_slots:
+		var d: Dictionary = Defs.GEAR.get(gear_slots[slot], {})
+		var st: Dictionary = d.get("stats", {})
+		total += float(st.get(stat, 0.0))
+	return total
+
+func has_gear_power(stat: String) -> bool:
+	return gear_bonus(stat) > 0.0
+
+## How much a piece is worth to this hero, in defence points. Traits bend the weights.
+func gear_score(item: String) -> float:
+	if not Defs.GEAR.has(item):
+		return 0.0
+	var d: Dictionary = Defs.GEAR[item]
+	var st: Dictionary = d["stats"]
+	var wts: Dictionary = Defs.GEAR_WEIGHTS
+	var careful := 1.5 if has_trait("coward") else 1.0
+	var bold := 1.5 if has_trait("brave") or has_trait("glory_hound") else 1.0
+	var s := 0.0
+	s += float(st.get("def", 0.0)) * wts["def"] * careful
+	s += float(st.get("dodge", 0.0)) * wts["dodge"] * careful
+	s += float(st.get("crit", 0.0)) * wts["crit"] * bold
+	s += float(st.get("speed", 0.0)) * wts["speed"]
+	s += float(st.get("dance", 0.0)) * wts["dance"]
+	s += float(st.get("hp_pct", 0.0)) * wts["hp_pct"]
+	s += float(st.get("sight", 0.0)) * wts["sight"]
+	var focus := float(st.get("focus", 0.0))
+	match role():
+		"healer": s += focus * Defs.FOCUS_HEAL * wts["heal"]
+		"dancer": s += focus * Defs.FOCUS_DODGE * wts["dodge"] * careful
+		_: s += focus * Defs.FOCUS_HIT * wts["hit"] * bold
+	s += float(d.get("power", 0.0))
+	return s
+
+## Score of whatever is worn in a slot now (nothing scores -1, so even Iron is an upgrade).
+func worn_score(slot: String) -> float:
+	var it: String = gear_slots.get(slot, "")
+	return gear_score(it) if it != "" else -1.0
+
+## Puts a full Iron kit in any empty slot: on recruitment, after graduating and after loading
+## an old save. Pieces that no longer fit (a trainee who graduated) go in the bag unless Iron.
+func give_iron_kit() -> void:
+	var fams := gear_families()
+	for slot: String in gear_slots.keys():
+		var old: String = gear_slots[slot]
+		if fams.has(slot) and fits_gear(old):
+			continue
+		gear_slots.erase(slot)
+		if Defs.GEAR.get(old, {}).get("tier", "iron") != "iron":
+			bag.append(old)
+	for slot: String in fams:
+		if not gear_slots.has(slot):
+			gear_slots[slot] = "iron_" + String(fams[slot])
+
+## Puts on the best wearable piece in the bag for each slot. The replaced piece goes in the
+## bag, unless it's Iron, which is thrown away. Returns the slot keys that changed.
+func equip_best_gear() -> Array[String]:
+	var changed: Array[String] = []
+	for slot: String in gear_families():
+		var best := ""
+		var best_s := worn_score(slot)
+		for it in bag:
+			if Defs.GEAR.has(it) and Defs.GEAR[it]["slot"] == slot and can_wear(it) and gear_score(it) > best_s + 0.01:
+				best = it
+				best_s = gear_score(it)
+		if best == "":
+			continue
+		bag.erase(best)
+		var old: String = gear_slots.get(slot, "")
+		if old != "" and Defs.GEAR[old]["tier"] != "iron":
+			bag.append(old)
+		gear_slots[slot] = best
+		changed.append(slot)
+	if not changed.is_empty():
+		recompute_stats()
+	return changed
+
+## True when every slot holds Silver or better.
+func full_silver() -> bool:
+	if gear_slots.is_empty():
+		return false
+	for slot in gear_slots:
+		if Defs.GEAR.get(gear_slots[slot], {}).get("tier", "iron") in ["iron", "steel"]:
+			return false
+	return true
+
+## Display name for a worn piece, in the class's own words ("Steel Furs", "Oathplate").
+func gear_display(slot: String) -> String:
+	var it: String = gear_slots.get(slot, "")
+	if it == "":
+		return ""
+	var d: Dictionary = Defs.GEAR[it]
+	if d["tier"] == "legendary":
+		return d["name"]
+	return "%s %s" % [String(d["tier"]).capitalize(), Defs.gear_noun(type_id, slot)]
 
 func role() -> String:
 	return class_data().get("role", "fighter")
@@ -143,8 +288,9 @@ static func weapon_score(item: String) -> float:
 	var d: Dictionary = Defs.WEAPONS[item]
 	return float(d["might"]) + float(d["hit"]) * 0.15 + float(d["crit"]) * 0.2
 
-## Equips the best weapon this hero can wield from their bag. Returns true if it changed.
+## Equips the best weapon (and gear) this hero can use from their bag. Returns true if the weapon changed.
 func equip_best() -> bool:
+	equip_best_gear()
 	var best := weapon_item
 	var best_s := weapon_score(weapon_item) if can_wield(weapon_item) else -1.0
 	if weapon_item != "" and not can_wield(weapon_item):
@@ -200,6 +346,10 @@ func spare_items() -> Array[String]:
 				out.append(it)
 		elif Defs.PROMO_ITEMS.has(it) and not item_fits(it):
 			out.append(it)
+		elif Defs.GEAR.has(it):
+			var slot: String = Defs.GEAR[it]["slot"]
+			if not fits_gear(it) or gear_score(it) <= worn_score(slot):
+				out.append(it)
 	return out
 
 static func item_name(item: String) -> String:
@@ -207,11 +357,15 @@ static func item_name(item: String) -> String:
 		return Defs.WEAPONS[item]["name"]
 	if Defs.PROMO_ITEMS.has(item):
 		return Defs.PROMO_ITEMS[item]["name"]
+	if Defs.GEAR.has(item):
+		return Defs.GEAR[item]["name"]
 	return item
 
 static func item_value(item: String) -> int:
 	if Defs.WEAPONS.has(item):
 		return int(Defs.WEAPONS[item]["value"])
+	if Defs.GEAR.has(item):
+		return int(Defs.GEAR[item]["value"])
 	return 900 if item != "crown_seal" else 1500
 
 ## True if this hero could use the given promotion item right now.

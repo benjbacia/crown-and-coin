@@ -323,7 +323,7 @@ const BUILDINGS := {
 	"training_yard": {"name": "Training Yard", "desc": "Recruits cheap, weak trainees who grow into a Knight, Fighter or Mage at level 10.", "cost": 220, "hp": 240, "size": 2, "build_time": 7.0, "buildable": true,
 		"recruits": ["recruit", "journeyman", "pupil"], "sight": 4},
 	"trading_wagon": {"name": "Trading Wagon", "desc": "Heroes sell loot they can't use and buy what suits them from each other. The crown takes a 10% cut.", "cost": 280, "hp": 200, "size": 2, "build_time": 6.0, "buildable": true, "sight": 4},
-	"market": {"name": "Market", "desc": "Heroes buy gear upgrades and potions here. Every coin they spend goes to the treasury.", "cost": 350, "hp": 250, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
+	"market": {"name": "Market", "desc": "Heroes buy Steel weapons and gear, and potions, here. Every coin they spend goes to the treasury. Add an Armoury to stock Silver gear.", "cost": 350, "hp": 250, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
 	"tavern": {"name": "Tavern", "desc": "Heroes rest faster, drink, raise their morale and make friends. Takes their gold too. Dancers can be hired here.", "cost": 250, "hp": 220, "size": 2, "build_time": 7.0, "buildable": true, "sight": 4,
 		"recruits": ["dancer"]},
 	"guard_tower": {"name": "Guard Tower", "desc": "Shoots monsters in range without needing heroes. Good near villages.", "cost": 200, "hp": 300, "size": 1, "build_time": 6.0, "buildable": true,
@@ -402,8 +402,155 @@ static func support_rank(relation: float) -> int:
 			r += 1
 	return r
 
-## Gear upgrade prices at the market, by current gear level.
-const GEAR_PRICES := [100, 200, 350]
+# ---------------------------------------------------------------- gear (body, head and extra slots)
+## Every hero wears a body piece and a head piece, and some classes an extra piece, beside the
+## weapon. Each piece ranks Iron, Steel or Silver on its own; nine legendary pieces sit above Silver.
+## Pieces come from shared families, so a Silver Hood a Fighter finds can be sold to a Mage.
+## Stats: def, dodge, crit, speed; "focus" (hit for fighters, healing for healers, dodge for
+## dancers); "dance" (how much more a dance refreshes). Gear never wears out.
+const GEAR_SLOTS := ["body", "head", "extra"]
+const GEAR_TIERS := ["iron", "steel", "silver"]
+const GEAR_FAMILIES := {
+	"armor": {"slot": "body", "noun": "Armor", "steel": {"def": 2}, "silver": {"def": 4}},
+	"garb": {"slot": "body", "noun": "Garb", "steel": {"def": 1, "dodge": 2}, "silver": {"def": 2, "dodge": 4}},
+	"robe": {"slot": "body", "noun": "Robe", "steel": {"def": 1, "dodge": 2}, "silver": {"def": 2, "dodge": 4}},
+	"helm": {"slot": "head", "noun": "Helm", "steel": {"def": 1}, "silver": {"def": 2}},
+	"hood": {"slot": "head", "noun": "Hood", "steel": {"focus": 1}, "silver": {"focus": 2}},
+	"shield": {"slot": "extra", "noun": "Shield", "steel": {"def": 1}, "silver": {"def": 3}},
+	"quiver": {"slot": "extra", "noun": "Quiver", "steel": {"crit": 2}, "silver": {"crit": 4}},
+	"barding": {"slot": "extra", "noun": "Barding", "steel": {"speed": 0.1}, "silver": {"speed": 0.2}},
+	"scarves": {"slot": "extra", "noun": "Scarves", "steel": {"dance": 0.15}, "silver": {"dance": 0.3}},
+}
+## Value (and Market price) by slot: [iron, steel, silver].
+const GEAR_PRICES := {"body": [30, 120, 380], "head": [20, 70, 240], "extra": [25, 90, 300]}
+const GEAR_MIN_LEVEL := {"iron": 1, "steel": 1, "silver": 5}
+## Each class's families, and its own word for a piece where it has one ("Steel Furs").
+## Trainees use the slots of the class they graduate into.
+const CLASS_GEAR := {
+	"knight": {"body": "armor", "head": "helm", "extra": "shield"},
+	"myrmidon": {"body": "garb", "head": "hood", "nouns": {"head": "Headband"}},
+	"fighter": {"body": "garb", "head": "helm", "nouns": {"body": "Vest"}},
+	"brigand": {"body": "garb", "head": "helm", "nouns": {"body": "Furs", "head": "Horned Helm"}},
+	"pirate": {"body": "garb", "head": "hood", "nouns": {"body": "Vest", "head": "Bandana"}},
+	"archer": {"body": "garb", "head": "hood", "extra": "quiver", "nouns": {"body": "Jerkin"}},
+	"thief": {"body": "garb", "head": "hood", "nouns": {"body": "Cloak"}},
+	"dancer": {"body": "garb", "head": "hood", "extra": "scarves", "nouns": {"body": "Costume", "head": "Circlet"}},
+	"mage": {"body": "robe", "head": "hood", "nouns": {"head": "Hat"}},
+	"monk": {"body": "robe", "head": "hood", "nouns": {"head": "Cowl"}},
+	"shaman": {"body": "robe", "head": "hood"},
+	"cleric": {"body": "robe", "head": "hood", "nouns": {"body": "Vestment", "head": "Veil"}},
+	"cavalier": {"body": "armor", "head": "helm", "extra": "barding"},
+	"troubadour": {"body": "robe", "head": "hood", "extra": "barding", "nouns": {"head": "Circlet"}},
+	"pegasus_knight": {"body": "armor", "head": "helm", "extra": "barding"},
+	"wyvern_rider": {"body": "armor", "head": "helm", "extra": "barding"},
+}
+const FOCUS_HIT := 3.0          # per focus point, for heroes who fight
+const FOCUS_HEAL := 0.06        # healing per focus point, for healers
+const FOCUS_DODGE := 2.0        # per focus point, for dancers
+## How a hero weighs stats when comparing pieces, in "defence points".
+const GEAR_WEIGHTS := {"def": 1.0, "dodge": 0.5, "hit": 0.3, "crit": 0.4, "speed": 10.0, "heal": 25.0, "dance": 10.0,
+	"hp_pct": 30.0, "sight": 0.5}
+const GEAR_RESERVE := 60        # gold a hero keeps back before buying gear
+const GEAR_LOOT_SHARE := 0.5    # share of Steel and Silver loot that is gear rather than a weapon
+const GEAR_OWN_FAMILY := 0.35   # chance loot gear is one of the finder's own families
+const ESTATE_GEAR_CHANCE := 0.5 # chance each Steel or Silver piece of a fallen hero reaches the Wagon
+const ARMOURY_COST := 600       # a Market upgrade that stocks Silver pieces
+const LEGENDARY_GEAR_SHARE := 0.5   # share of legendary loot that is gear rather than a weapon
+const LEGENDARY_GEAR_LEVEL := 8
+const LEGENDARY_GEAR_VALUE := 1500
+## Nine legendary pieces, one per family. "power" is extra worth in defence points for
+## powers that aren't plain stats. One of each per reign.
+const LEGENDARY_GEAR := {
+	"oathplate": {"name": "Oathplate", "family": "armor", "stats": {"def": 6, "hp_pct": 0.1}, "power": 0.0,
+		"desc": "+10% max HP.", "color": "2f4fb8"},
+	"windrunners_garb": {"name": "Windrunner's Garb", "family": "garb", "stats": {"def": 3, "dodge": 6, "speed": 0.2}, "power": 0.0,
+		"desc": "+0.2 speed.", "color": "2e9e8a"},
+	"starweave_robe": {"name": "Starweave Robe", "family": "robe", "stats": {"def": 3, "dodge": 6, "focus": 1}, "power": 0.0,
+		"desc": "1 focus, as a Hood gives.", "color": "1c2350"},
+	"lionmane_helm": {"name": "Lionmane Helm", "family": "helm", "stats": {"def": 3, "aura_hit": 5}, "power": 2.0,
+		"desc": "Heroes within 3.5 tiles get +5 hit.", "color": "d9a531"},
+	"owlsight_hood": {"name": "Owlsight Hood", "family": "hood", "stats": {"focus": 3, "sight": 2}, "power": 0.0,
+		"desc": "+2 sight.", "color": "a5713c"},
+	"hearthward_aegis": {"name": "Hearthward Aegis", "family": "shield", "stats": {"def": 5, "no_crit": 1}, "power": 3.0,
+		"desc": "Can't be hit critically.", "color": "e0662a"},
+	"everfull_quiver": {"name": "Everfull Quiver", "family": "quiver", "stats": {"crit": 6, "bow_wear": 1}, "power": 2.0,
+		"desc": "The bow wears out half as fast.", "color": "2d6a32"},
+	"thunderhoof_barding": {"name": "Thunderhoof Barding", "family": "barding", "stats": {"speed": 0.3, "dodge": 5}, "power": 0.0,
+		"desc": "+5 dodge.", "color": "6b3fa8"},
+	"midsummer_veils": {"name": "Midsummer Veils", "family": "scarves", "stats": {"dance": 0.5, "dance_targets": 1}, "power": 3.0,
+		"desc": "Each dance also refreshes a second hero nearby.", "color": "e08aa0"},
+}
+const AURA_HIT_RANGE := 3.5
+static var GEAR: Dictionary = _build_gear()
+
+static func _build_gear() -> Dictionary:
+	var out := {}
+	for fam: String in GEAR_FAMILIES:
+		var fd: Dictionary = GEAR_FAMILIES[fam]
+		var slot: String = fd["slot"]
+		for i in GEAR_TIERS.size():
+			var tier: String = GEAR_TIERS[i]
+			var stats: Dictionary = fd.get(tier, {})
+			var prices: Array = GEAR_PRICES[slot]
+			out["%s_%s" % [tier, fam]] = {"name": "%s %s" % [tier.capitalize(), fd["noun"]], "family": fam, "slot": slot,
+				"tier": tier, "value": prices[i], "min_level": GEAR_MIN_LEVEL[tier], "stats": stats.duplicate()}
+	for k: String in LEGENDARY_GEAR:
+		var ld: Dictionary = LEGENDARY_GEAR[k]
+		var fam: String = ld["family"]
+		out[k] = {"name": ld["name"], "family": fam, "slot": GEAR_FAMILIES[fam]["slot"], "tier": "legendary",
+			"value": LEGENDARY_GEAR_VALUE, "min_level": LEGENDARY_GEAR_LEVEL, "stats": ld["stats"].duplicate(),
+			"power": ld["power"]}
+	return out
+
+## Gear families for a class (trainees use the class they graduate into). slot -> family.
+static func class_gear(cls: String) -> Dictionary:
+	var c: String = HERO_CLASSES[cls].get("trainee", cls)
+	var d: Dictionary = CLASS_GEAR.get(c, {})
+	var out := {}
+	for slot: String in GEAR_SLOTS:
+		if d.has(slot):
+			out[slot] = d[slot]
+	return out
+
+## The class's own word for a slot's piece, e.g. "Furs" for a Brigand's body.
+static func gear_noun(cls: String, slot: String) -> String:
+	var c: String = HERO_CLASSES[cls].get("trainee", cls)
+	var d: Dictionary = CLASS_GEAR.get(c, {})
+	var nouns: Dictionary = d.get("nouns", {})
+	if nouns.has(slot):
+		return nouns[slot]
+	var fam: String = d.get(slot, "")
+	return GEAR_FAMILIES[fam]["noun"] if fam != "" else ""
+
+## Each hero's growth is rolled at recruitment around the class leaning: a multiplier between
+## GROWTH_LUCK_MIN and _MAX, from the average of GROWTH_ROLL_DICE dice (more dice, fewer outliers).
+## Hidden from the player unless World.growth_revealed is set (a future perk or research).
+const GROWTH_STATS := ["hp", "atk", "def", "dodge"]
+const GROWTH_LUCK_MIN := 0.5
+const GROWTH_LUCK_MAX := 1.5
+const GROWTH_ROLL_DICE := 3
+
+## Per-class growth: multipliers on the shared per-level gains (hp and atk 12% of base,
+## def 1 per 2 levels, dodge 0.5 per level). Anything left out is 1.0.
+const GROWTH := {
+	"knight": {"hp": 1.1, "atk": 0.9, "def": 2.0, "dodge": 0.0},
+	"myrmidon": {"hp": 0.9, "atk": 1.0, "def": 0.6, "dodge": 2.0},
+	"fighter": {"hp": 1.3, "atk": 1.1, "def": 0.8, "dodge": 0.6},
+	"brigand": {"hp": 1.3, "atk": 1.2, "def": 0.6, "dodge": 0.4},
+	"pirate": {"hp": 1.2, "atk": 1.1, "def": 0.8, "dodge": 1.0},
+	"archer": {"hp": 0.9, "atk": 1.0, "def": 0.8, "dodge": 1.0},
+	"thief": {"hp": 0.8, "atk": 0.8, "def": 0.5, "dodge": 2.0},
+	"dancer": {"hp": 0.8, "atk": 0.0, "def": 0.5, "dodge": 2.0},
+	"mage": {"hp": 0.8, "atk": 1.2, "def": 0.5, "dodge": 1.0},
+	"monk": {"hp": 0.9, "atk": 1.0, "def": 0.8, "dodge": 1.2},
+	"shaman": {"hp": 1.0, "atk": 1.3, "def": 0.8, "dodge": 0.4},
+	"cleric": {"hp": 0.8, "atk": 0.0, "def": 0.6, "dodge": 1.4},
+	"cavalier": {"hp": 1.1, "atk": 1.0, "def": 1.0, "dodge": 1.0},
+	"troubadour": {"hp": 0.9, "atk": 0.0, "def": 0.8, "dodge": 1.4},
+	"pegasus_knight": {"hp": 0.9, "atk": 0.9, "def": 0.6, "dodge": 1.8},
+	"wyvern_rider": {"hp": 1.2, "atk": 1.1, "def": 1.5, "dodge": 0.4},
+}
+
 const POTION_PRICE := 25
 const MAX_POTIONS := 3
 const TAVERN_PRICE := 10
@@ -416,7 +563,7 @@ const TRAITS := {
 	"lazy": {"name": "Lazy", "desc": "Rests early and often."},
 	"loyal": {"name": "Loyal", "desc": "Forgives a stingy crown."},
 	"drunkard": {"name": "Drunkard", "desc": "Never met a tavern they didn't like."},
-	"show_off": {"name": "Show-off", "desc": "Spends on shiny gear."},
+	"show_off": {"name": "Show-off", "desc": "Spends on shiny gear, and likes it to show."},
 	"curious": {"name": "Curious", "desc": "Can't resist the unexplored."},
 }
 const OPPOSED_TRAITS := [["brave", "coward"], ["lazy", "glory_hound"]]

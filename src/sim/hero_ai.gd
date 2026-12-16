@@ -123,7 +123,7 @@ static func think(w: World, h: Hero) -> void:
 		if weapon_buy != "" and (h.weapon_item == "" or h.weapon_uses < 8):
 			options.append({"goal": "shop", "target": market.id, "score": 1.4,
 				"why": "Needs a new weapon before the old one gives out." if h.weapon_item != "" else "Fighting with bare hands. Off to buy a weapon."})
-		elif weapon_buy != "" or h.gear < Defs.GEAR_PRICES.size() and h.gold >= Defs.GEAR_PRICES[h.gear]:
+		elif weapon_buy != "" or _market_gear_pick(h, market) != "":
 			options.append({"goal": "shop", "target": market.id,
 				"score": 0.9 + (0.6 if h.has_trait("show_off") else 0.0),
 				"why": "Has %d gold burning a hole in their pocket." % h.gold})
@@ -538,11 +538,23 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 				spent += price
 				h.bag.append(want)
 				h.equip_best()
-			if h.gear < Defs.GEAR_PRICES.size() and h.gold >= Defs.GEAR_PRICES[h.gear]:
-				spent += Defs.GEAR_PRICES[h.gear]
-				h.gold -= Defs.GEAR_PRICES[h.gear]
-				h.gear += 1
-				h.recompute_stats()
+			while h.potions < 2 and h.gold >= Defs.POTION_PRICE:
+				h.gold -= Defs.POTION_PRICE
+				spent += Defs.POTION_PRICE
+				h.potions += 1
+			# Gear: the best value for money, while there's gold to spare beyond the reserve.
+			var bought := 0
+			var piece := _market_gear_pick(h, b)
+			while piece != "" and bought < 3:
+				var price: int = Defs.GEAR[piece]["value"]
+				h.gold -= price
+				spent += price
+				w.stats["gear_bought"] = w.stats.get("gear_bought", 0) + 1
+				w.stats["gear_spending"] = w.stats.get("gear_spending", 0) + price
+				h.bag.append(piece)
+				w.put_on_gear(h)
+				bought += 1
+				piece = _market_gear_pick(h, b)
 			while h.potions < Defs.MAX_POTIONS and h.gold >= Defs.POTION_PRICE:
 				h.gold -= Defs.POTION_PRICE
 				spent += Defs.POTION_PRICE
@@ -649,6 +661,7 @@ static func _graduate(w: World, h: Hero, cls: String) -> void:
 		var allowed: Array = h.weapons_allowed()
 		h.weapon_item = "iron_" + str(allowed[0])
 		h.weapon_uses = Hero.max_uses(h.weapon_item)
+	h.give_iron_kit()
 	h.recompute_stats()
 	h.equip_best()
 	h.hp = h.max_hp
@@ -739,14 +752,60 @@ static func _support(w: World, h: Hero, ally: Hero, dt: float) -> void:
 			h.say(Chronicle.bark("heal", {}, w.rng), 1.5)
 		gain_xp(w, h, Defs.HEAL_XP)
 	else:
-		ally.fatigue = maxf(0.0, ally.fatigue - 40.0)
-		ally.morale = minf(100.0, ally.morale + 20.0)
-		ally.set_meta("danced_at", w.time)
+		var strength := 1.0 + h.gear_bonus("dance")
+		_refresh(w, h, ally, strength)
+		# The Midsummer Veils: the dance carries to a second hero nearby.
+		if h.has_gear_power("dance_targets"):
+			for o in w.heroes():
+				var other: Hero = o
+				if other != ally and other != h and other.inside_id == 0 and other.pos.distance_to(h.pos) <= h.attack_range * 2.0:
+					_refresh(w, h, other, strength)
+					break
 		h.support_cd = 6.0
-		w.fx("dance", ally, {})
-		w._change_relation(h.id, ally.id, 3.0)
 		h.say(Chronicle.bark("dance", {}, w.rng), 2.0)
 		gain_xp(w, h, Defs.DANCE_XP)
+
+## The gear piece this hero would buy at a market right now, or "". Steel always; Silver once
+## the market has an Armoury. Best gain per gold coin wins, keeping a reserve back for potions
+## and drinks. Show-offs go for the most visible slot first and love Silver; the Greedy only buy
+## with twice the price in their purse.
+static func _market_gear_pick(h: Hero, market: Unit) -> String:
+	var tiers: Array[String] = ["steel"]
+	if market is Building and (market as Building).armoury:
+		tiers.append("silver")
+	var reserve := World._gear_reserve(h)
+	var best := ""
+	var best_v := 0.0
+	var fams := h.gear_families()
+	var slot_rank := {"body": 3.0, "head": 2.0, "extra": 1.0}
+	for slot: String in fams:
+		for tier in tiers:
+			var key := "%s_%s" % [tier, fams[slot]]
+			if not h.can_wear(key):
+				continue
+			var price: int = Defs.GEAR[key]["value"]
+			var need := price * 2 if h.has_trait("greedy") else price + reserve
+			if h.gold < need:
+				continue
+			var gain := h.gear_score(key) - h.worn_score(slot)
+			if h.worn_score(slot) < 0.0:
+				gain = h.gear_score(key)
+			if gain <= 0.05:
+				continue
+			var v := gain / float(price)
+			if h.has_trait("show_off"):
+				v = slot_rank[slot] * 10.0 + (1.0 if tier == "silver" else 0.0) + v
+			if v > best_v:
+				best_v = v
+				best = key
+	return best
+
+static func _refresh(w: World, h: Hero, ally: Hero, strength: float) -> void:
+	ally.fatigue = maxf(0.0, ally.fatigue - 40.0 * strength)
+	ally.morale = minf(100.0, ally.morale + 20.0 * strength)
+	ally.set_meta("danced_at", w.time)
+	w.fx("dance", ally, {})
+	w._change_relation(h.id, ally.id, 3.0)
 
 ## What the market would sell this hero right now: steel if affordable, else iron, or "".
 static func _market_weapon(h: Hero) -> String:

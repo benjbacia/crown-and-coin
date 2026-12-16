@@ -108,9 +108,9 @@ const ENTRIES := {
 		"A new year dawns over the kingdom. Most of it is still standing.",
 	],
 	"village_gift": [
-		"{hero} reached {village} first. The villagers pressed the {item} into their hands and a pie into their pack.",
-		"The people of {village} welcomed {hero} with cheers and a {item}. They had been saving it for someone heroic, and {hero} was available.",
-		"{hero} found {village}. The elders handed over a {item}, along with a long story about where it came from.",
+		"{hero} reached {village} first. The villagers pressed {item} into their hands and a pie into their pack.",
+		"The people of {village} welcomed {hero} with cheers and {item}. They had been saving it for someone heroic, and {hero} was available.",
+		"{hero} found {village}. The elders handed over {item}, along with a long story about where it came from.",
 	],
 	"rare_find": [
 		"{hero} came home with the {item}, {source}. Everyone in the tavern wants to hold it.",
@@ -133,6 +133,13 @@ const ENTRIES := {
 	],
 	"legend_broke": [
 		"The {item} has broken in the hands of {hero}. Legends, it turns out, need sharpening too.",
+	],
+	"silver_kit": [
+		"{hero} now wears Silver from head to toe. The {class} insists the shine is for morale, and stands in the sun a lot.",
+		"For the first time, {hero} is dressed entirely in Silver. Children follow the {class} through the market, squinting.",
+	],
+	"armoury": [
+		"The {market} has opened an Armoury. Silver now sits on the shelves, and heroes have started counting their coins out loud.",
 	],
 	"castle_lost": [
 		"The castle has fallen. History will be unkind, and so will the monsters.",
@@ -162,6 +169,8 @@ const BARKS := {
 	"weapon_broke": ["My {item}!", "Oh, come ON.", "That was my favourite {item}.", "Anyone got a spare?"],
 	"rescued": ["{hero}! Never been so glad to see anyone.", "Took your time, {hero}.", "I owe you one, {hero}. Maybe two."],
 	"train": ["Again!", "Footwork, footwork.", "One more round."],
+	"silver_gear": ["Look at the shine on this {item}!", "Silver. I've arrived.", "Tell me this {item} doesn't suit me.", "Someone fetch a mirror."],
+	"legend_gear": ["The {item}. They wrote songs about this.", "I'll take good care of it. Promise.", "The {item} fits like it was waiting for me."],
 	"grieve": ["Not them...", "Rest easy, friend.", "This kingdom eats heroes."],
 }
 

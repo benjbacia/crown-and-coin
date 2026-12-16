@@ -31,10 +31,12 @@ var announced_pairs: Dictionary = {}
 var fallen: Array = []           # heroes who died: [{name, class, type, level, day, killer, kills, history}]
 var monarch_id: int = 0
 var game_over_reason: String = ""
+var growth_revealed: bool = false   # set by a future perk or research; shows heroes' growth
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
 	"rare_finds": 0, "villages_visited": 0, "trades": 0, "promotions": 0, "heals": 0, "weapons_broken": 0,
+	"gear_bought": 0, "gear_spending": 0, "gear_found": 0,
 }
 
 # ---------------------------------------------------------------- setup
@@ -450,11 +452,13 @@ func recruit(guild: Building, cls := "") -> Hero:
 	h.recruited_day = day()
 	h.radius = 0.35
 	h.traits = _roll_traits(cls)
+	h.roll_growth(rng)
 	h.max_hp = 1.0
 	h.hp = 1.0
 	var allowed: Array = Defs.HERO_CLASSES[cls].get("weapons", [])
 	h.weapon_item = "iron_" + str(allowed[0]) if not allowed.is_empty() else ""
 	h.weapon_uses = Hero.max_uses(h.weapon_item)
+	h.give_iron_kit()
 	h.recompute_stats()
 	h.hp = h.max_hp
 	h.pos = guild.pos + Vector2(0, guild.size * 0.5 + 0.3)
@@ -807,6 +811,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 			bond += Defs.MONARCH_HIT
 		if in_royal_presence(target):
 			bond -= Defs.MONARCH_DODGE
+		bond += lionmane_aura(a)
 		var hit := clampf(a.acc - target.dodge + tri * Defs.TRIANGLE_HIT + bond, 5.0, 99.0)
 		if rng.randf() * 100.0 >= hit:
 			fx("miss", target)
@@ -823,7 +828,8 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 		eff = Defs.LIGHT_VS_UNDEAD
 	dmg *= eff
 	var is_crit := false
-	if a.crit > 0.0 and rng.randf() * 100.0 < a.crit + support_rank_near(a) * Defs.SUPPORT_CRIT:
+	var crit_proof := target is Hero and (target as Hero).has_gear_power("no_crit")
+	if a.crit > 0.0 and not crit_proof and rng.randf() * 100.0 < a.crit + support_rank_near(a) * Defs.SUPPORT_CRIT:
 		dmg *= Defs.CRIT_MULT
 		is_crit = true
 		if a is Hero:
@@ -973,6 +979,7 @@ func _on_hero_killed(h: Hero, killer: Unit) -> void:
 		"day": day_number(), "killer": killer.display_name if killer else "misfortune",
 		"kills": h.kills, "history": h.history.duplicate()})
 	chronicle("hero_died", {"hero": h.full_name(), "killer": killer.display_name if killer else "misfortune"})
+	_estate_sale(h)
 	_remove_hero_from_flags(h)
 	for o in heroes():
 		var other: Hero = o
@@ -1002,6 +1009,24 @@ func _on_building_destroyed(b: Building, killer: Unit) -> void:
 		var u: Unit = units[hid]
 		if u is Hero and u.inside_id == b.id:
 			u.inside_id = 0
+
+## A fallen hero's better gear: legendary pieces always reach the Wagon (or go back into the
+## loot pool with no Wagon); each Steel or Silver piece has an even chance. The crown keeps the price.
+func _estate_sale(h: Hero) -> void:
+	var pieces: Array[String] = []
+	for slot in h.gear_slots:
+		pieces.append(h.gear_slots[slot])
+	for it in h.bag:
+		if Defs.GEAR.has(it):
+			pieces.append(it)
+	h.gear_slots.clear()
+	for it in pieces:
+		h.bag.erase(it)
+		var tier: String = Defs.GEAR[it]["tier"]
+		if tier == "iron" or not has_wagon():
+			continue
+		if tier == "legendary" or rng.randf() < Defs.ESTATE_GEAR_CHANCE:
+			wagon.append({"item": it, "seller_id": -1, "price": int(Hero.item_value(it) * 0.8), "uses": -1})
 
 func _remove_hero_from_flags(h: Hero) -> void:
 	for f in active_flags():
@@ -1444,6 +1469,10 @@ func fx(kind: String, u: Unit, extra := {}) -> void:
 
 ## One use off a hero's weapon; handles breaking.
 func _wear(h: Hero) -> void:
+	if h.weapon == "bow" and h.has_gear_power("bow_wear"):
+		h.set_meta("bow_tick", not bool(h.get_meta("bow_tick", false)))
+		if h.get_meta("bow_tick"):
+			return   # the Everfull Quiver: every other shot costs the bow nothing
 	var broke := h.wear_weapon()
 	if broke == "":
 		return
@@ -1479,13 +1508,64 @@ func _roll_loot(table: Array, h: Hero) -> String:
 		"promo":
 			return _roll_promo_item()
 		"legendary":
+			if rng.randf() < Defs.LEGENDARY_GEAR_SHARE:
+				var piece := _roll_legendary_gear(h)
+				if piece != "":
+					return piece
 			var keys := Defs.LEGENDARY.keys()
 			return keys[rng.randi() % keys.size()]
+	if kind in ["steel", "silver"] and rng.randf() < Defs.GEAR_LOOT_SHARE:
+		return _roll_gear(kind, h)
 	# A weapon of that tier. Usually a random type, sometimes one the finder can use.
 	var types: Array = Defs.WEAPON_TYPES
 	var own: Array = h.weapons_allowed()
 	var t: String = own[rng.randi() % own.size()] if not own.is_empty() and rng.randf() < 0.35 else types[rng.randi() % types.size()]
 	return "%s_%s" % [kind, t]
+
+## A gear piece of a tier: one of the finder's own families some of the time, any family otherwise.
+func _roll_gear(tier: String, h: Hero) -> String:
+	var own: Array = h.gear_families().values()
+	var all: Array = Defs.GEAR_FAMILIES.keys()
+	var fam: String = own[rng.randi() % own.size()] if not own.is_empty() and rng.randf() < Defs.GEAR_OWN_FAMILY else all[rng.randi() % all.size()]
+	return "%s_%s" % [tier, fam]
+
+## A legendary piece nobody has yet, leaning toward the finder's families; "" if all are out.
+func _roll_legendary_gear(h: Hero) -> String:
+	var out := legendary_gear_out()
+	var free: Array = Defs.LEGENDARY_GEAR.keys().filter(func(k): return not out.has(k))
+	if free.is_empty():
+		return ""
+	var own: Array = h.gear_families().values()
+	var mine: Array = free.filter(func(k): return own.has(Defs.LEGENDARY_GEAR[k]["family"]))
+	if not mine.is_empty() and rng.randf() < Defs.GEAR_OWN_FAMILY:
+		return mine[rng.randi() % mine.size()]
+	return free[rng.randi() % free.size()]
+
+## Legendary pieces that are worn, carried or listed right now. One of each per reign.
+func legendary_gear_out() -> Dictionary:
+	var out := {}
+	for u in heroes():
+		var h: Hero = u
+		for slot in h.gear_slots:
+			if Defs.LEGENDARY_GEAR.has(h.gear_slots[slot]):
+				out[h.gear_slots[slot]] = true
+		for it in h.bag:
+			if Defs.LEGENDARY_GEAR.has(it):
+				out[it] = true
+	for l: Dictionary in wagon:
+		if Defs.LEGENDARY_GEAR.has(l["item"]):
+			out[l["item"]] = true
+	return out
+
+## The Lionmane Helm: +5 hit for heroes near whoever wears it (the wearer included).
+func lionmane_aura(a: Unit) -> float:
+	if not (a is Hero):
+		return 0.0
+	for u in heroes():
+		var o: Hero = u
+		if o.has_gear_power("aura_hit") and o.pos.distance_to(a.pos) <= Defs.AURA_HIT_RANGE and o.inside_id == 0:
+			return o.gear_bonus("aura_hit")
+	return 0.0
 
 func _roll_promo_item() -> String:
 	if rng.randf() < Defs.PROMO_CROWN_SEAL_SHARE:
@@ -1496,7 +1576,7 @@ func _roll_promo_item() -> String:
 static func item_rarity(item: String) -> String:
 	if Defs.PROMO_ITEMS.has(item):
 		return "promo"
-	var d: Dictionary = Defs.WEAPONS.get(item, {})
+	var d: Dictionary = Defs.WEAPONS.get(item, Defs.GEAR.get(item, {}))
 	match d.get("tier", ""):
 		"legendary": return "legendary"
 		"silver", "keen": return "rare"
@@ -1515,6 +1595,9 @@ func give_item(h: Hero, item: String, source: String, uses := -1) -> void:
 		stats["rare_finds"] = stats.get("rare_finds", 0) + 1
 		chronicle("rare_find", {"hero": h.display_name, "item": Hero.item_name(item), "source": source})
 	note(h, "Found the %s." % Hero.item_name(item))
+	if Defs.GEAR.has(item) and source != "bought at the market":
+		stats["gear_found"] = stats.get("gear_found", 0) + 1
+	put_on_gear(h)
 	if h.equip_best() and rarity != "common":
 		h.say(Chronicle.bark("new_weapon", {"item": Hero.item_name(h.weapon_item)}, rng), 2.5)
 	HeroAI.try_promote(self, h)
@@ -1528,12 +1611,32 @@ func give_item(h: Hero, item: String, source: String, uses := -1) -> void:
 		if not h.bag.has(worst):
 			h.bag_uses.erase(worst)
 
+## Puts on any better gear in the bag, with a bark for Silver and legendary pieces and a
+## Chronicle line for a first full Silver kit.
+func put_on_gear(h: Hero) -> void:
+	var was_silver := h.full_silver()
+	var changed := h.equip_best_gear()
+	for slot in changed:
+		var it: String = h.gear_slots[slot]
+		var tier: String = Defs.GEAR[it]["tier"]
+		if tier == "legendary":
+			h.say(Chronicle.bark("legend_gear", {"item": Hero.item_name(it)}, rng), 3.0)
+			note(h, "Put on the %s." % Hero.item_name(it))
+		elif tier == "silver":
+			h.say(Chronicle.bark("silver_gear", {"item": h.gear_display(slot)}, rng), 2.5)
+	if not changed.is_empty():
+		fx("gear", h, {})
+	if not was_silver and h.full_silver() and not h.has_meta("silver_kit"):
+		h.set_meta("silver_kit", true)
+		chronicle("silver_kit", {"hero": h.full_name(), "class": h.class_title()})
+		note(h, "Wore Silver from head to toe for the first time.")
+
 ## The first hero to reach a village gets a gift from grateful (or relieved) villagers.
 func visit_village(h: Hero, v: Building) -> void:
 	v.visited = true
 	stats["villages_visited"] = stats.get("villages_visited", 0) + 1
 	var item := _roll_loot(Defs.VILLAGE_LOOT, h)
-	var what := Hero.item_name(item) if item != "" else "a gift"
+	var what := ("the " + Hero.item_name(item)) if item != "" else "a gift"
 	chronicle("village_gift", {"hero": h.display_name, "village": v.display_name, "item": what})
 	if item != "":
 		give_item(h, item, "a gift from %s" % v.display_name)
@@ -1574,10 +1677,42 @@ func wagon_pick(h: Hero) -> Dictionary:
 				gain += 2.0   # current weapon is nearly worn out
 		elif Defs.PROMO_ITEMS.has(it) and h.item_fits(it) and not h.bag.has(it):
 			gain = 6.0 + h.level * 0.5
+		elif Defs.GEAR.has(it) and h.fits_gear(it) and h.level + 3 >= int(Defs.GEAR[it]["min_level"]):
+			var slot: String = Defs.GEAR[it]["slot"]
+			gain = h.gear_score(it) - maxf(0.0, h.worn_score(slot))
+			if int(l["price"]) + _gear_reserve(h) > h.gold:
+				gain = 0.0
 		if gain > best_gain + 0.5:
 			best_gain = gain
 			best = l
 	return best
+
+## Gold a hero keeps back before buying gear (potions and a drink come first).
+static func _gear_reserve(h: Hero) -> int:
+	var r := Defs.GEAR_RESERVE
+	if h.has_trait("show_off"):
+		r = 25
+	if h.has_trait("drunkard"):
+		r += 30
+	return r
+
+## The Market's Armoury upgrade: Silver pieces go on sale there. Returns "" or why not.
+func can_buy_armoury(b: Building) -> String:
+	if b == null or b.type_id != "market" or not b.built:
+		return "Only a finished Market can have an Armoury."
+	if b.armoury:
+		return "This Market already has an Armoury."
+	if gold < Defs.ARMOURY_COST:
+		return "Not enough gold (%d needed)." % Defs.ARMOURY_COST
+	return ""
+
+func buy_armoury(b: Building) -> bool:
+	if can_buy_armoury(b) != "":
+		return false
+	gold -= Defs.ARMOURY_COST
+	b.armoury = true
+	chronicle("armoury", {"market": b.display_name})
+	return true
 
 func wagon_buy(h: Hero, listing: Dictionary) -> void:
 	var price: int = listing["price"]

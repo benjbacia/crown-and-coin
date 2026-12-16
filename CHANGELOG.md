@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: hero gear and growth
+
+- Every hero now wears a body piece and a head piece, and some classes an extra piece: a Knight's shield, an Archer's quiver, a rider's barding or a Dancer's scarves. Each piece ranks Iron, Steel or Silver on its own and adds its own stats. A Knight in full Silver has +9 defence.
+- Recruits start in Iron. Heroes buy Steel at the Market with their own gold, picking the best value for money, and their traits steer the choice (Show-offs dress up first, the Greedy wait until they're flush, cowards buy armour). Buy the Market an Armoury (600 gold) and it stocks Silver too.
+- Steel and Silver loot is now half gear and half weapons. Heroes sell pieces that don't fit them at the Trading Wagon, so a Silver Hood a Fighter finds can end up on a Mage. A fallen hero's better gear may turn up at the Wagon as an estate sale.
+- Nine legendary pieces sit above Silver, each with a power of its own (Oathplate, the Hearthward Aegis, the Midsummer Veils and six more). Only one of each exists per reign.
+- The hero card lists what each hero wears, coloured by tier, with a tooltip for every piece.
+- Each class grows its own way as it levels: Knights become walls, Myrmidons and Thieves learn to dodge, and Shamans hit hardest of the casters. Every hero also gets their own growth roll at recruitment, so two Knights can grow differently. Growth stays hidden for now; a future perk or research will reveal it.
+- Older saves still load. A hero's old armour level becomes real Steel (or Silver) pieces.
+
 ## Unreleased: art direction pass
 
 - A brighter, jewel-toned look to match the new art guide: emerald grass, turquoise water, shinier armour, and dark outlines around every unit and building so they read like painted miniatures.
