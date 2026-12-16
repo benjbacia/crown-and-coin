@@ -54,6 +54,7 @@ var tip_pos := Vector2(-1, -1)  # where a long-press tooltip is pinned
 var pinch_dist := 0.0
 var pinch_mid := Vector2.ZERO
 var anim_time := 0.0
+var sprite_filter: SpriteFilter
 const ATTACK_ANIM := 0.8   # seconds a hero's attack move takes at most, from the blow
 var mouse_seen := false      # a real mouse has moved over the window (edge scrolling waits for it)
 var shake := 0.0             # screen shake left, 0..1
@@ -158,6 +159,8 @@ func _ready() -> void:
 	ghost.visible = false
 	add_child(ghost)
 
+	sprite_filter = SpriteFilter.new()
+	add_child(sprite_filter)
 	var overlay_layer := CanvasLayer.new()
 	overlay_layer.layer = 1
 	add_child(overlay_layer)
@@ -1023,6 +1026,8 @@ func _hotkey(action: String, shift: bool) -> bool:
 func settings_changed(k: String) -> void:
 	if k == "display/quality":
 		_apply_quality()
+	elif k == "display/sprite_filter":
+		sprite_filter.apply()
 	elif k == "accessibility/colorblind":
 		for id in flag_nodes.keys():
 			flag_nodes[id].queue_free()
