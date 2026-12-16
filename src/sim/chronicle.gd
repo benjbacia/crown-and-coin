@@ -132,6 +132,35 @@ const ENTRIES := {
 		"{buyer} bought the {item} from {seller} for {price} gold. Both are sure they got the better deal.",
 		"At the wagon, {seller} sold {buyer} the {item} for {price} gold, and threw in some advice nobody asked for.",
 	],
+	"party_formed": [
+		"Over a shared jug at the tavern, {leader} and {heroes} have sworn to go adventuring together as {party}. The oath was sincere; the spelling on the banner less so.",
+		"{party} is born: {leader} leads, {heroes} follow, and all of them insist it was their idea.",
+		"{leader} and {heroes} now call themselves {party}. They have a name, a leader and one cooking pot between them.",
+	],
+	"party_formed_town": [
+		"{leader} and {heroes} have spent so many mornings leaning on the same fence that they've made it official: they are {party}.",
+		"Somewhere between breakfast and the town gate, {leader} and {heroes} became {party}. Nobody remembers who suggested it, and everyone claims it.",
+	],
+	"party_charter": [
+		"The Captain bought the round and the banner: {leader} and {heroes} ride out as {party}, on the company's coin.",
+		"With a purse from the war chest and a toast at the tavern, {party} is chartered. {leader} leads {heroes}, and has already started a speech.",
+	],
+	"party_joined": [
+		"{hero} has joined {party}. The others made room by the fire and pretended they'd been saving the seat.",
+		"{party} welcomes {hero}, who brought their own bedroll and, more importantly, biscuits.",
+	],
+	"party_quarrel": [
+		"{hero} has walked out of {party} after one too many words with {other}. Both are telling the story, differently.",
+		"{party} is one fewer: {hero} and {other} can no longer share a campfire, so {hero} took their own.",
+	],
+	"party_new_leader": [
+		"{hero} now leads {party}. Nobody voted; everyone simply looked at them.",
+		"{party} carries on under {hero}, who has promised to try to remember everyone's name.",
+	],
+	"party_disbanded": [
+		"{party} is no more. The banner has been folded and put away somewhere safe, just in case.",
+		"{party} has broken up. Whoever is left has gone back to adventuring on their own account.",
+	],
 	"gift": [
 		"{giver} gave the {item} to {hero}. 'It suits you better,' they said, and meant it.",
 		"{giver} handed {hero} the {item} without being asked. Friendship in this company is real, and occasionally useful.",
@@ -229,9 +258,10 @@ const BARKS := {
 	"rest": ["My feet hurt.", "Nap time.", "Five more minutes."],
 	"shop": ["Ooh, shiny.", "Shopping!", "Time for an upgrade."],
 	"drink": ["First round's on me. Second's on you.", "Tavern!", "Just the one."],
-	"flee": ["Nope!", "Tactical retreat!", "Not today!", "MUMMY!", "I left the stove on!", "Every hero for themselves!", "Bravely onward! Other way!"],
-	"hired": ["Where do I sign?", "Point me at the trouble, Captain.", "The pay had better be real.", "I won't let you down. Probably.", "Right. Who needs hitting?", "Fresh boots and a fresh contract."],
-	"engage": ["Have at you!", "Come on, then!", "You'll do!", "This one's mine!", "For the Crown! And the coin!", "Hold still!"],
+	"flee": ["Nope!", "Tactical retreat!", "Not today!", "MUMMY!"],
+	"party_formed": ["To us, then!", "Same road, same fire, same share.", "We'll need a better name. Later."],
+	"party_joined": ["Room for one more?", "I'll carry the pot.", "Count me in."],
+	"party_follow": ["Right behind you!", "Wait for me!", "Lead on.", "Where you go, I go. Within reason."],
 	"charge": ["Together, then!", "For the gold, and the glory!", "Now! While they're looking!", "Stay close. I mean it."],
 	"kill": ["Next!", "Too easy.", "Ha!", "Stay down."],
 	"level_up": ["I feel stronger!", "Level up!", "Ding!"],

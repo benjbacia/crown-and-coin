@@ -1,12 +1,22 @@
 # Changelog
 
-## Unreleased: sound, and heroes with voices
+## Unreleased: sound, and heroes who talk
 
 - The game has **sound**. A finished building gets hammer knocks and a bell, a new hire gets coins and a short fanfare, heroes' swings clang, thud, twang or crackle by weapon, a hero running away scrambles off in a clatter, and a death lands with a thud and a low horn.
-- Heroes **chirp** in their own made-up tongue: a cheerful hello when hired, a battle cry when they square up to a new foe, a yelp when they run, and a last groan when they fall. Each hero keeps one of four voices for life, pitched a little differently for each hero and class.
-- New spoken lines too: heroes say something when they sign on, now and then shout as they pick a fight, and have a few more excuses for running.
-- Sounds fade away for things off screen, and a big brawl is kept from turning into noise. **Sound: on/off** is in the game menu (Esc), and the title screen's backdrop stays quiet.
-- For developers: every sound is synthesised by `tools/gen_audio.py` (needs numpy) into `assets/audio/`; tweak and rerun it to change them. `src/view/sfx.gd` plays them from `World.fx_events`.
+- Heroes **speak**, out loud and in their speech bubble: a line when they sign on, a battle cry now and then as they pick a fight, a yelp when they run, and last words when they fall. Every class has its own lines and its own pair of voices, and a hero's lines change as they grow: greenhorns until level 5, veterans after that, and a new set once promoted (a Swordmaster doesn't sound like a nervous Myrmidon). 338 lines in all.
+- A hero keeps one voice for life: the class's masculine or feminine voice, chosen by their first name, with a small pitch of their own.
+- Sounds fade away for things off screen, no more than two heroes talk at once, and a big brawl is kept from turning into noise. **Sound: on/off** is in the game menu (Esc), and the title screen's backdrop stays quiet.
+- For developers: lines live in `src/sim/voice_lines.gd`; `tools/gen_voices.py` records them with the open Kokoro text-to-speech model (only changed lines are redone). `tools/gen_audio.py` synthesises the effects. `src/view/sfx.gd` plays both from `World.fx_events`.
+
+## Unreleased: adventuring parties
+
+- Heroes can now band together in **parties** of up to 4. Friends (support C or better) who share a drink at the Tavern, or who idle in town together at dawn, may team up. Each party gets a leader, its best fighter, and a name such as *The Muddy Boots*.
+- The leader picks the outing as usual. The others **follow** onto the same bounty or hunt, or walk alongside on a wander, as long as they're fit to; a tired or badly hurt member rests instead and catches up later. A healer in the party patches up whoever needs it most.
+- Party members **split loot and bounty money evenly** among the members who were there, so their healer gets a fair share, and they don't resent each other for taking the biggest cut. With friends at hand they're **braver**: a share of their mates' strength counts when they size up a fight. Travelling together brings them closer every day.
+- Parties break up too: a member who falls out with another walks out at dawn, a fallen leader is replaced by the next best fighter, and a party of one disbands. Every turn goes in the Chronicle. Parties march on to the next act together when two or more of them are picked.
+- **Charter a party** at a finished Tavern for 150 gold: the best fighter in town leads up to three heroes who get on with them, one healer or dancer at most and no rivals. They start on better terms and a little more loyal. The button's tooltip shows who would band together.
+- Select a hero to see their party on their card and on the map: a gold ring at each member's feet, a line to the leader and the party's name under the leader. The Tavern's card lists the parties.
+- For developers: party rules live in `src/sim/party.gd` and its tuning in `Defs.PARTY_*`. The soak prints the parties each seed formed. `tools/party_shot.gd` stages a party, or the Tavern with `--tavern`.
 
 ## Unreleased: the campaign, The Debt of the First Crown
 

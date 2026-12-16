@@ -33,14 +33,28 @@ func _process(_d: float) -> bool:
 			p.stop()
 		main.sfx.on_event({"kind": "died", "id": 99999, "pos": h.pos, "time": w.time, "name": "Nobody", "type": "fighter"})
 		_check(main.sfx.players.any(func(p: AudioStreamPlayer) -> bool: return p.playing and p.stream.resource_path.ends_with("death.wav")), "a death plays a sound")
-		main.sfx._chirp(99999, "Nobody", "fighter", "die", h.pos)
-		_check(main.sfx.players.any(func(p: AudioStreamPlayer) -> bool: return p.playing and p.has_meta("chirp")), "a hero who is gone still gets a last cry")
-		for v: String in Sfx.VOICES:
-			for line: String in Sfx.CHIRP_COUNTS:
-				for i in int(Sfx.CHIRP_COUNTS[line]):
-					var path := "%s%s/%s_%d.wav" % [Sfx.CHIRP_DIR, v, line, i + 1]
+		main.sfx._chirp(99999, "Nobody", "fighter", {"kind": "died", "line": "green_die_1"}, h.pos)
+		_check(main.sfx.players.any(func(p: AudioStreamPlayer) -> bool: return p.playing and p.has_meta("chirp")), "a hero who is gone still gets last words")
+		_check(Sfx.voice_of("Hilde Ironjaw") == "f" and Sfx.voice_of("Brog Ironjaw") == "m", "heroes take the voice that fits their name")
+		var missing := 0
+		for cls: String in VoiceLines.LINES:
+			var d: Dictionary = VoiceLines.LINES[cls]
+			var keys: Array[String] = []
+			for i in (d["hired"] as Array).size():
+				keys.append("hired_%d" % (i + 1))
+			for tier: String in d:
+				if tier != "hired":
+					for ev: String in d[tier]:
+						for i in (d[tier][ev] as Array).size():
+							keys.append("%s_%s_%d" % [tier, ev, i + 1])
+			for k in keys:
+				for v in ["m", "f"]:
+					var path := "%s%s/%s/%s.ogg" % [Sfx.VOICE_DIR, cls, v, k]
 					if not ResourceLoader.exists(path):
-						_check(false, "chirp %s exists" % path)
+						missing += 1
+						if missing < 5:
+							print("  missing ", path)
+		_check(missing == 0, "every spoken line has a recording in both voices (%d missing)" % missing)
 		var gp: Vector2 = main._mouse_ground(main.camera.unproject_position(main.ground_pos(c.pos + Vector2(4, -3))))
 		_check(gp.distance_to(c.pos + Vector2(4, -3)) < 0.3, "screen-to-ground round trip (%s)" % gp)
 		var csp: Vector2 = main.camera.unproject_position(main.ground_pos(c.pos) + Vector3(0, 0.5, 0))

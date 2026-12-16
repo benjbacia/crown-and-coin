@@ -50,6 +50,8 @@ var campaign: Dictionary = {}            # totals from the acts already won: day
 var last_interest_day: int = 1
 var briefed: bool = false                # the act's briefing has been read
 var next_warband_day: int = Defs.WARBAND_START_DAY
+var parties: Dictionary = {}             # adventuring parties: id -> party dict (see Party)
+var next_party_id: int = 1
 var muster_tile: Vector2i = Vector2i(-1, -1)  # where heroes gather before charging the warlord
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
@@ -410,6 +412,7 @@ func estimate_danger(p: Vector2, hero: Hero) -> float:
 		if l.pos.distance_to(p) < 6.0:
 			threat += 3.0 * l.level * (Defs.BOSS_DREAD if l.id == hold_id else 1.0)
 	var pw := hero.power() if hero.can_fight() else 8.0   # support heroes count on their friends
+	pw += Party.nerve(self, hero)
 	return threat / maxf(pw, 1.0)
 
 func find_spot(near: Vector2, min_d: float, max_d: float, size: int, angle := -1.0) -> Vector2i:
@@ -596,7 +599,7 @@ func recruit(guild: Building, cls := "") -> Hero:
 	h.id = _new_id()
 	h.kind = "hero"
 	h.type_id = cls
-	h.display_name = Names.hero_name(rng)
+	h.display_name = Names.hero_name(rng, cls, heroes().map(func(o): return o.display_name))
 	h.guild_id = guild.id
 	h.recruited_day = day()
 	h.radius = 0.35
@@ -619,8 +622,10 @@ func recruit(guild: Building, cls := "") -> Hero:
 	stats["recruits"] += 1
 	chronicle("recruit", {"hero": h.display_name, "class": h.class_data()["name"]})
 	note(h, "Signed on as a %s." % h.class_data()["name"])
-	h.say(Chronicle.bark("hired", {}, rng), 2.5)
-	fx("recruited", h)
+	var line := VoiceLines.pick(h, "hired", rng)
+	if not line.is_empty():
+		h.say(line["text"], 3.0)
+	fx("recruited", h, {"line": line.get("key", ""), "name": h.display_name})
 	if guild.type_id == "tavern":
 		h.guild_id = guild.id
 	return h
@@ -739,7 +744,9 @@ func _close_flag(f: RewardFlag) -> void:
 	f.assigned.clear()
 
 ## Pays a flag's reward split by weight (hero id -> weight). Refunds if nobody earned it.
-func _pay_flag(f: RewardFlag, weights: Dictionary) -> void:
+func _pay_flag(f: RewardFlag, raw_weights: Dictionary) -> void:
+	var t0 := get_unit(f.target_id)
+	var weights := Party.pool_weights(self, raw_weights, t0.pos if t0 != null else Vector2(f.tile))
 	var total := 0.0
 	var payees := {}
 	for hid in weights:
@@ -772,7 +779,8 @@ func _pay_flag(f: RewardFlag, weights: Dictionary) -> void:
 			if payees[hid] > payees[top_id]:
 				top_id = hid
 		for hid in f.assigned:
-			if hid != top_id and units.has(hid) and units[hid].alive and payees.get(hid, 0.0) < total * 0.2:
+			if hid != top_id and units.has(hid) and units[hid].alive and payees.get(hid, 0.0) < total * 0.2 \
+					and not Party.same_party(units[hid], units[top_id]):
 				_change_relation(hid, top_id, -18.0)
 	stats["bounties_paid"] += 1
 	stats["gold_paid"] += f.reward
@@ -886,6 +894,7 @@ func _new_day() -> void:
 	if lairs().size() < Defs.MIN_LAIRS and day_number() % 3 == 0:
 		_spawn_new_lair()
 	_share_items()
+	Party.daily(self)
 	if act_data().get("rule", "") == "lances":
 		_lances_poach()
 	_charge_interest()
@@ -955,6 +964,7 @@ func _desert(h: Hero) -> void:
 	stats["desertions"] += 1
 	_remove_hero_from_flags(h)
 	h.alive = false
+	Party.leave(self, h, "deserted")
 
 ## The warlord grows with the hold, keeping the same share of health.
 func _level_boss(level: int) -> void:
@@ -1156,17 +1166,18 @@ func _kill(target: Unit, killer: Unit) -> void:
 
 ## Splits loot and xp among heroes by damage dealt; the crown taxes the loot.
 func _share_spoils(target: Unit, gold_amount: int, xp_amount: int) -> Array[Hero]:
+	var weights := Party.pool_weights(self, target.damage_by, target.pos)
 	var total := 0.0
-	for hid in target.damage_by:
-		total += target.damage_by[hid]
+	for hid in weights:
+		total += weights[hid]
 	var out: Array[Hero] = []
 	if total <= 0.0:
 		return out
-	for hid in target.damage_by:
+	for hid in weights:
 		var h: Hero = units.get(hid)
 		if h == null or not h.alive:
 			continue
-		var w: float = target.damage_by[hid] / total
+		var w: float = weights[hid] / total
 		var g := int(round(gold_amount * w))
 		var crown := int(round(g * tax_rate))
 		gold += crown
@@ -1392,6 +1403,7 @@ func _carry_heroes(prev: World) -> void:
 				rel[new_ids[oid]] = h.relations[oid]
 		h.relations = rel
 		h.guild_id = 0
+		h.party_id = 0
 		h.flag_id = 0
 		h.goal = "idle"
 		h.goal_target = 0
@@ -1418,6 +1430,7 @@ func _carry_heroes(prev: World) -> void:
 		h.thought = "Marched on to %s." % act_data()["place"]
 		units[h.id] = h
 		note(h, "Marched on to %s." % act_data()["place"])
+	Party.carry(prev, self, new_ids)
 	if prev.act == 2:
 		# Old Hask's death weighs on the heroes who knew him.
 		for h in made:
@@ -1487,12 +1500,13 @@ func _battle_cry(h: Hero, target: Unit) -> void:
 	if h.fight_target_id == target.id:
 		return
 	h.fight_target_id = target.id
-	if time - h.battle_cry_time < Defs.BATTLE_CRY_COOLDOWN:
+	if time - h.battle_cry_time < Defs.BATTLE_CRY_COOLDOWN or rng.randf() >= Defs.BATTLE_CRY_CHANCE:
 		return
 	h.battle_cry_time = time
-	fx("engage", h)
-	if h.bark_timer <= 0.0 and rng.randf() < Defs.BATTLE_CRY_BARK_CHANCE:
-		h.say(Chronicle.bark("engage", {}, rng), 1.5)
+	var line := VoiceLines.pick(h, "fight", rng)
+	if not line.is_empty():
+		h.say(line["text"], 2.0)
+	fx("engage", h, {"line": line.get("key", ""), "name": h.display_name})
 
 ## Heroes who brought something down together like each other a little more.
 func _bond_over(target: Unit) -> void:
@@ -1508,9 +1522,10 @@ func _on_hero_killed(h: Hero, killer: Unit) -> void:
 		"day": day_number(), "killer": killer.display_name if killer else "misfortune",
 		"kills": h.kills, "history": h.history.duplicate()})
 	chronicle("hero_died", {"hero": h.full_name(), "killer": killer.display_name if killer else "misfortune"})
-	fx("died", h, {"name": h.display_name, "type": h.type_id})
+	fx("died", h, {"name": h.display_name, "type": h.type_id, "line": VoiceLines.pick(h, "die", rng).get("key", "")})
 	_estate_sale(h)
 	_remove_hero_from_flags(h)
+	Party.leave(self, h, "died")
 	for o in heroes():
 		var other: Hero = o
 		if other.relation(h.id) > 30.0:

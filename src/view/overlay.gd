@@ -95,18 +95,42 @@ func _draw() -> void:
 	_draw_popups(font)
 	# Selected hero: where are they headed?
 	var sel = w.get_unit(game.selected_id)
+	if sel is Hero and sel.alive:
+		_party_marks(w, sel, font)
 	if sel is Hero and sel.alive and sel.inside_id == 0:
 		var target := Vector2(-1, -1)
 		var f: RewardFlag = w.flags.get(sel.flag_id)
 		if f != null:
 			target = f.tile
-		elif w.get_unit(sel.goal_target) != null and sel.goal in ["hunt", "rest", "shop", "drink", "flee"]:
+		elif w.get_unit(sel.goal_target) != null and sel.goal in ["hunt", "rest", "shop", "drink", "flee", "follow"]:
 			target = w.get_unit(sel.goal_target).pos
 		elif sel.goal in ["wander", "patrol"]:
 			target = sel.goal_pos
 		if target.x >= 0.0:
 			draw_dashed_line(_screen(sel.pos, 0.05), _screen(target, 0.05), Color(1, 1, 0.5, 0.7), 2.0, 8.0)
 	_hover_tip(w, font)
+
+## The selected hero's party: a gold ring at each member's feet and the banner over the leader.
+func _party_marks(w: World, sel: Hero, font: Font) -> void:
+	var p := Party.of(w, sel)
+	if p.is_empty():
+		return
+	var gold := Color("f2c14e")
+	var lead := w.get_unit(int(p["leader"])) as Hero
+	for m in Party.members(w, p):
+		if m != lead and lead != null and m.inside_id == 0 and lead.inside_id == 0 and game.is_visible_unit(m):
+			draw_dashed_line(_screen(m.pos, 0.02), _screen(lead.pos, 0.02), Color(gold, 0.55), 1.5, 5.0)
+	for m in Party.members(w, p):
+		if m.inside_id != 0 or not game.is_visible_unit(m):
+			continue
+		var at := _screen(m.pos, 0.02)
+		draw_arc(at, 15.0, 0.0, TAU, 28, Color(gold, 0.9), 3.0)
+		if int(p["leader"]) == m.id:
+			var txt := String(p["name"])
+			var sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+			var top := at + Vector2(0, 28)
+			draw_string_outline(font, top + Vector2(-sz.x / 2, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
+			draw_string(font, top + Vector2(-sz.x / 2, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, gold)
 
 ## A small tooltip next to the cursor for whatever is under it in the world.
 func _hover_tip(w: World, font: Font) -> void:

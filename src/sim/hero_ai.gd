@@ -192,6 +192,21 @@ static func think(w: World, h: Hero) -> void:
 
 	options.append({"goal": "patrol", "score": 0.25, "why": "Loitering near town."})
 
+	# A party member goes where the leader goes, if fit to.
+	var follow := Party.follow_option(w, h)
+	if not follow.is_empty():
+		var merged := false
+		for o in options:
+			if o["goal"] == follow["goal"] and o.get("target", 0) == follow.get("target", 0) and o.get("flag", 0) == follow.get("flag", 0):
+				if o["score"] > -50.0 and o["score"] < follow["score"]:   # -99: too green for this one
+					o["score"] = follow["score"]
+					o["why"] = follow["why"]
+					o["party"] = true
+				merged = true
+				break
+		if not merged:
+			options.append(follow)
+
 	# Temperament: what this kind of hero likes doing, and how they think about it.
 	var thoughts: Dictionary = tm.get("thoughts", {})
 	for o in options:
@@ -201,7 +216,7 @@ static func think(w: World, h: Hero) -> void:
 		var sc: float = o["score"]
 		if sc > 0.0:
 			o["score"] = sc * h.act_mult(g, night)
-		if thoughts.has(g) and _thought_fits(w, h, o):
+		if thoughts.has(g) and not o.get("party", false) and _thought_fits(w, h, o):
 			var t: String = thoughts[g]
 			if t.contains("%s"):
 				var b := w.get_unit(o.get("target", 0))
@@ -236,7 +251,7 @@ static func _matching(options: Array, h: Hero) -> Dictionary:
 			continue
 		if h.goal == "flag" and o.get("flag", 0) != h.flag_id:
 			continue
-		if h.goal in ["hunt", "rest", "shop", "drink", "support", "visit", "trade"] and o.get("target", 0) != h.goal_target:
+		if h.goal in ["hunt", "rest", "shop", "drink", "support", "visit", "trade", "follow"] and o.get("target", 0) != h.goal_target:
 			continue
 		return o
 	return {}
@@ -462,6 +477,9 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 		"wander":
 			if w.rng.randf() < 0.4:
 				h.say(Chronicle.bark("explore", {}, w.rng))
+		"follow":
+			if w.rng.randf() < 0.4:
+				h.say(Chronicle.bark("party_follow", {}, w.rng))
 		"patrol":
 			h.goal_pos = _patrol_point(w, h)
 
@@ -503,8 +521,9 @@ static func _start_flee(w: World, h: Hero) -> void:
 	h.goal_target = safe.id if safe != null else w.castle_id
 	h.path_goal = Vector2i(-999, -999)
 	h.thought = "Running for their life."
-	h.say(Chronicle.bark("flee", {}, w.rng), 2.5)
-	w.fx("flee", h)
+	var line := VoiceLines.pick(h, "flee", w.rng)
+	h.say(line["text"] if not line.is_empty() else Chronicle.bark("flee", {}, w.rng), 2.5)
+	w.fx("flee", h, {"line": line.get("key", ""), "name": h.display_name})
 
 ## Heads for the nearest safe building to rest, without the panic of fleeing.
 static func go_home(w: World, h: Hero, why: String) -> void:
@@ -541,6 +560,9 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 					_reset(h)
 				elif h.role() == "healer" and ally.hp_ratio() > 0.95:
 					_reset(h)
+		"follow":
+			if not Party.do_follow(w, h, dt):
+				_reset(h)
 		"visit":
 			var v := w.get_unit(h.goal_target) as Building
 			if v == null or not v.alive or v.visited:
@@ -769,6 +791,7 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 			for o in w.heroes():
 				if o != h and o.inside_id == b.id:
 					w._change_relation(h.id, o.id, 6.0)
+					Party.try_team_up(w, h, o, Defs.PARTY_TAVERN_CHANCE)
 			h.thought = "Having a drink at the %s." % b.display_name
 
 static func _update_inside(w: World, h: Hero, dt: float) -> void:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the game's sound effects and hero voice chirps.
+"""Generates the game's sound effects. (Heroes' spoken lines come from tools/gen_voices.py.)
 
 Everything is synthesised from scratch (no samples), so the sounds are ours to ship and
 can be tweaked here and regenerated:
@@ -7,11 +7,6 @@ can be tweaked here and regenerated:
     python3 tools/gen_audio.py            # writes assets/audio/...
 
 Needs numpy. Output is 22.05 kHz mono 16-bit WAV, which Godot imports as-is.
-
-Chirps are a made-up hero language: a glottal buzz shaped by vowel formants, with a few
-consonants, sung to a pitch contour that carries the mood (a cheerful rise when hired,
-a bark when fighting, a panicked yelp when running, a falling groan when dying).
-There are four voices; each hero keeps one, and the game nudges its pitch per hero.
 """
 import os
 import wave
@@ -267,126 +262,6 @@ def sfx_death():
     return out
 
 
-# ---------------------------------------------------------------- voices
-
-# Formants (F1, F2, F3) for a low adult voice; higher voices scale them up.
-VOWELS = {
-    "a": (750, 1220, 2600), "e": (530, 1840, 2480), "i": (300, 2250, 2900),
-    "o": (500, 900, 2400), "u": (330, 800, 2250), "ae": (680, 1650, 2450), "uh": (600, 1170, 2400),
-}
-BANDWIDTHS = (80, 110, 160)
-
-VOICES = {
-    # f0 in Hz, formant scale, rasp (0..1), breath (0..1)
-    "gruff": (100.0, 0.93, 0.55, 0.12),
-    "tenor": (138.0, 1.0, 0.2, 0.1),
-    "alto": (205.0, 1.13, 0.08, 0.16),
-    "bright": (262.0, 1.2, 0.05, 0.2),
-}
-
-
-def glottal(f0_curve, rasp):
-    """A band-limited buzz with a little jitter; rasp adds roughness for gruff voices."""
-    n = len(f0_curve)
-    jitter = 1 + 0.012 * biquad(rng.standard_normal(n), "lp", 30) * 8
-    f = f0_curve * jitter
-    ph = 2 * np.pi * np.cumsum(f) / SR
-    kmax = int(SR * 0.45 / max(np.max(f), 1))
-    x = np.zeros(n)
-    for k in range(1, min(kmax, 50) + 1):
-        x += np.sin(k * ph) / k ** 1.1
-    if rasp > 0:
-        sub = 1 + rasp * 0.6 * np.sin(ph * 0.5)    # subharmonic growl
-        x *= sub
-        x += rasp * 0.25 * biquad(rng.standard_normal(n), "bp", 1500, 0.6) * (np.sin(ph) > 0.6)
-    return x
-
-
-def say(syllables, voice):
-    """syllables: list of (onset, vowel, dur, f0_start, f0_end, amp). f0 values are multiples
-    of the voice's base pitch. Onsets: '' h k t g y w n r."""
-    f0, fscale, rasp, breath = VOICES[voice]
-    f0c, amp, voiced, asp, F = [], [], [], [], [[], [], []]
-    prev_v = syllables[0][1]
-    for onset, v, dur, p0, p1, a in syllables:
-        tgt = VOWELS[v]
-        # onset: a short stretch before the vowel
-        on_dur = {"": 0.0, "h": 0.06, "k": 0.05, "t": 0.045, "g": 0.04, "y": 0.05, "w": 0.06, "n": 0.05, "r": 0.07}[onset]
-        n_on = int(on_dur * SR)
-        n_v = int(dur * SR)
-        # Onset section
-        if n_on:
-            f0c.append(np.full(n_on, f0 * p0))
-            if onset == "h":
-                amp.append(np.full(n_on, a * 0.9)); voiced.append(np.zeros(n_on)); asp.append(np.ones(n_on))
-                src = tgt
-            elif onset in "ktg":
-                burst = np.zeros(n_on); burst[int(n_on * 0.6):] = 1
-                amp.append(burst * a * (0.8 if onset == "g" else 1.0)); voiced.append(np.full(n_on, 0.4 if onset == "g" else 0.0)); asp.append(burst)
-                src = {"k": (300, 1800, 2400), "t": (300, 2600, 3200), "g": (300, 1500, 2300)}[onset]
-            elif onset == "r":
-                trill = 0.55 + 0.45 * np.sin(2 * np.pi * 28 * np.arange(n_on) / SR)
-                amp.append(trill * a * 0.8); voiced.append(np.ones(n_on)); asp.append(np.full(n_on, 0.1))
-                src = (450, 1200, 1700)
-            else:  # glides and the nasal: voiced, quieter, from their own shape into the vowel
-                amp.append(np.full(n_on, a * (0.35 if onset == "n" else 0.6))); voiced.append(np.ones(n_on)); asp.append(np.zeros(n_on))
-                src = {"y": VOWELS["i"], "w": VOWELS["u"], "n": (280, 1700, 2600)}[onset]
-            for j in range(3):
-                F[j].append(np.full(n_on, float(src[j])))
-            prev_v_shape = src
-        else:
-            prev_v_shape = VOWELS[prev_v]
-        # Vowel section: pitch glides p0 -> p1, formants glide from the onset/previous vowel.
-        tt = np.linspace(0, 1, n_v)
-        f0c.append(f0 * (p0 + (p1 - p0) * tt))
-        env = np.clip(tt / 0.08, 0, 1) * np.clip((1 - tt) / 0.25, 0, 1) ** 0.7
-        amp.append(env * a); voiced.append(np.ones(n_v)); asp.append(np.full(n_v, breath))
-        glide = np.clip(tt / 0.18, 0, 1)
-        for j in range(3):
-            F[j].append(prev_v_shape[j] + (tgt[j] - prev_v_shape[j]) * glide)
-        prev_v = v
-    f0c, amp, voiced, asp = (np.concatenate(x) for x in (f0c, amp, voiced, asp))
-    F = [np.concatenate(x) * fscale for x in F]
-    # Smooth the control curves so nothing clicks.
-    def smooth(c, hz=40):
-        return biquad(c - c[0], "lp", hz) + c[0]
-    amp = np.maximum(smooth(amp, 60), 0)
-    voiced = np.clip(smooth(voiced, 60), 0, 1)
-    asp = np.clip(smooth(asp, 60), 0, 1)
-    F = [smooth(f, 25) for f in F]
-    src = glottal(smooth(f0c, 20), rasp) * voiced + rng.standard_normal(len(amp)) * asp * 1.4
-    out = np.zeros(len(amp))
-    for j, (f, gain) in enumerate(zip(F, (1.0, 0.7, 0.35))):
-        q = f / BANDWIDTHS[j]
-        out += biquad(src, "bp", f, q) * gain
-    out *= amp
-    return np.concatenate([silence(0.01), out, silence(0.04)])
-
-
-# The made-up language, one line per chirp. (onset, vowel, dur, f0 start, f0 end, loudness)
-PHRASES = {
-    "hired": [
-        [("h", "uh", 0.10, 1.0, 1.05, 0.7), ("y", "a", 0.22, 1.2, 1.45, 1.0)],                      # "huh-YAH!"
-        [("", "o", 0.09, 1.05, 1.1, 0.8), ("k", "e", 0.12, 1.15, 1.2, 0.8), ("", "i", 0.2, 1.3, 1.55, 1.0)],  # "o-ke-YI!"
-        [("r", "a", 0.12, 1.0, 1.1, 0.8), ("t", "a", 0.1, 1.15, 1.15, 0.8), ("", "ae", 0.24, 1.3, 1.5, 1.0)],
-    ],
-    "fight": [
-        [("h", "a", 0.3, 1.35, 1.15, 1.0)],                                                          # "HAAH!"
-        [("r", "a", 0.28, 1.25, 1.1, 1.0)],                                                          # "rrRAH!"
-        [("h", "i", 0.06, 1.4, 1.45, 0.8), ("y", "a", 0.22, 1.5, 1.2, 1.0)],                       # "hi-YAH!"
-    ],
-    "flee": [
-        [("w", "a", 0.12, 1.7, 1.9, 0.9), ("w", "a", 0.12, 1.75, 1.95, 0.9), ("w", "a", 0.3, 2.0, 1.6, 1.0)],   # "wa-wa-WAAH"
-        [("n", "o", 0.1, 1.6, 1.7, 0.9), ("n", "o", 0.1, 1.7, 1.8, 0.9), ("n", "o", 0.26, 1.9, 2.1, 1.0)],      # "no-no-NO!"
-        [("", "i", 0.08, 2.0, 2.2, 0.8), ("", "i", 0.25, 2.25, 1.8, 1.0)],                         # "ee-EEK"
-    ],
-    "die": [
-        [("", "uh", 0.16, 1.15, 1.0, 1.0), ("h", "o", 0.55, 1.0, 0.62, 0.8)],                       # "uh... hooohh"
-        [("", "a", 0.12, 1.25, 1.2, 1.0), ("g", "uh", 0.6, 1.05, 0.6, 0.75)],                       # "ah-guhhh..."
-    ],
-}
-
-
 def main():
     sfx = os.path.join(ROOT, "sfx")
     write(os.path.join(sfx, "building_done.wav"), sfx_building_done(), 0.8)
@@ -402,10 +277,6 @@ def main():
     write(os.path.join(sfx, "hurt.wav"), sfx_hurt(), 0.65)
     write(os.path.join(sfx, "flee.wav"), sfx_flee(), 0.7)
     write(os.path.join(sfx, "death.wav"), sfx_death(), 0.85)
-    for voice in VOICES:
-        for event, lines in PHRASES.items():
-            for i, line in enumerate(lines):
-                write(os.path.join(ROOT, "chirps", voice, f"{event}_{i + 1}.wav"), say(line, voice), 0.85)
 
 
 if __name__ == "__main__":

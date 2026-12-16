@@ -36,6 +36,7 @@ func _init() -> void:
 	test_world_setup()
 	test_build_and_recruit()
 	test_sound_events()
+	test_hero_names_fit_class()
 	test_flags_cost_gold_and_cancel_keeps_it()
 	test_explore_flag_gets_claimed()
 	test_attack_flag_pays_heroes()
@@ -50,6 +51,7 @@ func _init() -> void:
 	test_weapon_durability()
 	test_hero_care()
 	test_temperaments()
+	test_parties()
 	test_monarch()
 	test_seasons_and_villages()
 	test_save_and_load()
@@ -134,12 +136,42 @@ func test_sound_events() -> void:
 	var h := w.recruit(hall)
 	check(_has_fx(w, "recruited", h.id), "a new hire announces themselves")
 	check(h.bark != "", "a new hire has something to say")
+	var hire_line: Array = w.fx_events.filter(func(e: Dictionary) -> bool: return e["kind"] == "recruited")
+	check(String(hire_line[0].get("line", "")).begins_with("hired_") and h.bark in VoiceLines.LINES["fighter"]["hired"], "the hire's line is the fighter's own, and the bubble matches it")
+	check(VoiceLines.tier(h) == "green", "a new hero speaks as a greenhorn")
+	h.level = 6
+	check(VoiceLines.tier(h) == "seasoned", "level 5 and up speaks as a veteran")
+	h.promoted = true
+	check(VoiceLines.tier(h) == "promoted", "a promoted hero has their own lines")
+	h.promoted = false
+	h.level = 1
+	for cls: String in Defs.HERO_CLASSES:
+		var d: Dictionary = VoiceLines.LINES.get(cls, {})
+		var tiers := ["green"] if Defs.HERO_CLASSES[cls].has("trainee") else (["green", "seasoned", "promoted"] if Defs.HERO_CLASSES[cls].has("promotion") else ["green", "seasoned"])
+		var ok := d.has("hired")
+		for t: String in tiers:
+			for ev: String in VoiceLines.EVENTS:
+				ok = ok and d.has(t) and not (d[t].get(ev, []) as Array).is_empty()
+		check(ok, "%s has lines for every tier it can reach" % cls)
 	var m := w.spawn_monster(w.lairs()[0])
 	m.pos = h.pos + Vector2(0.8, 0)
 	w.fx_events.clear()
+	h.battle_cry_time = -100.0
+	var cries := 0
+	for i in 20:
+		h.fight_target_id = 0
+		h.battle_cry_time = -100.0
+		w.fx_events.clear()
+		w.strike(h, m, 1.0)
+		if _has_fx(w, "engage", h.id):
+			cries += 1
+	check(cries > 3 and cries < 20, "squaring up to a new foe is sometimes a battle cry (%d of 20)" % cries)
+	h.fight_target_id = 0
+	h.battle_cry_time = -100.0
+	w.fx_events.clear()
 	w.strike(h, m, 1.0)
-	check(_has_fx(w, "engage", h.id), "squaring up to a new foe is a battle cry")
 	check(w.fx_events.any(func(e: Dictionary) -> bool: return e["kind"] in ["hit", "crit", "miss"] and int(e.get("by", 0)) == h.id), "a swing says who swung")
+	h.battle_cry_time = w.time
 	w.fx_events.clear()
 	w.strike(h, m, 1.0)
 	check(not _has_fx(w, "engage", h.id), "no second battle cry for the same foe")
@@ -148,7 +180,24 @@ func test_sound_events() -> void:
 	w.fx_events.clear()
 	w._kill(h, m)
 	var died: Array = w.fx_events.filter(func(e: Dictionary) -> bool: return e["kind"] == "died" and int(e["id"]) == h.id)
-	check(died.size() == 1 and String(died[0].get("name", "")) == h.display_name, "a death is heard, with the hero's name for their voice")
+	check(died.size() == 1 and String(died[0].get("name", "")) == h.display_name and String(died[0].get("line", "")).begins_with("green_die_"), "a death is heard, with last words and the hero's name for their voice")
+
+func test_hero_names_fit_class() -> void:
+	print("hero names fit their class")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for cls in Defs.HERO_CLASSES:
+		check(Names.CLASS_NAMES.has(cls), "%s has its own name pool" % cls)
+		var pools: Dictionary = Names.CLASS_NAMES.get(cls, {})
+		var n := Names.hero_name(rng, cls)
+		var parts := n.split(" ")
+		check(parts.size() == 2 and pools["first"].has(parts[0]) and pools["last"].has(parts[1]), "%s gets a %s name (%s)" % [cls, cls, n])
+	check(Names.hero_name(rng, "no_such_class") != "", "unknown classes still get a name")
+	var taken: Array = []
+	for i in 20:
+		var n := Names.hero_name(rng, "thief", taken)
+		check(not taken.has(n), "no repeat thief names (%s)" % n)
+		taken.append(n)
 
 func test_flags_cost_gold_and_cancel_keeps_it() -> void:
 	print("flags")
@@ -519,6 +568,123 @@ func test_temperaments() -> void:
 	check(fighter.morale > m0 and fighter.motive_fed_day == w.day_number(), "a sellsword is cheered by pay")
 	for x in [by_knight, by_town, big]:
 		x.alive = false
+
+func test_parties() -> void:
+	print("parties")
+	var w := new_world(21)
+	w.gold = 100000
+	var hall := place_near_castle(w, "fighters_guild")
+	var temple := place_near_castle(w, "temple")
+	var tav := place_near_castle(w, "tavern")
+	w.run_for(15.0)
+	var a := w.recruit(hall)
+	var b := w.recruit(hall)
+	var c := w.recruit(temple, "cleric")
+	var d := w.recruit(hall)
+	a.level = 6
+	a.recompute_stats()
+	# Strangers don't team up; friends who share a drink do.
+	check(not Party.try_team_up(w, a, b, 1.0), "strangers don't form a party")
+	w._change_relation(a.id, b.id, Defs.PARTY_BOND)
+	for h in [a, b]:
+		h.inside_id = tav.id
+	a.goal = "drink"
+	a.gold = 100
+	HeroAI._enter(w, a, tav)
+	var tries := 0
+	while a.party_id == 0 and tries < 20:
+		HeroAI._enter(w, a, tav)
+		tries += 1
+	check(a.party_id != 0 and a.party_id == b.party_id, "friends drinking together form a party")
+	var p := Party.of(w, a)
+	check(int(p["leader"]) == a.id, "the stronger fighter leads")
+	check(String(p["name"]).begins_with("The "), "the party has a name (%s)" % p["name"])
+	check(w.log_entries.any(func(e): return String(e["text"]).contains(String(p["name"]))), "the Chronicle notes the new party")
+	for h in [a, b]:
+		h.inside_id = 0
+		h.pos = w.castle().pos + Vector2(2, 2)
+	# A friend of the leader is welcomed; a rival of a member is not.
+	w._change_relation(c.id, a.id, Defs.PARTY_BOND)
+	check(Party.try_team_up(w, c, a, 1.0) and c.party_id == a.party_id, "the leader's friend joins")
+	w._change_relation(d.id, a.id, Defs.PARTY_BOND)
+	w._change_relation(d.id, b.id, -60.0)
+	check(not Party.welcomes(w, p, d), "nobody joins a party with their rival in it")
+	# Followers go where the leader goes.
+	var lair: Lair = w.lairs()[0]
+	var f := w.place_flag("attack", lair, Vector2.ZERO, 500)
+	a.think_timer = 99.0
+	HeroAI._commit(w, a, {"goal": "flag", "flag": f.id, "target": lair.id, "score": 1.0})
+	var o := Party.follow_option(w, b)
+	check(o.get("goal", "") == "flag" and o.get("flag", 0) == f.id, "a follower is offered the leader's bounty")
+	HeroAI.think(w, b)
+	check(b.goal == "flag" and b.flag_id == f.id, "a healthy follower takes the leader's bounty (%s)" % b.goal)
+	b.fatigue = 100.0
+	b.hp = b.max_hp * 0.2
+	b.goal = "idle"
+	HeroAI.think(w, b)
+	check(b.goal != "flag", "a worn-out follower rests instead (%s)" % b.goal)
+	HeroAI._commit(w, a, {"goal": "wander", "pos": a.pos + Vector2(8, 0), "score": 1.0})
+	check(Party.follow_option(w, c).get("goal", "") == "follow", "a healer follows the leader on a wander")
+	# Courage: a party member feels safer than the same hero alone.
+	var near := lair.pos
+	var alone := 0.0
+	var pid := a.party_id
+	a.party_id = 0
+	alone = w.estimate_danger(near, a)
+	a.party_id = pid
+	check(w.estimate_danger(near, a) < alone, "a hero with their party at hand fears less")
+	# Spoils: the party splits evenly between members who were there.
+	var mob := w.spawn_monster(lair)
+	mob.pos = a.pos + Vector2(1, 0)
+	for h in [a, b, c]:
+		h.pos = mob.pos + Vector2(0, 1)
+		h.inside_id = 0
+	mob.damage_by = {a.id: 90.0, b.id: 10.0}
+	var g0 := [a.gold, b.gold, c.gold]
+	w._share_spoils(mob, 300, 10)
+	var ga := a.gold - int(g0[0])
+	var gb := b.gold - int(g0[1])
+	var gc := c.gold - int(g0[2])
+	check(ga > 0 and ga == gb and gb == gc, "party members split the loot evenly, healer included (%d/%d/%d)" % [ga, gb, gc])
+	# A falling-out at dawn: the follower walks.
+	w._change_relation(b.id, c.id, -200.0)
+	Party.daily(w)
+	check(a.party_id == pid and (b.party_id == 0 or c.party_id == 0), "rivals don't stay in one party")
+	# Saving keeps the party.
+	var path := "user://test_party.save"
+	SaveGame.save(w, path)
+	var w2 := SaveGame.load_world(path)
+	SaveGame.delete(path)
+	check(w2 != null and w2.parties.has(pid) and (w2.get_unit(a.id) as Hero).party_id == pid, "parties survive a save")
+	# Losing the leader: a party of one breaks up.
+	var left := Party.mates(w, a)
+	w._kill(a, null)
+	check(not w.parties.has(pid) and left.all(func(h): return h.party_id == 0), "a party left with one member breaks up")
+	# The crown's charter at the Tavern.
+	var w3 := new_world(22)
+	w3.gold = 100000
+	var hall3 := place_near_castle(w3, "fighters_guild")
+	var temple3 := place_near_castle(w3, "temple")
+	var tav3 := place_near_castle(w3, "tavern")
+	w3.run_for(15.0)
+	check(Party.can_charter(w3, tav3) != "", "no charter with nobody in town")
+	var hs: Array[Hero] = [w3.recruit(hall3), w3.recruit(hall3), w3.recruit(temple3, "cleric"), w3.recruit(temple3, "cleric"), w3.recruit(hall3), w3.recruit(hall3)]
+	for h in hs:
+		h.pos = tav3.pos + Vector2(1, 1)
+	var gold0 := w3.gold
+	check(Party.can_charter(w3, tav3) == "", "a tavern can charter a party from heroes in town")
+	var cp := Party.charter(w3, tav3)
+	var ms := Party.members(w3, cp)
+	check(ms.size() == Defs.PARTY_MAX, "a charter fills the party (%d)" % ms.size())
+	check(ms.filter(func(h): return h.role() != "fighter").size() == 1, "a charter takes one healer, not two")
+	check(w3.gold == gold0 - Defs.PARTY_CHARTER_COST, "the charter costs the war chest")
+	check(ms[0].relation(ms[1].id) >= Defs.PARTY_CHARTER_BOND, "chartered members start on good terms")
+	# Parties march on together into the next act.
+	for h in ms:
+		h.level = 9
+	var nw := World.next_act(w3)
+	var carried := nw.heroes().filter(func(h): return h.party_id != 0)
+	check(carried.size() >= 2 and nw.parties.size() == 1, "a party marches on to the next act together (%d)" % carried.size())
 
 func test_hero_care() -> void:
 	print("hero care")
@@ -1104,6 +1270,13 @@ func test_soak(seeds: Array, days: int) -> void:
 		print("    villages found %d, rare finds %d, trades %d, promotions %d, heals %d, weapons broken %d, classes %s" % [
 			s["villages_visited"], s["rare_finds"], s["trades"], s["promotions"], s["heals"], s["weapons_broken"],
 			str(w.heroes().map(func(h): return h.type_id))])
+		var standing: Array[String] = []
+		for pid in w.parties:
+			var p: Dictionary = w.parties[pid]
+			standing.append("%s x%d" % [p["name"], (p["members"] as Array).size()])
+		print("    parties formed %d, standing %s, in a party %d of %d heroes" % [int(s.get("parties_formed", 0)), str(standing),
+			w.heroes().filter(func(h): return h.party_id != 0).size(), w.heroes().size()])
+		check(w.heroes().all(func(h): return h.party_id == 0 or w.parties.has(h.party_id) and (w.parties[h.party_id]["members"] as Array).has(h.id)), "party membership is consistent (seed %d)" % seed)
 		var grades := {"A": 0, "B": 0, "C": 0, "D": 0, "E": 0}
 		for h in w.heroes():
 			for stat in Defs.GROWTH_STATS:
