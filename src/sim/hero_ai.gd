@@ -695,7 +695,7 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 			h.busy_timer = 0.0
 			if b.type_id == "tavern" and h.gold >= Defs.TAVERN_PRICE:
 				h.gold -= Defs.TAVERN_PRICE
-				w.gold += Defs.TAVERN_PRICE
+				w.pay_in(b, Defs.TAVERN_PRICE)
 				w.stats["hero_spending"] += Defs.TAVERN_PRICE
 			h.goal = "rest"
 			h.thought = "Resting at the %s." % b.display_name
@@ -742,13 +742,13 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 				h.gold -= Defs.POTION_PRICE
 				spent += Defs.POTION_PRICE
 				h.potions += 1
-			w.gold += spent
+			w.pay_in(b, spent)
 			w.stats["hero_spending"] += spent
 			h.thought = "Spent %d gold at the market." % spent
 		"train":
 			h.busy_timer = Defs.TRAIN_TIME
 			h.gold -= Defs.TRAIN_PRICE
-			w.gold += Defs.TRAIN_PRICE
+			w.pay_in(b, Defs.TRAIN_PRICE)
 			w.stats["hero_spending"] += Defs.TRAIN_PRICE
 			w.stats["training"] = w.stats.get("training", 0) + 1
 			h.trained_day = w.day_number()
@@ -760,7 +760,7 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 			var cost := Defs.TAVERN_PRICE * (2 if h.has_trait("drunkard") else 1)
 			cost = mini(cost, h.gold)
 			h.gold -= cost
-			w.gold += cost
+			w.pay_in(b, cost)
 			w.stats["hero_spending"] += cost
 			h.morale = minf(100.0, h.morale + 30.0)
 			h.fatigue = maxf(0.0, h.fatigue - 15.0)

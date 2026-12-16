@@ -101,6 +101,31 @@ const ENTRIES := {
 	"explored": [
 		"{hero} explored a stretch of wilderness and found it full of wilderness. {reward} gold paid.",
 	],
+	"collector_hired": [
+		"{collector} has joined the company as a tax collector, with a ledger, a strongbox and a nervous smile.",
+		"The company has a new tax collector, {collector}, who has been told the job is mostly walking.",
+	],
+	"collector_killed": [
+		"Tax collector {collector} was cut down by {monster} on the rounds. The ledger was found, neatly closed.",
+		"{collector}, tax collector, fell to {monster}. The strongboxes will have to wait for someone braver.",
+	],
+	"collector_robbed": [
+		"Tax collector {collector} was killed by {monster}, which made off with {gold} gold of the company's taxes.",
+		"Tax collector {collector} fell to {monster}, and so did the purse: {gold} gold, now somewhere in the brush.",
+	],
+	"purse_recovered": [
+		"{heroes} brought down the {monster} that robbed the tax collector, and split the {gold} gold it carried. The crown took its cut, as is traditional.",
+		"The {monster} with the stolen purse is dead. {heroes} kept the {gold} gold, minus the crown's share, and called it a reward.",
+	],
+	"undercroft_opened": [
+		"The town has grown big enough to have a cellar problem: the {lair} has opened, and something with a lot of teeth lives in it.",
+		"Townsfolk report scratching under the floors. Then the floor gave way. The {lair} is open, and it is not empty.",
+	],
+	"undercroft_reopened": [
+		"Townsfolk report scratching under the floors again. The {lair} is open, and the rats seem to have brought friends.",
+		"The cellars have broken through once more: the {lair}. The townsfolk have started keeping a broom by the door.",
+		"Something has dug its way up into the {lair}. The Chronicler is starting to suspect the cellars are connected.",
+	],
 	"escort_done": [
 		"The caravan reached {village}, escorted by {heroes}. Trade brings {trade} gold to the company.",
 	],

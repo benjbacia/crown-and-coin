@@ -51,6 +51,8 @@ func _init() -> void:
 	test_temperaments()
 	test_monarch()
 	test_seasons_and_villages()
+	test_tax_collectors()
+	test_undercrofts()
 	test_save_and_load()
 	test_save_slots()
 	test_gear()
@@ -607,6 +609,130 @@ func test_seasons_and_villages() -> void:
 	w._kill(v, null)
 	check(w.lairs().size() == lairs0 + 1 and w.lairs()[-1].display_name.begins_with("Ruins of"), "a destroyed village becomes an outlaw lair")
 
+func test_tax_collectors() -> void:
+	print("tax collectors")
+	var w := new_world(16)
+	check(w.collectors().size() == Defs.COLLECTORS_START and (w.collectors()[0] as TaxCollector).inside, "the company starts with its tax collectors at the fort")
+	var c: TaxCollector = w.collectors()[0]
+	for other in w.collectors():
+		if other != c:
+			other.alive = false   # one collector, to follow them on their round
+	w._cleanup()
+	w.next_collector_time = INF
+	var market := place_near_castle(w, "market")
+	market.built = true
+	var g0 := w.gold
+	w.pay_in(market, 120)
+	check(market.coffer == 120 and w.gold == g0, "money spent at a building waits in its strongbox")
+	w.pay_in(w.castle(), 30)
+	check(w.gold == g0 + 30, "money taken at the fort goes straight to the war chest")
+	var v: Building = w.buildings_of("village")[0]
+	v.visited = true
+	w._new_day()
+	check(v.coffer > 0, "village taxes wait in the village's strongbox")
+	v.coffer = 0
+	for m in w.monsters():
+		m.alive = false   # a quiet town for the rounds
+	w._cleanup()
+	g0 = w.gold
+	var went_out := false
+	for i in 600:
+		w.tick(World.STEP)
+		for mm in w.monsters():
+			mm.alive = false
+		went_out = went_out or not c.inside
+		if market.coffer == 0 and c.inside and c.collected > 0:
+			break
+	check(went_out and market.coffer == 0, "the collector walks over and empties the strongbox")
+	check(c.collected >= 120 and int(w.stats.get("taxes_collected", 0)) >= 120, "and carries the gold home to the war chest")
+	# Monsters go for a collector out on the rounds, and take the purse.
+	var lair: Lair = w.lairs().filter(func(l): return l.id != w.hold_id)[0]
+	var m := w.spawn_monster(lair)
+	c.inside = false
+	c.carrying = 150
+	c.state = "returning"
+	m.pos = c.pos + Vector2(2, 0)
+	m.lair_id = 0   # no lair leash: this one has wandered into town
+	m.wander_to = m.pos
+	m.think_timer = 0.0
+	w._update_monster(m, World.STEP)
+	check(m.target_id == c.id, "monsters attack a tax collector on the rounds")
+	check(w.can_place_flag("defend", c, c.pos, 100) == "", "a Defend bounty can go on a tax collector")
+	var gv := m.gold_value
+	w._kill(c, m)
+	check(m.gold_value == gv + 150 and int(m.get_meta("purse", 0)) == 150, "the killer runs off with the collector's purse")
+	var h := w.recruit(place_near_castle(w, "fighters_guild"), "fighter")
+	if h != null:
+		var hg := h.gold
+		m.damage_by[h.id] = 10.0
+		w._kill(m, h)
+		check(h.gold > hg + 100 and int(w.stats.get("purses_recovered", 0)) == 150, "the hero who kills the thief finds the purse")
+	w._cleanup()
+	check(w.collectors().is_empty(), "a fallen collector is gone")
+	w.next_collector_time = w.time + Defs.COLLECTOR_HIRE_DAYS * Defs.DAY_LENGTH
+	w._staff_collectors()
+	check(w.collectors().is_empty(), "and isn't replaced straight away")
+	w.time += Defs.COLLECTOR_HIRE_DAYS * Defs.DAY_LENGTH + 1.0
+	g0 = w.gold
+	w._staff_collectors()
+	check(w.collectors().size() == 1 and w.gold == g0 - Defs.COLLECTOR_HIRE_COST, "a replacement is hired a day later, for a fee")
+	check(w.collectors_wanted() == Defs.COLLECTORS_START + w.town_size() / Defs.COLLECTOR_PER_BUILDINGS, "a bigger town wants more collectors")
+
+func _grow_town(w: World, size: int) -> void:
+	var types: Array = Defs.BUILD_ORDER.duplicate()
+	var i := 0
+	while w.town_size() < size and i < types.size():
+		var t := w.find_spot(w.castle().pos, 4.0, 10.0, 2)
+		w.reveal(Vector2(t), 3.0)
+		w.add_building(types[i], t, true)
+		i += 1
+
+func test_undercrofts() -> void:
+	print("undercrofts")
+	var w := new_world(17)
+	w.reveal(w.castle().pos, 16.0)
+	w.time = Defs.DAY_LENGTH * Defs.UNDERCROFT_FIRST_DAY + 1.0
+	w._new_day()
+	check(w.undercrofts().is_empty(), "a small town has no undercroft")
+	_grow_town(w, Defs.UNDERCROFT_AT[0])
+	check(w.undercrofts_allowed() == 1, "a town of %d buildings has room for one" % Defs.UNDERCROFT_AT[0])
+	var wild := w.lairs().size()
+	w._new_day()
+	check(w.undercrofts().size() == 1 and w.lairs().size() == wild + 1, "an undercroft opens once the town grows")
+	var u: Lair = w.undercrofts()[0]
+	check(u.pos.distance_to(w.castle().pos) < 16.0, "it opens in town (%.1f tiles from the fort)" % u.pos.distance_to(w.castle().pos))
+	check(not Defs.common_lairs().has("undercroft"), "undercrofts never appear out in the wilds")
+	w._new_day()
+	check(w.undercrofts().size() == 1, "only one while the town is that size")
+	# Its vermin raid the nearest building, not a far-off village.
+	var rat := w.spawn_monster(u)
+	check(rat.type_id == "cellar_rat", "an undercroft breeds cellar rats")
+	rat.raiding = true
+	rat.think_timer = 0.0
+	w._update_monster(rat, World.STEP)
+	var t := w.get_unit(rat.target_id)
+	check(t is Building and t.type_id != "village", "raiders from under the town go for the town")
+	u.level = 3
+	var big := 0
+	for i in 60:
+		var mm := w.spawn_monster(u)
+		if mm.type_id == "sump_lurker":
+			big += 1
+		mm.alive = false
+	check(big > 0 and big < 60, "a grown undercroft sometimes sends up a sump lurker (%d of 60)" % big)
+	# Clear it, and another digs through a few days later.
+	w._kill(u, null)
+	w._cleanup()
+	w._new_day()
+	check(w.undercrofts().is_empty(), "a cleared undercroft stays shut for a while")
+	w.time += Defs.DAY_LENGTH * Defs.UNDERCROFT_REOPEN_DAYS
+	w._new_day()
+	check(w.undercrofts().size() == 1, "then the cellars open again")
+	_grow_town(w, Defs.UNDERCROFT_AT[1])
+	w.time += Defs.DAY_LENGTH
+	w._new_day()
+	check(w.undercrofts().size() == 2, "a bigger town gets a second undercroft")
+
 func test_save_and_load() -> void:
 	print("save and load")
 	var w := new_world(15)
@@ -631,6 +757,7 @@ func test_save_and_load() -> void:
 	check(w2.monarch() != null and not w2.monarch().inside, "Your Majesty is still out in the field")
 	check(w2.heroes()[0].growth_grades == w.heroes()[0].growth_grades and w2.research_done == w.research_done and w2.research_current == w.research_current, "growth grades and research survive")
 	check(w2.terrain == w.terrain and w2.explored == w.explored, "the map and the fog survive")
+	check(w2.collectors().size() == w.collectors().size() and w2.uncollected() == w.uncollected() and w2.next_undercroft_day == w.next_undercroft_day, "tax collectors, strongboxes and the cellars survive")
 	# The loaded reign carries on exactly as the original would have.
 	var bot2 := Bot.new(w2)
 	bot2.think_timer = bot.think_timer
@@ -1079,6 +1206,10 @@ func test_soak(seeds: Array, days: int) -> void:
 					grades[h.growth_grade(stat)] += 1
 		var hints := w.heroes().filter(func(h): return h.has_meta("growth_hinted")).size()
 		print("    research %s, growth grades %s, gifted heroes hinted %d" % [str(w.research_done), str(grades), hints])
+		print("    taxes: collected %dg of %dg paid in, uncollected %dg, collectors %d (lost %d), purses stolen %dg (recovered %dg), coffers razed %dg; undercrofts opened %d, open now %d, town size %d" % [
+			s.get("taxes_collected", 0), s.get("coffers_in", 0), w.uncollected(), w.collectors().size(), s.get("collectors_lost", 0),
+			s.get("purses_stolen", 0), s.get("purses_recovered", 0), s.get("coffers_lost", 0), s.get("undercrofts", 0), w.undercrofts().size(), w.town_size()])
+		check(int(s.get("taxes_collected", 0)) > 0, "tax collectors brought gold home (seed %d)" % seed)
 		check(w.heroes().all(func(h): return h.growth_grades.size() == 4), "every hero has growth grades (seed %d)" % seed)
 		check(not w.game_over or w.victory, "the castle stands (seed %d: %s)" % [seed, w.game_over_reason])
 		if w.victory:

@@ -256,6 +256,8 @@ func is_visible_unit(u: Unit) -> bool:
 		return u.inside_id == 0
 	if u is Monarch:
 		return not u.inside
+	if u is TaxCollector:
+		return not u.inside
 	if u is Monster or u is Lair:
 		return world.is_explored(Vector2i(u.pos))
 	return true
@@ -497,6 +499,8 @@ func _make_model(u: Unit) -> Node3D:
 		return Models.lair(u.type_id)
 	if u is Caravan:
 		return Models.caravan()
+	if u is TaxCollector:
+		return Models.collector()
 	return Node3D.new()
 
 func _sync_units(delta: float) -> void:
@@ -892,7 +896,7 @@ func _cycle_hero(step: int) -> void:
 	select_unit(hs[i].id, true)
 
 ## Double-click shortcuts: unexplored land -> Explore, monster or lair -> Attack,
-## your own building, hero or caravan -> Defend.
+## your own building, hero, caravan or tax collector -> Defend.
 func _double_click(mp: Vector2) -> void:
 	if world.game_over:
 		return
@@ -901,7 +905,7 @@ func _double_click(mp: Vector2) -> void:
 		var u := world.get_unit(hit[1])
 		if u is Monster or u is Lair:
 			post_flag("attack", u, u.pos)
-		elif u is Building or u is Hero or u is Caravan:
+		elif u is Building or u is Hero or u is Caravan or u is TaxCollector:
 			post_flag("defend", u, u.pos)
 		return
 	if not hit.is_empty():
@@ -965,7 +969,7 @@ func _flag_target(type: String, mp: Vector2) -> Unit:
 		var ok := false
 		match type:
 			"attack": ok = u is Monster or u is Lair
-			"defend": ok = u is Building or u is Hero or u is Caravan
+			"defend": ok = u is Building or u is Hero or u is Caravan or u is TaxCollector
 			"escort": ok = u is Building and u.type_id == "village"
 			"rescue": ok = u is Hero
 		if ok:

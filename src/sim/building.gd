@@ -9,6 +9,7 @@ var prosperity: float = 1.0          # villages only
 var visited: bool = false            # villages: has a hero collected its gift yet?
 var recruits: Array[int] = []        # hero ids recruited here
 var armoury: bool = false            # markets: stocks Silver gear
+var coffer: int = 0                  # gold waiting in the strongbox for a tax collector
 
 func def_data() -> Dictionary:
 	return Defs.BUILDINGS[type_id]
