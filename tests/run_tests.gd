@@ -62,6 +62,7 @@ func _init() -> void:
 	test_monarch()
 	test_seasons_and_villages()
 	test_tax_collectors()
+	test_trade()
 	test_undercrofts()
 	test_save_and_load()
 	test_save_slots()
@@ -947,6 +948,230 @@ func test_tax_collectors() -> void:
 	check(w.collectors().size() == 1 and w.gold == g0 - Defs.COLLECTOR_HIRE_COST, "a replacement is hired a day later, for a fee")
 	check(w.collectors_wanted() == Defs.COLLECTORS_START + w.town_size() / Defs.COLLECTOR_PER_BUILDINGS, "a bigger town wants more collectors")
 
+## Runs the world with every monster struck down as it appears and the days not turning: a quiet road.
+func _quiet(w: World, seconds: float, until: Callable = Callable()) -> void:
+	var t := 0.0
+	while t < seconds:
+		for m in w.monsters():
+			m.alive = false
+		w.time += World.STEP
+		w.last_day = w.day_number()   # and no dawn, so nothing leaves the posts but what the test sends
+		w.time -= World.STEP
+		w.tick(World.STEP)
+		t += World.STEP
+		if until.is_valid() and until.call():
+			return
+
+func _caravans(w: World) -> Array:
+	return w.units.values().filter(func(u): return u is Caravan and u.alive)
+
+func test_trade() -> void:
+	print("trading posts and waystations")
+	var w := new_world(16)
+	w.gold = 5000
+	w.next_collector_time = INF
+	var vs: Array = w.buildings_of("village")
+	var v: Building = vs[0]
+	v.prosperity = 1.0
+	check(Trade.pay(v.pos + Vector2(10, 0), v) == 50 and Trade.pay(v.pos + Vector2(40, 0), v) == 140, "a caravan pays 20 gold and 3 a tile: 50 for ten tiles, 140 for forty")
+	v.prosperity = Defs.TOWN_PROSPERITY
+	check(Trade.pay(v.pos + Vector2(40, 0), v) == 175, "a town pays a quarter more")
+	v.prosperity = Defs.HAMLET_PROSPERITY - 0.1
+	check(Trade.pay(v.pos + Vector2(40, 0), v) == 105, "a struggling hamlet a quarter less")
+	v.prosperity = 1.0
+	# The one-off Escort from the Fort follows the same rule.
+	for x in vs:
+		x.visited = true
+		x.prosperity = 1.0
+	var gate := w.castle().pos + Vector2(0, 2.2)
+	var one := w.place_flag("escort", v, Vector2.ZERO, 100)
+	var oc := w.get_unit(one.caravan_id) as Caravan
+	check(oc != null and oc.carrying == Trade.pay(gate, v) and oc.post_id == 0, "an Escort bounty's caravan is worth its distance from the Fort")
+	var g0 := w.gold
+	_quiet(w, 400.0, func(): return not oc.alive)
+	check(not oc.alive and w.gold == g0 + oc.carrying + 100 and int(w.ledger()["in"].get("caravans", 0)) == oc.carrying, "it pays that on arrival, and an unclaimed bounty comes back (%d)" % (w.gold - g0))
+	# Trading Posts wait for the Stone Keep, and the company runs two.
+	check(w.can_place_building("trading_post", Vector2i(w.castle().pos) + Vector2i(4, 4)).contains("Stone Keep"), "a Trading Post needs the Stone Keep")
+	w.fort_rank = 2
+	var post := place_near_castle(w, "trading_post")
+	check(post != null and w.gold == g0 + oc.carrying + 100 - 400, "and costs 400 gold")
+	var post2 := place_near_castle(w, "trading_post")
+	check(post2 != null and place_near_castle(w, "trading_post") == null, "the company can run two posts and no more")
+	post.built = true
+	post2.alive = false
+	w._cleanup()
+	var all := Trade.routes(w, post)
+	check(all.size() == vs.size() and Trade.route(w, post) == all[0] and post.pos.distance_to(all[0].pos) <= post.pos.distance_to(all[1].pos), "a post trades with the nearest village unless told otherwise")
+	(all[2] as Building).visited = false
+	check(not Trade.set_route(w, post, all[2]) and Trade.routes(w, post).size() == all.size() - 1, "it can't trade with a village no hero has found")
+	(all[2] as Building).visited = true
+	check(Trade.next_route(w, post) == all[1] and Trade.route(w, post) == all[1], "the Captain can step the route out to the next village")
+	check(Trade.set_route(w, post, all[0]) and Trade.route(w, post) == all[0], "or name the village outright")
+	# Dawn: one caravan a day, unpaid unless the standing escort is on.
+	var near: Building = all[0]
+	var door := post.pos + Vector2(0, post.radius + 0.6)
+	g0 = w.gold
+	var flags0 := w.active_flags().size()
+	Trade.dawn(w)
+	var cs := _caravans(w)
+	check(cs.size() == 1 and (cs[0] as Caravan).post_id == post.id and (cs[0] as Caravan).dest_id == near.id and w.gold == g0 and w.active_flags().size() == flags0, "at dawn the post sends a caravan to its village, with no bounty on it")
+	var c: Caravan = cs[0]
+	check(c.carrying == Trade.pay(door, near) and c.pos.distance_to(door) < 0.01, "it leaves from the post and is worth the road from there")
+	_quiet(w, Defs.CARAVAN_WAIT - 2.0)
+	check(c.pos.distance_to(door) < 0.01, "it waits at the post for volunteers")
+	_quiet(w, 400.0, func(): return not c.alive)
+	check(not c.alive and w.gold == g0 + c.carrying and int(w.stats.get("caravans_arrived", 0)) == 2, "then sets out alone, pays on arrival and is gone (%d)" % (w.gold - g0))
+	w._cleanup()
+	# Standing escort.
+	Trade.set_standing(post, true)
+	g0 = w.gold
+	Trade.dawn(w)
+	c = _caravans(w)[0]
+	var sf: RewardFlag = w.flags.get(c.flag_id)
+	check(sf != null and sf.type == "escort" and sf.reward == Defs.POST_ESCORT_REWARD and w.gold == g0 - Defs.POST_ESCORT_REWARD and sf.caravan_id == c.id and c.post_id == post.id, "with the standing escort on, each caravan carries a 60 gold Escort bounty")
+	check(_caravans(w).size() == 1, "and it is still one caravan a day")
+	w.cancel_flag(sf)
+	check(c.alive and w.units.has(c.id), "withdrawing the bounty doesn't stop a post's caravan")
+	_quiet(w, 400.0, func(): return not c.alive)
+	check(w.gold == g0 - Defs.POST_ESCORT_REWARD + c.carrying, "it rolls on and trades all the same")
+	w._cleanup()
+	w.gold = 30
+	Trade.dawn(w)
+	c = _caravans(w)[0]
+	check(c.flag_id == 0 and w.gold == 30, "a war chest too thin for the bounty sends the caravan unpaid")
+	w.gold = 5000
+	# Lost cargo.
+	var lair: Lair = w.lairs().filter(func(l): return l.id != w.hold_id)[0]
+	var m := w.spawn_monster(lair)
+	m.lair_id = 0
+	m.pos = c.pos + Vector2(2, 0)
+	m.wander_to = m.pos
+	m.think_timer = 0.0
+	w._update_monster(m, World.STEP)
+	check(m.target_id == c.id, "monsters go for a caravan on the road")
+	Trade.set_standing(post, true)
+	w._kill(c, m)
+	m.alive = false
+	w._cleanup()
+	var wrecks := w.treasures().filter(func(t): return t.type_id == "wreck")
+	check(wrecks.size() == 1 and (wrecks[0] as Treasure).gold == int(c.carrying * Defs.WRECK_SHARE) and int(w.stats.get("caravans_lost", 0)) == 1, "a caravan that dies leaves a wreck with half its trade in it")
+	var wreck: Treasure = wrecks[0]
+	var hall := place_near_castle(w, "fighters_guild")
+	hall.built = true
+	var h := w.recruit(hall, "fighter")
+	var pick := HeroAI._pick_treasure(w, h, 1.0, 1.0, false)
+	check(not pick.is_empty() and int(pick["target"]) == wreck.id and pick["goal"] == "open", "a hero thinks the wreck worth the walk")
+	var hg := h.gold
+	w.open_treasure(h, wreck)
+	check(h.gold == hg + wreck.gold and not wreck.alive and int(w.stats.get("wreck_gold", 0)) == wreck.gold, "the first hero there keeps what's left")
+	Trade.dawn(w)
+	c = _caravans(w)[0]
+	g0 = w.gold
+	w._kill(c, null)
+	check(w.gold == g0 + Defs.POST_ESCORT_REWARD, "the bounty on a lost caravan comes back to the war chest")
+	w._cleanup()
+	var w2nd: Treasure = w.treasures().filter(func(t): return t.type_id == "wreck")[0]
+	_quiet(w, Defs.WRECK_DAYS * Defs.DAY_LENGTH + 2.0)
+	check(not w2nd.alive, "a wreck nobody reaches is picked clean within the day")
+	for cc in _caravans(w):
+		cc.alive = false
+	w._cleanup()
+	# Waystations.
+	var far: Building = all[all.size() - 1]
+	check(far.pos.distance_to(w.castle().pos) > 15.0, "(the far village is beyond the Fort's building ground)")
+	w.reveal(far.pos, 8.0)
+	var spot := w.find_spot(far.pos, 2.0, 4.0, 1)
+	check(w.can_place_building("guard_tower", spot) == "Too far from the fort.", "ordinary buildings still keep to the Fort")
+	check(w.can_place_building("waystation", spot) == "", "a Waystation can go out by a far village")
+	var lonely := Vector2i(w.castle().pos)
+	for y in World.H:
+		for x in World.W:
+			var p := Vector2(x + 0.5, y + 0.5)
+			if lonely == Vector2i(w.castle().pos) and w.nearest(p, vs, Defs.WAYSTATION_VILLAGE + 1.0) == null and w._footprint_free(Vector2i(x, y), 1, 0):
+				lonely = Vector2i(x, y)
+	if lonely != Vector2i(w.castle().pos):
+		w.reveal(Vector2(lonely), 2.0)
+		check(w.can_place_building("waystation", lonely).contains("village"), "but not off in the wilds with no village near")
+	g0 = w.gold
+	var ws := w.place_building("waystation", spot)
+	check(ws != null and w.gold == g0 - 220 and ws.size == 1 and ws.max_hp == 200, "it costs 220 gold and stands on one tile")
+	ws.built = true
+	ws.hp = ws.max_hp
+	check(w.town_size() == w.buildings().filter(func(b): return b.type_id != "village").size() - 1, "a Waystation isn't part of the town the collectors count")
+	# Heroes rest and buy potions there.
+	h.pos = ws.pos + Vector2(1.5, 0)
+	h.hp = h.max_hp * 0.4
+	h.fatigue = 80.0
+	h.gold = 200
+	h.potions = 0
+	check(HeroAI._rest_building(w, h) == ws, "a tired hero out there rests at the Waystation")
+	h.goal = "rest"
+	h.goal_target = ws.id
+	hg = h.gold
+	HeroAI._enter(w, h, ws)
+	check(h.gold == hg - Defs.TAVERN_PRICE and ws.coffer == int(round(Defs.TAVERN_PRICE * Defs.TRADE_CROWN_SHARE)), "at the Tavern's price, into the Waystation's strongbox")
+	var hp0 := h.hp
+	HeroAI._update_inside(w, h, 1.0)
+	check(is_equal_approx(h.hp - hp0, h.max_hp * 0.05), "and at the Tavern's rate")
+	h.inside_id = 0
+	h.goal = "shop"
+	hg = h.gold
+	var sword := h.weapon_item
+	HeroAI._enter(w, h, ws)
+	check(h.potions == Defs.MAX_POTIONS and h.gold == hg - Defs.MAX_POTIONS * Defs.POTION_PRICE and h.weapon_item == sword, "it sells potions at the Market's price, and nothing else")
+	h.inside_id = 0
+	h.goal = "idle"
+	# Caravans that pass close are patched up and pay more.
+	Trade.set_standing(post, false)
+	Trade.set_route(w, post, far)
+	Trade.dawn(w)
+	c = _caravans(w)[0]
+	c.hp = 40.0
+	g0 = int(w.ledger()["in"].get("caravans", 0))
+	var base := c.carrying
+	_quiet(w, 900.0, func(): return not c.alive)
+	check(c.stops == [ws.id] and int(w.stats.get("waystation_stops", 0)) == 1, "a caravan passing within 4 tiles stops in once")
+	check(c.hp >= 40.0 + c.max_hp * Defs.WAYSTATION_MEND - 0.01, "the wheelwright patches it up")
+	var got := int(w.ledger()["in"].get("caravans", 0)) - g0
+	check(not c.alive and got == int(round(base * (1.0 + Defs.WAYSTATION_BONUS))) and got > base, "and it pays a fifth more at the end of the road (%d against %d)" % [got, base])
+	w._cleanup()
+	check(w.can_place_flag("defend", ws, ws.pos, 100) == "", "a Defend bounty can go on a Waystation")
+	# Raiders go for a waystation as they would a village.
+	for x in vs:
+		x.alive = false
+	w._cleanup()
+	var r := w.spawn_monster(lair)
+	r.raiding = true
+	r.think_timer = 0.0
+	w._update_monster(r, World.STEP)
+	check(r.target_id == ws.id, "night raiders make for the Waystation")
+	r.alive = false
+	check(Trade.route(w, post) == null, "with no village left there is nowhere to trade")
+	var n0 := _caravans(w).size()
+	Trade.dawn(w)
+	check(_caravans(w).size() == n0, "and no caravan leaves")
+	# Save and load.
+	var w3 := new_world(16)
+	w3.fort_rank = 2
+	w3.gold = 3000
+	for x in w3.buildings_of("village"):
+		x.visited = true
+	var p3 := place_near_castle(w3, "trading_post")
+	p3.built = true
+	Trade.next_route(w3, p3)
+	Trade.set_standing(p3, true)
+	Trade.dawn(w3)
+	var c3: Caravan = _caravans(w3)[0]
+	c3.stops.append(7)
+	var path := "user://test_trade.save"
+	check(SaveGame.save(w3, path), "a trading reign saves")
+	var w4 := SaveGame.load_world(path)
+	var p4: Building = w4.get_unit(p3.id) if w4 != null else null
+	var c4: Caravan = w4.get_unit(c3.id) if w4 != null else null
+	check(p4 != null and p4.route_id == p3.route_id and p4.standing, "the post's route and standing escort survive")
+	check(c4 != null and c4.carrying == c3.carrying and c4.post_id == p3.id and c4.from == c3.from and c4.stops == c3.stops and c4.flag_id == c3.flag_id, "a caravan on the road survives with its cargo")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 func _grow_town(w: World, size: int) -> void:
 	var types: Array = Defs.BUILD_ORDER.duplicate()
 	var i := 0
@@ -1538,6 +1763,9 @@ func test_soak(seeds: Array, days: int) -> void:
 			s.get("chests_opened", 0), s.get("chests_rumoured", 0), Defs.START_CHESTS, s.get("chest_gold", 0), s.get("traps_sprung", 0),
 			s.get("graves", 0), s.get("graves_robbed", 0), s.get("grave_gold", 0), s.get("grave_grudges", 0), s.get("barrows_woken", 0),
 			s.get("elites", 0), s.get("elites_slain", 0), w.elites().size()])
+		print("    trade: posts %d, waystations %d (stops %d), caravans sent %d, arrived %d, lost %d, trade %dg, wrecks salvaged %d (%dg)" % [
+			Trade.posts(w).size(), Trade.waystations(w).size(), s.get("waystation_stops", 0), s.get("caravans_sent", 0), s.get("caravans_arrived", 0), s.get("caravans_lost", 0),
+			int(w.ledger()["in"].get("caravans", 0)), s.get("wrecks_salvaged", 0), s.get("wreck_gold", 0)])
 		check(int(s.get("chests_opened", 0)) > 0, "heroes opened treasure chests (seed %d)" % seed)
 		check(w.unopened("chest").size() <= Defs.CHEST_MAX, "chests stay under the cap (seed %d)" % seed)
 		check(w.elites().size() <= Defs.ELITE_MAX, "elites stay rare (seed %d)" % seed)
@@ -2175,6 +2403,9 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 			print("    treasure: chests %d, traps %d, graves robbed %d of %d, barrows woken %d, elites %d (slain %d)" % [
 				s.get("chests_opened", 0), s.get("traps_sprung", 0), s.get("graves_robbed", 0), s.get("graves", 0), s.get("barrows_woken", 0),
 				s.get("elites", 0), s.get("elites_slain", 0)])
+			print("    trade: posts %d, waystations %d (stops %d), caravans sent %d, arrived %d, lost %d, trade %dg, wrecks salvaged %d (%dg)" % [
+				Trade.posts(w).size(), Trade.waystations(w).size(), s.get("waystation_stops", 0), s.get("caravans_sent", 0), s.get("caravans_arrived", 0), s.get("caravans_lost", 0),
+				int(w.ledger()["in"].get("caravans", 0)), s.get("wrecks_salvaged", 0), s.get("wreck_gold", 0)])
 			var by_state := {"done": [], "failed": [], "active": []}
 			for sm: Dictionary in w.missions:
 				(by_state[sm["state"]] as Array).append(sm["key"])
@@ -2655,7 +2886,7 @@ func test_side_missions() -> void:
 		car.pos = dest.pos + Vector2(dest.radius + 0.3, 0)
 		car.waiting = 30.0
 		g0 = a2b.gold
-		a2b._update_caravan(car, World.STEP)
+		Trade.update_caravan(a2b, car, World.STEP)
 		check(not car.alive, "the caravan arrives")
 		check((books["state"] == "done") == (dest == far), "only a caravan to %s counts" % far.display_name)
 	check(a2b.gold >= g0 + 200, "the ferryman's books pay 200 gold")
