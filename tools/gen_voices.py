@@ -59,6 +59,8 @@ VOICES = {
 }
 
 
+ACTED = 1   # tools/act_voices.py's ACT_VERSION: its takes are kept unless --force
+
 # Bump when the delivery below changes, so every line is re-recorded.
 DELIVERY_VERSION = 2
 
@@ -165,8 +167,9 @@ def main():
             t_speed, t_semi = TIER_DELIVERY[tier]
             m_speed, m_semi = MOMENT_DELIVERY[moment]
             stamp = f"v{DELIVERY_VERSION}|{voice}|{speed}|{text}"
-            if not args.force and manifest.get(rel) == stamp and os.path.exists(path):
-                continue
+            if not args.force and os.path.exists(path) and (manifest.get(rel) == stamp or
+                    manifest.get(rel, "") == f"acted{ACTED}|{voice}|{speed}|{text}"):
+                continue   # up to date, or performed by tools/act_voices.py: keep it
             lang = "en-gb" if voice.startswith("b") else "en-us"
             style = style_for(k, cls, sex, tier)
             audio, sr = k.create(perform(text, moment), voice=style, speed=speed * t_speed * m_speed, lang=lang)
