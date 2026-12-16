@@ -99,14 +99,24 @@ static func style(cls: String, kind: String, c: float) -> Array:
 				{"p": 0.84, "r": lo + Vector3(0, -0.02, 0), "l": lo + Vector3(0, -0.02, 0)},
 			]
 		"archer":
-			# Side-on: reach for an arrow, nock, draw to the cheek, hold, loose.
+			# Turns side-on, reaches for an arrow, nocks, draws to the chin, holds, looses.
+			# The line of the shot runs just in front of the chest, clear of body and hood.
+			var th := deg_to_rad(80.0)
+			var bx := c * cos(th)
+			var bz := c * sin(th)
+			var line_x := maxf(0.09, c * 0.98)
+			# Hand positions from the middle of the shoulders, turned into each arm's own terms.
+			var L := func(v: Vector3) -> Vector3: return Vector3(-(v.x + bx), v.y, v.z - bz)
+			var R := func(v: Vector3) -> Vector3: return Vector3(v.x - bx, v.y, v.z + bz)
+			var bow_at: Vector3 = L.call(Vector3(line_x, 0.04, 0.305))
 			return [
-				{"p": 0.12, "l": Vector3(0.02, -0.01, 0.245), "dir": up, "edge": Vector3(0, 0.04, 1), "r": Vector3(0.03, 0.1, -0.13), "torso": Vector3(0, 48, 0), "head": Vector3(0, -44, 0)},
-				{"p": 0.28, "nock": 1.0, "arrow": 1.0, "r": Vector3(-c, 0.0, 0.1)},
-				{"p": 0.52, "pull": 1.0, "torso": Vector3(-3, 58, 0), "head": Vector3(0, -54, 0), "edge": Vector3(0, 0.1, 1)},
-				{"p": 0.64, "pull": 1.0, "r": Vector3(-c * 1.2, 0.05, 0.0)},
-				{"p": 0.67, "pull": 0.0, "nock": 0.0, "fly": 0.12},
-				{"p": 0.82, "fly": 1.0, "r": Vector3(-c * 0.6, 0.06, -0.08), "edge": Vector3(0, -0.1, 1)},
+				{"p": 0.18, "turn": 80.0, "head": Vector3(0, -76, 0), "l": bow_at, "dir": up, "edge": Vector3(0, 0.0, 1),
+					"r": R.call(Vector3(-0.05, 0.11, -0.09)), "pole_r": Vector3(0.6, 0.2, -1), "pole_l": Vector3(-0.2, -1, -0.2)},
+				{"p": 0.32, "nock": 1.0, "arrow": 1.0, "r": R.call(Vector3(line_x, 0.04, 0.2)), "pole_r": Vector3(0.2, 0.25, -1)},
+				{"p": 0.54, "pull": 1.0, "edge": Vector3(0, 0.03, 1)},
+				{"p": 0.66, "pull": 1.0, "r": R.call(Vector3(line_x, 0.04, -0.02))},
+				{"p": 0.69, "pull": 0.0, "nock": 0.0, "fly": 0.12},
+				{"p": 0.84, "fly": 1.0, "r": R.call(Vector3(line_x + 0.01, 0.045, -0.09)), "edge": Vector3(0, -0.06, 1)},
 				{"p": 0.88, "arrow": 0.0},
 			]
 		"mage":

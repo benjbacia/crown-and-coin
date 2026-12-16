@@ -1113,6 +1113,9 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 			var butt := hand - dir * 0.2 * s
 			var tip := hand + dir * 0.68 * s * heavy
 			j["w_dir"] = dir
+			if gothic:
+				GothicArms.lance(r, hand, dir, s, t, heavy, slim, c_cls in ["cavalier", "wyvern_rider", "pegasus_knight"])
+				return
 			var shaft := cloth(WOOD, 0.6) if t == "iron" else (cloth(Color("4a3a2a"), 0.5) if t == "steel" else cloth(HOUSE, 0.5))
 			tube(r, butt, tip, 0.014 * s * heavy * slim, 0.011 * s * heavy * slim, shaft)
 			tube(r, tip, tip + dir * 0.13 * s, 0.022 * s * heavy, 0.0, metal(STEEL if t != "iron" else IRON, 0.7 if t != "iron" else 0.2), 12)
@@ -1139,6 +1142,9 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 			var blade_len := 0.32 * s if c_cls != "thief" else 0.2 * s
 			j["w_dir"] = dir
 			j["w_edge"] = _basis_y(dir).z
+			if gothic:
+				GothicArms.sword(r, hand, dir, _basis_y(dir).z, s, t, "sabre" if curved else ("dagger" if c_cls == "thief" else "arming"))
+				return
 			var bc := metal(STEEL if t != "iron" else IRON.lightened(0.2), 0.75 if t != "iron" else 0.35)
 			if t == "silver":
 				bc = metal(SILVER, 1.0)
@@ -1169,6 +1175,11 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 				dir = Vector3(0.3, 0.9, 0.3).normalized()
 			if ctx.get("off_hand", false):
 				dir.x = -dir.x
+			if gothic:
+				j["w_dir"] = dir
+				j["w_edge"] = _side(dir)
+				GothicArms.axe(r, hand, dir, _side(dir), s, t, size * (1.25 if c_cls == "pirate" else 1.0), c_cls == "brigand" or t == "silver" and c_cls != "pirate")
+				return
 			var butt := hand - dir * 0.12 * s * size
 			var top := hand + dir * 0.4 * s * size
 			tube(r, butt, top, 0.011 * s * size, 0.011 * s * size, cloth(WOOD, 0.6))
@@ -1194,6 +1205,11 @@ static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: 
 			var hl: Vector3 = j["hand_l"]
 			var length := (0.5 if t == "iron" else (0.6 if t == "steel" else 0.72)) * s
 			var aim := Vector3(0, 0, 1)
+			if gothic:
+				j["w_dir"] = Vector3.UP
+				j["w_edge"] = aim
+				j["bow"] = GothicArms.bow(r, hl, s, t)
+				return
 			var top := hl + Vector3(0, length * 0.5, -0.02)
 			var bot := hl + Vector3(0, -length * 0.5, -0.02)
 			var wood := cloth(WOOD.lightened(0.1), 0.55) if t != "silver" else cloth(Color("3a2a1a"), 0.4)

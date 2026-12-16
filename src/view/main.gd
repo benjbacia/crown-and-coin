@@ -493,7 +493,7 @@ func burst(at: Vector3, col: Color, amount := 18) -> void:
 func _look(u: Unit) -> String:
 	if u is Hero:
 		var h: Hero = u
-		return "%s-%s-%s-%s" % [h.type_id, h.promoted, str(h.gear_slots), Defs.WEAPONS.get(h.weapon_item, {}).get("tier", "")]
+		return "%s-%s-%s-%s" % [h.type_id, h.promoted, str(h.gear_slots), h.weapon_item]
 	if u is Building and u.type_id == "village":
 		return World.settlement_tier(u)
 	return ""

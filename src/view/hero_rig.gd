@@ -330,7 +330,7 @@ static func _rig_bow(weapon: Node3D, j: Dictionary, s: float) -> Dictionary:
 		segs.append(mi)
 	var arrow := Node3D.new()
 	weapon.add_child(arrow)
-	var length := 0.33 * s
+	var length := 0.37 * s
 	HeroModels.tube(arrow, Vector3.ZERO, Vector3(0, 0, length), 0.0035 * s, 0.0035 * s, HeroModels.cloth(Color("b89a68"), 0.6), 6)
 	HeroModels.tube(arrow, Vector3(0, 0, length), Vector3(0, 0, length + 0.035 * s), 0.009 * s, 0.0, HeroModels.metal(HeroModels.STEEL, 0.7), 6)
 	for k in 3:
@@ -338,7 +338,7 @@ static func _rig_bow(weapon: Node3D, j: Dictionary, s: float) -> Dictionary:
 		var fl := HeroModels.blob(arrow, Vector3(cos(a), sin(a), 0) * 0.008 * s + Vector3(0, 0, 0.035 * s), Vector3(0.008, 0.0015, 0.028) * s, HeroModels.cloth(Color("d8d0c0") if k > 0 else HeroModels.HOUSE, 0.8))
 		fl.rotation.z = a
 	arrow.visible = false
-	var bow := {"top": top, "bot": bot, "mid": (top + bot) * 0.5, "segs": segs, "arrow": arrow, "draw": 0.25 * s}
+	var bow := {"top": top, "bot": bot, "mid": (top + bot) * 0.5, "segs": segs, "arrow": arrow, "draw": 0.3 * s}
 	_string(bow, 0.0, 0.0, 0.0)
 	return bow
 
@@ -357,7 +357,7 @@ static func _string(bow: Dictionary, pull: float, arrow: float, fly: float) -> v
 # ---------------------------------------------------------------- posing
 
 const KEY_DEFAULTS := {"torso": Vector3.ZERO, "head": Vector3.ZERO, "lunge": 0.0, "drop": 0.0, "step": 0.0,
-	"spin": 0.0, "pull": 0.0, "nock": 0.0, "arrow": 0.0, "fly": 0.0, "grip": 0.0, "wings": 0.0}
+	"spin": 0.0, "turn": 0.0, "pull": 0.0, "nock": 0.0, "arrow": 0.0, "fly": 0.0, "grip": 0.0, "wings": 0.0}
 
 ## Completes a move's keys: anything a key leaves out carries on from the key before it.
 static func _fill(keys: Array) -> Array:
@@ -510,7 +510,10 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 		shift = (Vector3(0, _num(keys, sp, "drop"), _num(keys, sp, "lunge")) + Vector3(0, -0.02 * absf(step), 0)) * s * wgt
 		if seated:
 			shift.y = maxf(shift.y, 0.0)
-		spin = deg_to_rad(_num(keys, sp, "spin"))
+		# A turn of the whole body (an archer standing side-on); targets stay where they were.
+		var turn := deg_to_rad(_num(keys, sp, "turn")) * wgt
+		var unturn := Basis(Vector3.UP, -turn)
+		spin = deg_to_rad(_num(keys, sp, "spin")) + turn
 		flare = _num(keys, sp, "wings") * wgt
 		# Arms: each hand reaches for its target; the weapon turns to its own heading.
 		var rt := Basis(q["torso"] as Quaternion)
@@ -520,9 +523,9 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 		var arm_rot := {}
 		var frames := {}
 		if keys[0].has("dir"):
-			frames["weapon"] = _weapon_frame(keys, sp, "dir") * (rig["w_rest"] as Basis).inverse()
+			frames["weapon"] = unturn * _weapon_frame(keys, sp, "dir") * (rig["w_rest"] as Basis).inverse()
 		if keys[0].has("dir_l") and pv.has("weapon_l"):
-			frames["weapon_l"] = _weapon_frame(keys, sp, "dir_l") * (rig["w_rest_l"] as Basis).inverse()
+			frames["weapon_l"] = unturn * _weapon_frame(keys, sp, "dir_l") * (rig["w_rest_l"] as Basis).inverse()
 		for side: String in [main, "r" if main == "l" else "l"]:
 			var arm: Dictionary = rig["arm_" + side]
 			var sx: float = arm["sx"]
@@ -531,7 +534,7 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 			var have := false
 			if keys[0].has(side):
 				var v := _vec(keys, sp, side)
-				target = sh + tilt * (Vector3(v.x * sx, v.y, v.z) * s)
+				target = sh + unturn * (tilt * (Vector3(v.x * sx, v.y, v.z) * s))
 				have = true
 			if side != main and hands.has(main):
 				var grip := _num(keys, sp, "grip")
@@ -551,7 +554,7 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 			var pole := Vector3(sx, -0.4, -0.6)
 			if keys[0].has("pole_" + side):
 				var pk := _vec(keys, sp, "pole_" + side)
-				pole = Vector3(pk.x * sx, pk.y, pk.z)
+				pole = unturn * Vector3(pk.x * sx, pk.y, pk.z)
 			var sol := _solve_arm(arm, sh, target, pole)
 			var gu: Basis = sol[0]
 			var gf: Basis = sol[1]
