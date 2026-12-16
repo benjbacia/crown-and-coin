@@ -9,7 +9,7 @@ const SIDEBAR_W := 316
 const CARD_H := 178
 const FLAG_COLORS := {"attack": "#e53e3e", "explore": "#3182ce", "defend": "#38a169", "escort": "#d69e2e", "rescue": "#9f7aea"}
 const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
-	"wander": "exploring", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training",
+	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training",
 	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon"}
 
 var game  # main.gd
@@ -346,8 +346,8 @@ func _build_card(root: Control) -> void:
 	info = RichTextLabel.new()
 	info.bbcode_enabled = true
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.scroll_active = false
-	info.add_theme_font_size_override("normal_font_size", 15)
+	info.scroll_active = true   # a long card scrolls rather than spilling past the frame
+	info.add_theme_font_size_override("normal_font_size", 14)
 	row.add_child(info)
 	action_box = VBoxContainer.new()
 	action_box.custom_minimum_size = Vector2(170, 0)
@@ -663,7 +663,7 @@ func _update_card() -> void:
 		portrait.texture = icons.get_icon(key)
 		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	# Names and titles in the card are set large in blackletter.
-	info.text = _selection_text().replace("[b]", "[font_size=22][color=%s][b]" % UITheme.BB_RUBRIC).replace("[/b]", "[/b][/color][/font_size]")
+	info.text = _selection_text().replace("[b]", "[font_size=20][color=%s][b]" % UITheme.BB_RUBRIC).replace("[/b]", "[/b][/color][/font_size]")
 
 func _bar(value: float, max_value: float, color: String, width := 14) -> String:
 	var n := int(round(clampf(value / maxf(max_value, 1.0), 0.0, 1.0) * width))
@@ -700,6 +700,13 @@ func _selection_text() -> String:
 				Defs.SUPPORT_LETTERS[rank], rank * Defs.SUPPORT_HIT, rank * Defs.SUPPORT_DODGE, rank * Defs.SUPPORT_CRIT, o.display_name, Defs.SUPPORT_LETTERS[rank]])
 			elif rel <= -30: friends.append("[color=#a3160d]%s (rival)[/color]" % o.display_name)
 		var t := "[b]%s[/b]   [color=#8a5a00]Lv %d %s[/color]\n" % [h.full_name(), h.level, h.class_title()]
+		var party := Party.of(world, h)
+		if not party.is_empty():
+			var mates: Array[String] = []
+			for m in Party.mates(world, h):
+				mates.append(m.display_name + (" (leader)" if Party.is_leader(world, m) else ""))
+			t += "[hint=\"Party members follow their leader on bounties and hunts when they're fit to, take heart from each other, and split loot and bounties evenly.\"][color=#8a5a00]%s %s[/color][/hint] with %s\n" % [
+				"Leads" if Party.is_leader(world, h) else "Rides with", party["name"], ", ".join(mates)]
 		t += "HP %s %d/%d   XP %s\n" % [_bar(h.hp, h.max_hp, "#3d7a2a"), h.hp, h.max_hp, _bar(h.xp, Defs.xp_for_level(h.level), "#2c5a8a", 8)]
 		t += "Atk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Gold %d  Potions %d\n" % [h.atk, h.def, h.acc, h.dodge, h.crit, h.gold, h.potions]
 		t += _armour_line(h) + "\n"
@@ -767,6 +774,12 @@ func _selection_text() -> String:
 				done.append(String(Defs.RESEARCH[rk]["name"]))
 			if not done.is_empty():
 				t += "[color=#8a5a00]Research: %s[/color]\n" % ", ".join(done)
+		if b.type_id == "tavern" and b.built:
+			var names: Array[String] = []
+			for pid in world.parties:
+				var pd: Dictionary = world.parties[pid]
+				names.append("%s (%d)" % [pd["name"], (pd["members"] as Array).size()])
+			t += "Parties: %s\n" % (", ".join(names) if not names.is_empty() else "[i]none yet[/i]. Friends who drink here may team up.")
 		if b.type_id == "market":
 			t += ("[color=#8a5a00]Armoury: Silver gear on sale.[/color]\n" if b.armoury else "Sells Steel weapons and gear. No Armoury yet, so Silver only comes from loot and the Wagon.\n")
 		if b.type_id == "trading_wagon":
@@ -784,6 +797,9 @@ func _selection_text() -> String:
 func _update_actions() -> void:
 	var mon0 := world.monarch()
 	var sig := "%d-%d-%d-%s-%d-%s%d-%s%s" % [game.selected_id, game.selected_flag_id, world.gold / 50, mon0.inside if mon0 else false, int(mon0.hp_ratio() * 2) if mon0 else 0, world.research_current, world.research_done.size(), _settle_armed, world.dragon_awake]
+	var sel_u := world.get_unit(game.selected_id)
+	if sel_u is Building and sel_u.type_id == "tavern":
+		sig += "-%d-%s" % [world.parties.size(), str(Party.charter_pick(world, sel_u).map(func(h): return h.id))]
 	if sig == _actions_sig:
 		return
 	_actions_sig = sig
@@ -812,6 +828,13 @@ func _update_actions() -> void:
 		var awhy := world.can_buy_armoury(u)
 		_action("armoury", "Build Armoury %dg" % Defs.ARMOURY_COST, "Stock Silver gear at this Market. Heroes level %d and up buy it with their own gold, and every coin comes back to the war chest.%s" % [
 			int(Defs.GEAR_MIN_LEVEL["silver"]), "" if awhy == "" else "\n\n" + awhy], func(): world.buy_armoury(u); _actions_sig = "", awhy == "")
+	if u is Building and u.type_id == "tavern" and u.built:
+		var cwhy := Party.can_charter(world, u)
+		var pick := Party.charter_pick(world, u)
+		var who := ", ".join(pick.map(func(h): return h.display_name)) if pick.size() >= 2 else ""
+		_action("charter", "Charter a party %dg" % Defs.PARTY_CHARTER_COST, "Buy the round and the banner: the best fighter in town leads up to %d heroes who get on with them (one healer or dancer at most, no rivals). They follow their leader, take heart from each other and split loot evenly.%s%s" % [
+			Defs.PARTY_MAX, "" if who == "" else "\n\nWould band together: " + who, "" if cwhy == "" else "\n\n" + cwhy],
+			func(): Party.charter(world, u); _actions_sig = "", cwhy == "")
 	if u is Building and u.type_id == "castle" and u.alive:
 		for rk: String in Defs.RESEARCH:
 			if world.has_research(rk) or rk == world.research_current:

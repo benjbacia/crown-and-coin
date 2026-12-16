@@ -18,6 +18,7 @@ var morale: float = 70.0      # 0..100
 var loyalty: float = 60.0     # 0..100, how the hero feels about the crown
 var sight: float = 5.0
 var guild_id: int = 0
+var party_id: int = 0          # adventuring party (World.parties), 0 for none
 var title: String = ""
 var kills: int = 0
 var lairs_cleared: int = 0

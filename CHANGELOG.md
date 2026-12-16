@@ -6,6 +6,16 @@
 - The **build menu names each building** under its picture, with the cost below.
 - New period fonts: UnifrakturCook for headings and IM Fell English for text (both SIL Open Font License, in `assets/fonts/`).
 
+## Unreleased: adventuring parties
+
+- Heroes can now band together in **parties** of up to 4. Friends (support C or better) who share a drink at the Tavern, or who idle in town together at dawn, may team up. Each party gets a leader, its best fighter, and a name such as *The Muddy Boots*.
+- The leader picks the outing as usual. The others **follow** onto the same bounty or hunt, or walk alongside on a wander, as long as they're fit to; a tired or badly hurt member rests instead and catches up later. A healer in the party patches up whoever needs it most.
+- Party members **split loot and bounty money evenly** among the members who were there, so their healer gets a fair share, and they don't resent each other for taking the biggest cut. With friends at hand they're **braver**: a share of their mates' strength counts when they size up a fight. Travelling together brings them closer every day.
+- Parties break up too: a member who falls out with another walks out at dawn, a fallen leader is replaced by the next best fighter, and a party of one disbands. Every turn goes in the Chronicle. Parties march on to the next act together when two or more of them are picked.
+- **Charter a party** at a finished Tavern for 150 gold: the best fighter in town leads up to three heroes who get on with them, one healer or dancer at most and no rivals. They start on better terms and a little more loyal. The button's tooltip shows who would band together.
+- Select a hero to see their party on their card and on the map: a gold ring at each member's feet, a line to the leader and the party's name under the leader. The Tavern's card lists the parties.
+- For developers: party rules live in `src/sim/party.gd` and its tuning in `Defs.PARTY_*`. The soak prints the parties each seed formed. `tools/party_shot.gd` stages a party, or the Tavern with `--tavern`.
+
 ## Unreleased: the campaign, The Debt of the First Crown
 
 - Blackspire Hold is now the first of **five acts**. Win an act and the victory screen tells what happened next, then offers to **march on** to the next act's map. The Captain's level, the war chest (topped up to at least 1,500 gold), the company's research, the Fallen, and the **four best heroes** come along. Story heroes always come too.
