@@ -1527,6 +1527,9 @@ static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted:
 		limb(root, hip, knee, 0.045 * big, scale_c)
 		limb(root, knee, S.call(Vector3(side * 0.13, 0.05, -0.02)), 0.03 * big, dark)
 		blob(root, S.call(Vector3(side * 0.13, 0.03, 0.03)), Vector3(0.04, 0.025, 0.06) * big, dark)
+		if gothic:
+			GothicForms.bat_wing(root, side, big, dark, cloth(Color("b02a3a"), 0.7), cloth(Color("e8e2d0"), 0.4))
+			continue
 		# Bat wings: arm bones and a membrane.
 		var shoulder: Vector3 = S.call(Vector3(side * 0.12, 0.62, 0.08))
 		var elbow: Vector3 = S.call(Vector3(side * 0.42, 0.82, -0.02))

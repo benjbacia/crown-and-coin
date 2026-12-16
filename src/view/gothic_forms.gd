@@ -213,6 +213,54 @@ static func barrel(parent: Node3D, at: Vector3, axis: Vector3, rings: Array, k: 
 		out.append([along * k, wid * k, hgt * k, 0.0, -lift * k])
 	return loft(parent, Transform3D(Basis(Vector3.RIGHT, fwd, down), at), out, look, sides, 2.3, spine)
 
+## A bat's wing for the wyvern: an arm out to a wrist, a thumb claw, three long finger
+## bones fanning back from the wrist, and skin stretched between them with a scalloped
+## trailing edge that runs back to the flank. Every piece is tagged "wing" for the rig.
+static func bat_wing(root: Node3D, side: float, big: float, bone: Material, skin: Material, claw: Material) -> void:
+	var P := func(x: float, y: float, z: float) -> Vector3: return Vector3(side * x, y, z) * big
+	var shoulder: Vector3 = P.call(0.12, 0.62, 0.08)
+	var elbow: Vector3 = P.call(0.34, 0.8, -0.06)
+	var wrist: Vector3 = P.call(0.56, 1.06, 0.06)
+	var flank: Vector3 = P.call(0.11, 0.48, -0.28)
+	var tips: Array = [P.call(1.06, 1.0, -0.1), P.call(0.98, 0.62, -0.3), P.call(0.64, 0.4, -0.44)]
+	var parts: Array = []
+	parts.append(HeroModels.tube(root, shoulder, elbow, 0.017 * big, 0.012 * big, bone, 8))
+	parts.append(HeroModels.tube(root, elbow, wrist, 0.012 * big, 0.009 * big, bone, 8))
+	parts.append(HeroModels.tube(root, wrist, wrist + Vector3(side * 0.03, 0.07, 0.07) * big, 0.01 * big, 0.0, claw, 6))
+	for tip: Vector3 in tips:
+		var knuckle := wrist.lerp(tip, 0.55) + Vector3(side * 0.03, 0.02, 0) * big   # fingers arch a little
+		parts.append(HeroModels.tube(root, wrist, knuckle, 0.008 * big, 0.006 * big, bone, 6))
+		parts.append(HeroModels.tube(root, knuckle, tip, 0.006 * big, 0.002 * big, bone, 6))
+	# Membrane panels: wrist to each pair of fingers, then last finger to the flank, hung
+	# from the arm. Each outer edge sags inward toward the panel's apex.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var fans: Array = [[wrist, tips[0], tips[1], 0.2], [wrist, tips[1], tips[2], 0.2], [elbow, tips[2], flank, 0.3], [elbow, wrist, tips[2], 0.0], [elbow, flank, shoulder, 0.0]]
+	for fan: Array in fans:
+		var apex: Vector3 = fan[0]
+		var a: Vector3 = fan[1]
+		var b: Vector3 = fan[2]
+		var sag: float = fan[3]
+		var prev := a
+		var steps := 6 if sag > 0.0 else 1
+		for i in range(1, steps + 1):
+			var t := float(i) / steps
+			var p := a.lerp(b, t)
+			p += (apex - a.lerp(b, 0.5)) * sag * sin(PI * t)
+			_tri(st, apex - wrist, prev - wrist, p - wrist)
+			_tri(st, apex - wrist, p - wrist, prev - wrist)
+			prev = p
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = skin
+	root.add_child(mi)
+	mi.position = wrist
+	parts.append(mi)
+	for part: MeshInstance3D in parts:
+		part.set_meta("wing", side)
+
 ## A flat sheet (cape, tabard, hanging strip) that is a little narrower at the top, with
 ## squared edges, where the classic look uses a flattened ball.
 static func sheet(parent: Node3D, at: Vector3, size: Vector3, look: Material, rot := Vector3.ZERO) -> MeshInstance3D:

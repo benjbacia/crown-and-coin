@@ -210,7 +210,7 @@ static func _rig_mount(root: Node3D, body_root: Node3D, kind: String) -> Diction
 			if n == body_root or not (n is MeshInstance3D):
 				continue
 			var mi := n as MeshInstance3D
-			if absf(mi.position.x) > 0.22 and mi.position.y > 0.55:
+			if mi.has_meta("wing") or (absf(mi.position.x) > 0.22 and mi.position.y > 0.55):
 				var target: Node3D = wings[0] if mi.position.x < 0 else wings[1]
 				var keep := mi.transform
 				root.remove_child(mi)
