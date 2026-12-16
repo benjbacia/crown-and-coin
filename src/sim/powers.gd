@@ -107,7 +107,7 @@ static func use(w: World, b: Building, at := Vector2(-1, -1), target: Unit = nul
 		return false
 	var d := power_of(b)
 	var key := String(d["key"])
-	w.gold -= int(d["cost"])
+	w.spend("powers", int(d["cost"]))
 	b.power_ready = w.time + wait_after(b)
 	w.stats["powers"] = int(w.stats.get("powers", 0)) + 1
 	var spot := target.pos if target != null else at
@@ -321,13 +321,13 @@ static func _press_gang(w: World, b: Building) -> Hero:
 			counts[h.type_id] = int(counts.get(h.type_id, 0)) + 1
 	var cls := "pirate" if int(counts.get("pirate", 0)) <= int(counts.get("brigand", 0)) else "brigand"
 	var price: int = Defs.HERO_CLASSES[cls]["cost"]
-	w.gold += price   # the power's own price covers the hire
+	w.refund("hiring", price)   # the power's own price covers the hire
 	var kept := b.recruits.duplicate()
 	b.recruits.clear()   # the press gang doesn't ask whether there's a bunk free
 	var h := w.recruit(b, cls)
 	b.recruits.assign(kept + b.recruits)
 	if h == null:
-		w.gold -= price
+		w.spend("hiring", price)
 	return h
 
 ## Open Drill: heroes idling in town who haven't trained today and still have something to learn.
