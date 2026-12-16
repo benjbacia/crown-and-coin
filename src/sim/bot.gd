@@ -18,6 +18,10 @@ func tick(dt: float) -> void:
 	_bounties()
 
 func _build() -> void:
+	# Once the town is established and the treasury is healthy, open an Armoury.
+	for m in w.buildings_of("market"):
+		if w.day_number() >= 8 and w.gold >= Defs.ARMOURY_COST + 1500 and w.can_buy_armoury(m) == "":
+			w.buy_armoury(m)
 	var have := {}
 	for b in w.buildings(false):
 		have[b.type_id] = true

@@ -25,6 +25,7 @@ func _init() -> void:
 	test_monarch()
 	test_seasons_and_villages()
 	test_save_and_load()
+	test_gear()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 20)
 	else:
@@ -540,6 +541,157 @@ func test_save_and_load() -> void:
 	SaveGame.delete(path)
 	check(not SaveGame.exists(path), "saves can be deleted")
 
+func test_gear() -> void:
+	print("gear")
+	# Data: every class (and trainee) has a body and head slot, and every family exists.
+	for cls: String in Defs.HERO_CLASSES:
+		var fams := Defs.class_gear(cls)
+		check(fams.has("body") and fams.has("head"), "%s has body and head slots" % cls)
+		for slot in fams:
+			check(Defs.GEAR_FAMILIES.has(fams[slot]) and Defs.GEAR_FAMILIES[fams[slot]]["slot"] == slot, "%s %s family %s exists" % [cls, slot, fams[slot]])
+	check(Defs.GEAR.size() == Defs.GEAR_FAMILIES.size() * 3 + Defs.LEGENDARY_GEAR.size(), "every family has three tiers, plus nine legendary pieces")
+	var w := new_world(21)
+	w.gold = 100000
+	var barracks := place_near_castle(w, "barracks")
+	var guild := place_near_castle(w, "fighters_guild")
+	var tower := place_near_castle(w, "mage_tower")
+	var market := place_near_castle(w, "market")
+	var wagon := place_near_castle(w, "trading_wagon")
+	w.run_for(15.0)
+	# Hero: recruits arrive in Iron; a Knight in all Silver has +9 defence over the same Knight in Iron.
+	var k := w.recruit(barracks)
+	check(k.gear_slots == {"body": "iron_armor", "head": "iron_helm", "extra": "iron_shield"}, "a new Knight wears a full Iron kit (%s)" % str(k.gear_slots))
+	var def_iron := k.def
+	k.gear_slots = {"body": "silver_armor", "head": "silver_helm", "extra": "silver_shield"}
+	k.recompute_stats()
+	check(is_equal_approx(k.def - def_iron, 9.0), "all Silver gives a Knight +9 defence (%.1f)" % (k.def - def_iron))
+	k.gear_slots = {"body": "iron_armor", "head": "iron_helm", "extra": "iron_shield"}
+	k.recompute_stats()
+	# Growth: rolled per hero, around the class leaning.
+	var lucks := {}
+	for i in 6:
+		var kk := Hero.new()
+		kk.type_id = "knight"
+		kk.roll_growth(w.rng)
+		lucks[str(kk.growth_luck)] = true
+		for stat in Defs.GROWTH_STATS:
+			check(kk.growth_luck[stat] >= Defs.GROWTH_LUCK_MIN and kk.growth_luck[stat] <= Defs.GROWTH_LUCK_MAX, "growth rolls stay in range")
+	check(lucks.size() > 1, "heroes of one class grow differently")
+	check(not k.growth_luck.is_empty(), "recruits get a growth roll")
+	# Saves: old gear numbers become pieces without losing defence.
+	for g in 4:
+		var f := w.recruit(guild)
+		SaveGame.convert_gear(f, g)
+		f.recompute_stats()
+		var expect := {0: {"body": "iron_garb", "head": "iron_helm"}, 1: {"body": "steel_garb", "head": "iron_helm"},
+			2: {"body": "steel_garb", "head": "steel_helm"}, 3: {"body": "silver_garb", "head": "steel_helm"}}
+		check(f.gear_slots == expect[g], "gear %d converts to %s (got %s)" % [g, str(expect[g]), str(f.gear_slots)])
+	var k2 := w.recruit(barracks)
+	SaveGame.convert_gear(k2, 3)
+	check(k2.gear_slots == {"body": "steel_armor", "head": "steel_helm", "extra": "steel_shield"}, "a Knight at gear 3 gets a Steel kit")
+	# A version 1 save loads with real pieces.
+	var path := "user://test_v1.save"
+	k2.gear_slots.clear()
+	SaveGame.save(w, path)
+	var f1 := FileAccess.open(path, FileAccess.READ)
+	var data: Dictionary = f1.get_var()
+	f1.close()
+	data["version"] = 1
+	for ud: Dictionary in data["units"]:
+		var props: Dictionary = ud["props"]
+		if ud["class"] == "Hero":
+			props.erase("gear_slots")
+			props["gear"] = 2
+	var f2 := FileAccess.open(path, FileAccess.WRITE)
+	f2.store_var(data)
+	f2.close()
+	var wl := SaveGame.load_world(path)
+	check(wl != null, "a version 1 save still loads")
+	if wl != null:
+		var ok := true
+		for h in wl.heroes():
+			var fams: Dictionary = h.gear_families()
+			if h.gear_slots.get("body", "") != "steel_" + str(fams["body"]) or h.gear_slots.get("head", "") != "steel_" + str(fams["head"]):
+				ok = false
+		check(ok and wl.heroes().size() > 0, "old heroes at gear 2 load with Steel body and head pieces")
+	SaveGame.delete(path)
+	# Market: a rich Show-off buys a body piece before a head piece; Silver needs the Armoury.
+	var m := w.recruit(tower)
+	m.traits = ["show_off"] as Array[String]
+	m.gold = 200
+	var pick := HeroAI._market_gear_pick(m, market)
+	check(pick == "steel_robe", "a Show-off buys the body piece first (%s)" % pick)
+	m.gold = 2000
+	m.level = 6
+	check(HeroAI._market_gear_pick(m, market).begins_with("steel"), "no Silver without an Armoury")
+	check(w.buy_armoury(market) and market.armoury, "the crown can buy an Armoury")
+	check(HeroAI._market_gear_pick(m, market) == "silver_robe", "the Armoury sells Silver")
+	var plain := w.recruit(tower)
+	plain.traits = [] as Array[String]
+	plain.gold = 100
+	check(HeroAI._market_gear_pick(plain, market) == "", "a hero keeps a reserve before buying gear")
+	plain.gold = 300
+	check(HeroAI._market_gear_pick(plain, market) != "", "with gold to spare, a hero buys gear")
+	# Loot and the Wagon: a Fighter who finds a Silver Hood lists it, and a Mage buys it.
+	var guild2 := place_near_castle(w, "fighters_guild")
+	var barracks2 := place_near_castle(w, "barracks")
+	w.run_for(15.0)
+	var fi := w.recruit(guild2)
+	w.give_item(fi, "silver_hood", "test")
+	check(fi.bag.has("silver_hood") and fi.gear_slots["head"] == "iron_helm", "a Fighter can't wear a Hood")
+	w.wagon.clear()
+	w.wagon_sell(fi)
+	check(w.wagon.size() == 1 and w.wagon[0]["item"] == "silver_hood", "the Fighter lists the Hood")
+	var mage := w.recruit(tower)
+	mage.level = 5
+	mage.gold = 1000
+	var wp := w.wagon_pick(mage)
+	check(not wp.is_empty() and wp["item"] == "silver_hood", "the Mage wants the Hood")
+	w.wagon_buy(mage, wp)
+	check(mage.gear_slots["head"] == "silver_hood" and mage.acc > 0, "the Mage wears it")
+	var gear_rolls := 0
+	for i in 400:
+		var it := w._roll_loot([["silver", 1]], fi)
+		if Defs.GEAR.has(it):
+			gear_rolls += 1
+	check(gear_rolls > 120 and gear_rolls < 280, "about half of Silver loot is gear (%d of 400)" % gear_rolls)
+	# Estates: a fallen hero's pieces can reach the Wagon.
+	var dead := w.recruit(barracks2)
+	dead.gear_slots = {"body": "silver_armor", "head": "silver_helm", "extra": "hearthward_aegis"}
+	w.wagon.clear()
+	w._estate_sale(dead)
+	var listed: Array = w.wagon.map(func(l): return l["item"])
+	check(listed.has("hearthward_aegis") and listed.all(func(it): return int(w.wagon[listed.find(it)]["seller_id"]) == -1), "legendary pieces always reach the Wagon as an estate sale (%s)" % str(listed))
+	# Legendary gear: Oathplate gives 10% HP, and only one is out at a time.
+	var lk := w.recruit(barracks)
+	lk.level = 8
+	lk.recompute_stats()
+	var hp0 := lk.max_hp
+	w.give_item(lk, "oathplate", "test")
+	check(lk.gear_slots["body"] == "oathplate" and is_equal_approx(lk.max_hp, round(hp0 * 1.1)), "Oathplate gives +10%% HP (%.0f -> %.0f)" % [hp0, lk.max_hp])
+	var seen_oath := false
+	for i in 600:
+		if w._roll_legendary_gear(lk) == "oathplate":
+			seen_oath = true
+	check(not seen_oath, "a second Oathplate never drops while the first is out")
+	check(w.legendary_gear_out().has("hearthward_aegis"), "a piece listed at the Wagon counts as out")
+	# The Hearthward Aegis: no critical hits.
+	var aeg := w.recruit(barracks2)
+	aeg.gear_slots["extra"] = "hearthward_aegis"
+	aeg.recompute_stats()
+	var foe := w.recruit(guild2)
+	foe.crit = 100.0
+	foe.acc = 500.0
+	var crits := 0
+	var before := w.fx_events.size()
+	for i in 20:
+		aeg.hp = aeg.max_hp
+		w.strike(foe, aeg, 1.0)
+	for e in w.fx_events.slice(before):
+		if e["kind"] == "crit":
+			crits += 1
+	check(crits == 0, "the Aegis stops critical hits")
+
 func test_soak(seeds: Array, days: int) -> void:
 	print("soak: %d seeds x %d days" % [seeds.size(), days])
 	for seed in seeds:
@@ -577,6 +729,13 @@ func test_soak(seeds: Array, days: int) -> void:
 			for oid in h.relations:
 				best_bond = maxi(best_bond, Defs.support_rank(h.relations[oid]))
 		print("    rescues %d, training sessions %d, best support %s, fallen %d" % [s.get("rescues", 0), s.get("training", 0), Defs.SUPPORT_LETTERS[best_bond] if best_bond > 0 else "none", w.fallen.size()])
+		var kits := {"iron": 0, "steel": 0, "silver": 0, "legendary": 0}
+		var levels := []
+		for h in w.heroes():
+			levels.append(h.level)
+			for slot in h.gear_slots:
+				kits[Defs.GEAR[h.gear_slots[slot]]["tier"]] += 1
+		print("    gear bought %d (%dg), gear found %d, pieces worn %s, hero levels %s" % [s.get("gear_bought", 0), s.get("gear_spending", 0), s.get("gear_found", 0), str(kits), str(levels)])
 		print("    villages found %d, rare finds %d, trades %d, promotions %d, heals %d, weapons broken %d, classes %s" % [
 			s["villages_visited"], s["rare_finds"], s["trades"], s["promotions"], s["heals"], s["weapons_broken"],
 			str(w.heroes().map(func(h): return h.type_id))])

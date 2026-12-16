@@ -5,7 +5,9 @@ class_name SaveGame
 ## Terrain is saved too; only the pathfinding grids are rebuilt on load.
 
 const PATH := "user://reign.save"
-const VERSION := 1
+const VERSION := 2
+## Version 1 saves stored a single gear number (0 to 3) per hero; they load with real pieces.
+const OLDEST := 1
 
 ## World variables that are rebuilt rather than saved.
 const SKIP := ["rng", "astar", "units", "flags", "graveyard", "move_grids", "fx_events"]
@@ -49,7 +51,8 @@ static func load_world(path := PATH) -> World:
 	if typeof(raw) != TYPE_DICTIONARY:
 		return null
 	var data: Dictionary = raw
-	if int(data.get("version", 0)) != VERSION:
+	var version := int(data.get("version", 0))
+	if version < OLDEST or version > VERSION:
 		return null
 	var w := World.new()
 	_apply(w, data["world"])
@@ -60,10 +63,12 @@ static func load_world(path := PATH) -> World:
 		var u := _make_unit(ud)
 		if u != null:
 			w.units[u.id] = u
+			_upgrade(u, ud, version)
 	for ud: Dictionary in data["graveyard"]:
 		var u := _make_unit(ud)
 		if u != null:
 			w.graveyard.append(u)
+			_upgrade(u, ud, version)
 	for fd: Dictionary in data["flags"]:
 		var fl := RewardFlag.new()
 		_apply(fl, fd)
@@ -71,6 +76,33 @@ static func load_world(path := PATH) -> World:
 	return w
 
 # ---------------------------------------------------------------- helpers
+
+## Brings a unit from an older save up to date.
+static func _upgrade(u: Unit, ud: Dictionary, version: int) -> void:
+	if not (u is Hero):
+		return
+	var h: Hero = u
+	if version < 2:
+		var props: Dictionary = ud.get("props", {})
+		convert_gear(h, int(props.get("gear", 0)))
+	h.give_iron_kit()
+	h.recompute_stats()
+
+## The old gear number becomes pieces: 1 a Steel body, 2 adds a Steel head, 3 adds a Steel
+## extra. A class with no extra slot gets a Silver body for its third step, so nobody loses defence.
+static func convert_gear(h: Hero, gear: int) -> void:
+	var fams := h.gear_families()
+	h.gear_slots.clear()
+	if gear >= 1 and fams.has("body"):
+		h.gear_slots["body"] = "steel_" + String(fams["body"])
+	if gear >= 2 and fams.has("head"):
+		h.gear_slots["head"] = "steel_" + String(fams["head"])
+	if gear >= 3:
+		if fams.has("extra"):
+			h.gear_slots["extra"] = "steel_" + String(fams["extra"])
+		elif fams.has("body"):
+			h.gear_slots["body"] = "silver_" + String(fams["body"])
+	h.give_iron_kit()
 
 static func _unit_data(u: Unit) -> Dictionary:
 	var cls := ""
