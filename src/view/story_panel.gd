@@ -26,7 +26,7 @@ func _ready() -> void:
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	panel.custom_minimum_size = Vector2(600, 0)
-	panel.add_theme_stylebox_override("panel", UITheme.iron_panel(22))
+	panel.add_theme_stylebox_override("panel", UITheme.parchment_panel(22))
 	add_child(panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
@@ -34,18 +34,18 @@ func _ready() -> void:
 	title = Label.new()
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UITheme.title_font())
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", UITheme.GOLD)
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
 	place = Label.new()
 	place.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	place.add_theme_font_size_override("font_size", 14)
+	place.add_theme_font_size_override("font_size", 16)
 	place.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(place)
 	body = Label.new()
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.custom_minimum_size = Vector2(556, 0)
-	body.add_theme_font_size_override("font_size", 16)
+	body.add_theme_font_size_override("font_size", 17)
 	body.add_theme_color_override("font_color", UITheme.INK)
 	col.add_child(body)
 	go_btn = Button.new()

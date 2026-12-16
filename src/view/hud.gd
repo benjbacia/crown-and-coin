@@ -94,12 +94,13 @@ func _build_top_bar(root: Control) -> void:
 	rows.add_child(row)
 	goal_label = Label.new()
 	goal_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	goal_label.add_theme_color_override("font_color", Color("ff9a8a"))
+	goal_label.add_theme_color_override("font_color", UITheme.RUBRIC)
 	goal_label.add_theme_font_size_override("font_size", 14)
 	rows.add_child(goal_label)
 	day_label = Label.new()
 	day_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	day_label.add_theme_font_override("font", UITheme.title_font())
+	day_label.add_theme_font_override("font", UITheme.caps_font())
+	day_label.add_theme_font_size_override("font_size", 19)
 	day_label.tooltip_text = "Each day lasts a minute at normal speed. Monsters raid at night."
 	day_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(day_label)
@@ -157,26 +158,37 @@ func _build_sidebar(root: Control) -> void:
 	side.add_child(col)
 
 	var title := Label.new()
-	title.text = "CROWN & COIN"
+	title.text = "Crown & Coin"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UITheme.title_font())
-	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", UITheme.GOLD)
+	title.add_theme_font_size_override("font_size", 32)
+	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
 
-	var map_frame := CenterContainer.new()
-	col.add_child(map_frame)
+	var map_center := CenterContainer.new()
+	col.add_child(map_center)
+	var map_frame := PanelContainer.new()
+	map_frame.add_theme_stylebox_override("panel", UITheme.iron_frame(0))
+	map_center.add_child(map_frame)
 	map_frame.add_child(Minimap.new(game))
 
-	var treasury := PanelContainer.new()
-	treasury.add_theme_stylebox_override("panel", UITheme.crystal_box())
+	# The treasury: the sum written out large beside the company's wax seal.
+	var treasury := HBoxContainer.new()
+	treasury.alignment = BoxContainer.ALIGNMENT_CENTER
+	treasury.add_theme_constant_override("separation", 10)
 	treasury.tooltip_text = "The company war chest."
+	treasury.mouse_filter = Control.MOUSE_FILTER_PASS
 	col.add_child(treasury)
+	var seal := TextureRect.new()
+	seal.texture = UITheme.wax_seal()
+	seal.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	treasury.add_child(seal)
 	gold_label = Label.new()
 	gold_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	gold_label.add_theme_font_override("font", UITheme.title_font())
-	gold_label.add_theme_font_size_override("font_size", 24)
-	gold_label.add_theme_color_override("font_color", UITheme.GOLD)
+	gold_label.add_theme_font_size_override("font_size", 30)
+	gold_label.add_theme_color_override("font_color", UITheme.INK)
 	gold_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	treasury.add_child(gold_label)
 
@@ -206,7 +218,7 @@ func _build_sidebar(root: Control) -> void:
 		var d: Dictionary = Defs.BUILDINGS[t]
 		var key := Hotkeys.build_key_name(t)
 		var tip := "%s%s\nCost: %d gold\n\n%s" % [d["name"], "  (%s)" % key if key != "" else "", d["cost"], d["desc"]]
-		var b := _cameo(icons.get_icon("building:" + t), "%dg" % d["cost"], key, tip)
+		var b := _cameo(icons.get_icon("building:" + t), "%dg" % d["cost"], key, tip, Vector2(94, 118), d["name"])
 		b.pressed.connect(game.set_mode.bind("build:" + t))
 		build_grid.add_child(b)
 		build_buttons[t] = b
@@ -232,7 +244,9 @@ func _build_sidebar(root: Control) -> void:
 	bcol.add_child(flag_grid)
 	var open_title := Label.new()
 	open_title.text = "Open bounties"
-	open_title.add_theme_color_override("font_color", UITheme.GOLD)
+	open_title.add_theme_color_override("font_color", UITheme.RUBRIC)
+	open_title.add_theme_font_override("font", UITheme.title_font())
+	open_title.add_theme_font_size_override("font_size", 20)
 	bcol.add_child(open_title)
 	var bscroll := ScrollContainer.new()
 	bscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -255,10 +269,12 @@ func _page(stack: Control, content: Control) -> Control:
 	return content
 
 ## A square picture button with a cost or name underneath and its hotkey in the corner.
-func _cameo(tex: Texture2D, caption: String, key: String, tip: String, min_size := Vector2(94, 104)) -> Button:
+## With a title, the title sits under the picture and the caption (the cost) below it.
+func _cameo(tex: Texture2D, caption: String, key: String, tip: String, min_size := Vector2(94, 104), title := "") -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = min_size
 	b.tooltip_text = tip
+	b.add_theme_stylebox_override("normal", UITheme.iron_frame())
 	var pic := TextureRect.new()
 	pic.texture = tex
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -266,25 +282,41 @@ func _cameo(tex: Texture2D, caption: String, key: String, tip: String, min_size 
 	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
 	pic.offset_left = 4
 	pic.offset_right = -4
-	pic.offset_top = 4
-	pic.offset_bottom = -20
+	pic.offset_top = 6
+	pic.offset_bottom = -38 if title != "" else -20
 	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(pic)
+	if title != "":
+		var name_label := Label.new()
+		name_label.text = title
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_label.clip_text = true
+		name_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		name_label.offset_left = 2
+		name_label.offset_right = -2
+		name_label.offset_top = -39
+		name_label.offset_bottom = -21
+		name_label.add_theme_font_size_override("font_size", 13)
+		name_label.add_theme_color_override("font_color", UITheme.PARCH_TEXT)
+		name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(name_label)
 	var cap := Label.new()
 	cap.text = caption
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	cap.offset_top = -22
 	cap.offset_bottom = -3
-	cap.add_theme_font_size_override("font_size", 13)
-	cap.add_theme_color_override("font_color", UITheme.GOLD)
+	cap.add_theme_font_size_override("font_size", 15)
+	cap.add_theme_color_override("font_color", UITheme.GILT)
 	cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(cap)
 	var k := Label.new()
 	k.text = key
-	k.position = Vector2(6, 2)
-	k.add_theme_font_size_override("font_size", 12)
-	k.add_theme_color_override("font_color", UITheme.INK_DIM)
+	k.position = Vector2(7, 3)
+	k.add_theme_font_override("font", UITheme.caps_font())
+	k.add_theme_font_size_override("font_size", 13)
+	k.add_theme_color_override("font_color", UITheme.PARCH_DIM)
 	k.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(k)
 	return b
@@ -303,7 +335,7 @@ func _build_card(root: Control) -> void:
 	row.add_theme_constant_override("separation", 12)
 	card.add_child(row)
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", UITheme.crystal_box(2))
+	frame.add_theme_stylebox_override("panel", UITheme.iron_frame(2))
 	frame.custom_minimum_size = Vector2(140, 140)
 	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(frame)
@@ -315,8 +347,7 @@ func _build_card(root: Control) -> void:
 	info.bbcode_enabled = true
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.scroll_active = false
-	info.add_theme_font_size_override("normal_font_size", 14)
-	info.add_theme_font_size_override("bold_font_size", 17)
+	info.add_theme_font_size_override("normal_font_size", 15)
 	row.add_child(info)
 	action_box = VBoxContainer.new()
 	action_box.custom_minimum_size = Vector2(170, 0)
@@ -332,7 +363,7 @@ func _build_card(root: Control) -> void:
 	hint_label.offset_top = -CARD_H - 40
 	hint_label.offset_bottom = -CARD_H - 10
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint_label.add_theme_color_override("font_color", Color("fff1c1"))
+	hint_label.add_theme_color_override("font_color", Color("f3e6c5"))
 	hint_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	hint_label.add_theme_constant_override("outline_size", 5)
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -346,20 +377,20 @@ func _build_chronicle(root: Control) -> void:
 	logp.offset_bottom = -6
 	logp.offset_left = 6
 	logp.offset_right = 512
-	logp.add_theme_stylebox_override("panel", UITheme.box(Color(0.06, 0.08, 0.12, 0.84), UITheme.GOLD_DIM, 1, 6, 0, 8))
 	root.add_child(logp)
 	var col := VBoxContainer.new()
 	logp.add_child(col)
 	var title := Label.new()
 	title.text = "The Company Chronicle"
-	title.add_theme_color_override("font_color", UITheme.GOLD)
+	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	title.add_theme_font_override("font", UITheme.title_font())
+	title.add_theme_font_size_override("font_size", 22)
 	col.add_child(title)
 	log_label = RichTextLabel.new()
 	log_label.bbcode_enabled = true
 	log_label.scroll_following = true
 	log_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	log_label.add_theme_font_size_override("normal_font_size", 13)
+	log_label.add_theme_font_size_override("normal_font_size", 15)
 	col.add_child(log_label)
 
 func _build_help(root: Control) -> void:
@@ -367,7 +398,7 @@ func _build_help(root: Control) -> void:
 	help_panel.set_anchors_preset(Control.PRESET_CENTER)
 	help_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	help_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
-	help_panel.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.WOOD, 0.98), UITheme.GOLD, 2, 8, 12, 18))
+	help_panel.add_theme_stylebox_override("panel", UITheme.parchment_panel(18))
 	help_panel.visible = false
 	root.add_child(help_panel)
 	var col := VBoxContainer.new()
@@ -376,7 +407,7 @@ func _build_help(root: Control) -> void:
 	title.text = "Hotkeys and controls"
 	title.add_theme_font_override("font", UITheme.title_font())
 	title.add_theme_font_size_override("font_size", 20)
-	title.add_theme_color_override("font_color", UITheme.GOLD)
+	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -385,7 +416,7 @@ func _build_help(root: Control) -> void:
 	for r in Hotkeys.help_rows():
 		var k := Label.new()
 		k.text = r[0]
-		k.add_theme_color_override("font_color", UITheme.GOLD)
+		k.add_theme_color_override("font_color", UITheme.RUBRIC)
 		grid.add_child(k)
 		var v := Label.new()
 		v.text = r[1]
@@ -413,7 +444,7 @@ func _build_game_over(root: Control) -> void:
 	game_over_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	game_over_label.add_theme_font_override("font", UITheme.title_font())
 	game_over_label.add_theme_font_size_override("font_size", 30)
-	game_over_label.add_theme_color_override("font_color", UITheme.GOLD)
+	game_over_label.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(game_over_label)
 	game_over_body = Label.new()
 	game_over_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -508,7 +539,7 @@ func refresh() -> void:
 		_log_count = world.log_entries.size()
 		var lines: Array[String] = []
 		for e in world.log_entries.slice(maxi(0, _log_count - 40)):
-			lines.append("[color=#c9a96e]Day %d.[/color] %s" % [e["day"], e["text"]])
+			lines.append("[color=#7a120c]Day %d.[/color] %s" % [e["day"], e["text"]])
 		log_label.text = "\n".join(lines)
 	_update_card()
 	_update_actions()
@@ -525,7 +556,7 @@ func _show_game_over() -> void:
 	var tally := "%s slain, %s cleared, %s fallen, %s paid." % [
 		_count(st["monster_kills"], "monster"), _count(st["lairs_cleared"], "lair"), _count(st["hero_deaths"], "hero", "heroes"),
 		_count(st["bounties_paid"], "bounty", "bounties")]
-	game_over_label.add_theme_color_override("font_color", UITheme.GOLD if world.victory else Color("ff8a7a"))
+	game_over_label.add_theme_color_override("font_color", UITheme.RUBRIC if world.victory else UITheme.INK)
 	march_btn.visible = world.act_won()
 	game_over_body.visible = false
 	if world.act_won():
@@ -631,11 +662,12 @@ func _update_card() -> void:
 		_portrait_key = key
 		portrait.texture = icons.get_icon(key)
 		portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	info.text = _selection_text()
+	# Names and titles in the card are set large in blackletter.
+	info.text = _selection_text().replace("[b]", "[font_size=22][color=%s][b]" % UITheme.BB_RUBRIC).replace("[/b]", "[/b][/color][/font_size]")
 
 func _bar(value: float, max_value: float, color: String, width := 14) -> String:
 	var n := int(round(clampf(value / maxf(max_value, 1.0), 0.0, 1.0) * width))
-	return "[color=%s]%s[/color][color=#3a2e20]%s[/color]" % [color, "█".repeat(n), "█".repeat(width - n)]
+	return "[color=%s]%s[/color][color=#c4ad80]%s[/color]" % [color, "█".repeat(n), "█".repeat(width - n)]
 
 func _selection_text() -> String:
 	var f: RewardFlag = world.flags.get(game.selected_flag_id)
@@ -644,15 +676,15 @@ func _selection_text() -> String:
 		for id in f.assigned:
 			var h = world.get_unit(id)
 			if h: who.append(h.display_name)
-		var t := "[b]%s[/b]\nReward: [color=#f6e05e]%d gold[/color]\n" % [f.label(world), f.reward]
+		var t := "[b]%s[/b]\nReward: [color=#8a5a00]%d gold[/color]\n" % [f.label(world), f.reward]
 		if f.type == "defend":
 			t += "Ends on day %.1f\n" % f.expires_day
-		t += "Taken by: %s\n\n[color=#b9a98a]%s[/color]" % [", ".join(who) if who.size() > 0 else "[i]nobody yet[/i]", Defs.FLAG_TYPES[f.type]["desc"]]
+		t += "Taken by: %s\n\n[color=#6b5232]%s[/color]" % [", ".join(who) if who.size() > 0 else "[i]nobody yet[/i]", Defs.FLAG_TYPES[f.type]["desc"]]
 		return t
 	var u := world.get_unit(game.selected_id)
 	if u == null or not u.alive:
 		var how := "Double-tap the map to post a bounty. Long-press anything to learn what it is." if game.touch_used else "Press F1 for hotkeys. Double-click the map to post a bounty."
-		return "[b]The Captain[/b]\nYou can't command heroes. Post bounties and they'll decide whether you're worth their time.\n\n[color=#b9a98a]%s[/color]" % how
+		return "[b]The Captain[/b]\nYou can't command heroes. Post bounties and they'll decide whether you're worth their time.\n\n[color=#6b5232]%s[/color]" % how
 	if u is Hero:
 		var h: Hero = u
 		var traits: Array[String] = []
@@ -664,55 +696,55 @@ func _selection_text() -> String:
 			if o == null or not o.alive: continue
 			var rel: float = h.relations[oid]
 			var rank := Defs.support_rank(rel)
-			if rank > 0: friends.append("[hint=\"Support %s: +%d hit, +%d dodge, +%d crit when fighting side by side.\"][color=#9ae6b4]%s (support %s)[/color][/hint]" % [
+			if rank > 0: friends.append("[hint=\"Support %s: +%d hit, +%d dodge, +%d crit when fighting side by side.\"][color=#2f6b2a]%s (support %s)[/color][/hint]" % [
 				Defs.SUPPORT_LETTERS[rank], rank * Defs.SUPPORT_HIT, rank * Defs.SUPPORT_DODGE, rank * Defs.SUPPORT_CRIT, o.display_name, Defs.SUPPORT_LETTERS[rank]])
-			elif rel <= -30: friends.append("[color=#fc8181]%s (rival)[/color]" % o.display_name)
-		var t := "[b]%s[/b]   [color=#d9b25f]Lv %d %s[/color]\n" % [h.full_name(), h.level, h.class_title()]
-		t += "HP %s %d/%d   XP %s\n" % [_bar(h.hp, h.max_hp, "#48bb78"), h.hp, h.max_hp, _bar(h.xp, Defs.xp_for_level(h.level), "#63b3ed", 8)]
+			elif rel <= -30: friends.append("[color=#a3160d]%s (rival)[/color]" % o.display_name)
+		var t := "[b]%s[/b]   [color=#8a5a00]Lv %d %s[/color]\n" % [h.full_name(), h.level, h.class_title()]
+		t += "HP %s %d/%d   XP %s\n" % [_bar(h.hp, h.max_hp, "#3d7a2a"), h.hp, h.max_hp, _bar(h.xp, Defs.xp_for_level(h.level), "#2c5a8a", 8)]
 		t += "Atk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Gold %d  Potions %d\n" % [h.atk, h.def, h.acc, h.dodge, h.crit, h.gold, h.potions]
 		t += _armour_line(h) + "\n"
 		var tm := h.temperament()
 		if not tm.is_empty():
-			t += "Lives for: [hint=\"%s\"][color=#d9b25f]%s[/color][/hint]   " % [tm["desc"], tm["motive"]]
+			t += "Lives for: [hint=\"%s\"][color=#8a5a00]%s[/color][/hint]   " % [tm["desc"], tm["motive"]]
 		t += "Traits: %s   Morale %d  Loyalty %d  Fatigue %d\n" % [", ".join(traits), h.morale, h.loyalty, h.fatigue]
 		t += _gear_line(h) + "\n"
 		if friends.size() > 0:
 			t += "%s\n" % ", ".join(friends)
-		t += "[i][color=#f3e7c9]\"%s\"[/color][/i]" % h.thought
+		t += "[i][color=#3b2a16]\"%s\"[/color][/i]" % h.thought
 		if not h.history.is_empty():
-			t += "\n[color=#b9a98a]%s[/color]" % "  ·  ".join(h.history.slice(maxi(0, h.history.size() - 2)))
+			t += "\n[color=#6b5232]%s[/color]" % "  ·  ".join(h.history.slice(maxi(0, h.history.size() - 2)))
 		return t
 	if u is Monarch:
 		var m: Monarch = u
 		var what := "Riding home." if m.returning else ("In battle." if m.order_target_id != 0 else ("On the march." if m.order_pos.x >= 0.0 else "Awaiting orders."))
 		var how := "Tap the map to walk, tap a monster to attack." if game.touch_used else "Right-click to walk, right-click a monster to attack."
-		return "[b]The Captain[/b]   [color=#d9b25f]Lv %d Captain[/color]\nHP %s %d/%d   XP %s\nAtk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Kills %d\nHeroes within %d tiles fight harder and take heart. If the Captain falls, the campaign ends.\n[color=#b9a98a]%s %s[/color]" % [
-			m.level, _bar(m.hp, m.max_hp, "#48bb78"), m.hp, m.max_hp, _bar(m.xp, Defs.xp_for_level(m.level), "#63b3ed", 8),
+		return "[b]The Captain[/b]   [color=#8a5a00]Lv %d Captain[/color]\nHP %s %d/%d   XP %s\nAtk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Kills %d\nHeroes within %d tiles fight harder and take heart. If the Captain falls, the campaign ends.\n[color=#6b5232]%s %s[/color]" % [
+			m.level, _bar(m.hp, m.max_hp, "#3d7a2a"), m.hp, m.max_hp, _bar(m.xp, Defs.xp_for_level(m.level), "#2c5a8a", 8),
 			m.atk, m.def, m.acc, m.dodge, m.crit, m.kills, int(Defs.MONARCH_AURA), what, how]
 	if u is Monster and world.is_boss(u):
 		var role := "Dragon, Lv %d, %s" % [u.level, u.weapon] if world.dragon_awake else "%s, Lv %d, %s" % [world.act_data().get("boss_role", "Warlord"), u.level, u.weapon]
 		var what := ("Slay her, or pay the debt (%dg) or hire her (%dg) with the buttons below." % [Defs.DEBT_PAY, Defs.DEBT_HIRE]) if world.dragon_awake else "Slay them to win the act."
-		return "[b]%s[/b]   [color=#fc8181]%s[/color]\nHP %s %d/%d   Atk %.0f  Def %.0f\n\n[color=#b9a98a]%s Heroes below level %d won't take this bounty; the rest gather at a muster point and charge %d at a time. %s[/color]" % [
-			u.display_name, role, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.atk, u.def,
+		return "[b]%s[/b]   [color=#a3160d]%s[/color]\nHP %s %d/%d   Atk %.0f  Def %.0f\n\n[color=#6b5232]%s Heroes below level %d won't take this bounty; the rest gather at a muster point and charge %d at a time. %s[/color]" % [
+			u.display_name, role, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, u.def,
 			what, Defs.BOSS_MIN_LEVEL, Defs.BOSS_MUSTER, "Recovers quickly between fights while the stronghold stands." if world.hold() != null else "With the stronghold razed, they no longer recover."]
 	if u is Lair and world.vault_ids.has(u.id):
-		return "[b]%s[/b]   [color=#fc8181]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#b9a98a]A Sovereign Mark is sinking into the ground inside. Raze it to recover the Mark: %d of %d found so far.[/color]" % [
-			u.display_name, u.level, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), world.marks_recovered, world.marks_total]
+		return "[b]%s[/b]   [color=#a3160d]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#6b5232]A Sovereign Mark is sinking into the ground inside. Raze it to recover the Mark: %d of %d found so far.[/color]" % [
+			u.display_name, u.level, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), world.marks_recovered, world.marks_total]
 	if u is Monster:
-		return "[b]%s[/b]   [color=#fc8181]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.atk, ("Marching on %s!" % world.get_unit(u.march_id).display_name if world.get_unit(u.march_id) != null else "On the warpath!") if u.warband else ("Raiding!" if u.raiding else "")]
+		return "[b]%s[/b]   [color=#a3160d]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, ("Marching on %s!" % world.get_unit(u.march_id).display_name if world.get_unit(u.march_id) != null else "On the warpath!") if u.warband else ("Raiding!" if u.raiding else "")]
 	if u is Lair and u.id == world.hold_id:
-		return "[b]%s[/b]   [color=#fc8181]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#b9a98a]%s's stronghold. Grows stronger every %d days, and from day %d sends a warband every %d nights. Razing it stops the warbands, but only slaying %s wins the act.[/color]" % [
-			u.display_name, u.level, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(),
+		return "[b]%s[/b]   [color=#a3160d]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#6b5232]%s's stronghold. Grows stronger every %d days, and from day %d sends a warband every %d nights. Razing it stops the warbands, but only slaying %s wins the act.[/color]" % [
+			u.display_name, u.level, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(),
 			world.boss().display_name if world.boss() != null else "The warlord", int(u.def_data()["growth_days"]), Defs.WARBAND_START_DAY, Defs.WARBAND_EVERY,
 			world.boss().display_name if world.boss() != null else "the warlord"]
 	if u is Lair:
-		return "[b]%s[/b]   [color=#fc8181]Level %d[/color]\nHP %s %d/%d\nMonsters: %d of %d\n\n[color=#b9a98a]Grows stronger every %d days it is left alone. Double-click it to post an Attack bounty.[/color]" % [
-			u.display_name, u.level, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), int(Defs.LAIR_GROWTH_DAYS)]
+		return "[b]%s[/b]   [color=#a3160d]Level %d[/color]\nHP %s %d/%d\nMonsters: %d of %d\n\n[color=#6b5232]Grows stronger every %d days it is left alone. Double-click it to post an Attack bounty.[/color]" % [
+			u.display_name, u.level, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), int(Defs.LAIR_GROWTH_DAYS)]
 	if u is Caravan:
-		return "[b]Caravan[/b]\nHP %s %d/%d\nWaiting for an escort, or rolling on regardless." % [_bar(u.hp, u.max_hp, "#48bb78"), u.hp, u.max_hp]
+		return "[b]Caravan[/b]\nHP %s %d/%d\nWaiting for an escort, or rolling on regardless." % [_bar(u.hp, u.max_hp, "#3d7a2a"), u.hp, u.max_hp]
 	if u is Building:
 		var b: Building = u
-		var t := "[b]%s[/b]\nHP %s %d/%d\n" % [b.display_name, _bar(b.hp, b.max_hp, "#48bb78"), b.hp, b.max_hp]
+		var t := "[b]%s[/b]\nHP %s %d/%d\n" % [b.display_name, _bar(b.hp, b.max_hp, "#3d7a2a"), b.hp, b.max_hp]
 		if not b.built:
 			t += "Under construction: %d%%\n" % int(b.build_progress * 100)
 		if b.type_id == "village":
@@ -721,9 +753,9 @@ func _selection_text() -> String:
 			if tier != "town":
 				next = "  (a town at %.1f)" % Defs.TOWN_PROSPERITY
 			t += "%s, prosperity %.1f%s\n" % [tier.capitalize(), b.prosperity, next]
-			t += "[color=#b9a98a]Grows when left in peace; raids and high taxes hold it back. Destroyed villages become outlaw ruins.[/color]\n"
+			t += "[color=#6b5232]Grows when left in peace; raids and high taxes hold it back. Destroyed villages become outlaw ruins.[/color]\n"
 		if b.type_id == "village" and not b.visited:
-			t += "[color=#f6e05e]Unvisited: the first hero to arrive gets a gift.[/color] Pays no tax until found.\n"
+			t += "[color=#8a5a00]Unvisited: the first hero to arrive gets a gift.[/color] Pays no tax until found.\n"
 		if b.is_guild():
 			var living := b.recruits.filter(func(id): return world.units.has(id) and world.units[id].alive)
 			t += "Heroes from here: %d of %d\n" % [living.size(), Defs.MAX_HEROES_PER_GUILD]
@@ -734,9 +766,9 @@ func _selection_text() -> String:
 			for rk: String in world.research_done:
 				done.append(String(Defs.RESEARCH[rk]["name"]))
 			if not done.is_empty():
-				t += "[color=#f2c14e]Research: %s[/color]\n" % ", ".join(done)
+				t += "[color=#8a5a00]Research: %s[/color]\n" % ", ".join(done)
 		if b.type_id == "market":
-			t += ("[color=#f2c14e]Armoury: Silver gear on sale.[/color]\n" if b.armoury else "Sells Steel weapons and gear. No Armoury yet, so Silver only comes from loot and the Wagon.\n")
+			t += ("[color=#8a5a00]Armoury: Silver gear on sale.[/color]\n" if b.armoury else "Sells Steel weapons and gear. No Armoury yet, so Silver only comes from loot and the Wagon.\n")
 		if b.type_id == "trading_wagon":
 			if world.wagon.is_empty():
 				t += "Nothing for sale yet.\n"
@@ -745,7 +777,7 @@ func _selection_text() -> String:
 				for l: Dictionary in world.wagon.slice(0, 6):
 					names.append("%s %dg" % [_item_bb(l["item"]), l["price"]])
 				t += "For sale: %s%s\n" % [", ".join(names), " and %d more" % (world.wagon.size() - 6) if world.wagon.size() > 6 else ""]
-		t += "\n[color=#b9a98a]%s[/color]" % b.def_data().get("desc", "")
+		t += "\n[color=#6b5232]%s[/color]" % b.def_data().get("desc", "")
 		return t
 	return ""
 
@@ -811,7 +843,7 @@ func _update_actions() -> void:
 		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["attack"]), "Pay heroes to kill this. Default reward %d gold." % Defs.FLAG_TYPES["attack"]["default_reward"],
 			func(): game.post_flag("attack", u, u.pos), world.gold >= Defs.FLAG_TYPES["attack"]["default_reward"])
 
-const TIER_COLORS := {"iron": "#9a9fa8", "steel": "#d6dee8", "silver": "#f2c14e", "legendary": "#ffb347"}
+const TIER_COLORS := {"iron": "#6b5a48", "steel": "#3f5a73", "silver": "#8a5a00", "legendary": "#a3480d"}
 
 ## Body, head and extra pieces, coloured by tier.
 func _armour_line(h: Hero) -> String:
@@ -826,7 +858,7 @@ func _armour_line(h: Hero) -> String:
 	t += "\n" + _growth_line(h)
 	return t
 
-const GRADE_COLORS := {"A": "#f2c14e", "B": "#9ae6b4", "C": "#d6dee8", "D": "#c4a484", "E": "#b07a6a"}
+const GRADE_COLORS := {"A": "#8a5a00", "B": "#2f6b2a", "C": "#3f5a73", "D": "#6b5232", "E": "#8a3a2a"}
 
 ## Growth: "?" until Muster Rolls, then grades, then grades with the exact numbers (Royal Ledger).
 func _growth_line(h: Hero) -> String:
@@ -847,7 +879,7 @@ func _growth_line(h: Hero) -> String:
 			g.append("%s [color=%s]%s[/color] %.2fx" % [label, GRADE_COLORS[grade], grade, h.growth(stat)])
 		else:
 			g.append("%s [color=%s]%s[/color]" % [label, GRADE_COLORS[grade], grade])
-	return "[hint=\"%s\"][color=#b9a98a]Growth:[/color] %s[/hint]" % [tip, ", ".join(g)]
+	return "[hint=\"%s\"][color=#6b5232]Growth:[/color] %s[/hint]" % [tip, ", ".join(g)]
 
 ## Plain-text growth grades for tooltips, or "" while they're hidden.
 func _growth_plain(h: Hero) -> String:
@@ -882,10 +914,10 @@ func _gear_line(h: Hero) -> String:
 	var parts: Array[String] = []
 	if h.weapon_item != "":
 		var mx := Hero.max_uses(h.weapon_item)
-		var col := "#fc8181" if h.weapon_uses < mx * 0.2 else "#f3e7c9"
+		var col := "#a3160d" if h.weapon_uses < mx * 0.2 else "#3b2a16"
 		parts.append("Weapon: %s [color=%s]%d/%d[/color]" % [_item_bb(h.weapon_item), col, h.weapon_uses, mx])
 	elif h.role() == "fighter":
-		parts.append("[color=#fc8181]Weapon: bare hands![/color]")
+		parts.append("[color=#a3160d]Weapon: bare hands![/color]")
 	if not h.bag.is_empty():
 		var items: Array[String] = []
 		for it in h.bag:
@@ -896,12 +928,12 @@ func _gear_line(h: Hero) -> String:
 		for k: String in Defs.PROMO_ITEMS:
 			if h.item_fits(k):
 				fits.append(Defs.PROMO_ITEMS[k]["name"])
-		parts.append("[color=#b9a98a]Promotes to %s at Lv %d with a %s[/color]" % [h.class_data()["promotion"]["name"], Defs.PROMOTION_LEVEL, " or ".join(fits)])
+		parts.append("[color=#6b5232]Promotes to %s at Lv %d with a %s[/color]" % [h.class_data()["promotion"]["name"], Defs.PROMOTION_LEVEL, " or ".join(fits)])
 	elif h.class_data().has("trainee"):
-		parts.append("[color=#b9a98a]Becomes a %s at Lv %d[/color]" % [Defs.HERO_CLASSES[h.class_data()["trainee"]]["name"], Defs.GRADUATION_LEVEL])
+		parts.append("[color=#6b5232]Becomes a %s at Lv %d[/color]" % [Defs.HERO_CLASSES[h.class_data()["trainee"]]["name"], Defs.GRADUATION_LEVEL])
 	return "   ".join(parts)
 
-const RARITY_COLORS := {"common": "#e8dcc0", "rare": "#7fc8ff", "legendary": "#ffb347", "promo": "#e59cff"}
+const RARITY_COLORS := {"common": "#2b1d10", "rare": "#1f5f99", "legendary": "#a3480d", "promo": "#7a2a8a"}
 
 func _item_bb(item: String) -> String:
 	var tip := ""
@@ -913,7 +945,7 @@ func _item_bb(item: String) -> String:
 		tip = Defs.PROMO_ITEMS[item]["desc"]
 	elif Defs.GEAR.has(item):
 		tip = _gear_tip(item)
-	return "[hint=\"%s\"][color=%s]%s[/color][/hint]" % [tip, RARITY_COLORS.get(World.item_rarity(item), "#e8dcc0"), Hero.item_name(item)]
+	return "[hint=\"%s\"][color=%s]%s[/color][/hint]" % [tip, RARITY_COLORS.get(World.item_rarity(item), "#2b1d10"), Hero.item_name(item)]
 
 ## One line about what a class is for, for tooltips.
 static func class_blurb(cid: String) -> String:
@@ -1006,7 +1038,7 @@ func _update_roster() -> void:
 	if not world.fallen.is_empty():
 		var head := Label.new()
 		head.text = "The Fallen"
-		head.add_theme_color_override("font_color", UITheme.GOLD)
+		head.add_theme_color_override("font_color", UITheme.RUBRIC)
 		roster_box.add_child(head)
 		for i in range(world.fallen.size() - 1, -1, -1):
 			var d: Dictionary = world.fallen[i]

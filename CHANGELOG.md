@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: Iron & Parchment
+
+- The interface has a new **dark gothic look**: stained parchment panels in blackened wrought-iron frames with riveted corner brackets, oxblood blackletter headings, and dark iron buttons with gold lettering. The treasury sits beside the company's red wax seal. The title screen, briefings, in-game menu, save slots and tooltips all match.
+- The **build menu names each building** under its picture, with the cost below.
+- New period fonts: UnifrakturCook for headings and IM Fell English for text (both SIL Open Font License, in `assets/fonts/`).
+
 ## Unreleased: the campaign, The Debt of the First Crown
 
 - Blackspire Hold is now the first of **five acts**. Win an act and the victory screen tells what happened next, then offers to **march on** to the next act's map. The Captain's level, the war chest (topped up to at least 1,500 gold), the company's research, the Fallen, and the **four best heroes** come along. Story heroes always come too.
