@@ -149,4 +149,5 @@ func _model(key: String) -> Node3D:
 		"flag": return Models.flag(Color(parts[1]))
 		"caravan": return Models.caravan()
 		"collector": return Models.collector()
+		"treasure": return Models.treasure(parts[1], int(parts[2]) if parts.size() > 2 else 1, parts.size() > 3 and parts[3] == "1")
 	return Node3D.new()

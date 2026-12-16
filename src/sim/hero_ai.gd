@@ -50,7 +50,7 @@ static func update(w: World, h: Hero, dt: float) -> void:
 	_execute_goal(w, h, dt)
 
 	# Stuck detection: if we're supposed to be moving but haven't, drop the goal.
-	if h.pos.distance_to(h.last_pos) < 0.01 and h.goal in ["wander", "patrol", "shop", "drink", "rest"]:
+	if h.pos.distance_to(h.last_pos) < 0.01 and h.goal in ["wander", "patrol", "shop", "drink", "rest", "open", "rob"]:
 		h.stuck_timer += dt
 		if h.stuck_timer > 6.0:
 			h.stuck_timer = 0.0
@@ -169,6 +169,11 @@ static func think(w: World, h: Hero) -> void:
 		var s := (0.75 + (0.3 if h.has_trait("curious") or h.has_trait("greedy") else 0.0)) * health - d / 70.0 - w.estimate_danger(vb.pos, h) * risk * 0.4
 		options.append({"goal": "visit", "target": vb.id, "score": s, "why": "Heard %s has something for the first hero through the gate." % vb.display_name})
 
+	# A chest out in the wilds, and (for a Thief) a grave nobody is watching.
+	var loot := _pick_treasure(w, h, health, risk, night)
+	if not loot.is_empty():
+		options.append(loot)
+
 	# The trading wagon: sell what we can't use, buy what suits us.
 	var wagon := w.nearest(h.pos, w.buildings_of("trading_wagon"))
 	if wagon != null:
@@ -254,10 +259,43 @@ static func _matching(options: Array, h: Hero) -> Dictionary:
 			continue
 		if h.goal == "flag" and o.get("flag", 0) != h.flag_id:
 			continue
-		if h.goal in ["hunt", "rest", "shop", "drink", "support", "visit", "trade", "follow"] and o.get("target", 0) != h.goal_target:
+		if h.goal in ["hunt", "rest", "shop", "drink", "support", "visit", "trade", "follow", "open", "rob"] and o.get("target", 0) != h.goal_target:
 			continue
 		return o
 	return {}
+
+## The best chest (or grave, for a Thief) worth walking to: explored, unopened, not under a
+## Keep Out sign, and not the grave of a friend. {} if there's none.
+static func _pick_treasure(w: World, h: Hero, health: float, risk: float, night: bool) -> Dictionary:
+	var best := {}
+	var thief := h.robs_graves()
+	for u in w.unopened():
+		var t: Treasure = u
+		if not w.is_explored(Vector2i(t.pos)) or Fort.in_keep_out(w, t.pos):
+			continue
+		var s := 0.0
+		var goal := "open"
+		var why := ""
+		if t.type_id == "chest":
+			s = 0.7 + 0.1 * t.level + (0.25 if h.has_trait("curious") or h.has_trait("greedy") else 0.0)
+			why = "There's a %s out there with nobody's name on it." % t.display_name.to_lower()
+		elif thief:
+			if t.type_id == "grave" and h.relation(t.buried_id) > Defs.GRAVE_FRIEND:
+				continue   # not even a Thief digs up a friend
+			goal = "rob"
+			s = 0.5 + minf(0.5, t.gold / 400.0) + (0.3 if t.item != "" or t.type_id == "barrow" else 0.0) + (0.2 if h.has_trait("greedy") else 0.0)
+			if night:
+				s *= Defs.ROB_NIGHT
+			why = ("%s won't be needing their things any more." % t.buried_name) if t.type_id == "grave" else "Old barrows hold old gold. Bring a shovel."
+		else:
+			continue
+		# Somebody else already on the way: it'll likely be empty by the time we get there.
+		if w.heroes().any(func(o): return o != h and o.goal in ["open", "rob"] and o.goal_target == t.id):
+			s -= 0.4
+		s = s * health - h.pos.distance_to(t.pos) / 70.0 - w.estimate_danger(t.pos, h) * risk * 0.4
+		if best.is_empty() or s > float(best["score"]):
+			best = {"goal": goal, "target": t.id, "score": s, "why": why}
+	return best
 
 static func _risk_weight(h: Hero) -> float:
 	var r: float = h.temperament().get("risk", 1.0)
@@ -480,6 +518,9 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 		"wander":
 			if w.rng.randf() < 0.4:
 				h.say(Chronicle.bark("explore", {}, w.rng))
+		"open":
+			if w.rng.randf() < 0.4:
+				h.say(Chronicle.bark("open_chest", {}, w.rng))
 		"follow":
 			if w.rng.randf() < 0.4:
 				h.say(Chronicle.bark("party_follow", {}, w.rng))
@@ -581,6 +622,13 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 				_reset(h)
 			else:
 				w.move_unit(h, v.pos, dt, v.radius + 1.0)
+		"open", "rob":
+			var t := w.get_unit(h.goal_target) as Treasure
+			if t == null or not t.alive or t.opened:
+				_reset(h)
+			elif w.move_unit(h, t.pos, dt, 0.7):
+				w.open_treasure(h, t)
+				_reset(h)
 		"rest", "shop", "drink", "flee", "trade", "train":
 			var b := w.get_unit(h.goal_target)
 			if b == null or not b.alive:

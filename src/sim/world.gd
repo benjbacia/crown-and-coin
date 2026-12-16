@@ -99,6 +99,7 @@ func setup(p_seed: int, p_act := 1) -> void:
 		_place_vaults()
 	else:
 		_place_hold()
+	_place_treasures()
 	reveal(castle.pos, 10.0)
 	for i in Defs.COLLECTORS_START:
 		_hire_collector()
@@ -398,6 +399,13 @@ func monsters() -> Array:
 func lairs() -> Array:
 	return units.values().filter(func(u): return u is Lair and u.alive)
 
+func treasures() -> Array:
+	return units.values().filter(func(u): return u is Treasure and u.alive)
+
+## Chests still shut and graves still undisturbed.
+func unopened(type_id := "") -> Array:
+	return treasures().filter(func(t): return not t.opened and (type_id == "" or t.type_id == type_id))
+
 func buildings(only_built := true) -> Array:
 	return units.values().filter(func(u): return u is Building and u.alive and (u.built or not only_built))
 
@@ -559,20 +567,31 @@ func add_lair(type_id: String, tile: Vector2i) -> Lair:
 	return l
 
 func spawn_monster(lair: Lair, type_id := "") -> Monster:
-	if type_id == "":
+	var rolled := type_id == ""
+	if rolled:
 		var ld := lair.def_data()
 		type_id = ld["monster"]
 		if ld.has("big") and lair.level >= int(ld.get("big_from", 1)) and rng.randf() < float(ld.get("big_chance", 0.0)):
 			type_id = ld["big"]
+	var at := Vector2(nearest_passable(Vector2i(lair.pos + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2))))) + Vector2(0.5, 0.5)
+	var m := make_monster(type_id, lair.level, at, lair.id)
+	if not Defs.MONSTERS[type_id].get("boss", false):
+		lair.spawned.append(m.id)   # the warlord doesn't take up a guard's bunk
+	if rolled and _elite_roll(lair):
+		make_elite(m)
+	return m
+
+## A monster of a type and level standing at `at`. lair_id 0 for one with no lair to go home to.
+func make_monster(type_id: String, level: int, at: Vector2, lair_id := 0) -> Monster:
 	var d: Dictionary = Defs.MONSTERS[type_id]
 	var m := Monster.new()
 	m.id = _new_id()
 	m.kind = "monster"
 	m.type_id = type_id
 	m.display_name = d["name"]
-	m.lair_id = lair.id
-	m.level = lair.level
-	var mult := 1.0 + (Defs.BOSS_LEVEL_UP if d.get("boss", false) else 0.15) * (lair.level - 1)
+	m.lair_id = lair_id
+	m.level = level
+	var mult := 1.0 + (Defs.BOSS_LEVEL_UP if d.get("boss", false) else 0.15) * (level - 1)
 	m.max_hp = d["hp"] * mult
 	m.hp = m.max_hp
 	m.atk = d["atk"] * mult
@@ -587,12 +606,45 @@ func spawn_monster(lair: Lair, type_id := "") -> Monster:
 	m.xp_value = int(d["xp"] * mult)
 	m.gold_value = int(d["gold"] * mult)
 	m.radius = 0.35
-	m.pos = Vector2(nearest_passable(Vector2i(lair.pos + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2))))) + Vector2(0.5, 0.5)
+	m.pos = at
 	m.wander_to = m.pos
 	units[m.id] = m
-	if not d.get("boss", false):
-		lair.spawned.append(m.id)   # the warlord doesn't take up a guard's bunk
 	return m
+
+# ---------------------------------------------------------------- elite spawns
+
+func elites() -> Array:
+	return monsters().filter(func(m): return m.elite)
+
+## Does this lair send out one of its best this time? Never from the act's stronghold or from
+## under the town, one per lair at a time, and not in the first few days.
+func _elite_roll(lair: Lair) -> bool:
+	var ld := lair.def_data()
+	if ld.get("boss", false) or ld.get("town", false) or day_number() < Defs.ELITE_FIRST_DAY:
+		return false
+	var mine := elites()
+	if mine.size() >= Defs.ELITE_MAX or mine.any(func(e): return e.lair_id == lair.id):
+		return false
+	return rng.randf() < Defs.ELITE_CHANCE + Defs.ELITE_CHANCE_LEVEL * (lair.level - 1)
+
+## Turns an ordinary spawn into an elite: a name, a title, and a good deal more of everything.
+func make_elite(m: Monster) -> void:
+	m.elite = true
+	m.max_hp *= Defs.ELITE_HP
+	m.hp = m.max_hp
+	m.atk *= Defs.ELITE_ATK
+	m.def += Defs.ELITE_DEF
+	m.acc += Defs.ELITE_ACC
+	m.crit += Defs.ELITE_CRIT
+	m.xp_value = int(m.xp_value * Defs.ELITE_XP)
+	m.gold_value = int(m.gold_value * Defs.ELITE_GOLD)
+	m.radius = 0.45
+	var title: String = Defs.ELITES.get(m.type_id, "%s Champion" % m.display_name)
+	m.display_name = "%s, %s" % [Names.elite_name(rng, m.type_id), title]
+	stats["elites"] = int(stats.get("elites", 0)) + 1
+	var lair := get_unit(m.lair_id)
+	chronicle("elite_sighted", {"elite": m.display_name, "lair": lair.display_name if lair != null else "the wilds"})
+	fx("elite", m, {"name": m.display_name})
 
 ## Returns "" on success or a reason the building can't go there.
 func can_place_building(type_id: String, tile: Vector2i) -> String:
@@ -608,6 +660,9 @@ func can_place_building(type_id: String, tile: Vector2i) -> String:
 			if not is_explored(c):
 				return "Can't build in unexplored land."
 	if not _footprint_free(tile, size, 0):
+		return "Something is in the way."
+	var foot := Rect2(Vector2(tile), Vector2(size, size))
+	if treasures().any(func(t): return foot.has_point(t.pos)):
 		return "Something is in the way."
 	var centre := Vector2(tile) + Vector2(size, size) / 2.0
 	if centre.distance_to(castle().pos) > 15.0:
@@ -954,6 +1009,8 @@ func _new_day() -> void:
 	if lairs().filter(func(l): return not l.is_town()).size() < Defs.MIN_LAIRS and day_number() % 3 == 0:
 		_spawn_new_lair()
 	_open_undercroft()
+	if unopened("chest").size() < Defs.CHEST_MAX and rng.randf() < Defs.CHEST_DAILY:
+		_hide_chest(true)
 	_share_items()
 	Party.daily(self)
 	if act_data().get("rule", "") == "lances":
@@ -1288,6 +1345,8 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 			var h: Hero = units.get(hid)
 			if h != null and h.alive:
 				h.loyalty = minf(100.0, h.loyalty + Defs.MONARCH_LOYALTY)
+	if m.elite:
+		_on_elite_slain(m, killer, takers)
 	if killer is Hero and rng.randf() < Defs.PROMO_DROP_MONSTER * m.level:
 		give_item(killer, _roll_promo_item(), "dropped by a %s" % m.display_name)
 	if killer is Hero:
@@ -1611,6 +1670,7 @@ func _on_hero_killed(h: Hero, killer: Unit) -> void:
 	chronicle("hero_died", {"hero": h.full_name(), "killer": killer.display_name if killer else "misfortune"})
 	fx("died", h, {"name": h.display_name, "type": h.type_id, "line": VoiceLines.pick(h, "die", rng).get("key", "")})
 	_estate_sale(h)
+	_bury(h)
 	_remove_hero_from_flags(h)
 	Party.leave(self, h, "died")
 	for o in heroes():
@@ -2748,3 +2808,197 @@ func _join(names: Array) -> String:
 	if names.size() <= 1:
 		return "".join(names)
 	return ", ".join(names.slice(0, names.size() - 1)) + " and " + names[-1]
+
+# ---------------------------------------------------------------- graves and treasure chests
+
+## Old barrows and hidden chests, scattered through the wilds when the act begins. They draw on
+## their own random numbers, so the rest of the map comes out the same as it would without them.
+func _place_treasures() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = hash([seed_value, act, "treasure"])
+	for i in Defs.START_BARROWS:
+		var spot := _treasure_spot(20.0, 60.0, r)
+		if spot.x >= 0.0:
+			var b := _add_treasure("barrow", spot)
+			var far := spot.distance_to(castle().pos)
+			b.gold = int(r.randi_range(Defs.BARROW_GOLD[0], Defs.BARROW_GOLD[1]) * (1.0 + far / 60.0))
+			b.level = 1 + int(far / 25.0)
+	for i in Defs.START_CHESTS:
+		_hide_chest(false, r)
+
+## A passable, reachable spot in the wilds, clear of lairs, buildings and other treasure.
+## Returns (-1, -1) if nowhere fits.
+func _treasure_spot(min_d: float, max_d: float, r: RandomNumberGenerator) -> Vector2:
+	var c := castle().pos
+	for attempt in 200:
+		var p := c + Vector2.from_angle(r.randf() * TAU) * r.randf_range(min_d, max_d)
+		var t := Vector2i(p)
+		if t.x < 3 or t.y < 3 or t.x > W - 4 or t.y > H - 4 or not passable(t) or building_tiles.has(t):
+			continue
+		var at := Vector2(t) + Vector2(0.5, 0.5)
+		if lairs().any(func(l): return l.pos.distance_to(at) < 5.0) or buildings(false).any(func(b): return b.pos.distance_to(at) < 4.0):
+			continue
+		if treasures().any(func(o): return o.pos.distance_to(at) < 6.0):
+			continue
+		if not _reachable(Vector2i(c), t):
+			continue
+		return at
+	return Vector2(-1, -1)
+
+func _add_treasure(type_id: String, at: Vector2) -> Treasure:
+	var t := Treasure.new()
+	t.id = _new_id()
+	t.kind = "treasure"
+	t.type_id = type_id
+	t.display_name = Defs.TREASURES[type_id]["name"]
+	t.pos = at
+	t.radius = 0.3
+	t.max_hp = 1.0
+	t.hp = 1.0
+	units[t.id] = t
+	return t
+
+## A chest somewhere out in the wilds: richer the further it is from the fort.
+func _hide_chest(rumour: bool, r: RandomNumberGenerator = null) -> Treasure:
+	if r == null:
+		r = rng
+	var spot := _treasure_spot(14.0, 62.0, r)
+	if spot.x < 0.0:
+		return null
+	var t := _add_treasure("chest", spot)
+	var far := spot.distance_to(castle().pos)
+	t.level = 1 if far < 26.0 else (2 if far < 42.0 else 3)
+	t.display_name = ["Treasure Chest", "Iron-bound Chest", "Gilded Chest"][t.level - 1]
+	t.gold = r.randi_range(Defs.CHEST_GOLD[0], Defs.CHEST_GOLD[1]) * t.level
+	t.trapped = r.randf() < Defs.CHEST_TRAP
+	if rumour:
+		stats["chests_rumoured"] = int(stats.get("chests_rumoured", 0)) + 1
+		chronicle("chest_rumour", {"chest": t.display_name.to_lower()})
+	return t
+
+## A fallen hero is buried where they fell, with their weapon and half their purse.
+func _bury(h: Hero) -> void:
+	var at := Vector2(nearest_passable(Vector2i(h.pos))) + Vector2(0.5, 0.5)
+	var g := _add_treasure("grave", at)
+	g.display_name = "Grave of %s" % h.display_name
+	g.buried_id = h.id
+	g.buried_name = h.full_name()
+	g.day = day_number()
+	g.gold = int(h.gold * Defs.GRAVE_GOLD_SHARE)
+	h.gold -= g.gold
+	if h.weapon_item != "":
+		g.item = h.weapon_item
+		g.item_uses = h.weapon_uses
+	stats["graves"] = int(stats.get("graves", 0)) + 1
+
+## A hero reaches a chest or a grave and helps themselves.
+func open_treasure(h: Hero, t: Treasure) -> void:
+	if t.opened or not t.alive or not h.alive:
+		return
+	t.opened = true
+	t.opened_by = h.display_name
+	if t.type_id == "chest":
+		_open_chest(h, t)
+	else:
+		_rob_grave(h, t)
+
+func _open_chest(h: Hero, t: Treasure) -> void:
+	t.alive = false   # carried off, or kicked to pieces
+	var thief := h.robs_graves()
+	var g := t.gold
+	if t.trapped and thief:
+		g += int(t.gold * Defs.THIEF_CHEST_BONUS)
+		h.say(Chronicle.bark("trap_spotted", {}, rng), 2.5)
+	elif t.trapped:
+		h.hp = maxf(1.0, h.hp - h.max_hp * Defs.CHEST_TRAP_HURT)
+		h.last_hit_time = time
+		stats["traps_sprung"] = int(stats.get("traps_sprung", 0)) + 1
+		h.say(Chronicle.bark("trap_sprung", {}, rng), 2.5)
+		fx("hit", h, {"amount": int(h.max_hp * Defs.CHEST_TRAP_HURT), "ally": true})
+	elif thief:
+		g += int(t.gold * Defs.THIEF_CHEST_BONUS)
+	h.gold += g
+	h.gold_earned += g
+	fx("loot", h, {"text": "%d gold" % g, "rarity": "common"})
+	stats["chests_opened"] = int(stats.get("chests_opened", 0)) + 1
+	stats["chest_gold"] = int(stats.get("chest_gold", 0)) + g
+	HeroAI.feel(self, h, "loot")
+	HeroAI.feel(self, h, "discover")
+	var item := ""
+	if rng.randf() < Defs.CHEST_ITEM_CHANCE + Defs.CHEST_ITEM_LEVEL * t.level:
+		item = _roll_loot(Defs.CHEST_LOOT, h)
+	var what := ("%d gold and the %s" % [g, Hero.item_name(item)]) if item != "" else "%d gold" % g
+	chronicle("chest_trapped" if t.trapped and not thief else "chest_opened", {"hero": h.display_name, "chest": t.display_name.to_lower(), "loot": what})
+	if item != "":
+		give_item(h, item, "found in a %s" % t.display_name.to_lower())
+	HeroAI.gain_xp(self, h, 6 * t.level)
+
+func _rob_grave(h: Hero, t: Treasure) -> void:
+	var g := t.gold
+	h.gold += g
+	h.gold_earned += g
+	if g > 0:
+		fx("loot", h, {"text": "%d gold" % g, "rarity": "common"})
+	t.gold = 0
+	stats["graves_robbed"] = int(stats.get("graves_robbed", 0)) + 1
+	stats["grave_gold"] = int(stats.get("grave_gold", 0)) + g
+	HeroAI.feel(self, h, "loot")
+	if t.type_id == "grave":
+		var what := ("%d gold and the %s" % [g, Hero.item_name(t.item)]) if t.item != "" else "%d gold" % g
+		chronicle("grave_robbed", {"hero": h.display_name, "dead": t.buried_name, "loot": what})
+		note(h, "Dug up the grave of %s." % t.buried_name)
+		h.say(Chronicle.bark("grave_rob", {}, rng), 2.5)
+		# The dead hero's friends take it personally.
+		var angry: Array[String] = []
+		for u in heroes():
+			var o: Hero = u
+			if o != h and o.relation(t.buried_id) > Defs.GRAVE_FRIEND:
+				_change_relation(o.id, h.id, Defs.GRAVE_ROB_GRUDGE)
+				angry.append(o.display_name)
+		if not angry.is_empty():
+			stats["grave_grudges"] = int(stats.get("grave_grudges", 0)) + angry.size()
+			chronicle("grave_grudge", {"hero": h.display_name, "friends": _join(angry), "dead": t.buried_name})
+		if t.item != "":
+			give_item(h, t.item, "the grave of %s" % t.buried_name, t.item_uses)
+			t.item = ""
+		return
+	# An old barrow: older gold, maybe something better, and maybe someone still guarding it.
+	var item := ""
+	if rng.randf() < Defs.BARROW_ITEM_CHANCE:
+		item = _roll_loot(Defs.BARROW_LOOT, h)
+	var what := ("%d gold and the %s" % [g, Hero.item_name(item)]) if item != "" else "%d gold" % g
+	chronicle("barrow_robbed", {"hero": h.display_name, "loot": what})
+	note(h, "Dug up an old barrow.")
+	h.say(Chronicle.bark("grave_rob", {}, rng), 2.5)
+	if item != "":
+		give_item(h, item, "an old barrow")
+	HeroAI.gain_xp(self, h, 10 * t.level)
+	if rng.randf() < Defs.BARROW_RESTLESS:
+		var n := 1 if t.level < 3 else 2
+		for i in n:
+			var at := Vector2(nearest_passable(Vector2i(t.pos + Vector2(rng.randf_range(-1.5, 1.5), rng.randf_range(-1.5, 1.5))))) + Vector2(0.5, 0.5)
+			var m := make_monster("skeleton", t.level, at)
+			m.display_name = "Barrow Guardian"
+			m.target_id = h.id
+			m.last_attacker_id = h.id
+			m.last_hit_time = time
+		stats["barrows_woken"] = int(stats.get("barrows_woken", 0)) + 1
+		chronicle("barrow_woke", {"hero": h.display_name})
+
+## An elite always carries something worth having; the hero who did the most to bring it down gets it.
+func _on_elite_slain(m: Monster, killer: Unit, takers: Array[Hero]) -> void:
+	stats["elites_slain"] = int(stats.get("elites_slain", 0)) + 1
+	var best: Hero = null
+	for h in takers:
+		if best == null or float(m.damage_by.get(h.id, 0.0)) > float(m.damage_by.get(best.id, 0.0)):
+			best = h
+	if best == null and killer is Hero:
+		best = killer
+	if best == null:
+		chronicle("elite_slain", {"elite": m.display_name, "hero": "the fort's guard", "loot": "nothing anyone could carry"})
+		return
+	var item := _roll_loot(Defs.ELITE_LOOT, best)
+	chronicle("elite_slain", {"elite": m.display_name, "hero": best.display_name, "loot": ("the " + Hero.item_name(item)) if item != "" else "a heavy purse"})
+	note(best, "Brought down %s." % m.display_name)
+	if item != "":
+		give_item(best, item, "carried by %s" % m.display_name)

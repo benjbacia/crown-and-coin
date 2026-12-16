@@ -42,6 +42,55 @@ const UNDERCROFT_REOPEN_DAYS := 5
 const UNDERCROFT_RAID_LEVEL := 3    # from this level its vermin raid the nearest building at night
 const UNDERCROFT_FIRST_DAY := 4      # the cellars stay quiet for the first few days
 
+# Graves, chests and elite spawns: things worth finding out in the wilds.
+## Every fallen hero gets a grave where they fell, with their weapon and part of their purse in it.
+## Old barrows from before the company dot the wilds too. Only Thieves rob graves.
+const GRAVE_GOLD_SHARE := 0.5      # of a fallen hero's purse that goes in the ground with them
+const START_BARROWS := 4
+const BARROW_GOLD := [50, 140]     # before the distance bonus
+const BARROW_ITEM_CHANCE := 0.45
+const BARROW_LOOT := [["steel", 40], ["keen", 22], ["silver", 26], ["promo", 6], ["legendary", 6]]
+const BARROW_RESTLESS := 0.35      # chance something old climbs out when a barrow is disturbed
+const GRAVE_ROB_GRUDGE := -25.0    # how a dead hero's friends feel about whoever robbed them
+const GRAVE_FRIEND := 30.0         # a Thief won't rob the grave of someone they liked this much
+const ROB_NIGHT := 1.5             # Thieves prefer to do it after dark
+## Treasure chests: hidden in the wilds at the start, and a few more turn up as the act goes on.
+## Any hero can open one. Some are trapped; a Thief spots the trap and finds the false bottom.
+const START_CHESTS := 7
+const CHEST_MAX := 9               # never more than this many waiting on the map
+const CHEST_DAILY := 0.35          # chance each dawn that word comes of another
+const CHEST_GOLD := [40, 110]      # times the chest's level (1 to 3, further out is richer)
+const CHEST_ITEM_CHANCE := 0.25    # plus CHEST_ITEM_LEVEL per level
+const CHEST_ITEM_LEVEL := 0.15
+const CHEST_LOOT := [["steel", 36], ["keen", 18], ["gold", 14], ["potion", 14], ["silver", 12], ["promo", 3], ["legendary", 3]]
+const CHEST_TRAP := 0.25           # chance a chest is trapped
+const CHEST_TRAP_HURT := 0.3       # share of max HP a sprung trap takes (it never kills)
+const THIEF_CHEST_BONUS := 0.5     # extra gold a Thief finds in a chest
+const TREASURES := {
+	"chest": {"name": "Treasure Chest", "desc": "Somebody hid this out here and never came back for it. Any hero can open it; some are trapped."},
+	"barrow": {"name": "Old Barrow", "desc": "A grave from before the company came. Thieves will dig it up. Something may not like that."},
+	"grave": {"name": "Grave", "desc": "A fallen hero, buried with their weapon and some of their gold. Only a Thief would dig it up."},
+}
+## Elite spawns: now and then a lair sends out one of its best. Tougher, richer, and they always
+## carry something worth having. One per lair at a time, and never more than ELITE_MAX on the map.
+const ELITE_FIRST_DAY := 3
+const ELITE_CHANCE := 0.03         # per spawn, plus ELITE_CHANCE_LEVEL per lair level above 1
+const ELITE_CHANCE_LEVEL := 0.015
+const ELITE_MAX := 2
+const ELITE_HP := 2.6
+const ELITE_ATK := 1.45
+const ELITE_DEF := 2.0
+const ELITE_ACC := 8.0
+const ELITE_CRIT := 5.0
+const ELITE_XP := 4.0
+const ELITE_GOLD := 5.0
+const ELITE_LOOT := [["steel", 30], ["keen", 20], ["silver", 34], ["promo", 6], ["legendary", 10]]
+## What a lair's best is called, by monster type. Unlisted types become "<name> Champion".
+const ELITES := {
+	"goblin": "Goblin Big-Boss", "wolf": "Greymane Alpha", "skeleton": "Bone Captain", "poacher": "Master Poacher",
+	"cutthroat": "Cutthroat Ringleader", "cinder_sworn": "Cinder-sworn Herald",
+}
+
 const TERRAIN_GRASS := 0
 const TERRAIN_FOREST := 1
 const TERRAIN_WATER := 2
@@ -780,7 +829,7 @@ const TEMPERAMENTS := {
 		"greed": 0.9, "risk": 0.95, "prey": "strongest", "thoughts": {"train": "Sharpening their form. Somebody worth beating is out there.", "shop": "A duellist should look the part."},
 		"joys": ["worthy_kill", "boss"]},
 	"errant": {"motive": "The open road", "desc": "Rides out to see what's past the map's edge, and drops in on every village.",
-		"acts": {"wander": 1.7, "visit": 1.6, "rest": 0.8, "patrol": 0.6, "train": 0.7},
+		"acts": {"wander": 1.7, "visit": 1.6, "open": 1.3, "rest": 0.8, "patrol": 0.6, "train": 0.7},
 		"greed": 1.0, "risk": 1.0, "patrol": "range", "thoughts": {"wander": "The road goes on past the last map, and so do they.", "visit": "Every village has a story. %s has one they haven't heard yet.", "patrol": "Riding a wide circle round the town."},
 		"joys": ["discover"]},
 	"sellsword": {"motive": "Coin", "desc": "Works for pay and drinks the pay. Grumbles hardest when there's nothing posted.",
@@ -813,8 +862,8 @@ const TEMPERAMENTS := {
 		"greed": 1.0, "risk": 0.9, "thoughts": {"rest": "Sleeping off the daylight at the %s."},
 		"joys": ["night_kill"]},
 	"scoundrel": {"motive": "Plunder", "desc": "After whatever isn't nailed down: villages, loot, the wagon. Only fights what's already losing.",
-		"acts": {"visit": 1.8, "trade": 1.6, "wander": 1.4, "hunt": 0.7, "train": 0.5, "patrol": 0.6},
-		"greed": 1.3, "risk": 1.3, "flee": 0.1, "prey": "weakest", "thoughts": {"visit": "Heard %s keeps a little something for the first hero through the gate.", "trade": "Off to the wagon. Some of this was nearly theirs to begin with.", "wander": "Unexplored means unlooted."},
+		"acts": {"visit": 1.8, "trade": 1.6, "wander": 1.4, "open": 1.8, "rob": 1.0, "hunt": 0.7, "train": 0.5, "patrol": 0.6},
+		"greed": 1.3, "risk": 1.3, "flee": 0.1, "prey": "weakest", "thoughts": {"visit": "Heard %s keeps a little something for the first hero through the gate.", "trade": "Off to the wagon. Some of this was nearly theirs to begin with.", "wander": "Unexplored means unlooted.", "open": "A chest nobody's opened. Not for long.", "rob": "The dead don't spend it. They do, though."},
 		"joys": ["loot"]},
 	"brute": {"motive": "A good brawl", "desc": "Looks for a fight, then a drink, then another fight.",
 		"acts": {"hunt": 1.6, "drink": 1.5, "rest": 0.7, "train": 0.4, "shop": 0.7, "patrol": 0.5},
