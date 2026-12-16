@@ -346,12 +346,12 @@ static func takers_if_posted(w: World, type: String, target: Unit, reward: int) 
 
 static func update(w: World, dt: float) -> void:
 	if w.rank_left > 0.0:
-		w.rank_left -= dt / Defs.DAY_LENGTH
+		w.rank_left -= dt / Defs.DAY_LENGTH * Shrines.work_speed(w)
 		if w.rank_left <= 0.0:
 			_finish_rank(w)
 	for b in w.buildings():
 		if b.upgrade_left > 0.0:
-			b.upgrade_left -= dt / Defs.DAY_LENGTH
+			b.upgrade_left -= dt / Defs.DAY_LENGTH * Shrines.work_speed(w)
 			if b.upgrade_left <= 0.0:
 				_finish_upgrade(w, b)
 	w.takers_timer -= dt

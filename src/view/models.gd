@@ -1010,14 +1010,32 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 				part(root, box(0.03, 0.36, 0.03), WOOD, Vector3(0.62, 0.18, z))
 			part(root, cyl(0.07, 0.07, 0.14, 8), Color("d4b45a"), Vector3(-0.4, 0.07, 0.6), Vector3(0, 0, 90))
 			_banner(root, Vector3(-0.8, 0, 0.6), KINGDOM)
-		"mage_tower":
-			part(root, cyl(0.38, 0.45, 0.2, 12), tex("stone", Color.WHITE, 3.0), Vector3(0, 0.1, 0))
-			part(root, cyl(0.28, 0.34, 1.9, 12), tex("dark_stone", Color(1.2, 1.15, 1.3), 2.0), Vector3(0, 1.1, 0))
-			part(root, cyl(0.36, 0.3, 0.12, 12), tex("stone", Color.WHITE, 3.0), Vector3(0, 2.08, 0))
-			part(root, cyl(0.0, 0.38, 0.75, 12), tex("roof_neutral", KINGDOM.darkened(0.15), 2.0), Vector3(0, 2.52, 0))
-			for y: float in [0.7, 1.3, 1.8]:
-				part(root, box(0.07, 0.14, 0.02), glow(Color("ffa040"), 1.0), Vector3(0, y, 0.3))
-			part(root, sphere(0.08, 8), glow(Color("7fc8ff"), 3.0), Vector3(0, 3.0, 0))
+		"kindlers_hearth":
+			# A squat stone tower with an open fire-bowl on top, Oriel's flame always lit.
+			part(root, cyl(0.42, 0.5, 0.22, 12), tex("stone", Color.WHITE, 3.0), Vector3(0, 0.11, 0))
+			part(root, cyl(0.3, 0.36, 1.4, 12), tex("dark_stone", Color(1.25, 1.1, 1.0), 2.0), Vector3(0, 0.9, 0))
+			part(root, cyl(0.42, 0.3, 0.16, 12), tex("stone", Color.WHITE, 3.0), Vector3(0, 1.66, 0))
+			part(root, cyl(0.36, 0.2, 0.18, 12), metal(Color("6a4a2a")), Vector3(0, 1.83, 0))   # fire-bowl
+			part(root, cyl(0.0, 0.24, 0.5, 8), glow(Color("ff8a2a"), 3.0), Vector3(0, 2.15, 0))
+			part(root, cyl(0.0, 0.13, 0.35, 8), glow(Color("ffe070"), 3.5), Vector3(0, 2.2, 0))
+			for y: float in [0.6, 1.15]:
+				part(root, box(0.08, 0.16, 0.02), glow(Color("ffa040"), 1.2), Vector3(0, y, 0.33))
+			part(root, box(0.22, 0.32, 0.03), Color("2d2014"), Vector3(0, 0.38, 0.35))
+		"lamp_chapel":
+			# A whitewashed chapel with a slim lamp-tower over the door.
+			part(root, box(1.4, 0.1, 1.2), tex("stone", Color(1.1, 1.08, 1.05), 3.0), Vector3(0, 0.05, 0))
+			part(root, box(0.9, 0.7, 1.0), tex("plaster", Color(1.1, 1.1, 1.08), 2.0), Vector3(0, 0.45, -0.1))
+			part(root, prism(1.05, 0.4, 1.1), team_roof, Vector3(0, 1.0, -0.1))
+			part(root, box(0.3, 0.9, 0.3), tex("plaster", Color(1.1, 1.1, 1.08), 2.0), Vector3(0, 0.55, 0.5))
+			part(root, box(0.36, 0.06, 0.36), tex("stone", Color.WHITE, 3.0), Vector3(0, 1.03, 0.5))
+			for c: Vector3 in [Vector3(-0.13, 1.2, 0.37), Vector3(0.13, 1.2, 0.37), Vector3(-0.13, 1.2, 0.63), Vector3(0.13, 1.2, 0.63)]:
+				part(root, box(0.04, 0.3, 0.04), metal(GOLD), c)
+			part(root, sphere(0.1, 10), glow(Color("fff2b0"), 3.5), Vector3(0, 1.2, 0.5))   # the lamp
+			part(root, cyl(0.0, 0.22, 0.28, 4), team_roof, Vector3(0, 1.49, 0.5), Vector3(0, 45, 0))
+			part(root, box(0.18, 0.34, 0.03), Color("2d2014"), Vector3(0, 0.27, 0.66))
+			for x: float in [-0.75, 0.75]:
+				part(root, cyl(0.03, 0.03, 0.45, 6), WOOD, Vector3(x, 0.22, 0.55))
+				part(root, sphere(0.055, 8), glow(Color("ffd880"), 2.0), Vector3(x, 0.48, 0.55))
 		"temple":
 			part(root, box(1.5, 0.12, 1.3), tex("stone", Color(1.1, 1.08, 1.05), 3.0), Vector3(0, 0.06, 0))
 			part(root, box(1.1, 0.75, 0.9), tex("plaster", Color(1.05, 1.05, 1.05), 2.0), Vector3(0, 0.5, -0.1))
@@ -1028,13 +1046,16 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			part(root, box(0.25, 0.4, 0.03), Color("2d2014"), Vector3(0, 0.32, 0.36))
 			part(root, box(0.04, 0.3, 0.04), metal(GOLD), Vector3(0, 1.48, 0.0))
 			part(root, box(0.18, 0.04, 0.04), metal(GOLD), Vector3(0, 1.55, 0.0))
-		"hedge_lodge":
-			_house(root, Vector3(0, 0, -0.1), s * 0.7, 0.45, s * 0.55, "planks", tex("thatch", Color(0.6, 0.65, 0.5), 2.0), false)
-			for i in 5:
-				var a := TAU * i / 5.0
-				part(root, box(0.12, 0.3 + (i % 2) * 0.12, 0.08), tex("rock", Color.WHITE, 4.0), Vector3(cos(a) * 0.85, 0.15, sin(a) * 0.85 + 0.1))
-			part(root, cyl(0.12, 0.14, 0.12, 8), Color("2a2a2a"), Vector3(0.45, 0.06, 0.6))   # cauldron
-			part(root, cyl(0.1, 0.1, 0.02, 8), glow(Color("7cff9a"), 1.5), Vector3(0.45, 0.12, 0.6))
+		"hollow_grove":
+			# A low lodge inside a ring of standing stones, under a dead tree; the Hollow Mother's pool glows violet.
+			_house(root, Vector3(0, 0, -0.1), s * 0.7, 0.45, s * 0.55, "planks", tex("thatch", Color(0.45, 0.42, 0.5), 2.0), false)
+			for i in 6:
+				var a := TAU * i / 6.0
+				part(root, box(0.12, 0.3 + (i % 2) * 0.14, 0.08), tex("rock", Color(0.8, 0.78, 0.85), 4.0), Vector3(cos(a) * 0.88, 0.16, sin(a) * 0.88 + 0.1))
+			part(root, cyl(0.05, 0.08, 1.1, 6), Color("3a2f28"), Vector3(-0.7, 0.55, -0.5))   # dead tree
+			part(root, cyl(0.02, 0.035, 0.45, 5), Color("3a2f28"), Vector3(-0.55, 1.0, -0.5), Vector3(0, 0, -50))
+			part(root, cyl(0.02, 0.035, 0.4, 5), Color("3a2f28"), Vector3(-0.85, 0.95, -0.45), Vector3(0, 0, 45))
+			part(root, cyl(0.2, 0.2, 0.02, 12), glow(Color("b070ff"), 1.8), Vector3(0.45, 0.02, 0.6))   # the pool
 			part(root, box(0.03, 0.5, 0.03), WOOD, Vector3(-0.6, 0.25, 0.55))
 			part(root, sphere(0.05, 6), Color("e8e2d0"), Vector3(-0.6, 0.52, 0.55))
 		"thieves_den":

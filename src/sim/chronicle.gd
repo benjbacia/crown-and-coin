@@ -255,6 +255,14 @@ const ENTRIES := {
 		"{heroes} marched with the Captain from the last campaign. They have opinions about how things were done there.",
 		"The veterans of the last campaign, {heroes}, have arrived. They are already telling the new recruits how much worse it used to be.",
 	],
+	"shrine_devoted": [
+		"The {shrine} has stood alone for a day, and {patron} has noticed. {blessing} burns twice as bright while the company keeps faith with one patron.",
+		"With no rival shrine in sight, {patron} leans closer over the {shrine}. {blessing} is doubled. The priests are insufferable about it.",
+	],
+	"shrine_switched": [
+		"The company has raised the {shrine} where the {old} once stood. {heroes} took it personally, and {patron} probably did too.",
+		"{heroes} watched the {shrine} go up and said nothing, very loudly. They had not finished mourning the {old}.",
+	],
 	"lances_poach": [
 		"The Gilded Lances got to {target} first and kept the {reward} gold. Ysolde Marr sends her compliments, and no refund.",
 		"While the company's bounty on {target} sat untaken, the Gilded Lances cleared it and pocketed {reward} gold. Ysolde has left a polite note. It's worse than a rude one.",

@@ -169,7 +169,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Sniper", "hp": 10, "atk": 3, "def": 2, "acc": 10, "dodge": 3, "crit": 10, "range": 1.0},
 	},
 	"mage": {
-		"temperament": "scholar", "name": "Mage", "weapons": ["anima"], "guild": "mage_tower", "weapon": "anima",
+		"temperament": "scholar", "name": "Mage", "weapons": ["anima"], "guild": "kindlers_hearth", "weapon": "anima",
 		"hp": 42, "atk": 12, "def": 1, "speed": 2.3, "range": 3.5, "cooldown": 1.4, "sight": 6,
 		"acc": 90, "dodge": 8, "crit": 3, "cost": 260,
 		"prefs": {"attack": 1.3, "explore": 0.7, "defend": 1.0, "escort": 0.8},
@@ -177,7 +177,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Sage", "weapons": ["anima", "staff"], "hp": 10, "atk": 4, "def": 2, "acc": 5, "dodge": 3, "crit": 5},
 	},
 	"monk": {
-		"temperament": "zealot", "name": "Monk", "weapons": ["light"], "guild": "temple", "weapon": "light",
+		"temperament": "zealot", "name": "Monk", "weapons": ["light"], "guild": "lamp_chapel", "weapon": "light",
 		"hp": 46, "atk": 10, "def": 2, "speed": 2.4, "range": 3.0, "cooldown": 1.2, "sight": 5,
 		"acc": 95, "dodge": 10, "crit": 2, "cost": 240,
 		"prefs": {"attack": 1.2, "explore": 0.6, "defend": 1.2, "escort": 0.9},
@@ -185,7 +185,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Lightbringer", "weapons": ["light", "staff"], "hp": 12, "atk": 3, "def": 2, "acc": 5, "dodge": 3, "crit": 3},
 	},
 	"shaman": {
-		"temperament": "nightstalker", "name": "Shaman", "weapons": ["dark"], "guild": "hedge_lodge", "weapon": "dark",
+		"temperament": "nightstalker", "name": "Shaman", "weapons": ["dark"], "guild": "hollow_grove", "weapon": "dark",
 		"hp": 48, "atk": 15, "def": 2, "speed": 2.0, "range": 3.0, "cooldown": 1.8, "sight": 5,
 		"acc": 80, "dodge": 3, "crit": 6, "cost": 250,
 		"prefs": {"attack": 1.4, "explore": 0.5, "defend": 0.9, "escort": 0.7},
@@ -517,12 +517,14 @@ const BUILDINGS := {
 		"recruits": ["knight"], "sight": 4},
 	"archery_range": {"name": "Archery Range", "desc": "Recruits Archers: they shoot from long range and are deadly to anything that flies. Weak up close.", "cost": 300, "hp": 240, "size": 2, "build_time": 8.0, "buildable": true,
 		"recruits": ["archer"], "sight": 6},
-	"mage_tower": {"name": "Mage Tower", "desc": "Recruits Mages: anima magic from range that shrugs off armour. Anima beats light.", "cost": 380, "hp": 240, "size": 2, "build_time": 10.0, "buildable": true,
-		"recruits": ["mage"], "sight": 6},
-	"temple": {"name": "Temple", "desc": "Recruits Clerics and Troubadours, who heal other heroes, and Monks, whose light magic burns the undead. Light beats dark.", "cost": 400, "hp": 300, "size": 2, "build_time": 10.0, "buildable": true,
-		"recruits": ["cleric", "troubadour", "monk"], "sight": 4},
-	"hedge_lodge": {"name": "Hedge Lodge", "desc": "Recruits Shamans: slow, accurate-ish dark magic that hits very hard. Dark beats anima.", "cost": 340, "hp": 240, "size": 2, "build_time": 9.0, "buildable": true,
-		"recruits": ["shaman"], "sight": 4},
+	"temple": {"name": "Temple", "desc": "Recruits Clerics and Troubadours, who heal other heroes. Heroes rest and pray here. Rivals nobody.", "cost": 400, "hp": 300, "size": 2, "build_time": 10.0, "buildable": true,
+		"recruits": ["cleric", "troubadour"], "sight": 4},
+	"lamp_chapel": {"name": "Lamp Chapel", "desc": "A shrine to Saint Aubrel of the Lamp. Recruits Monks, whose light magic burns the undead. Light beats dark. Only two shrines may stand at once.", "cost": 400, "hp": 280, "size": 2, "build_time": 10.0, "buildable": true,
+		"recruits": ["monk"], "sight": 5, "shrine": "light"},
+	"kindlers_hearth": {"name": "Kindler's Hearth", "desc": "A shrine to Oriel the Kindler. Recruits Mages: anima magic from range that shrugs off armour. Anima beats light. Only two shrines may stand at once.", "cost": 380, "hp": 240, "size": 2, "build_time": 10.0, "buildable": true,
+		"recruits": ["mage"], "sight": 6, "shrine": "anima"},
+	"hollow_grove": {"name": "Hollow Grove", "desc": "A shrine to the Hollow Mother. Recruits Shamans: slow, accurate-ish dark magic that hits very hard. Dark beats anima. Only two shrines may stand at once.", "cost": 340, "hp": 240, "size": 2, "build_time": 9.0, "buildable": true,
+		"recruits": ["shaman"], "sight": 4, "shrine": "dark"},
 	"thieves_den": {"name": "Thieves' Den", "desc": "Recruits Thieves: fast, sharp-eyed scouts who pocket extra loot from lairs and find rare items more often.", "cost": 260, "hp": 200, "size": 2, "build_time": 7.0, "buildable": true,
 		"recruits": ["thief"], "sight": 6},
 	"aerie": {"name": "Aerie", "desc": "Recruits Pegasus Knights: fliers who cross water and mountains. Keep them away from bows.", "cost": 450, "hp": 260, "size": 2, "build_time": 11.0, "buildable": true,
@@ -541,7 +543,7 @@ const BUILDINGS := {
 		"atk": 9, "range": 5.0, "cooldown": 1.5, "sight": 7, "weapon": "bolt", "acc": 85},
 }
 const BUILD_ORDER := ["fencing_hall", "cavalry_stable", "fighters_guild", "market", "tavern", "guard_tower",
-	"barracks", "archery_range", "mage_tower", "temple", "hedge_lodge", "thieves_den",
+	"barracks", "archery_range", "temple", "lamp_chapel", "kindlers_hearth", "hollow_grove", "thieves_den",
 	"mercenary_camp", "training_yard", "aerie", "wyvern_roost", "trading_wagon"]
 
 const FLAG_TYPES := {
@@ -923,6 +925,28 @@ const FORT_RANKS := [
 		"desc": "Curtain walls, a bell tower and a war room with a very large table. Guilds and towers can upgrade to level 3."},
 ]
 ## Buildings that wait for a Fort rank. Anything not listed can be built from the start.
+## Rival shrines: one per school of magic. Each recruits its caster class and blesses the whole
+## company while it stands. No more than SHRINE_MAX may stand at once; one standing alone for a
+## full day blesses twice as strongly.
+const SHRINES := {
+	"lamp_chapel": {"patron": "Saint Aubrel of the Lamp", "school": "light", "blessing": "Lamplight",
+		"desc": "Every hero sees 1 tile further at night and deals 15% more damage to the undead."},
+	"kindlers_hearth": {"patron": "Oriel the Kindler", "school": "anima", "blessing": "Kindled Hearths",
+		"desc": "Fort research, Fort ranks and building upgrades finish 25% faster."},
+	"hollow_grove": {"patron": "the Hollow Mother", "school": "dark", "blessing": "Hollow Bargain",
+		"desc": "Lairs pay 15% more gold to the heroes who clear them."},
+}
+const SHRINE_MAX := 2
+const SOLE_DEVOTION_DAYS := 1.0     # a shrine standing alone this long doubles its blessing
+const LAMPLIGHT_SIGHT := 1.0
+const LAMPLIGHT_UNDEAD := 0.15
+const KINDLED_SPEED := 0.25
+const HOLLOW_BARGAIN := 0.15
+const SHRINE_SWITCH_LOYALTY := 15.0 # lost by a burned shrine's heroes when the company raises another
+const SHRINE_RIVAL_COOL := 10.0     # heroes of two standing shrines start this much cooler toward each other
+## Old saves: the caster guilds the shrines replaced.
+const OLD_SHRINES := {"mage_tower": "kindlers_hearth", "hedge_lodge": "hollow_grove"}
+
 const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3}
 
 ## Guild and Guard Tower upgrades, by level. Cost is a share of the building's own price; the level
@@ -966,7 +990,10 @@ const SKILLS := {
 	"kindling": {"name": "Kindling", "desc": "+10% attack and +5 crit.", "atk_pct": 0.1, "crit": 5.0},
 	"ember_burst": {"name": "Ember Burst", "active": true, "cd": 12.0, "effect": "strike", "mult": 1.2, "splash": 2.2, "splash_mult": 0.9,
 		"desc": "Every 12 seconds, a blast that burns everything within 2 tiles of the target."},
-	"devotion": {"name": "Devotion", "desc": "Healers heal 25% more; fighters hit the undead and dark casters 30% harder.", "heal_pct": 0.25, "smite": 0.3},
+	"devotion": {"name": "Devotion", "desc": "Healers heal 25% more.", "heal_pct": 0.25},
+	"lamp_oath": {"name": "Lamp-Oath", "desc": "Hits the undead and dark casters 30% harder.", "smite": 0.3},
+	"dawn_litany": {"name": "Dawn Litany", "active": true, "cd": 14.0, "effect": "dim", "radius": 3.0, "seconds": 6.0,
+		"desc": "Every 14 seconds in a fight, a chant like sunrise: foes within 3 tiles lose 20 hit for 6 seconds."},
 	"sanctuary": {"name": "Sanctuary", "active": true, "cd": 18.0, "effect": "mend", "radius": 4.0, "amount": 0.15,
 		"desc": "Every 18 seconds, when friends nearby are hurt, heals every hero within 4 tiles for 15% of their health."},
 	"blood_price": {"name": "Blood Price", "desc": "Heals for a fifth of the damage they deal.", "lifesteal": 0.2},
@@ -998,9 +1025,10 @@ const GUILD_SKILLS := {
 	"fighters_guild": ["thick_skin", "cleave"],
 	"barracks": ["shield_wall", "challenge"],
 	"archery_range": ["steady_aim", "split_shot"],
-	"mage_tower": ["kindling", "ember_burst"],
 	"temple": ["devotion", "sanctuary"],
-	"hedge_lodge": ["blood_price", "hex"],
+	"lamp_chapel": ["lamp_oath", "dawn_litany"],
+	"kindlers_hearth": ["kindling", "ember_burst"],
+	"hollow_grove": ["blood_price", "hex"],
 	"thieves_den": ["light_fingers", "smoke_bomb"],
 	"aerie": ["tailwind", "diving_strike"],
 	"wyvern_roost": ["scaled_hide", "tail_sweep"],
@@ -1008,6 +1036,7 @@ const GUILD_SKILLS := {
 	"training_yard": ["drilled", "second_wind"],
 	"tavern": ["encore", "rousing_reel"],
 }
+const DIM_HIT := 20.0            # hit lost by foes under Dawn Litany
 const RIPOSTE_MULT := 0.6
 const WARD_RANGE := 3.0
 const HEX_DAMAGE := 0.3
