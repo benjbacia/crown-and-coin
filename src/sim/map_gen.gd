@@ -411,12 +411,18 @@ static func lair_spot(w: World, type_id: String, reg: int, min_fort: float, arou
 	return Vector2i(-1, -1)
 
 ## The level a lair starts at this far from the fort, bolder as the act wears on.
+## How far out lairs start at level 2, then 3. The first act keeps its tougher lairs further off.
+static func level_steps(w: World) -> Array:
+	var ease: float = Defs.LAIR_LEVEL_ACT1 if w.act == 1 else 0.0
+	return [float(Defs.LAIR_LEVEL_DIST[0]) + ease, float(Defs.LAIR_LEVEL_DIST[1]) + ease]
+
 static func lair_level(w: World, at: Vector2) -> int:
 	var d := at.distance_to(w.castle().pos)
 	var lvl := 1
-	for step: float in Defs.LAIR_LEVEL_DIST:
+	var steps := level_steps(w)
+	for step: float in steps:
 		if d >= step:
 			lvl += 1
-	if d >= Defs.LAIR_LEVEL_DIST[0]:
+	if d >= float(steps[0]):
 		lvl += w.day_number() / Defs.WILDS_BOLDER_DAYS
 	return clampi(lvl, 1, 3)

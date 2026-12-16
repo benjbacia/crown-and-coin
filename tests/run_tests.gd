@@ -1903,7 +1903,7 @@ func test_regions_roads_and_landmarks() -> void:
 					continue
 				var table: Array = Defs.BIOMES[w.region_data(w.region_at(l.pos))["biome"]]["lairs"]
 				check(table.any(func(e): return e[0] == l.type_id), "a %s belongs in %s (%s)" % [l.display_name, w.region_name_at(l.pos), tag])
-				check(l.level == (1 if d < Defs.LAIR_LEVEL_DIST[0] else (2 if d < Defs.LAIR_LEVEL_DIST[1] else 3)), "lairs further out start tougher (%s: level %d at %.0f tiles)" % [tag, l.level, d])
+				check(l.level == (1 if d < float(MapGen.level_steps(w)[0]) else (2 if d < float(MapGen.level_steps(w)[1]) else 3)), "lairs further out start tougher (%s: level %d at %.0f tiles)" % [tag, l.level, d])
 				check(not w.buildings_of("village").any(func(v): return v.pos.distance_to(l.pos) < 13.0), "no lair on a village's doorstep (%s)" % tag)
 				var lm := w.landmark_near(l.pos, 9.5)
 				match l.type_id:
