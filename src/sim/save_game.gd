@@ -63,12 +63,12 @@ static func load_world(path := PATH) -> World:
 		var u := _make_unit(ud)
 		if u != null:
 			w.units[u.id] = u
-			_upgrade(u, ud, version)
+			_upgrade(w, u, ud, version)
 	for ud: Dictionary in data["graveyard"]:
 		var u := _make_unit(ud)
 		if u != null:
 			w.graveyard.append(u)
-			_upgrade(u, ud, version)
+			_upgrade(w, u, ud, version)
 	for fd: Dictionary in data["flags"]:
 		var fl := RewardFlag.new()
 		_apply(fl, fd)
@@ -78,7 +78,7 @@ static func load_world(path := PATH) -> World:
 # ---------------------------------------------------------------- helpers
 
 ## Brings a unit from an older save up to date.
-static func _upgrade(u: Unit, ud: Dictionary, version: int) -> void:
+static func _upgrade(w: World, u: Unit, ud: Dictionary, version: int) -> void:
 	if not (u is Hero):
 		return
 	var h: Hero = u
@@ -86,6 +86,7 @@ static func _upgrade(u: Unit, ud: Dictionary, version: int) -> void:
 		var props: Dictionary = ud.get("props", {})
 		convert_gear(h, int(props.get("gear", 0)))
 	h.give_iron_kit()
+	h.ensure_growth(w.rng)
 	h.recompute_stats()
 
 ## The old gear number becomes pieces: 1 a Steel body, 2 adds a Steel head, 3 adds a Steel

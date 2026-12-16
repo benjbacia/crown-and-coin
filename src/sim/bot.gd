@@ -22,6 +22,10 @@ func _build() -> void:
 	for m in w.buildings_of("market"):
 		if w.day_number() >= 8 and w.gold >= Defs.ARMOURY_COST + 1500 and w.can_buy_armoury(m) == "":
 			w.buy_armoury(m)
+	# Then the hero records, so the crown can see who is worth investing in.
+	for rk: String in ["muster_rolls", "royal_ledger"]:
+		if w.day_number() >= 5 and w.gold >= int(Defs.RESEARCH[rk]["cost"]) + 1200 and w.can_research(rk) == "":
+			w.start_research(rk)
 	var have := {}
 	for b in w.buildings(false):
 		have[b.type_id] = true
