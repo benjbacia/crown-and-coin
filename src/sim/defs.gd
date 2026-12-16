@@ -14,6 +14,34 @@ const START_VILLAGES := 6       # two near the castle, the rest out in the wilds
 const START_LAIRS := 7
 const MIN_LAIRS := 5            # the wilds refill up to this many lairs
 
+## Tax collectors. Village taxes and what heroes spend at your buildings go into each building's
+## strongbox; it only reaches the war chest once a collector walks over and carries it home.
+## Fort income, the crown's cut of loot and the Wagon's cut still go straight to the war chest.
+const COLLECTOR := {"hp": 60, "def": 1, "speed": 2.4, "dodge": 10, "acc": 0}
+const COLLECTOR_PER_BUILDINGS := 7   # one more collector for every this many buildings in town
+const COLLECTORS_START := 2         # the company starts each act with this many
+const COLLECTORS_MAX := 4
+const COLLECTOR_HIRE_COST := 60      # a fallen collector is replaced automatically, for a fee
+const COLLECTOR_HIRE_DAYS := 0.5     # and after this long
+const COLLECTOR_MIN_PICKUP := 25     # not worth the walk for less than this
+const COLLECTOR_CARRY := 400         # heads home once the purse holds this much
+const COLLECTOR_STOP_TIME := 1.5     # seconds to empty a strongbox
+const COLLECTOR_REST := 4.0          # seconds at the fort between rounds
+const COLLECTOR_FLEE := 2.5          # runs for the fort when a monster comes this close (bows: once in range)
+const COLLECTOR_SAFE := 6.0          # and goes back to work once none is this close
+const COLLECTOR_LAIR_BERTH := 9.0   # near a known lair (this close), a strongbox has to hold
+const COLLECTOR_RISK_MIN := 150     # at least this much before a collector risks the walk (unless guarded)
+const COLLECTOR_DESPERATE := 300    # with less than this in the war chest they risk it anyway
+const COLLECTOR_LURE := 1.5          # monsters notice a collector with a full purse from this much further away
+
+## Undercrofts: as the town grows, the cellars under it fill with things. A new one opens each
+## time the town reaches one of these sizes (built buildings, villages not counted, fort counted).
+## Clear one and another digs through a few days later, as long as the town is that big.
+const UNDERCROFT_AT := [6, 10, 14]
+const UNDERCROFT_REOPEN_DAYS := 5
+const UNDERCROFT_RAID_LEVEL := 3    # from this level its vermin raid the nearest building at night
+const UNDERCROFT_FIRST_DAY := 4      # the cellars stay quiet for the first few days
+
 const TERRAIN_GRASS := 0
 const TERRAIN_FOREST := 1
 const TERRAIN_WATER := 2
@@ -309,6 +337,11 @@ const MONSTERS := {
 		"acc": 85, "dodge": 8, "crit": 4, "xp": 28, "gold": 30},
 	"steward": {"name": "Lord-Steward Corvane Dell", "weapon": "dark", "hp": 1100, "atk": 28, "def": 8, "speed": 2.0, "range": 3.0, "cooldown": 1.4,
 		"acc": 95, "dodge": 10, "crit": 6, "xp": 900, "gold": 1200, "boss": true},
+	# Undercroft vermin: they come up inside the town.
+	"cellar_rat": {"name": "Cellar Rat", "weapon": "fang", "hp": 18, "atk": 5, "def": 0, "speed": 2.9, "range": 1.0, "cooldown": 0.8,
+		"acc": 75, "dodge": 15, "crit": 3, "xp": 6, "gold": 4},
+	"sump_lurker": {"name": "Sump Lurker", "weapon": "fang", "hp": 46, "atk": 9, "def": 2, "speed": 1.9, "range": 1.2, "cooldown": 1.2,
+		"acc": 80, "dodge": 4, "crit": 4, "xp": 16, "gold": 12},
 	"dragon": {"name": "Morvaunt, the Hoard-Mother", "weapon": "fang", "hp": 3500, "atk": 38, "def": 14, "speed": 1.8, "range": 2.2, "cooldown": 1.6,
 		"acc": 92, "dodge": 4, "crit": 4, "xp": 2000, "gold": 0, "boss": true},
 }
@@ -319,6 +352,10 @@ const LAIRS := {
 	"old_crypt": {"name": "Old Crypt", "monster": "skeleton", "hp": 260, "def": 3, "spawn_every": 16.0},
 	"outlaw_hideout": {"name": "Outlaw Hideout", "monster": "cutthroat", "hp": 200, "def": 2, "spawn_every": 13.0},
 	"poachers_lodge": {"name": "Poachers' Lodge", "monster": "poacher", "hp": 190, "def": 2, "spawn_every": 14.0},
+	# Opens under the town as it grows (see UNDERCROFT_AT). "town" lairs never count toward MIN_LAIRS,
+	# raid the nearest building rather than a village, and from level "big_from" sometimes send up a "big" one.
+	"undercroft": {"name": "Undercroft", "monster": "cellar_rat", "big": "sump_lurker", "big_from": 3, "big_chance": 0.3,
+		"hp": 240, "def": 2, "spawn_every": 16.0, "growth_days": 5.0, "town": true, "max_monsters": 2, "spoils": 50},
 	# Each act's goal. Never picked at random: World places them, far from the castle.
 	"blackspire_hold": {"name": "Blackspire Hold", "monster": "raider", "hp": 700, "def": 6, "spawn_every": 12.0, "boss": true, "growth_days": 6.0},
 	"reedmarsh_camp": {"name": "Reedmarsh Camp", "monster": "marsh_raider", "hp": 760, "def": 6, "spawn_every": 12.0, "boss": true, "growth_days": 6.0},
@@ -333,7 +370,7 @@ const STARTER_LAIRS := ["goblin_camp", "wolf_den", "old_crypt", "poachers_lodge"
 
 ## Lair types that can appear anywhere (everything except the acts' strongholds and vaults).
 static func common_lairs() -> Array:
-	return LAIRS.keys().filter(func(k): return not LAIRS[k].get("boss", false) and not LAIRS[k].get("mark", false))
+	return LAIRS.keys().filter(func(k): return not LAIRS[k].get("boss", false) and not LAIRS[k].get("mark", false) and not LAIRS[k].get("town", false))
 
 ## The first level: a warlord holds a fortress at the far side of the map. Slay the warlord to win.
 ## From WARBAND_START_DAY the hold sends a warband against the nearest settlement every few nights.

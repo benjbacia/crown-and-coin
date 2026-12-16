@@ -9,6 +9,21 @@
 - **Long March** (Fort research, 800 gold, 3 days): five heroes march on instead of four. Research carries between acts.
 - A rehire still on the road when the act ends is refunded.
 
+## Unreleased: tax collectors, and trouble under the town
+
+- **Tax collectors.** Village taxes and whatever heroes spend at the Market, Tavern and Training Yard no longer land in the war chest by magic. Each building keeps a **strongbox**, and a company tax collector walks the rounds, empties them and carries the gold home to the fort. The fort's own income, the crown's cut of loot and the Wagon's cut still go straight to the war chest.
+  - Each act starts with two collectors. A bigger town hires more (one more for every 7 buildings, up to 4).
+  - Collectors are not fighters. When a monster gets close (or a bowman gets in range) they drop the round and run for the fort, and leave that strongbox alone for half a day. They skip strongboxes with monsters prowling beside them, and only risk a building near a known lair once its strongbox holds 150 gold, unless a hero is guarding them or the war chest is down to its last 300 gold.
+  - **Monsters hunt them,** and notice a laden collector from further away. A monster that kills a collector **runs off with the purse**. Kill it and the heroes find the gold (less the crown's cut), so a bounty on the thief pays for itself.
+  - A fallen collector is replaced half a day later, for 60 gold.
+  - **Defend bounties** can go on a collector: double-click them, or press Defend with one selected. A guarded collector braves any strongbox.
+  - Hover a building to see what's waiting in its strongbox, the fort for the total, or the war chest for the gold still out on the map. Collectors show as gold dots on the minimap.
+- **Undercrofts.** As the town grows, its cellars fill with things. When the town reaches 6 buildings (the fort counts, villages don't), an **Undercroft** breaks open somewhere among them, with two **Cellar Rats** already out. A second opens at 10 buildings and a third at 14. Their vermin go after anyone passing, tax collectors especially, and once an Undercroft reaches level 3 they raid the nearest building at night (never the fort's walls). Grown Undercrofts sometimes send up a **Sump Lurker**, which is bigger and much less friendly.
+  - Clear an Undercroft and another digs through 5 days later, for as long as the town is that big. The cellars stay quiet for the first few days of an act.
+  - Clearing one pays less than a lair in the wilds, and the hero who leads the charge may be called the Ratcatcher.
+- Older saves get their first tax collector on the house.
+- For developers: `tests/run_tests.gd` covers collectors and Undercrofts, and the soak prints a `taxes:` line per seed (gold collected, lost, stolen and recovered; Undercrofts opened). `tools/collector_shot.gd` stages a collector on the rounds beside an Undercroft.
+
 ## Unreleased: Keep Out signs, Fort ranks and Captain's orders
 
 - **Keep Out signs** (key 6, or the new button on the Bounties tab). A sign costs 25 gold and covers 5 tiles around it. Heroes treat that ground like a place that nearly killed them: they won't hunt, explore, visit or loiter there, and their paths bend around it. A bounty you post inside still counts. Up to 4 signs at once; select one and press Delete to take it down. A red ring shows the ground it covers.

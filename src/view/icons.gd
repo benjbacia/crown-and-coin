@@ -148,4 +148,5 @@ func _model(key: String) -> Node3D:
 		"lair": return Models.lair(parts[1])
 		"flag": return Models.flag(Color(parts[1]))
 		"caravan": return Models.caravan()
+		"collector": return Models.collector()
 	return Node3D.new()
