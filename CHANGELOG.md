@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased: Keep Out signs, Fort ranks and Captain's orders
+
+- **Keep Out signs** (key 6, or the new button on the Bounties tab). A sign costs 25 gold and covers 5 tiles around it. Heroes treat that ground like a place that nearly killed them: they won't hunt, explore, visit or loiter there, and their paths bend around it. A bounty you post inside still counts. Up to 4 signs at once; select one and press Delete to take it down. A red ring shows the ground it covers.
+- **Likely takers.** Every bounty shows how many heroes it interests and how many are on it now, on its card, in the Bounties list and on hover. The Attack, Defend and Rescue buttons say how many heroes would likely take one at the default price, before you post it.
+- **Fort ranks.** The Fort starts as a **Stockade** and can become a **Stone Keep** (900 gold, 2 days, needs 2 finished guilds) and then a **Citadel** (2,000 gold, 3 days, needs 4). Each rank adds health, attack and range to the Fort, lets guilds and Guard Towers upgrade one level further, and teaches the Captain new orders. The Aerie and Mercenary Camp now need a Stone Keep, and the Wyvern Roost a Citadel. Each act's map starts with a fresh Stockade.
+- **Guild upgrades teach skills.** Every guild has two upgrades. Level 2 (the guild's price, 1 day) teaches its heroes a passive skill, and level 3 (twice the price, 2 days) an active one that fires on its own in a fight. Every hero of that guild's classes learns it, including later recruits, and keeps it for life, even into the next act. Skills show on the hero's card. See the table below.
+- **Guard Tower upgrades.** Level 2, **Iron-banded**: harder bolts, longer range. Level 3, **Twin Crossbows**: it shoots two monsters at once.
+- **Captain's orders**, from the new **Fort** tab. Pick one, then click the map; a ring shows where it lands. Each costs gold and needs time to recharge.
+  - Stockade: **Field Mend** (150 gold): heroes within 4 tiles get back 40% of their health. **Rallying Horn** (120): +20 morale, +10 hit and +8 dodge for 20 seconds.
+  - Stone Keep: **Forced March** (100): half as fast again for 30 seconds. **Sound the Recall** (400): pulls one hero out of whatever they're in and back to the Fort to rest.
+  - Citadel: **Bolt Volley** (250): every monster within 3 tiles takes a heavy bolt.
+
+| Guild | Level 2 (passive) | Level 3 (active) |
+| --- | --- | --- |
+| Fencing Hall | Riposte: 25% chance to strike back when missed | Flurry of Steel: three quick cuts (10s) |
+| Cavalry Stable | Long Rein: faster, sees further | Lance Charge: more than double damage (14s) |
+| Fighters' Guild | Thick Skin: +3 defence, +10% health | Cleave: also hits every foe beside the target (8s) |
+| Barracks | Shield Wall: heroes within 3 tiles get +2 defence | Challenge: foes within 4 tiles turn on the knight (15s) |
+| Archery Range | Steady Aim: +10 hit, +0.5 range | Split Shot: hits two more foes in range (9s) |
+| Mage Tower | Kindling: +10% attack, +5 crit | Ember Burst: burns everything within 2 tiles of the target (12s) |
+| Temple | Devotion: healers heal 25% more, Monks hit the undead and dark casters 30% harder | Sanctuary: heals every hero within 4 tiles when two or more are hurt (18s) |
+| Hedge Lodge | Blood Price: heals a fifth of the damage dealt | Hex: the target takes 30% more damage for 6 seconds (10s) |
+| Thieves' Den | Light Fingers: 50% more gold from kills | Smoke Bomb: when badly hurt, foes lose them and they're much harder to hit (30s) |
+| Aerie | Tailwind: faster, +6 dodge | Diving Strike: more than double damage (12s) |
+| Wyvern Roost | Scaled Hide: +3 defence, +10% health | Tail Sweep: also hits every foe beside the target (9s) |
+| Mercenary Camp | Plunder: 40% more gold from kills | Frenzy: attacks twice as fast for 6 seconds (16s) |
+| Training Yard | Drilled: 25% more xp | Second Wind: when badly hurt, back 35% of their health (40s) |
+| Tavern | Encore: dances refresh 50% more | Rousing Reel: refreshes every hero within 4 tiles (20s) |
+
+- For developers: the rules are in `src/sim/fort.gd` (ranks, upgrades, orders, Keep Out, likely takers) and `src/sim/skills.gd` (skills in a fight), with every number in the new section at the end of `defs.gd`. The scripted player raises the Fort, upgrades its busiest guilds, gives orders and puts a Keep Out sign on the act's stronghold until it storms it. The soak prints a `fort:` line per seed. `tools/fort_shot.gd` stages screenshots.
+
 ## Unreleased: sound, and heroes who talk
 
 - The game has **sound**. A finished building gets hammer knocks and a bell, a new hire gets coins and a short fanfare, heroes' swings clang, thud, twang or crackle by weapon, a hero running away scrambles off in a clatter, and a death lands with a thud and a low horn.

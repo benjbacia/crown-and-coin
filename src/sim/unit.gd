@@ -31,6 +31,8 @@ var repath_timer: float = 0.0
 var damage_by: Dictionary = {}
 var last_attacker_id: int = 0
 var last_hit_time: float = -100.0
+## Timed effects from skills and Captain's orders: name -> world time they wear off.
+var buffs: Dictionary = {}
 
 ## How this unit gets around: foot, fly, wade or climb (see World.move_unit).
 func move_type() -> String:
@@ -38,6 +40,12 @@ func move_type() -> String:
 
 func is_flying() -> bool:
 	return false
+
+func has_buff(key: String, now: float) -> bool:
+	return float(buffs.get(key, -1.0)) > now
+
+func add_buff(key: String, until: float) -> void:
+	buffs[key] = maxf(until, float(buffs.get(key, -1.0)))
 
 func hp_ratio() -> float:
 	return clampf(hp / max_hp, 0.0, 1.0)
