@@ -30,7 +30,7 @@ func _ready() -> void:
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	panel.custom_minimum_size = Vector2(460, 0)
-	panel.add_theme_stylebox_override("panel", UITheme.iron_panel(20))
+	panel.add_theme_stylebox_override("panel", UITheme.parchment_panel(20))
 	add_child(panel)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
@@ -39,12 +39,12 @@ func _ready() -> void:
 	title.text = "The campaign waits"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UITheme.title_font())
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", UITheme.GOLD)
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
 	status = Label.new()
 	status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	status.add_theme_font_size_override("font_size", 13)
+	status.add_theme_font_size_override("font_size", 15)
 	status.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(status)
 
@@ -56,6 +56,11 @@ func _ready() -> void:
 	home.add_child(_button("Load a campaign", _show.bind("load")))
 	new_btn = _button("New campaign", _on_new)
 	home.add_child(new_btn)
+	var sound_btn := _button(_sound_label(), func(): pass)
+	sound_btn.pressed.connect(func():
+		Sfx.set_enabled(not Sfx.enabled)
+		sound_btn.text = _sound_label())
+	home.add_child(sound_btn)
 	home.add_child(_button("Title screen", func(): game.to_main_menu()))
 	if not OS.has_feature("mobile") and not OS.has_feature("web"):
 		home.add_child(_button("Save and quit", func(): game.quit_game()))
@@ -73,7 +78,7 @@ func _ready() -> void:
 	col.add_child(loader)
 	var warn := Label.new()
 	warn.text = "Anything since this campaign last saved stays behind."
-	warn.add_theme_font_size_override("font_size", 13)
+	warn.add_theme_font_size_override("font_size", 15)
 	warn.add_theme_color_override("font_color", UITheme.INK_DIM)
 	loader.add_child(warn)
 	load_list = SlotList.new(false)
@@ -81,6 +86,9 @@ func _ready() -> void:
 	loader.add_child(load_list)
 	loader.add_child(_button("Back", _show.bind("home")))
 	_show("home")
+
+func _sound_label() -> String:
+	return "Sound: on" if Sfx.enabled else "Sound: off"
 
 func _button(text: String, cb: Callable) -> Button:
 	var b := Button.new()

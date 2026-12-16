@@ -24,7 +24,7 @@ func rebuild() -> void:
 		if saving and slot == SaveGame.AUTO:
 			continue   # the autosave is the game's to write
 		var row := PanelContainer.new()
-		row.add_theme_stylebox_override("panel", UITheme.box(Color(0.06, 0.08, 0.12, 0.85), UITheme.GOLD_DIM, 1, 4, 0, 8))
+		row.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.INK_DIM, 0.14), Color(UITheme.INK_DIM, 0.55), 1, 2, 0, 8))
 		add_child(row)
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 10)
@@ -36,13 +36,13 @@ func rebuild() -> void:
 		line.add_child(text)
 		var title := Label.new()
 		title.text = e["name"]
-		title.add_theme_color_override("font_color", UITheme.GOLD)
+		title.add_theme_color_override("font_color", UITheme.RUBRIC)
 		title.add_theme_font_override("font", UITheme.title_font())
 		text.add_child(title)
 		var detail := Label.new()
 		detail.text = describe(h)
 		detail.add_theme_color_override("font_color", UITheme.INK_DIM if h.is_empty() else UITheme.INK)
-		detail.add_theme_font_size_override("font_size", 13)
+		detail.add_theme_font_size_override("font_size", 14)
 		text.add_child(detail)
 
 		var act := Button.new()

@@ -80,7 +80,7 @@ func _draw() -> void:
 		var g: Vector2 = game._mouse_ground(c)
 		pts.append(g * size / Vector2(World.W, World.H))
 	draw_polyline(pts, Color(1, 1, 1, 0.8), 1.0)
-	draw_rect(Rect2(Vector2.ZERO, size), UITheme.GOLD_DIM, false, 1.0)
+	draw_rect(Rect2(Vector2.ZERO, size), UITheme.IRON_EDGE, false, 1.0)
 
 func _gui_input(event: InputEvent) -> void:
 	var press: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT

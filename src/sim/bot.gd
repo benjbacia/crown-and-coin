@@ -21,6 +21,7 @@ func tick(dt: float) -> void:
 	_vaults()
 	if settle_debts:
 		_settle()
+	_fort()
 	_bounties()
 
 func _build() -> void:
@@ -32,6 +33,10 @@ func _build() -> void:
 	for rk: String in ["muster_rolls", "royal_ledger"]:
 		if w.day_number() >= 5 and w.gold >= int(Defs.RESEARCH[rk]["cost"]) + 1200 and w.can_research(rk) == "":
 			w.start_research(rk)
+	# A chartered party or two, once there's gold to spare.
+	for t in w.buildings_of("tavern"):
+		if w.day_number() >= 6 and w.parties.size() < 2 and w.gold >= Defs.PARTY_CHARTER_COST + 900 and Party.can_charter(w, t) == "":
+			Party.charter(w, t)
 	var have := {}
 	for b in w.buildings(false):
 		have[b.type_id] = true
@@ -72,7 +77,7 @@ func _bounties() -> void:
 				and h.inside_id == 0 and w.gold >= 150 and w.can_place_flag("rescue", h, h.pos, 150) == "":
 			w.place_flag("rescue", h, Vector2.ZERO, 150)
 			return
-	if w.active_flags().filter(func(f): return f.target_id != w.boss_id).size() >= 3 or w.gold < 300:
+	if w.bounty_flags().filter(func(f): return f.target_id != w.boss_id).size() >= 3 or w.gold < 300:
 		return
 	var heroes := w.heroes()
 	if heroes.is_empty():
@@ -155,13 +160,88 @@ func _settle() -> void:
 			return
 
 func _flag_on(id: int) -> RewardFlag:
-	for f in w.active_flags():
+	for f in w.bounty_flags():
 		if f.target_id == id:
 			return f
 	return null
 
 func _flagged(id: int) -> bool:
-	for f in w.active_flags():
+	for f in w.bounty_flags():
 		if f.target_id == id:
 			return true
 	return false
+
+## The Fort: raise its rank and upgrade the busiest guild once the war chest is comfortable, give
+## the Captain's orders when they'd clearly help, and keep the green recruits away from the act's
+## stronghold with a Keep Out sign until the company is ready to storm it.
+func _fort() -> void:
+	_keep_out()
+	if w.dragon_awake and settle_debts:
+		return   # every coin goes to Morvaunt's debt now
+	_orders()
+	if w.fort_rank < Fort.max_rank() and w.day_number() >= 7 and Fort.can_rank_up(w) == "" \
+			and w.gold >= int(Defs.FORT_RANKS[w.fort_rank]["cost"]) + 600:
+		Fort.rank_up(w)
+		return
+	var best: Building = null
+	var best_n := -1
+	for b in w.buildings():
+		if not b.can_upgrade_kind() or Fort.can_upgrade(w, b) != "" or w.gold < Fort.upgrade_cost(b) + 800:
+			continue
+		var n: int = b.recruits.filter(func(id): return w.units.has(id) and w.units[id].alive).size() if b.is_guild() else 1
+		if n < 2:
+			continue   # only guilds with heroes to teach, and towers once the guilds are done
+		if n > best_n:
+			best_n = n
+			best = b
+	if best != null:
+		Fort.upgrade(w, best)
+
+func _keep_out() -> void:
+	var hold := w.hold()
+	var sign: RewardFlag = null
+	for f in Fort.keep_out_flags(w):
+		sign = f
+	var storming := hold != null and (_flagged(w.boss_id) or _flagged(hold.id))
+	if hold == null or storming:
+		if sign != null:
+			w.cancel_flag(sign)
+		return
+	if sign == null and w.is_explored(Vector2i(hold.pos)) and w.gold >= 400:
+		w.place_flag("keepout", null, hold.pos)
+
+func _orders() -> void:
+	var c := w.castle().pos
+	for h in w.heroes():
+		if h.inside_id != 0:
+			continue
+		# A hero about to die far from home: sound the recall.
+		if h.hp_ratio() < 0.25 and w.time - h.last_hit_time < 2.0 and h.pos.distance_to(c) > Defs.TROUBLE_DIST \
+				and w.gold >= 600 and Fort.can_order(w, "recall", h.pos, h) == "":
+			Fort.give_order(w, "recall", h.pos, h)
+			return
+		# Several hurt heroes in one fight: patch them all up.
+		if h.hp_ratio() < 0.5 and w.time - h.last_hit_time < 3.0 and w.gold >= 350:
+			var hurt := w.heroes().filter(func(o): return o.inside_id == 0 and o.hp_ratio() < 0.6 and o.pos.distance_to(h.pos) <= 4.0)
+			if hurt.size() >= 2 and Fort.can_order(w, "field_mend", h.pos, null) == "":
+				Fort.give_order(w, "field_mend", h.pos, null)
+				return
+	# Storming the stronghold: horn and drums for the charge.
+	var lord := w.boss()
+	var f: RewardFlag = _flag_on(lord.id) if lord != null else null
+	if f != null and f.charging and not f.assigned.is_empty():
+		var first := w.get_unit(f.assigned[0])
+		if first != null:
+			for k in ["rallying_horn", "forced_march"]:
+				if w.gold >= 400 and Fort.can_order(w, k, first.pos, null) == "":
+					Fort.give_order(w, k, first.pos, null)
+					return
+	# A knot of monsters near the company: a volley from the Citadel.
+	if w.gold >= 600 and Fort.can_order(w, "bolt_volley", Vector2.ZERO, null, false) == "":
+		for m in w.monsters():
+			if not w.is_explored(Vector2i(m.pos)) or m.pos.distance_to(c) > 20.0:
+				continue
+			var pack := w.monsters().filter(func(o): return o.pos.distance_to(m.pos) <= 3.0)
+			if pack.size() >= 3:
+				Fort.give_order(w, "bolt_volley", m.pos, null)
+				return

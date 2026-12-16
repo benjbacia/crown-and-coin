@@ -23,6 +23,38 @@ func _process(_d: float) -> bool:
 		var sp: Vector2 = main.camera.unproject_position(main.ground_pos(h.pos) + Vector3(0, 0.4, 0))
 		var hit: Array = main._pick(sp)
 		_check(hit.size() == 2 and hit[1] == h.id, "clicking a hero selects it (%s)" % [hit])
+		# Sounds: the hire plays, and a hero who is gone still gets a death cry.
+		Sfx.enabled = true
+		main.focus(h.pos)
+		main._update_camera(0.0)
+		main.sfx.on_event({"kind": "recruited", "id": h.id, "pos": h.pos, "time": w.time})
+		_check(main.sfx.players.any(func(p: AudioStreamPlayer) -> bool: return p.playing and p.stream != null), "hiring a hero plays a sound")
+		for p: AudioStreamPlayer in main.sfx.players:
+			p.stop()
+		main.sfx.on_event({"kind": "died", "id": 99999, "pos": h.pos, "time": w.time, "name": "Nobody", "type": "fighter"})
+		_check(main.sfx.players.any(func(p: AudioStreamPlayer) -> bool: return p.playing and p.stream.resource_path.ends_with("death.wav")), "a death plays a sound")
+		main.sfx._chirp(99999, "Nobody", "fighter", {"kind": "died", "line": "green_die_1"}, h.pos)
+		_check(main.sfx.players.any(func(p: AudioStreamPlayer) -> bool: return p.playing and p.has_meta("chirp")), "a hero who is gone still gets last words")
+		_check(Sfx.voice_of("Hilde Ironjaw") == "f" and Sfx.voice_of("Brog Ironjaw") == "m", "heroes take the voice that fits their name")
+		var missing := 0
+		for cls: String in VoiceLines.LINES:
+			var d: Dictionary = VoiceLines.LINES[cls]
+			var keys: Array[String] = []
+			for i in (d["hired"] as Array).size():
+				keys.append("hired_%d" % (i + 1))
+			for tier: String in d:
+				if tier != "hired":
+					for ev: String in d[tier]:
+						for i in (d[tier][ev] as Array).size():
+							keys.append("%s_%s_%d" % [tier, ev, i + 1])
+			for k in keys:
+				for v in ["m", "f"]:
+					var path := "%s%s/%s/%s.ogg" % [Sfx.VOICE_DIR, cls, v, k]
+					if not ResourceLoader.exists(path):
+						missing += 1
+						if missing < 5:
+							print("  missing ", path)
+		_check(missing == 0, "every spoken line has a recording in both voices (%d missing)" % missing)
 		var gp: Vector2 = main._mouse_ground(main.camera.unproject_position(main.ground_pos(c.pos + Vector2(4, -3))))
 		_check(gp.distance_to(c.pos + Vector2(4, -3)) < 0.3, "screen-to-ground round trip (%s)" % gp)
 		var csp: Vector2 = main.camera.unproject_position(main.ground_pos(c.pos) + Vector3(0, 0.5, 0))
@@ -68,11 +100,45 @@ func _process(_d: float) -> bool:
 		key.keycode = Hotkeys.RECRUIT
 		main._input(key)
 		_check(w.heroes().size() == heroes_before + 1, "R recruits at the selected guild")
+		_fort_checks(w, c, h)
 		_touch_checks(w, c, lair)
 		_monarch_checks(w, c)
 		print("view checks: %d failures" % failures)
 		quit(1 if failures > 0 else 0)
 	return false
+
+## Keep Out signs, the Fort tab and Captain's orders, through the same clicks and keys a player uses.
+func _fort_checks(w: World, c: Building, h: Hero) -> void:
+	main.set_mode("")
+	main.focus(c.pos)
+	main._update_camera(0.0)
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = Hotkeys.FLAG["keepout"]
+	main._input(key)
+	_check(main.mode == "flag:keepout", "%s starts placing a Keep Out sign" % Hotkeys.name_of(key.keycode))
+	var spot := c.pos + Vector2(-6, 5)
+	main._click(main.camera.unproject_position(main.ground_pos(spot)))
+	var signs := w.active_flags().filter(func(f): return f.type == "keepout")
+	_check(signs.size() == 1 and signs[0].tile.distance_to(spot) < 0.6, "clicking the ground puts up a Keep Out sign")
+	main.hud.show_tab("bounties")
+	main.hud.refresh()
+	_check(main.hud.bounty_list.get_children().any(func(b): return b is Button and b.text.begins_with("Keep Out")), "the sign shows in the Bounties list")
+	main.hud.show_tab("fort")
+	w.gold += 5000
+	main.hud.refresh()
+	_check(main.hud.fort_panel.order_buttons["field_mend"].disabled == false and main.hud.fort_panel.order_buttons["bolt_volley"].disabled, "the Fort tab offers the orders the Fort knows")
+	main.hud.fort_panel.order_buttons["field_mend"].emit_signal("pressed")
+	_check(main.mode == "order:field_mend", "picking an order waits for a click on the map")
+	h.pos = c.pos + Vector2(3, 3)
+	h.hp = h.max_hp * 0.3
+	var g0 := w.gold
+	main._click(main.camera.unproject_position(main.ground_pos(h.pos)))
+	_check(w.gold == g0 - int(Defs.ORDERS["field_mend"]["cost"]) and h.hp > h.max_hp * 0.3 and main.mode == "", "clicking the map gives the order")
+	main.hud.fort_panel.refresh()
+	var rb: Button = main.hud.fort_panel.rank_btn
+	_check(rb.visible and rb.text.begins_with("Raise to") and rb.disabled == (Fort.can_rank_up(w) != ""), "the Fort tab offers the next rank (%s)" % rb.text)
+	main.hud.show_tab("build")
 
 ## Touch gestures, fed straight into the view as a phone would send them.
 func _touch_checks(w: World, c: Building, lair: Lair) -> void:

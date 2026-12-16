@@ -13,6 +13,8 @@ Design doc: kept in the project's Claude Doc ("Kingdom sim game design doc").
 
 **Goal:** the campaign, *The Debt of the First Crown*, runs over five acts, one map each. In the first, a warlord holds Blackspire Hold at the far edge of the map, and from day 10 sends warbands against your settlements. Grow your heroes, then put a bounty on the warlord's head. Heroes of level 4 and up gather at a muster point and charge together. Slay the warlord to win the act, then march on with your four best heroes, the Captain and the war chest. Each later act has its own goal and its own rule, set out in its briefing; the last ends with a dragon you can slay, pay or hire. Lose the Fort or the Captain and it's over.
 
+**Parties:** friends who drink together at the Tavern may band into a party of up to four. The leader picks the outing, the rest follow when they're fit to, and they split loot evenly. You can also pay a Tavern to charter one from the heroes in town.
+
 Download the latest build from the [Releases](../../releases/latest) page. Every merge to main
 publishes a new release with a Windows zip and an Android APK.
 
@@ -37,6 +39,9 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | Post a bounty | 1 Attack, 2 Explore, 3 Defend, 4 Escort, 5 Rescue, then click the target. With a valid target already selected, the key posts it at once |
 | Quick bounties | Double-click empty ground for Explore, a monster or lair for Attack, a building, hero or caravan for Defend |
 | Raise or withdraw a bounty | Select the flag, then G (+50), Shift+G (+200) or Delete |
+| Keep heroes out of an area | 6, then click the ground: a Keep Out sign (25 gold) that heroes steer around. Select it and press Delete to take it down |
+| Raise the Fort, upgrade a guild | Select the Fort or a finished guild or Guard Tower and use the button on its card, or the Fort tab |
+| Captain's orders | Fort tab: pick an order, then click the map (or a hero, for the recall) |
 | Recruit | Select a finished guild, press R, or pick a class button on its card |
 | Hero gear | Select a hero: the card shows their weapon and uses left, their bag, and what promotes them |
 | Pause / speed | Space, [ and ] |

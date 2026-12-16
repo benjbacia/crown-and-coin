@@ -15,6 +15,61 @@
 - Older saves get their first tax collector on the house.
 - For developers: `tests/run_tests.gd` covers collectors and Undercrofts, and the soak prints a `taxes:` line per seed (gold collected, lost, stolen and recovered; Undercrofts opened). `tools/collector_shot.gd` stages a collector on the rounds beside an Undercroft.
 
+## Unreleased: Keep Out signs, Fort ranks and Captain's orders
+
+- **Keep Out signs** (key 6, or the new button on the Bounties tab). A sign costs 25 gold and covers 5 tiles around it. Heroes treat that ground like a place that nearly killed them: they won't hunt, explore, visit or loiter there, and their paths bend around it. A bounty you post inside still counts. Up to 4 signs at once; select one and press Delete to take it down. A red ring shows the ground it covers.
+- **Likely takers.** Every bounty shows how many heroes it interests and how many are on it now, on its card, in the Bounties list and on hover. The Attack, Defend and Rescue buttons say how many heroes would likely take one at the default price, before you post it.
+- **Fort ranks.** The Fort starts as a **Stockade** and can become a **Stone Keep** (900 gold, 2 days, needs 2 finished guilds) and then a **Citadel** (2,000 gold, 3 days, needs 4). Each rank adds health, attack and range to the Fort, lets guilds and Guard Towers upgrade one level further, and teaches the Captain new orders. The Aerie and Mercenary Camp now need a Stone Keep, and the Wyvern Roost a Citadel. Each act's map starts with a fresh Stockade.
+- **Guild upgrades teach skills.** Every guild has two upgrades. Level 2 (the guild's price, 1 day) teaches its heroes a passive skill, and level 3 (twice the price, 2 days) an active one that fires on its own in a fight. Every hero of that guild's classes learns it, including later recruits, and keeps it for life, even into the next act. Skills show on the hero's card. See the table below.
+- **Guard Tower upgrades.** Level 2, **Iron-banded**: harder bolts, longer range. Level 3, **Twin Crossbows**: it shoots two monsters at once.
+- **Captain's orders**, from the new **Fort** tab. Pick one, then click the map; a ring shows where it lands. Each costs gold and needs time to recharge.
+  - Stockade: **Field Mend** (150 gold): heroes within 4 tiles get back 40% of their health. **Rallying Horn** (120): +20 morale, +10 hit and +8 dodge for 20 seconds.
+  - Stone Keep: **Forced March** (100): half as fast again for 30 seconds. **Sound the Recall** (400): pulls one hero out of whatever they're in and back to the Fort to rest.
+  - Citadel: **Bolt Volley** (250): every monster within 3 tiles takes a heavy bolt.
+
+| Guild | Level 2 (passive) | Level 3 (active) |
+| --- | --- | --- |
+| Fencing Hall | Riposte: 25% chance to strike back when missed | Flurry of Steel: three quick cuts (10s) |
+| Cavalry Stable | Long Rein: faster, sees further | Lance Charge: more than double damage (14s) |
+| Fighters' Guild | Thick Skin: +3 defence, +10% health | Cleave: also hits every foe beside the target (8s) |
+| Barracks | Shield Wall: heroes within 3 tiles get +2 defence | Challenge: foes within 4 tiles turn on the knight (15s) |
+| Archery Range | Steady Aim: +10 hit, +0.5 range | Split Shot: hits two more foes in range (9s) |
+| Mage Tower | Kindling: +10% attack, +5 crit | Ember Burst: burns everything within 2 tiles of the target (12s) |
+| Temple | Devotion: healers heal 25% more, Monks hit the undead and dark casters 30% harder | Sanctuary: heals every hero within 4 tiles when two or more are hurt (18s) |
+| Hedge Lodge | Blood Price: heals a fifth of the damage dealt | Hex: the target takes 30% more damage for 6 seconds (10s) |
+| Thieves' Den | Light Fingers: 50% more gold from kills | Smoke Bomb: when badly hurt, foes lose them and they're much harder to hit (30s) |
+| Aerie | Tailwind: faster, +6 dodge | Diving Strike: more than double damage (12s) |
+| Wyvern Roost | Scaled Hide: +3 defence, +10% health | Tail Sweep: also hits every foe beside the target (9s) |
+| Mercenary Camp | Plunder: 40% more gold from kills | Frenzy: attacks twice as fast for 6 seconds (16s) |
+| Training Yard | Drilled: 25% more xp | Second Wind: when badly hurt, back 35% of their health (40s) |
+| Tavern | Encore: dances refresh 50% more | Rousing Reel: refreshes every hero within 4 tiles (20s) |
+
+- For developers: the rules are in `src/sim/fort.gd` (ranks, upgrades, orders, Keep Out, likely takers) and `src/sim/skills.gd` (skills in a fight), with every number in the new section at the end of `defs.gd`. The scripted player raises the Fort, upgrades its busiest guilds, gives orders and puts a Keep Out sign on the act's stronghold until it storms it. The soak prints a `fort:` line per seed. `tools/fort_shot.gd` stages screenshots.
+
+## Unreleased: sound, and heroes who talk
+
+- The game has **sound**. A finished building gets hammer knocks and a bell, a new hire gets coins and a short fanfare, heroes' swings clang, thud, twang or crackle by weapon, a hero running away scrambles off in a clatter, and a death lands with a thud and a low horn.
+- Heroes **speak**, out loud and in their speech bubble: a line when they sign on, a battle cry now and then as they pick a fight, a yelp when they run, and last words when they fall. Every class has its own lines and its own pair of voices, and a hero's lines change as they grow: greenhorns until level 5, veterans after that, and a new set once promoted (a Swordmaster doesn't sound like a nervous Myrmidon). 338 lines in all.
+- A hero keeps one voice for life: the class's masculine or feminine voice, chosen by their first name, with a small pitch of their own. The delivery follows the hero: greenhorns sound young and quick, promoted heroes slower and weightier; battle cries are shouted, running away is breathless and shaky, and last words fade. Temple and spirit classes speak with a touch of echo, rough trades with some grit.
+- Sounds fade away for things off screen, no more than two heroes talk at once, and a big brawl is kept from turning into noise. **Sound: on/off** is in the game menu (Esc), and the title screen's backdrop stays quiet.
+- For developers: lines live in `src/sim/voice_lines.gd`; `tools/gen_voices.py` records them with the open Kokoro text-to-speech model (only changed lines are redone). `tools/gen_audio.py` synthesises the effects. `src/view/sfx.gd` plays both from `World.fx_events`.
+
+## Unreleased: Iron & Parchment
+
+- The interface has a new **dark gothic look**: stained parchment panels in blackened wrought-iron frames with riveted corner brackets, oxblood blackletter headings, and dark iron buttons with gold lettering. The treasury sits beside the company's red wax seal. The title screen, briefings, in-game menu, save slots and tooltips all match.
+- The **build menu names each building** under its picture, with the cost below.
+- New period fonts: UnifrakturCook for headings and IM Fell English for text (both SIL Open Font License, in `assets/fonts/`).
+
+## Unreleased: adventuring parties
+
+- Heroes can now band together in **parties** of up to 4. Friends (support C or better) who share a drink at the Tavern, or who idle in town together at dawn, may team up. Each party gets a leader, its best fighter, and a name such as *The Muddy Boots*.
+- The leader picks the outing as usual. The others **follow** onto the same bounty or hunt, or walk alongside on a wander, as long as they're fit to; a tired or badly hurt member rests instead and catches up later. A healer in the party patches up whoever needs it most.
+- Party members **split loot and bounty money evenly** among the members who were there, so their healer gets a fair share, and they don't resent each other for taking the biggest cut. With friends at hand they're **braver**: a share of their mates' strength counts when they size up a fight. Travelling together brings them closer every day.
+- Parties break up too: a member who falls out with another walks out at dawn, a fallen leader is replaced by the next best fighter, and a party of one disbands. Every turn goes in the Chronicle. Parties march on to the next act together when two or more of them are picked.
+- **Charter a party** at a finished Tavern for 150 gold: the best fighter in town leads up to three heroes who get on with them, one healer or dancer at most and no rivals. They start on better terms and a little more loyal. The button's tooltip shows who would band together.
+- Select a hero to see their party on their card and on the map: a gold ring at each member's feet, a line to the leader and the party's name under the leader. The Tavern's card lists the parties.
+- For developers: party rules live in `src/sim/party.gd` and its tuning in `Defs.PARTY_*`. The soak prints the parties each seed formed. `tools/party_shot.gd` stages a party, or the Tavern with `--tavern`.
+
 ## Unreleased: the campaign, The Debt of the First Crown
 
 - Blackspire Hold is now the first of **five acts**. Win an act and the victory screen tells what happened next, then offers to **march on** to the next act's map. The Captain's level, the war chest (topped up to at least 1,500 gold), the company's research, the Fallen, and the **four best heroes** come along. Story heroes always come too.

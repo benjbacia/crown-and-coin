@@ -18,14 +18,20 @@ func _init(p_game) -> void:
 func _process(delta: float) -> void:
 	var w: World = game.world
 	for e: Dictionary in w.fx_events:
+		if game.sfx != null:
+			game.sfx.on_event(e)
 		if e["kind"] == "trouble":
 			game.show_toast("%s Select them and post a Rescue bounty (%s)." % [e["text"], Hotkeys.name_of(Hotkeys.FLAG["rescue"])])
 			continue
 		if e["kind"] == "alert":
 			game.show_toast(String(e["text"]))
 			continue
+		if e["kind"] == "order":
+			var at: Vector2 = e.get("at", e["pos"])
+			game.burst(game.ground_pos(at) + Vector3(0, 0.6, 0), game.BURST_COLORS["order"], 50)
+			continue
 		var u := w.get_unit(e["id"])
-		if u != null and game.is_visible_unit(u) and e["kind"] in ["hit", "crit", "heal", "level_up", "promoted"]:
+		if u != null and game.is_visible_unit(u) and e["kind"] in ["hit", "crit", "heal", "level_up", "promoted", "skill"]:
 			game.burst_for(e, u)
 		if u != null and game.is_visible_unit(u):
 			var p: Dictionary = e.duplicate()
@@ -70,8 +76,10 @@ func _draw() -> void:
 		if u.hp < u.max_hp or u is Lair:
 			_bar(_screen(u.pos, lift), width, u.hp_ratio())
 	for f in w.active_flags():
+		if f.type == "keepout":
+			_ground_ring(f.tile, Defs.KEEP_OUT_RADIUS, Color(0.95, 0.35, 0.25, 0.75))
 		var sp := _screen(f.tile + Vector2(0.45, -0.45), 1.35)
-		var txt := "%dg" % f.reward
+		var txt := "Keep Out" if f.type == "keepout" else "%dg" % f.reward
 		draw_string_outline(font, sp + Vector2(-10, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0, 0, 0, 0.85))
 		draw_string(font, sp + Vector2(-10, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("f6e05e"))
 	# The muster point, while a bounty on the warlord is up and the party hasn't gone in yet.
@@ -93,18 +101,55 @@ func _draw() -> void:
 	_draw_popups(font)
 	# Selected hero: where are they headed?
 	var sel = w.get_unit(game.selected_id)
+	if sel is Hero and sel.alive:
+		_party_marks(w, sel, font)
 	if sel is Hero and sel.alive and sel.inside_id == 0:
 		var target := Vector2(-1, -1)
 		var f: RewardFlag = w.flags.get(sel.flag_id)
 		if f != null:
 			target = f.tile
-		elif w.get_unit(sel.goal_target) != null and sel.goal in ["hunt", "rest", "shop", "drink", "flee"]:
+		elif w.get_unit(sel.goal_target) != null and sel.goal in ["hunt", "rest", "shop", "drink", "flee", "follow"]:
 			target = w.get_unit(sel.goal_target).pos
 		elif sel.goal in ["wander", "patrol"]:
 			target = sel.goal_pos
 		if target.x >= 0.0:
 			draw_dashed_line(_screen(sel.pos, 0.05), _screen(target, 0.05), Color(1, 1, 0.5, 0.7), 2.0, 8.0)
-	_hover_tip(w, font)
+	# Aiming a Captain's order: show where it will land.
+	if String(game.mode).begins_with("order:"):
+		var od: Dictionary = Defs.ORDERS[String(game.mode).substr(6)]
+		var hp: Vector2 = game.hover_point()
+		if od.has("radius") and hp.x >= 0.0:
+			_ground_ring(game._mouse_ground(hp), float(od["radius"]), Color(1.0, 0.88, 0.45, 0.9))
+	_hover_tip(w, UITheme.body_font())
+
+## The selected hero's party: a gold ring at each member's feet and the banner over the leader.
+func _party_marks(w: World, sel: Hero, font: Font) -> void:
+	var p := Party.of(w, sel)
+	if p.is_empty():
+		return
+	var gold := Color("f2c14e")
+	var lead := w.get_unit(int(p["leader"])) as Hero
+	for m in Party.members(w, p):
+		if m != lead and lead != null and m.inside_id == 0 and lead.inside_id == 0 and game.is_visible_unit(m):
+			draw_dashed_line(_screen(m.pos, 0.02), _screen(lead.pos, 0.02), Color(gold, 0.55), 1.5, 5.0)
+	for m in Party.members(w, p):
+		if m.inside_id != 0 or not game.is_visible_unit(m):
+			continue
+		var at := _screen(m.pos, 0.02)
+		draw_arc(at, 15.0, 0.0, TAU, 28, Color(gold, 0.9), 3.0)
+		if int(p["leader"]) == m.id:
+			var txt := String(p["name"])
+			var sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+			var top := at + Vector2(0, 28)
+			draw_string_outline(font, top + Vector2(-sz.x / 2, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
+			draw_string(font, top + Vector2(-sz.x / 2, 0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, gold)
+
+## A circle on the ground, following the lie of the land.
+func _ground_ring(centre: Vector2, r: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 33:
+		pts.append(_screen(centre + Vector2.from_angle(TAU * i / 32.0) * r, 0.08))
+	draw_polyline(pts, col, 2.0, true)
 
 ## A small tooltip next to the cursor for whatever is under it in the world.
 func _hover_tip(w: World, font: Font) -> void:
@@ -112,7 +157,10 @@ func _hover_tip(w: World, font: Font) -> void:
 	var f: RewardFlag = w.flags.get(game.hover_flag_id)
 	var u := w.get_unit(game.hover_id)
 	if f != null and f.active:
-		lines = [f.label(w), "%d hero%s on it. Click to select." % [f.assigned.size(), "" if f.assigned.size() == 1 else "es"]]
+		if f.type == "keepout":
+			lines = [f.label(w), "Heroes stay away from this ground. Click to select."]
+		else:
+			lines = [f.label(w), "%d on it, %d likely to take it. Click to select." % [f.assigned.size(), f.takers]]
 	elif u != null and u.alive:
 		if u is Hero:
 			lines = [u.full_name(), "Lv %d %s, %s" % [u.level, u.class_title(), Hud.GOAL_WORDS.get(u.goal, u.goal)], "HP %d/%d   Gold %d" % [u.hp, u.max_hp, u.gold]]
@@ -143,12 +191,12 @@ func _hover_tip(w: World, font: Font) -> void:
 	var mp: Vector2 = game.hover_point()
 	var width := 0.0
 	for l in lines:
-		width = maxf(width, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x)
+		width = maxf(width, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x)
 	var r := Rect2(mp + Vector2(18, 14), Vector2(width + 16, lines.size() * 18 + 10))
-	draw_rect(r, Color("10141d", 0.95))
-	draw_rect(r, UITheme.GOLD, false, 1.0)
+	draw_rect(r, Color(UITheme.PARCHMENT, 0.97))
+	draw_rect(r, UITheme.IRON, false, 2.0)
 	for i in lines.size():
-		draw_string(font, r.position + Vector2(8, 20 + i * 18), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, UITheme.GOLD if i == 0 else UITheme.INK)
+		draw_string(font, r.position + Vector2(8, 20 + i * 18), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.RUBRIC if i == 0 else UITheme.INK)
 
 func _bar(p: Vector2, width: float, ratio: float, col := Color(-1, 0, 0)) -> void:
 	var r := Rect2(p - Vector2(width / 2, 0), Vector2(width, 5))
