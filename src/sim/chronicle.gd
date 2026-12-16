@@ -153,6 +153,27 @@ const ENTRIES := {
 	"armoury": [
 		"The {market} has opened an Armoury. Silver now sits on the shelves, and heroes have started counting their coins out loud.",
 	],
+	"hold_sighted": [
+		"Smoke rises over {lair}, at the far edge of the map. {boss} has made it their home, and is already eyeing the neighbours. Bring {boss} down and the land is safe.",
+		"Travellers whisper about {lair} and the warlord inside it, {boss}. Every road out there ends at its gate. End {boss}, and the troubles end with them.",
+	],
+	"hold_grew": [
+		"{lair} has thrown up a new wall. {boss} is said to be very pleased with it, and stronger for the extra drilling.",
+		"More banners fly over {lair}. {boss} grows bolder by the week, and so does their garrison.",
+	],
+	"warband": [
+		"War drums from {lair}: {count} raiders are marching on {target}.",
+		"A warband of {count} has left {lair}, heading for {target}. They did not bring gifts.",
+		"{lair} has sent {count} raiders toward {target}. Somebody should meet them on the road.",
+	],
+	"hold_razed": [
+		"{lair} has been torn down. No more warbands will march from its gate, and {boss} stands alone in the rubble, furious.",
+		"The walls of {lair} are rubble. {boss} has lost their garrison and their patience, but not yet their life.",
+	],
+	"boss_slain": [
+		"{boss} has fallen to {killer}, with {heroes} at their side. The war drums are silent, and for the first time in years, the roads are safe.",
+		"{killer} struck the final blow against {boss}. {heroes} will be telling this story in taverns for the rest of their lives, and improving it every time.",
+	],
 	"castle_lost": [
 		"The fort has fallen. The contract is void, history will be unkind, and so will the monsters.",
 	],
@@ -167,6 +188,7 @@ const BARKS := {
 	"shop": ["Ooh, shiny.", "Shopping!", "Time for an upgrade."],
 	"drink": ["First round's on me. Second's on you.", "Tavern!", "Just the one."],
 	"flee": ["Nope!", "Tactical retreat!", "Not today!", "MUMMY!"],
+	"charge": ["Together, then!", "For the gold, and the glory!", "Now! While they're looking!", "Stay close. I mean it."],
 	"kill": ["Next!", "Too easy.", "Ha!", "Stay down."],
 	"level_up": ["I feel stronger!", "Level up!", "Ding!"],
 	"growth_hint_hp": ["I've stopped feeling the bruises.", "Hit me again. Go on, I barely noticed.", "I could carry two packs now. Don't make me."],

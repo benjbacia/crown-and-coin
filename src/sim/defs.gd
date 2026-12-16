@@ -281,6 +281,10 @@ const MONSTERS := {
 		"acc": 80, "dodge": 8, "crit": 3, "xp": 13, "gold": 16},
 	"cutthroat": {"name": "Cutthroat", "weapon": "sword", "hp": 32, "atk": 8, "def": 1, "speed": 2.4, "range": 1.2, "cooldown": 0.8,
 		"acc": 85, "dodge": 20, "crit": 8, "xp": 12, "gold": 18},
+	"raider": {"name": "Blackspire Raider", "weapon": "axe", "hp": 36, "atk": 8, "def": 2, "speed": 2.2, "range": 1.2, "cooldown": 1.0,
+		"acc": 80, "dodge": 10, "crit": 5, "xp": 18, "gold": 22},
+	"warlord": {"name": "Varga Blackspire", "weapon": "lance", "hp": 520, "atk": 17, "def": 7, "speed": 2.1, "range": 1.6, "cooldown": 1.2,
+		"acc": 92, "dodge": 12, "crit": 6, "xp": 500, "gold": 800, "boss": true},
 }
 
 const LAIRS := {
@@ -289,7 +293,38 @@ const LAIRS := {
 	"old_crypt": {"name": "Old Crypt", "monster": "skeleton", "hp": 260, "def": 3, "spawn_every": 16.0},
 	"outlaw_hideout": {"name": "Outlaw Hideout", "monster": "cutthroat", "hp": 200, "def": 2, "spawn_every": 13.0},
 	"poachers_lodge": {"name": "Poachers' Lodge", "monster": "poacher", "hp": 190, "def": 2, "spawn_every": 14.0},
+	# The first level's goal. Never picked at random: World places exactly one, far from the castle.
+	"blackspire_hold": {"name": "Blackspire Hold", "monster": "raider", "hp": 700, "def": 6, "spawn_every": 12.0, "boss": true, "growth_days": 6.0},
 }
+
+## Lairs close to the castle at the start come from this gentler list: no outlaws on the doorstep
+## while the first recruits are still learning which end of the axe to hold.
+const STARTER_LAIRS := ["goblin_camp", "wolf_den", "old_crypt", "poachers_lodge"]
+
+## Lair types that can appear anywhere (everything except the boss's stronghold).
+static func common_lairs() -> Array:
+	return LAIRS.keys().filter(func(k): return not LAIRS[k].get("boss", false))
+
+## The first level: a warlord holds a fortress at the far side of the map. Slay the warlord to win.
+## From WARBAND_START_DAY the hold sends a warband against the nearest settlement every few nights.
+const BOSS_LAIR := "blackspire_hold"
+const BOSS := "warlord"
+const BOSS_MIN_DIST := 44.0       # tiles from the castle
+const BOSS_LEASH := 7.0           # the warlord never strays further than this from the hold
+const BOSS_AGGRO := 6.0
+const BOSS_MIN_LEVEL := 4         # heroes below this level won't take a bounty on the warlord or the hold
+const BOSS_DREAD := 2.0           # heroes rate the warlord and the hold this many times more dangerous than their numbers
+const BOSS_REGEN := 0.015         # share of max HP per second out of a fight, while the hold stands
+const BOSS_LEVEL_UP := 0.12       # warlord stats per hold level
+const BOSS_PARTY := 0.5           # each hero already on a warlord bounty makes the next one this much braver
+const BOSS_MUSTER := 3            # heroes on a warlord bounty gather this many at a muster point before they charge
+const BOSS_MUSTER_DIST := 6.0     # tiles beyond the warlord's reach where they gather
+const WARBAND_START_DAY := 10
+const WARBAND_EVERY := 4          # days between warbands
+const WARBAND_BASE := 2           # raiders in the first warband
+const WARBAND_GROWTH_DAYS := 6    # one more raider for every this many days after the first
+const WARBAND_MAX := 6
+const WARBAND_LEVEL_EVERY := 3    # warband raiders gain a level every this many warbands (up to 3)
 
 ## Buildings the player can place. "size" is the footprint in tiles.
 const BUILDINGS := {

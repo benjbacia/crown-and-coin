@@ -9,3 +9,6 @@ var target_id: int = 0
 var wander_to: Vector2 = Vector2.ZERO
 var think_timer: float = 0.0
 var raiding: bool = false
+var warband: bool = false        # sent from Blackspire Hold to march on a settlement; never goes home
+var march_id: int = 0            # the building a warband is marching on
+var home: Vector2 = Vector2(-1, -1)  # the warlord's post beside the hold

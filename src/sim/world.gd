@@ -34,6 +34,11 @@ var game_over_reason: String = ""
 var research_done: Array[String] = []   # finished Castle research keys (Defs.RESEARCH)
 var research_current: String = ""        # the research under way, "" for none
 var research_left: float = 0.0           # days until it finishes
+var hold_id: int = 0                     # Blackspire Hold, the first level's boss lair
+var boss_id: int = 0                     # the warlord who holds it; slay them to win
+var victory: bool = false
+var next_warband_day: int = Defs.WARBAND_START_DAY
+var muster_tile: Vector2i = Vector2i(-1, -1)  # where heroes gather before charging the warlord
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
@@ -61,17 +66,82 @@ func setup(p_seed: int) -> void:
 		var spot := find_spot(castle.pos, 22.0 if far else 9.0, 48.0 if far else 14.0, 2)
 		var v := add_building("village", spot, true)
 		v.display_name = names.pop_at(rng.randi() % names.size()) if not names.is_empty() else "Hamlet %d" % (i + 1)
-	var lair_types: Array = Defs.LAIRS.keys()
+	var lair_types: Array = Defs.common_lairs()
 	var base_angle := rng.randf() * TAU
 	for i in Defs.START_LAIRS:
 		var near := i < 3
-		var lt: String = lair_types[rng.randi() % lair_types.size()] if not near else lair_types[(i + rng.randi()) % lair_types.size()]
+		var lt: String = lair_types[rng.randi() % lair_types.size()] if not near else Defs.STARTER_LAIRS[(i + rng.randi()) % Defs.STARTER_LAIRS.size()]
 		var ang := base_angle + i * TAU / 3.0 if near else -1.0
 		var spot := find_spot(castle.pos, 18.0 if near else 32.0, 27.0 if near else 56.0, 2, ang)
 		add_lair(lt, spot)
+	_place_hold()
 	reveal(castle.pos, 10.0)
 	last_day = 1
 	chronicle("reign_begins", {})
+	var hold := get_unit(hold_id)
+	if hold != null:
+		chronicle("hold_sighted", {"lair": hold.display_name, "boss": boss().display_name if boss() != null else "the warlord"})
+
+## The boss's stronghold goes as far from the castle as the map allows, still reachable on foot,
+## and its surroundings start revealed so the goal is on the map from day one.
+func _place_hold() -> void:
+	var c := castle().pos
+	var best := Vector2i(-1, -1)
+	var best_d := 0.0
+	for attempt in 300:
+		var p := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(Defs.BOSS_MIN_DIST, 80.0)
+		var t := Vector2i(p) - Vector2i(1, 1)
+		if t.x < 6 or t.y < 6 or t.x > W - 8 or t.y > H - 8:
+			continue
+		if not _footprint_free(t, 2, 2) or not _reachable(Vector2i(c), t):
+			continue
+		var d := Vector2(t).distance_to(c)
+		if d > best_d:
+			best_d = d
+			best = t
+		if attempt > 60 and best_d >= Defs.BOSS_MIN_DIST:
+			break
+	if best.x < 0:
+		best = find_spot(c, 34.0, 56.0, 2)
+	var hold := add_lair(Defs.BOSS_LAIR, best)
+	hold_id = hold.id
+	var lord := spawn_monster(hold, Defs.BOSS)
+	boss_id = lord.id
+	lord.pos = hold.pos + Vector2(0.0, 2.6)   # before the gate, clear of the walls
+	lord.pos = Vector2(nearest_passable(Vector2i(lord.pos))) + Vector2(0.5, 0.5)
+	lord.wander_to = lord.pos
+	lord.home = lord.pos
+	lord.radius = 0.5
+	for i in 2:
+		spawn_monster(hold)
+	reveal(hold.pos, 5.0)
+
+func hold() -> Lair:
+	var u := get_unit(hold_id)
+	return u if u is Lair and u.alive else null
+
+func boss() -> Monster:
+	var u := get_unit(boss_id)
+	return u if u is Monster and u.alive else null
+
+## Where heroes gather before they charge the warlord: on the road from the castle, just out of reach.
+## Picked along the walking path so it's always reachable on foot.
+func muster_point() -> Vector2:
+	if muster_tile.x < 0:
+		var lord := get_unit(boss_id)
+		if not (lord is Monster) or castle() == null:
+			return Vector2(W / 2.0, H / 2.0)
+		var post: Vector2 = (lord as Monster).home
+		var path := astar.get_id_path(nearest_passable(Vector2i(castle().pos)), nearest_passable(Vector2i(post)))
+		muster_tile = Vector2i(castle().pos)
+		for i in range(path.size() - 1, -1, -1):
+			if Vector2(path[i]).distance_to(post) >= Defs.BOSS_LEASH + Defs.BOSS_MUSTER_DIST:
+				muster_tile = path[i]
+				break
+	return Vector2(muster_tile) + Vector2(0.5, 0.5)
+
+func is_boss(u: Unit) -> bool:
+	return u != null and u.id == boss_id and boss_id != 0
 
 func _generate_terrain() -> void:
 	terrain.resize(W * H)
@@ -261,10 +331,12 @@ func estimate_danger(p: Vector2, hero: Hero) -> float:
 			continue
 		var d: float = m.pos.distance_to(p)
 		if d < 7.0:
-			threat += (m.atk / m.cooldown) * m.max_hp / 100.0 * (1.0 - 0.3 * Defs.triangle(hero.weapon, m.weapon))
+			var t: float = (m.atk / m.cooldown) * m.max_hp / 100.0 * (1.0 - 0.3 * Defs.triangle(hero.weapon, m.weapon)) \
+				* (m.acc / 80.0) * (1.0 + m.dodge / 100.0)
+			threat += t * (Defs.BOSS_DREAD if m.id == boss_id else 1.0)
 	for l in lairs():
 		if l.pos.distance_to(p) < 6.0:
-			threat += 3.0 * l.level
+			threat += 3.0 * l.level * (Defs.BOSS_DREAD if l.id == hold_id else 1.0)
 	var pw := hero.power() if hero.can_fight() else 8.0   # support heroes count on their friends
 	return threat / maxf(pw, 1.0)
 
@@ -371,16 +443,18 @@ func add_lair(type_id: String, tile: Vector2i) -> Lair:
 			building_tiles[tile + Vector2i(x, y)] = l.id
 	return l
 
-func spawn_monster(lair: Lair) -> Monster:
-	var d: Dictionary = Defs.MONSTERS[lair.def_data()["monster"]]
+func spawn_monster(lair: Lair, type_id := "") -> Monster:
+	if type_id == "":
+		type_id = lair.def_data()["monster"]
+	var d: Dictionary = Defs.MONSTERS[type_id]
 	var m := Monster.new()
 	m.id = _new_id()
 	m.kind = "monster"
-	m.type_id = lair.def_data()["monster"]
+	m.type_id = type_id
 	m.display_name = d["name"]
 	m.lair_id = lair.id
 	m.level = lair.level
-	var mult := 1.0 + 0.15 * (lair.level - 1)
+	var mult := 1.0 + (Defs.BOSS_LEVEL_UP if d.get("boss", false) else 0.15) * (lair.level - 1)
 	m.max_hp = d["hp"] * mult
 	m.hp = m.max_hp
 	m.atk = d["atk"] * mult
@@ -398,7 +472,8 @@ func spawn_monster(lair: Lair) -> Monster:
 	m.pos = Vector2(nearest_passable(Vector2i(lair.pos + Vector2(rng.randf_range(-2, 2), rng.randf_range(-2, 2))))) + Vector2(0.5, 0.5)
 	m.wander_to = m.pos
 	units[m.id] = m
-	lair.spawned.append(m.id)
+	if not d.get("boss", false):
+		lair.spawned.append(m.id)   # the warlord doesn't take up a guard's bunk
 	return m
 
 ## Returns "" on success or a reason the building can't go there.
@@ -643,7 +718,8 @@ func tick(dt: float) -> void:
 		_start_raids()
 	elif not night and was_night:
 		for m in monsters():
-			m.raiding = false
+			if not m.warband:
+				m.raiding = false
 	was_night = night
 
 	for u in units.values():
@@ -713,11 +789,15 @@ func _new_day() -> void:
 		# Lairs only grow once the kingdom knows about them: it's ignoring them that's the sin.
 		if is_explored(Vector2i(lair.pos)):
 			lair.age_days += 1.0
-		if lair.level < Defs.LAIR_MAX_LEVEL and lair.age_days >= Defs.LAIR_GROWTH_DAYS * lair.level:
+		var growth: float = lair.def_data().get("growth_days", Defs.LAIR_GROWTH_DAYS)
+		if lair.level < Defs.LAIR_MAX_LEVEL and lair.age_days >= growth * lair.level:
 			lair.level += 1
 			lair.max_hp = lair.def_data()["hp"] * (1.0 + 0.4 * (lair.level - 1))
 			lair.hp = minf(lair.max_hp, lair.hp + lair.max_hp * 0.3)
-			if is_explored(Vector2i(lair.pos)):
+			if lair.id == hold_id:
+				_level_boss(lair.level)
+				chronicle("hold_grew", {"lair": lair.display_name, "boss": boss().display_name if boss() != null else "the warlord"})
+			elif is_explored(Vector2i(lair.pos)):
 				chronicle("lair_grew", {"lair": lair.display_name})
 	if day_number() % 28 == 1:
 		chronicle("new_year", {})
@@ -727,7 +807,7 @@ func _new_day() -> void:
 	_share_items()
 
 func _spawn_new_lair() -> void:
-	var types := Defs.LAIRS.keys()
+	var types := Defs.common_lairs()
 	var type_id: String = types[rng.randi() % types.size()]
 	var spot := find_spot(castle().pos, 16.0, 50.0, 2)
 	if Vector2(spot).distance_to(castle().pos) < 12.0:
@@ -742,7 +822,67 @@ func _desert(h: Hero) -> void:
 	_remove_hero_from_flags(h)
 	h.alive = false
 
+## The warlord grows with the hold, keeping the same share of health.
+func _level_boss(level: int) -> void:
+	var b := boss()
+	if b == null:
+		return
+	var d: Dictionary = Defs.MONSTERS[b.type_id]
+	var mult := 1.0 + Defs.BOSS_LEVEL_UP * (level - 1)
+	var ratio := b.hp_ratio()
+	b.level = level
+	b.max_hp = d["hp"] * mult
+	b.hp = b.max_hp * ratio
+	b.atk = d["atk"] * mult
+
+## How many raiders the next warband brings.
+func warband_size() -> int:
+	var extra := maxi(0, day_number() - Defs.WARBAND_START_DAY) / Defs.WARBAND_GROWTH_DAYS
+	return mini(Defs.WARBAND_MAX, Defs.WARBAND_BASE + extra)
+
+## Blackspire Hold musters a warband at nightfall and sends it at the settlement nearest the hold.
+func _send_warband() -> void:
+	var h := hold()
+	if h == null:
+		return
+	var target := _warband_target(h.pos)
+	if target == null:
+		return
+	var n := warband_size()
+	var sent := int(stats.get("warbands", 0))
+	var lvl := mini(3, 1 + sent / Defs.WARBAND_LEVEL_EVERY)
+	var hold_level := h.level
+	h.level = lvl   # raiders spawn at the warband's level, not the hold's
+	for i in n:
+		var m := spawn_monster(h)
+		h.spawned.erase(m.id)   # warbands don't count against the hold's garrison
+		m.lair_id = 0
+		m.warband = true
+		m.raiding = true
+		m.march_id = target.id
+		m.wander_to = m.pos
+	h.level = hold_level
+	stats["warbands"] = int(stats.get("warbands", 0)) + 1
+	chronicle("warband", {"lair": h.display_name, "count": n, "target": target.display_name})
+	fx("alert", target, {"text": "A warband of %d marches from %s on %s!" % [n, h.display_name, target.display_name]})
+
+## Warbands go for the nearest village or building to where they stand; the castle is the last stop.
+func _warband_target(from: Vector2) -> Building:
+	var best: Building = null
+	var best_d := INF
+	for b in buildings(false):
+		if b.id == castle_id:
+			continue
+		var d := from.distance_to(b.pos)
+		if d < best_d:
+			best_d = d
+			best = b
+	return best if best != null else castle()
+
 func _start_raids() -> void:
+	if hold() != null and day_number() >= next_warband_day:
+		next_warband_day = day_number() + Defs.WARBAND_EVERY
+		_send_warband()
 	for l in lairs():
 		var lair: Lair = l
 		if lair.level < 2 or rng.randf() > 0.15 + 0.1 * lair.level:
@@ -902,6 +1042,8 @@ func _share_spoils(target: Unit, gold_amount: int, xp_amount: int) -> Array[Hero
 
 func _on_monster_killed(m: Monster, killer: Unit) -> void:
 	stats["monster_kills"] += 1
+	if is_boss(m):
+		_on_boss_slain(m, killer)
 	var lair: Lair = units.get(m.lair_id)
 	if lair != null:
 		lair.spawned.erase(m.id)
@@ -924,8 +1066,27 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 			killer.say(Chronicle.bark("kill", {}, rng))
 		_check_titles(killer)
 
+## Slaying the warlord wins the level. Spoils and bounties are paid first, so the heroes get their due.
+func _on_boss_slain(m: Monster, killer: Unit) -> void:
+	var names: Array[String] = []
+	for hid in m.damage_by:
+		var h: Hero = units.get(hid)
+		if h != null and h.alive:
+			names.append(h.display_name)
+			note(h, "Stood against %s at %s, and won." % [m.display_name, Defs.LAIRS[Defs.BOSS_LAIR]["name"]])
+			h.morale = 100.0
+	if killer is Hero:
+		_give_title(killer, "the Warlord's Bane")
+	chronicle("boss_slain", {"boss": m.display_name, "heroes": _join(names) if not names.is_empty() else "the defenders",
+		"killer": killer.display_name if killer != null else "fate"})
+	victory = true
+	game_over_reason = "Victory on day %d! %s has fallen." % [day_number(), m.display_name]
+	game_over = true
+
 func _on_lair_destroyed(l: Lair) -> void:
 	stats["lairs_cleared"] += 1
+	if l.id == hold_id:
+		chronicle("hold_razed", {"lair": l.display_name, "boss": boss().display_name if boss() != null else "the warlord"})
 	var heroes_in := _share_spoils(l, 120 * l.level, 60 * l.level)
 	var names: Array[String] = []
 	for h in heroes_in:
@@ -1120,10 +1281,18 @@ func _kingdom_targets() -> Array:
 func _update_monster(m: Monster, dt: float) -> void:
 	var home := get_unit(m.lair_id)
 	var home_pos: Vector2 = home.pos if home != null else m.wander_to
+	var lord := is_boss(m)
+	if lord:
+		home_pos = m.home
+		# The warlord catches their breath between fights, as long as the hold still stands.
+		if hold() != null and time - m.last_hit_time > 10.0:
+			m.hp = minf(m.max_hp, m.hp + m.max_hp * Defs.BOSS_REGEN * dt)
 	m.think_timer -= dt
 	if m.think_timer <= 0.0:
 		m.think_timer = 0.5
 		var aggro := 7.0 if is_night() else 5.0
+		if lord:
+			aggro = Defs.BOSS_AGGRO
 		var target: Unit = null
 		# Fight back against whoever hit us recently.
 		var attacker := get_unit(m.last_attacker_id)
@@ -1133,7 +1302,13 @@ func _update_monster(m: Monster, dt: float) -> void:
 			var candidates := units.values().filter(func(u): return u.alive and (
 				(u is Hero and u.inside_id == 0) or u is Caravan or (u is Monarch and not u.inside)))
 			target = nearest(m.pos, candidates, aggro)
-		if target == null and m.raiding:
+		if target == null and m.warband:
+			var goal := get_unit(m.march_id)
+			if goal == null or not goal.alive:
+				goal = _warband_target(m.pos)
+				m.march_id = goal.id if goal != null else 0
+			target = goal
+		elif target == null and m.raiding:
 			var bs := buildings(false)
 			var villages := bs.filter(func(b): return b.type_id == "village")
 			target = nearest(home_pos, villages if not villages.is_empty() else bs)
@@ -1142,8 +1317,12 @@ func _update_monster(m: Monster, dt: float) -> void:
 		# Leash: don't chase forever unless raiding.
 		if target != null and not m.raiding and home != null and target.pos.distance_to(home_pos) > 14.0:
 			target = null
+		if lord and target != null and target.pos.distance_to(home_pos) > Defs.BOSS_LEASH:
+			target = null
 		m.target_id = target.id if target != null else 0
-		if target == null and m.pos.distance_to(m.wander_to) < 0.5 and rng.randf() < 0.3:
+		if lord and target == null:
+			m.wander_to = home_pos   # the warlord holds the gate
+		elif target == null and m.pos.distance_to(m.wander_to) < 0.5 and rng.randf() < 0.3:
 			m.wander_to = Vector2(nearest_passable(Vector2i(home_pos + Vector2(rng.randf_range(-5, 5), rng.randf_range(-5, 5))))) + Vector2(0.5, 0.5)
 	var t := get_unit(m.target_id)
 	if t != null and t.alive and not (t is Hero and t.inside_id != 0) and not (t is Monarch and t.inside):

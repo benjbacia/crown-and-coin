@@ -565,7 +565,41 @@ static func monster(type_id: String) -> Node3D:
 			part(root, box(0.15, 0.05, 0.02), Color("1e1e1e"), Vector3(0, 0.57, 0.08))   # mask
 			part(root, box(0.24, 0.26, 0.02), ENEMY_DARK, Vector3(0, 0.38, -0.12), Vector3(8, 0, 0))  # cloak
 			_sword(root, hand)
-	_base_ring(root, ENEMY, 0.22)
+		"raider":
+			var plate := Color("3a3a44")
+			var hand := _figure(root, plate, ENEMY, Color("c99a6a"), 0.0, 1.05, 1.1)
+			part(root, cyl(0.085, 0.1, 0.1, 8), metal(plate.lightened(0.15)), Vector3(0, 0.68, 0))   # iron cap
+			part(root, prism(0.04, 0.12, 0.04), Color("e8e2d0"), Vector3(-0.09, 0.76, 0), Vector3(0, 0, 25))   # horns
+			part(root, prism(0.04, 0.12, 0.04), Color("e8e2d0"), Vector3(0.09, 0.76, 0), Vector3(0, 0, -25))
+			part(root, box(0.3, 0.05, 0.03), ENEMY, Vector3(0, 0.42, 0.11), Vector3(0, 0, 30))   # red sash
+			part(root, box(0.16, 0.18, 0.12), metal(plate.lightened(0.1)), Vector3(0, 0.48, 0), Vector3.ZERO, Vector3(1.6, 0.4, 1.0))  # pauldrons
+			_axe(root, hand, 1.0)
+		"warlord":
+			# Varga Blackspire: half again as tall as anyone else, in black plate with a red cloak.
+			var plate := Color("24242c")
+			var s := 1.5
+			var hand := _figure(root, plate, ENEMY, Color("b88a5a"), 0.0, s, 1.25)
+			part(root, box(0.46, 0.56, 0.03), ENEMY_DARK, Vector3(0, 0.62, -0.2), Vector3(10, 0, 0))   # cloak
+			part(root, box(0.48, 0.05, 0.04), metal(GOLD), Vector3(0, 0.86, -0.17), Vector3(10, 0, 0))
+			for x: float in [-0.22, 0.22]:
+				part(root, sphere(0.1, 8), metal(plate.lightened(0.2)), Vector3(x, 0.78, 0), Vector3.ZERO, Vector3(1.2, 0.8, 1.1))   # pauldrons
+				part(root, prism(0.05, 0.12, 0.05), metal(GOLD), Vector3(x * 1.15, 0.88, 0), Vector3(0, 0, -x * 100.0))   # spikes
+			part(root, cyl(0.12, 0.14, 0.16, 10), metal(plate.lightened(0.1)), Vector3(0, 0.95, 0))   # great helm
+			part(root, box(0.16, 0.025, 0.02), glow(Color("ff3322"), 3.0), Vector3(0, 0.93, 0.13))   # visor slit
+			part(root, prism(0.05, 0.24, 0.05), Color("e8e2d0"), Vector3(-0.15, 1.08, 0), Vector3(0, 0, 35))   # horns
+			part(root, prism(0.05, 0.24, 0.05), Color("e8e2d0"), Vector3(0.15, 1.08, 0), Vector3(0, 0, -35))
+			part(root, cyl(0.125, 0.125, 0.03, 10), metal(GOLD), Vector3(0, 1.04, 0))   # gold circlet on the helm
+			var holder := Node3D.new()
+			holder.position = hand
+			holder.rotation_degrees = Vector3(65, 0, 0)
+			root.add_child(holder)
+			part(holder, cyl(0.03, 0.04, 1.7, 6), Color("1a1410"), Vector3(0, 0.45, 0))
+			part(holder, cyl(0.0, 0.07, 0.32, 6), metal(STEEL), Vector3(0, 1.45, 0))
+			part(holder, box(0.02, 0.2, 0.16), ENEMY, Vector3(0, 1.18, 0.08))   # pennant
+			_shield(root, Vector3(-0.3, 0.55, 0.05), ENEMY_DARK, 0.17)
+			_base_ring(root, GOLD, 0.42)
+	if type_id != "warlord":
+		_base_ring(root, ENEMY, 0.22)
 	return root
 
 static func caravan() -> Node3D:
@@ -975,6 +1009,32 @@ static func lair(type_id: String) -> Node3D:
 			part(root, cyl(0.17, 0.17, 0.03, 14), Color("f2ead8"), Vector3(0.7, 0.3, 0.5), Vector3(0, 0, 90))
 			part(root, cyl(0.1, 0.1, 0.035, 14), ENEMY, Vector3(0.7, 0.3, 0.5), Vector3(0, 0, 90))
 			_banner(root, Vector3(0.7, 0, -0.5), ENEMY_DARK, 1.0)
+		"blackspire_hold":
+			# A black fortress: curtain walls, four squat towers and a needle-thin central spire.
+			var ds := "dark_stone"
+			var c := 0.95
+			for p: Array in [[Vector3(-c, 0, -c), Vector3(c, 0, -c)], [Vector3(c, 0, -c), Vector3(c, 0, c)],
+					[Vector3(-c, 0, c), Vector3(-0.3, 0, c)], [Vector3(0.3, 0, c), Vector3(c, 0, c)], [Vector3(-c, 0, c), Vector3(-c, 0, -c)]]:
+				_wall(root, p[0], p[1], 0.45, 0.16, ds)
+			for p: Vector3 in [Vector3(-c, 0, -c), Vector3(c, 0, -c), Vector3(-c, 0, c), Vector3(c, 0, c)]:
+				_round_tower(root, p, 0.2, 0.75, ENEMY_DARK, true, ds, 1.4)
+			# Gate: dark arch with a red glow behind the portcullis.
+			part(root, box(0.6, 0.5, 0.12), tex(ds, Color(0.8, 0.8, 0.85), 2.0), Vector3(0, 0.25, c))
+			part(root, box(0.3, 0.36, 0.04), Color("08080c"), Vector3(0, 0.18, c + 0.05))
+			part(root, box(0.24, 0.1, 0.02), glow(Color("ff3a1a"), 1.6), Vector3(0, 0.06, c + 0.06))
+			for x: float in [-0.1, 0.0, 0.1]:
+				part(root, box(0.015, 0.34, 0.015), metal(Color("3a3a44")), Vector3(x, 0.18, c + 0.08))
+			# The keep and its spire.
+			part(root, box(0.8, 1.0, 0.8), tex(ds, Color.WHITE, 2.0), Vector3(0, 0.5, -0.1))
+			part(root, cyl(0.26, 0.32, 1.0, 8), tex(ds, Color(0.9, 0.9, 0.95), 2.0), Vector3(0, 1.5, -0.1))
+			part(root, cyl(0.0, 0.26, 1.5, 8), tex("roof_neutral", Color("1a1418"), 2.0), Vector3(0, 2.75, -0.1))
+			part(root, sphere(0.07, 8), glow(Color("ff3a1a"), 2.5), Vector3(0, 3.55, -0.1))
+			for i in 4:
+				var a := TAU * i / 4.0 + PI / 4.0
+				part(root, box(0.06, 0.12, 0.02), glow(Color("ff5a2a"), 1.4), Vector3(cos(a) * 0.3, 1.7, -0.1 + sin(a) * 0.3), Vector3(0, -rad_to_deg(a) + 90.0, 0))
+			for p: Vector3 in [Vector3(-0.5, 0, 1.15), Vector3(0.5, 0, 1.15)]:
+				_banner(root, p, ENEMY, 1.2)
+			root.scale = Vector3(1.35, 1.35, 1.35)
 		"outlaw_hideout":
 			_house(root, Vector3(0, 0, -0.1), 1.1, 0.55, 0.85, "planks", tex("thatch", Color(0.6, 0.55, 0.5), 2.0))
 			_banner(root, Vector3(0.65, 0, 0.55), ENEMY_DARK, 1.1)

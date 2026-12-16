@@ -11,6 +11,8 @@ Design doc: kept in the project's Claude Doc ("Kingdom sim game design doc").
 
 ## Playing
 
+**Goal:** a warlord holds Blackspire Hold at the far edge of the map, and from day 10 sends warbands against your settlements. Grow your heroes, then put a bounty on the warlord's head. Heroes of level 4 and up gather at a muster point and charge together. Slay the warlord to win. Lose the Fort and it's over.
+
 Download the latest build from the [Releases](../../releases/latest) page. Every merge to main
 publishes a new release with a Windows zip and an Android APK.
 
@@ -60,7 +62,7 @@ Requires [Godot 4.8](https://godotengine.org/download).
 ```sh
 godot --headless --path . --import          # first time: builds the class cache
 godot --headless --path . -s tests/run_tests.gd               # quick tests
-godot --headless --path . -s tests/run_tests.gd -- --soak     # + 5 seeds x 20 in-game days
+godot --headless --path . -s tests/run_tests.gd -- --soak     # + 5 seeds x 30 in-game days
 godot --path . -- --seed=3 --demo           # watch a scripted captain play
 ```
 

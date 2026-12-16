@@ -18,6 +18,8 @@ var world: World:
 var icons: Icons
 
 var day_label: Label
+var goal_label: Label
+var game_over_stats: Label
 var gold_label: Label
 var tax_label: Label
 var tax_slider: HSlider
@@ -74,9 +76,17 @@ func _build_top_bar(root: Control) -> void:
 	top.offset_left = 6
 	top.offset_top = 6
 	root.add_child(top)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 0)
+	top.add_child(rows)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
-	top.add_child(row)
+	rows.add_child(row)
+	goal_label = Label.new()
+	goal_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	goal_label.add_theme_color_override("font_color", Color("ff9a8a"))
+	goal_label.add_theme_font_size_override("font_size", 14)
+	rows.add_child(goal_label)
 	day_label = Label.new()
 	day_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	day_label.add_theme_font_override("font", UITheme.title_font())
@@ -393,6 +403,9 @@ func _build_game_over(root: Control) -> void:
 	game_over_label.add_theme_font_size_override("font_size", 30)
 	game_over_label.add_theme_color_override("font_color", UITheme.GOLD)
 	col.add_child(game_over_label)
+	game_over_stats = Label.new()
+	game_over_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(game_over_stats)
 	var again := Button.new()
 	again.text = "Begin a new campaign"
 	again.pressed.connect(func(): game.new_reign())
@@ -461,9 +474,37 @@ func refresh() -> void:
 	_update_actions()
 	_update_roster()
 	_update_bounties()
+	_update_goal()
 	if world.game_over and not game_over_panel.visible:
 		game_over_panel.visible = true
 		game_over_label.text = "  %s  " % (world.game_over_reason if world.game_over_reason != "" else "The campaign has ended on day %d." % world.day_number())
+		game_over_label.add_theme_color_override("font_color", UITheme.GOLD if world.victory else Color("ff8a7a"))
+		var st := world.stats
+		game_over_stats.text = "%s slain, %s cleared, %s fallen, %s paid.%s" % [
+			_count(st["monster_kills"], "monster"), _count(st["lairs_cleared"], "lair"), _count(st["hero_deaths"], "hero", "heroes"),
+			_count(st["bounties_paid"], "bounty", "bounties"),
+			"\nThe roads are safe, and the taverns will be busy for a month." if world.victory else ""]
+
+static func _count(n: int, one: String, many := "") -> String:
+	return "%d %s" % [n, one if n == 1 else (many if many != "" else one + "s")]
+
+## The level's goal and the warband clock, in the top bar.
+func _update_goal() -> void:
+	var lord := world.boss()
+	if lord == null:
+		goal_label.text = ""
+		return
+	var hold := world.hold()
+	var t := "Goal: slay %s at %s" % [lord.display_name, Defs.LAIRS[Defs.BOSS_LAIR]["name"]]
+	if hold == null:
+		t = "Goal: slay %s. The hold is razed; they stand alone." % lord.display_name
+	elif world.day_number() >= Defs.WARBAND_START_DAY - 3:
+		var days := world.next_warband_day - world.day_number()
+		t += "  ·  Next warband %s" % ("tonight" if days <= 0 else ("in %d day%s" % [days, "" if days == 1 else "s"]))
+	goal_label.text = t
+	goal_label.tooltip_text = ("%s holds %s at the far edge of the map. Slay them to win.\n" % [lord.display_name, Defs.LAIRS[Defs.BOSS_LAIR]["name"]]
+		+ "Heroes below level %d won't take a bounty on the warlord. Those who do gather out of reach and charge together, %d at a time.\n" % [Defs.BOSS_MIN_LEVEL, Defs.BOSS_MUSTER]
+		+ ("From day %d the hold sends a warband against the nearest settlement every %d nights, bigger each time. Raze the hold to stop them." % [Defs.WARBAND_START_DAY, Defs.WARBAND_EVERY] if hold != null else "With the hold razed, no more warbands will come, and the warlord no longer recovers between fights."))
 
 func _thousands(n: int) -> String:
 	var s := str(absi(n))
@@ -553,8 +594,17 @@ func _selection_text() -> String:
 		return "[b]The Captain[/b]   [color=#d9b25f]Lv %d Captain[/color]\nHP %s %d/%d   XP %s\nAtk %.0f  Def %.0f  Hit %d  Dodge %d  Crit %d   Kills %d\nHeroes within %d tiles fight harder and take heart. If the Captain falls, the campaign ends.\n[color=#b9a98a]%s %s[/color]" % [
 			m.level, _bar(m.hp, m.max_hp, "#48bb78"), m.hp, m.max_hp, _bar(m.xp, Defs.xp_for_level(m.level), "#63b3ed", 8),
 			m.atk, m.def, m.acc, m.dodge, m.crit, m.kills, int(Defs.MONARCH_AURA), what, how]
+	if u is Monster and world.is_boss(u):
+		return "[b]%s[/b]   [color=#fc8181]Warlord of %s, Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f  Def %.0f\n\n[color=#b9a98a]Slay them to win. Heroes below level %d won't take this bounty; the rest gather at a muster point and charge %d at a time. %s[/color]" % [
+			u.display_name, Defs.LAIRS[Defs.BOSS_LAIR]["name"], u.level, u.weapon, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.atk, u.def,
+			Defs.BOSS_MIN_LEVEL, Defs.BOSS_MUSTER, "Recovers quickly between fights while the hold stands." if world.hold() != null else "With the hold razed, they no longer recover."]
 	if u is Monster:
-		return "[b]%s[/b]   [color=#fc8181]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.atk, "Raiding!" if u.raiding else ""]
+		return "[b]%s[/b]   [color=#fc8181]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.atk, ("Marching on %s!" % world.get_unit(u.march_id).display_name if world.get_unit(u.march_id) != null else "On the warpath!") if u.warband else ("Raiding!" if u.raiding else "")]
+	if u is Lair and u.id == world.hold_id:
+		return "[b]%s[/b]   [color=#fc8181]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#b9a98a]%s's stronghold. Grows stronger every %d days, and from day %d sends a warband every %d nights. Razing it stops the warbands, but only slaying %s wins.[/color]" % [
+			u.display_name, u.level, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(),
+			world.boss().display_name if world.boss() != null else "The warlord", int(u.def_data()["growth_days"]), Defs.WARBAND_START_DAY, Defs.WARBAND_EVERY,
+			world.boss().display_name if world.boss() != null else "the warlord"]
 	if u is Lair:
 		return "[b]%s[/b]   [color=#fc8181]Level %d[/color]\nHP %s %d/%d\nMonsters: %d of %d\n\n[color=#b9a98a]Grows stronger every %d days it is left alone. Double-click it to post an Attack bounty.[/color]" % [
 			u.display_name, u.level, _bar(u.hp, u.max_hp, "#f56565"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), int(Defs.LAIR_GROWTH_DAYS)]
