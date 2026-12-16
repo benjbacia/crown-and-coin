@@ -4,6 +4,7 @@ extends Unit
 var level: int = 1
 var promoted: bool = false
 var xp: int = 0
+var xp_carry: float = 0.0  # fractions of xp from hits, paid out as they add up to whole points
 var gold: int = 30
 var potions: int = 2
 var gear_slots: Dictionary = {}  # slot ("body", "head", "extra") -> gear key, e.g. "steel_armor"

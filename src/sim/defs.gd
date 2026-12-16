@@ -33,7 +33,13 @@ const PROMOTION_LEVEL := 10       # level a hero must reach before a promotion i
 const GRADUATION_LEVEL := 10      # trainees become a full class at this level
 const BOW_VS_FLYING := 2.5        # bows are deadly to anything with wings
 const LIGHT_VS_UNDEAD := 2.0
-const HEAL_XP := 8
+## XP from fighting: a monster's xp is paid half hit by hit (by the share of its health each hero
+## takes off) and half when it dies (split by damage dealt, as before). A solo kill earns the same.
+const HIT_XP_SHARE := 0.5
+const KILL_XP_SHARE := 0.5
+## Healers earn xp for each point of health they restore, with a small floor for a top-up.
+const HEAL_XP_PER_HP := 0.4
+const HEAL_XP_MIN := 2
 const DANCE_XP := 6
 
 ## Hero classes. "move": foot (default), fly (ignores terrain), wade (crosses water), climb (crosses mountains).
