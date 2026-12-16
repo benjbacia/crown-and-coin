@@ -39,6 +39,9 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | Post a bounty | 1 Attack, 2 Explore, 3 Defend, 4 Escort, 5 Rescue, then click the target. With a valid target already selected, the key posts it at once |
 | Quick bounties | Double-click empty ground for Explore, a monster or lair for Attack, a building, hero or caravan for Defend |
 | Raise or withdraw a bounty | Select the flag, then G (+50), Shift+G (+200) or Delete |
+| Keep heroes out of an area | 6, then click the ground: a Keep Out sign (25 gold) that heroes steer around. Select it and press Delete to take it down |
+| Raise the Fort, upgrade a guild | Select the Fort or a finished guild or Guard Tower and use the button on its card, or the Fort tab |
+| Captain's orders | Fort tab: pick an order, then click the map (or a hero, for the recall) |
 | Recruit | Select a finished guild, press R, or pick a class button on its card |
 | Hero gear | Select a hero: the card shows their weapon and uses left, their bag, and what promotes them |
 | Pause / speed | Space, [ and ] |

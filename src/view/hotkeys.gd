@@ -6,7 +6,7 @@ const BUILD := {
 	"fencing_hall": KEY_Z, "cavalry_stable": KEY_X, "fighters_guild": KEY_C,
 	"market": KEY_V, "tavern": KEY_B, "guard_tower": KEY_N,
 }
-const FLAG := {"attack": KEY_1, "explore": KEY_2, "defend": KEY_3, "escort": KEY_4, "rescue": KEY_5}
+const FLAG := {"attack": KEY_1, "explore": KEY_2, "defend": KEY_3, "escort": KEY_4, "rescue": KEY_5, "keepout": KEY_6}
 const RECRUIT := KEY_R
 const RAISE := KEY_G          # +50 gold, Shift+G for +200
 const WITHDRAW := KEY_DELETE

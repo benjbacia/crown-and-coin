@@ -4,12 +4,12 @@ extends Node3D
 ## calls on the World's public API.
 
 const PITCH := -35.0
-const FLAG_COLORS := {"attack": Color("e53e3e"), "explore": Color("3182ce"), "defend": Color("38a169"), "escort": Color("d69e2e"), "rescue": Color("9f7aea")}
+const FLAG_COLORS := {"attack": Color("e53e3e"), "explore": Color("3182ce"), "defend": Color("38a169"), "escort": Color("d69e2e"), "rescue": Color("9f7aea"), "keepout": Color("5a5f6b")}
 
 var world: World
 var speed := 1.0
 var accum := 0.0
-var mode := ""            # "", "build:<type>", "flag:<type>"
+var mode := ""            # "", "build:<type>", "flag:<type>", "order:<key>" (a Captain's order)
 var selected_id := 0
 var selected_flag_id := 0
 var toast := ""
@@ -250,6 +250,18 @@ func post_flag(type: String, target: Unit, at: Vector2) -> bool:
 	set_mode("")
 	return true
 
+## Gives a Captain's order at a point, or on the hero under the cursor. Returns false (with a toast) if it can't.
+func give_order(key: String, mp: Vector2, p: Vector2) -> bool:
+	var target: Unit = _flag_target("rescue", mp) if Defs.ORDERS[key]["target"] == "hero" else null
+	var why := Fort.can_order(world, key, p, target)
+	if why != "":
+		show_toast(why)
+		return false
+	Fort.give_order(world, key, p, target)
+	show_toast("%s!" % Defs.ORDERS[key]["name"])
+	set_mode("")
+	return true
+
 func show_toast(text: String) -> void:
 	toast = text
 	toast_timer = 2.5
@@ -424,7 +436,8 @@ func _spin(delta: float) -> void:
 
 ## Spell and combat particles: a burst of glowing sparks, coloured by what caused it.
 const BURST_COLORS := {"anima": Color("ff8a2a"), "light": Color("fff2a0"), "dark": Color("b45cff"), "staff": Color("7dffb0"),
-	"crit": Color("ffd23f"), "heal": Color("7dffb0"), "level_up": Color("6fd3ff"), "promoted": Color("ffd23f")}
+	"crit": Color("ffd23f"), "heal": Color("7dffb0"), "level_up": Color("6fd3ff"), "promoted": Color("ffd23f"),
+	"skill": Color("9ad0ff"), "order": Color("ffe08a")}
 
 func burst_for(e: Dictionary, u: Unit) -> void:
 	var kind: String = e["kind"]
@@ -947,6 +960,9 @@ func _click(mp: Vector2) -> void:
 		var type := mode.substr(5)
 		post_flag(type, _flag_target(type, mp), p)
 		return
+	if mode.begins_with("order:"):
+		give_order(mode.substr(6), mp, p)
+		return
 	var hit := _pick(mp)
 	selected_flag_id = 0
 	selected_id = 0
@@ -958,7 +974,7 @@ func _click(mp: Vector2) -> void:
 		selected_id = hit[1]
 
 func _flag_target(type: String, mp: Vector2) -> Unit:
-	if type == "explore":
+	if type == "explore" or type == "keepout":
 		return null
 	var best: Unit = null
 	var best_d := 60.0

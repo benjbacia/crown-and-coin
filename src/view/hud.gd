@@ -7,7 +7,7 @@ extends CanvasLayer
 
 const SIDEBAR_W := 316
 const CARD_H := 178
-const FLAG_COLORS := {"attack": "#e53e3e", "explore": "#3182ce", "defend": "#38a169", "escort": "#d69e2e", "rescue": "#9f7aea"}
+const FLAG_COLORS := {"attack": "#e53e3e", "explore": "#3182ce", "defend": "#38a169", "escort": "#d69e2e", "rescue": "#9f7aea", "keepout": "#5a5f6b"}
 const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
 	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training",
 	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon"}
@@ -30,6 +30,7 @@ var build_buttons := {}
 var flag_buttons := {}
 var bounty_list: VBoxContainer
 var roster_box: VBoxContainer
+var fort_panel: FortPanel
 var card: PanelContainer
 var portrait: TextureRect
 var info: RichTextLabel
@@ -195,7 +196,7 @@ func _build_sidebar(root: Control) -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 4)
 	col.add_child(tabs)
-	for t in [["build", "Build", "Buildings for the company's march"], ["bounties", "Bounties", "Reward flags: the only orders heroes listen to"], ["heroes", "Heroes", "Everyone currently on your payroll (Tab cycles)"]]:
+	for t in [["build", "Build", "Buildings for the company's march"], ["bounties", "Bounties", "Reward flags: the only orders heroes listen to"], ["heroes", "Heroes", "Everyone currently on your payroll (Tab cycles)"], ["fort", "Fort", "The Fort's rank, and the Captain's orders"]]:
 		var b := Button.new()
 		b.text = t[1]
 		b.toggle_mode = true
@@ -232,9 +233,9 @@ func _build_sidebar(root: Control) -> void:
 	var flag_grid := GridContainer.new()
 	flag_grid.columns = 3
 	flag_grid.add_theme_constant_override("h_separation", 4)
-	for t in ["attack", "explore", "defend", "escort", "rescue"]:
+	for t in ["attack", "explore", "defend", "escort", "rescue", "keepout"]:
 		var d: Dictionary = Defs.FLAG_TYPES[t]
-		var tip := "%s flag  (%s)\nDefault reward: %d gold\n\n%s" % [d["name"], Hotkeys.name_of(Hotkeys.FLAG[t]), d["default_reward"], d["desc"]]
+		var tip := "%s flag  (%s)\n%s: %d gold\n\n%s" % [d["name"], Hotkeys.name_of(Hotkeys.FLAG[t]), "Cost" if t == "keepout" else "Default reward", d["default_reward"], d["desc"]]
 		if t in ["attack", "explore", "defend"]:
 			tip += "\n\nShortcut: double-click %s." % {"attack": "a monster or lair", "explore": "unexplored land", "defend": "your building or hero"}[t]
 		var b := _cameo(icons.get_icon("flag:" + FLAG_COLORS[t]), d["name"], Hotkeys.name_of(Hotkeys.FLAG[t]), tip, Vector2(68, 78))
@@ -262,6 +263,14 @@ func _build_sidebar(root: Control) -> void:
 	roster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hscroll.add_child(roster_box)
 	pages["heroes"] = _page(stack, hscroll)
+
+	# Fort page
+	var fscroll := ScrollContainer.new()
+	fscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	fort_panel = FortPanel.new(game)
+	fort_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fscroll.add_child(fort_panel)
+	pages["fort"] = _page(stack, fscroll)
 
 func _page(stack: Control, content: Control) -> Control:
 	content.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -498,8 +507,14 @@ func show_mode_hint(m: String) -> void:
 		hint_label.text = ""
 	elif m.begins_with("build:"):
 		hint_label.text = ("Place the %s near the fort. %s." % [Defs.BUILDINGS[m.substr(6)]["name"], cancel]) + ("" if game.touch_used else " Hold Shift to place several.")
+	elif m.begins_with("order:"):
+		var od: Dictionary = Defs.ORDERS[m.substr(6)]
+		var otip := "Click one of your heroes." if od["target"] == "hero" else "Click where it should land."
+		if game.touch_used:
+			otip = otip.replace("Click", "Tap")
+		hint_label.text = "%s (%dg): %s %s." % [od["name"], int(od["cost"]), otip, cancel]
 	else:
-		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the fort for it.", "rescue": "Click a wounded hero."}
+		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the fort for it.", "rescue": "Click a wounded hero.", "keepout": "Click the ground heroes should stay away from."}
 		var tip: String = tips[m.substr(5)]
 		if game.touch_used:
 			tip = tip.replace("Click", "Tap")
@@ -545,6 +560,8 @@ func refresh() -> void:
 	_update_actions()
 	_update_roster()
 	_update_bounties()
+	if pages["fort"].visible:
+		fort_panel.refresh()
 	_update_goal()
 	if world.game_over and not game_over_panel.visible:
 		_show_game_over()
@@ -676,7 +693,10 @@ func _selection_text() -> String:
 		for id in f.assigned:
 			var h = world.get_unit(id)
 			if h: who.append(h.display_name)
+		if f.type == "keepout":
+			return "[b]%s[/b]\nHeroes inside now: %d\n\n[color=#6b5232]%s[/color]" % [f.label(world), Fort.heroes_inside(world, f), Defs.FLAG_TYPES["keepout"]["desc"]]
 		var t := "[b]%s[/b]\nReward: [color=#8a5a00]%d gold[/color]\n" % [f.label(world), f.reward]
+		t += FortPanel.takers_line(f)
 		if f.type == "defend":
 			t += "Ends on day %.1f\n" % f.expires_day
 		t += "Taken by: %s\n\n[color=#6b5232]%s[/color]" % [", ".join(who) if who.size() > 0 else "[i]nobody yet[/i]", Defs.FLAG_TYPES[f.type]["desc"]]
@@ -699,7 +719,7 @@ func _selection_text() -> String:
 			if rank > 0: friends.append("[hint=\"Support %s: +%d hit, +%d dodge, +%d crit when fighting side by side.\"][color=#2f6b2a]%s (support %s)[/color][/hint]" % [
 				Defs.SUPPORT_LETTERS[rank], rank * Defs.SUPPORT_HIT, rank * Defs.SUPPORT_DODGE, rank * Defs.SUPPORT_CRIT, o.display_name, Defs.SUPPORT_LETTERS[rank]])
 			elif rel <= -30: friends.append("[color=#a3160d]%s (rival)[/color]" % o.display_name)
-		var t := "[b]%s[/b]   [color=#8a5a00]Lv %d %s[/color]\n" % [h.full_name(), h.level, h.class_title()]
+		var t := "[b]%s[/b]   [color=#8a5a00]Lv %d %s[/color]%s\n" % [h.full_name(), h.level, h.class_title(), FortPanel.skills_line(h)]
 		var party := Party.of(world, h)
 		if not party.is_empty():
 			var mates: Array[String] = []
@@ -766,7 +786,11 @@ func _selection_text() -> String:
 		if b.is_guild():
 			var living := b.recruits.filter(func(id): return world.units.has(id) and world.units[id].alive)
 			t += "Heroes from here: %d of %d\n" % [living.size(), Defs.MAX_HEROES_PER_GUILD]
+		if b.can_upgrade_kind():
+			t += FortPanel.building_line(world, b)
 		if b.type_id == "castle":
+			t += "[color=#8a5a00]%s[/color] (rank %d of %d)%s\n" % [Fort.rank_name(world), world.fort_rank, Fort.max_rank(),
+				"  building the %s: %.1f days left" % [Fort.rank_name(world, world.fort_rank + 1), world.rank_left] if world.rank_left > 0.0 else ("" if world.fort_rank >= Fort.max_rank() else "  Raise it from the Fort tab.")]
 			if world.research_current != "":
 				t += "Researching %s: %.1f days left\n" % [Defs.RESEARCH[world.research_current]["name"], maxf(0.0, world.research_left)]
 			var done: Array[String] = []
@@ -796,7 +820,9 @@ func _selection_text() -> String:
 
 func _update_actions() -> void:
 	var mon0 := world.monarch()
-	var sig := "%d-%d-%d-%s-%d-%s%d-%s%s" % [game.selected_id, game.selected_flag_id, world.gold / 50, mon0.inside if mon0 else false, int(mon0.hp_ratio() * 2) if mon0 else 0, world.research_current, world.research_done.size(), _settle_armed, world.dragon_awake]
+	var sel_b := world.get_unit(game.selected_id) as Building
+	var sig := "%d-%d-%d-%s-%d-%s%d-%s%s-%d%s-%s" % [game.selected_id, game.selected_flag_id, world.gold / 50, mon0.inside if mon0 else false, int(mon0.hp_ratio() * 2) if mon0 else 0, world.research_current, world.research_done.size(), _settle_armed, world.dragon_awake,
+		world.fort_rank, world.rank_left > 0.0, "%d%s" % [sel_b.level, sel_b.upgrade_left > 0.0] if sel_b != null else ""]
 	var sel_u := world.get_unit(game.selected_id)
 	if sel_u is Building and sel_u.type_id == "tavern":
 		sig += "-%d-%s" % [world.parties.size(), str(Party.charter_pick(world, sel_u).map(func(h): return h.id))]
@@ -806,6 +832,9 @@ func _update_actions() -> void:
 	for c in action_box.get_children():
 		c.queue_free()
 	var f: RewardFlag = world.flags.get(game.selected_flag_id)
+	if f != null and f.active and f.type == "keepout":
+		_action("withdraw", "Take it down  (Del)", "Pull up the sign. Heroes go back to treating the ground like anywhere else.", func(): world.cancel_flag(f); game.selected_flag_id = 0, true)
+		return
 	if f != null and f.active:
 		var g := Hotkeys.name_of(Hotkeys.RAISE)
 		_action("raise50", "+50 gold  (%s)" % g, "Raise the reward. Heroes reconsider bigger bounties.", func(): world.raise_flag(f, 50); _actions_sig = "", world.gold >= 50)
@@ -835,6 +864,11 @@ func _update_actions() -> void:
 		_action("charter", "Charter a party %dg" % Defs.PARTY_CHARTER_COST, "Buy the round and the banner: the best fighter in town leads up to %d heroes who get on with them (one healer or dancer at most, no rivals). They follow their leader, take heart from each other and split loot evenly.%s%s" % [
 			Defs.PARTY_MAX, "" if who == "" else "\n\nWould band together: " + who, "" if cwhy == "" else "\n\n" + cwhy],
 			func(): Party.charter(world, u); _actions_sig = "", cwhy == "")
+	if u is Building and u.can_upgrade_kind() and u.built and u.level < Defs.MAX_BUILDING_LEVEL and u.upgrade_left <= 0.0:
+		var uwhy := Fort.can_upgrade(world, u)
+		_action("upgrade", "Upgrade to level %d  %dg" % [u.level + 1, Fort.upgrade_cost(u)], "%s Takes %d day%s.%s" % [
+			Fort.upgrade_blurb(u), int(Defs.UPGRADE_LEVELS[u.level + 1]["days"]), "" if int(Defs.UPGRADE_LEVELS[u.level + 1]["days"]) == 1 else "s", "" if uwhy == "" else "\n\n" + uwhy],
+			func(): Fort.upgrade(world, u); _actions_sig = "", uwhy == "")
 	if u is Building and u.type_id == "castle" and u.alive:
 		for rk: String in Defs.RESEARCH:
 			if world.has_research(rk) or rk == world.research_current:
@@ -846,7 +880,7 @@ func _update_actions() -> void:
 	if world.dragon_awake and not world.game_over and ((u is Monster and world.is_boss(u)) or (u is Building and u.type_id == "castle")):
 		_settle_actions()
 	if u != null and u.alive and (u is Building or u is Hero or u is Caravan):
-		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold." % Defs.FLAG_TYPES["defend"]["default_reward"],
+		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold.%s" % [Defs.FLAG_TYPES["defend"]["default_reward"], _takers_tip("defend", u)],
 			func(): game.post_flag("defend", u, u.pos), world.gold >= Defs.FLAG_TYPES["defend"]["default_reward"])
 	var mon := world.monarch()
 	if mon != null and ((u is Building and u.type_id == "castle" and mon.inside) or u == mon):
@@ -859,12 +893,17 @@ func _update_actions() -> void:
 			_action("ride_home", "Ride home  (%s)" % key, "Back to the safety of the fort, where the Captain heals.", func(): world.recall_monarch(); _actions_sig = "", true)
 	if u is Hero and u.alive:
 		var rwhy := world.can_place_flag("rescue", u, u.pos, Defs.FLAG_TYPES["rescue"]["default_reward"])
-		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["rescue"]), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s" % [
-			u.display_name, Defs.FLAG_TYPES["rescue"]["default_reward"], "" if rwhy == "" else "\n\n" + rwhy],
+		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["rescue"]), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s%s" % [
+			u.display_name, Defs.FLAG_TYPES["rescue"]["default_reward"], _takers_tip("rescue", u), "" if rwhy == "" else "\n\n" + rwhy],
 			func(): game.post_flag("rescue", u, u.pos), rwhy == "")
 	if u != null and u.alive and (u is Monster or u is Lair):
-		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["attack"]), "Pay heroes to kill this. Default reward %d gold." % Defs.FLAG_TYPES["attack"]["default_reward"],
+		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["attack"]), "Pay heroes to kill this. Default reward %d gold.%s" % [Defs.FLAG_TYPES["attack"]["default_reward"], _takers_tip("attack", u)],
 			func(): game.post_flag("attack", u, u.pos), world.gold >= Defs.FLAG_TYPES["attack"]["default_reward"])
+
+## "Likely takers at the default reward: N", for a bounty's action tooltip.
+func _takers_tip(type: String, target: Unit) -> String:
+	var n := Fort.takers_if_posted(world, type, target, int(Defs.FLAG_TYPES[type]["default_reward"]))
+	return "" if n < 0 else "\nLikely takers at that price: %d of %d heroes." % [n, world.heroes().size()]
 
 const TIER_COLORS := {"iron": "#6b5a48", "steel": "#3f5a73", "silver": "#8a5a00", "legendary": "#a3480d"}
 
@@ -1080,7 +1119,7 @@ func _update_bounties() -> void:
 	var fs := world.active_flags()
 	var sig := ""
 	for f in fs:
-		sig += "%d:%d:%d;" % [f.id, f.reward, f.assigned.size()]
+		sig += "%d:%d:%d:%d;" % [f.id, f.reward, f.assigned.size(), f.takers]
 	if sig == _bounty_sig:
 		return
 	_bounty_sig = sig
@@ -1094,7 +1133,10 @@ func _update_bounties() -> void:
 	for f in fs:
 		var b := Button.new()
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.text = "%s\n%d hero%s on it" % [f.label(world), f.assigned.size(), "" if f.assigned.size() == 1 else "es"]
+		if f.type == "keepout":
+			b.text = "%s\nHeroes keep away" % f.label(world)
+		else:
+			b.text = "%s\n%d on it, %d likely" % [f.label(world), f.assigned.size(), f.takers]
 		b.add_theme_font_size_override("font_size", 13)
 		b.add_theme_color_override("font_color", Color(FLAG_COLORS[f.type]).lightened(0.35))
 		b.tooltip_text = "Select this bounty and jump to it."

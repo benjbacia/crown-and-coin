@@ -471,6 +471,7 @@ const FLAG_TYPES := {
 	"defend": {"name": "Defend", "default_reward": 150, "days": 2.0, "desc": "Pay heroes to guard a building, hero or caravan for 2 days, split by time on guard."},
 	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan to a village. Escorts share the reward, and the company gets 100 gold of trade."},
 	"rescue": {"name": "Rescue", "default_reward": 120, "days": 1.5, "desc": "Pay heroes to reach a wounded hero, patch them up and see them safely home. Lasts a day and a half."},
+	"keepout": {"name": "Keep Out", "default_reward": 25, "desc": "Not a bounty: a sign, 25 gold for the post and the paint. Heroes won't hunt, wander, visit or loiter within 5 tiles of it, and walk around that ground when they can. A bounty you post inside still counts. Stays until you take it down."},
 }
 
 # ---------------------------------------------------------------- seasons and settlements
@@ -819,3 +820,138 @@ static func triangle(a: String, b: String) -> int:
 
 static func xp_for_level(level: int) -> int:
 	return 60 * level
+
+# ---------------------------------------------------------------- the Fort: Keep Out flags, ranks, guild upgrades, orders
+
+## Keep Out: a sign, not a bounty. Heroes treat the ground inside like a place that nearly killed
+## them: they won't hunt, wander, visit or loiter there, and their paths bend around it. A bounty the
+## Captain posts inside one still counts; the Captain's word on a bounty wins over the sign.
+const KEEP_OUT_RADIUS := 5.0
+const KEEP_OUT_DANGER := 2.5     # heroes rate the ground inside this many even fights more dangerous
+const KEEP_OUT_PATH := 6.0       # path cost of a tile inside, times its usual cost
+const MAX_KEEP_OUT := 4
+## Likely takers: a hero is interested in a bounty when they score it at least this well, the same
+## line HeroAI uses to grumble that a bounty doesn't pay. Refreshed every TAKERS_EVERY seconds.
+const FLAG_INTEREST := 0.3
+const TAKERS_EVERY := 2.0
+
+## The Fort's ranks. Each is paid up front and takes `days` to build, one rank at a time.
+## "guilds": finished guilds the company needs first. Each rank toughens the Fort, lets guilds and
+## Guard Towers upgrade to the same level, opens new buildings and teaches the Captain new orders.
+const FORT_RANKS := [
+	{"name": "Stockade", "desc": "Timber walls and a borrowed flag."},
+	{"name": "Stone Keep", "cost": 900, "days": 2.0, "guilds": 2, "hp": 300, "atk": 3, "range": 0.5,
+		"desc": "Stone walls, a proper gatehouse and a clerk who insists on receipts. Guilds and towers can upgrade to level 2."},
+	{"name": "Citadel", "cost": 2000, "days": 3.0, "guilds": 4, "hp": 450, "atk": 4, "range": 1.0,
+		"desc": "Curtain walls, a bell tower and a war room with a very large table. Guilds and towers can upgrade to level 3."},
+]
+## Buildings that wait for a Fort rank. Anything not listed can be built from the start.
+const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3}
+
+## Guild and Guard Tower upgrades, by level. Cost is a share of the building's own price; the level
+## needs the Fort at the same rank. A guild upgrade teaches its heroes that level's skill (GUILD_SKILLS).
+const UPGRADE_LEVELS := {
+	2: {"cost_mult": 1.0, "days": 1.0, "hp_pct": 0.25},
+	3: {"cost_mult": 2.0, "days": 2.0, "hp_pct": 0.25},
+}
+const MAX_BUILDING_LEVEL := 3
+## The Guard Tower's own upgrades: plain bolts get heavier, then it fires at two targets at once.
+const TOWER_LEVELS := {
+	2: {"name": "Iron-banded", "atk": 4, "range": 1.0, "desc": "Iron bands and a heavier crossbow: harder bolts, further out."},
+	3: {"name": "Twin Crossbows", "atk": 3, "range": 0.5, "shots": 2, "desc": "A second crossbow on the platform: it shoots two monsters at once."},
+}
+
+## Skills. A guild's level 2 teaches a passive skill and level 3 an active one, to every hero of
+## that guild's classes alive at the time and to everyone it recruits after. Skills stay with the
+## hero for life, across acts, even if the guild burns.
+## Passive fields: def, dodge, acc, crit, speed, sight, range (added); atk_pct, hp_pct, heal_pct,
+##   dance_pct, gold_pct, xp_pct (fractions); riposte (chance to strike back at RIPOSTE_MULT when a
+##   foe misses), ward (defence for heroes beside them), lifesteal (share of damage healed), smite
+##   (extra damage to the undead and dark casters).
+## Active "effect": strike (mult, hits, splash radius + splash_mult, extra targets), hex, taunt,
+##   frenzy, mend, reel, vanish, second_wind. "cd" is seconds between uses.
+const SKILLS := {
+	"riposte": {"name": "Riposte", "desc": "When a foe misses, a 25% chance to strike straight back.", "riposte": 0.25},
+	"flurry": {"name": "Flurry of Steel", "active": true, "cd": 10.0, "effect": "strike", "hits": 3, "mult": 0.7,
+		"desc": "Every 10 seconds in a fight, three quick cuts in place of one."},
+	"long_rein": {"name": "Long Rein", "desc": "Rides faster and sees further.", "speed": 0.4, "sight": 1.0},
+	"lance_charge": {"name": "Lance Charge", "active": true, "cd": 14.0, "effect": "strike", "mult": 2.2,
+		"desc": "Every 14 seconds, a full-tilt charge for more than twice the damage."},
+	"thick_skin": {"name": "Thick Skin", "desc": "+3 defence and 10% more health.", "def": 3.0, "hp_pct": 0.1},
+	"cleave": {"name": "Cleave", "active": true, "cd": 8.0, "effect": "strike", "mult": 1.0, "splash": 1.8, "splash_mult": 0.8,
+		"desc": "Every 8 seconds, a swing that also catches every foe beside the target."},
+	"shield_wall": {"name": "Shield Wall", "desc": "Heroes within 3 tiles get +2 defence.", "ward": 2.0},
+	"challenge": {"name": "Challenge", "active": true, "cd": 15.0, "effect": "taunt", "radius": 4.0,
+		"desc": "Every 15 seconds, calls every foe within 4 tiles to fight them instead of a friend."},
+	"steady_aim": {"name": "Steady Aim", "desc": "+10 hit and half a tile more range.", "acc": 10.0, "range": 0.5},
+	"split_shot": {"name": "Split Shot", "active": true, "cd": 9.0, "effect": "strike", "mult": 1.0, "extra": 2, "extra_mult": 0.7,
+		"desc": "Every 9 seconds, three arrows at once: the target and two more foes in range."},
+	"kindling": {"name": "Kindling", "desc": "+10% attack and +5 crit.", "atk_pct": 0.1, "crit": 5.0},
+	"ember_burst": {"name": "Ember Burst", "active": true, "cd": 12.0, "effect": "strike", "mult": 1.2, "splash": 2.2, "splash_mult": 0.9,
+		"desc": "Every 12 seconds, a blast that burns everything within 2 tiles of the target."},
+	"devotion": {"name": "Devotion", "desc": "Healers heal 25% more; fighters hit the undead and dark casters 30% harder.", "heal_pct": 0.25, "smite": 0.3},
+	"sanctuary": {"name": "Sanctuary", "active": true, "cd": 18.0, "effect": "mend", "radius": 4.0, "amount": 0.15,
+		"desc": "Every 18 seconds, when friends nearby are hurt, heals every hero within 4 tiles for 15% of their health."},
+	"blood_price": {"name": "Blood Price", "desc": "Heals for a fifth of the damage they deal.", "lifesteal": 0.2},
+	"hex": {"name": "Hex", "active": true, "cd": 10.0, "effect": "hex", "seconds": 6.0,
+		"desc": "Every 10 seconds, curses the target: it takes 30% more damage from everyone for 6 seconds."},
+	"light_fingers": {"name": "Light Fingers", "desc": "Half as much gold again from every kill.", "gold_pct": 0.5},
+	"smoke_bomb": {"name": "Smoke Bomb", "active": true, "cd": 30.0, "effect": "vanish", "seconds": 5.0,
+		"desc": "Once every 30 seconds, when badly hurt, vanishes in smoke: foes lose them and they are much harder to hit for 5 seconds."},
+	"tailwind": {"name": "Tailwind", "desc": "Flies faster and dodges better.", "speed": 0.3, "dodge": 6.0},
+	"diving_strike": {"name": "Diving Strike", "active": true, "cd": 12.0, "effect": "strike", "mult": 2.2,
+		"desc": "Every 12 seconds, drops out of the sky for more than twice the damage."},
+	"scaled_hide": {"name": "Scaled Hide", "desc": "+3 defence and 10% more health.", "def": 3.0, "hp_pct": 0.1},
+	"tail_sweep": {"name": "Tail Sweep", "active": true, "cd": 9.0, "effect": "strike", "mult": 1.0, "splash": 1.8, "splash_mult": 0.8,
+		"desc": "Every 9 seconds, the wyvern's tail catches every foe beside the target."},
+	"plunder": {"name": "Plunder", "desc": "40% more gold from every kill.", "gold_pct": 0.4},
+	"frenzy": {"name": "Frenzy", "active": true, "cd": 16.0, "effect": "frenzy", "seconds": 6.0,
+		"desc": "Every 16 seconds in a fight, attacks twice as fast for 6 seconds."},
+	"drilled": {"name": "Drilled", "desc": "A quarter more xp from everything.", "xp_pct": 0.25},
+	"second_wind": {"name": "Second Wind", "active": true, "cd": 40.0, "effect": "second_wind", "amount": 0.35,
+		"desc": "Once every 40 seconds, when badly hurt in a fight, gets back 35% of their health."},
+	"encore": {"name": "Encore", "desc": "Dances refresh half as much again.", "dance_pct": 0.5},
+	"rousing_reel": {"name": "Rousing Reel", "active": true, "cd": 20.0, "effect": "reel", "radius": 4.0,
+		"desc": "Every 20 seconds, a dance that refreshes every hero within 4 tiles."},
+}
+## Which skill each guild teaches at level 2 and level 3.
+const GUILD_SKILLS := {
+	"fencing_hall": ["riposte", "flurry"],
+	"cavalry_stable": ["long_rein", "lance_charge"],
+	"fighters_guild": ["thick_skin", "cleave"],
+	"barracks": ["shield_wall", "challenge"],
+	"archery_range": ["steady_aim", "split_shot"],
+	"mage_tower": ["kindling", "ember_burst"],
+	"temple": ["devotion", "sanctuary"],
+	"hedge_lodge": ["blood_price", "hex"],
+	"thieves_den": ["light_fingers", "smoke_bomb"],
+	"aerie": ["tailwind", "diving_strike"],
+	"wyvern_roost": ["scaled_hide", "tail_sweep"],
+	"mercenary_camp": ["plunder", "frenzy"],
+	"training_yard": ["drilled", "second_wind"],
+	"tavern": ["encore", "rousing_reel"],
+}
+const RIPOSTE_MULT := 0.6
+const WARD_RANGE := 3.0
+const HEX_DAMAGE := 0.3
+const VANISH_DODGE := 40.0
+const SKILL_LOW_HP := 0.4        # vanish and second wind wait until a hero is this hurt
+
+## Captain's orders: cast from the Fort for gold, anywhere the company has explored.
+## "rank": Fort rank that teaches it. "cd": seconds before it can be given again. "target": point or hero.
+const ORDERS := {
+	"field_mend": {"name": "Field Mend", "rank": 1, "cost": 150, "cd": 30.0, "target": "point", "radius": 4.0, "amount": 0.4,
+		"desc": "The Fort's surgeons ride out with bandages and strong drink: heroes within 4 tiles get back 40% of their health."},
+	"rallying_horn": {"name": "Rallying Horn", "rank": 1, "cost": 120, "cd": 45.0, "target": "point", "radius": 6.0, "seconds": 20.0,
+		"desc": "The company horn sounds: heroes within 6 tiles take heart (+20 morale) and fight better (+10 hit, +8 dodge) for 20 seconds."},
+	"forced_march": {"name": "Forced March", "rank": 2, "cost": 100, "cd": 40.0, "target": "point", "radius": 6.0, "seconds": 30.0,
+		"desc": "Drums and a quartermaster who won't stop shouting: heroes within 6 tiles move half as fast again for 30 seconds."},
+	"recall": {"name": "Sound the Recall", "rank": 2, "cost": 400, "cd": 60.0, "target": "hero",
+		"desc": "A signal rocket and a fast horse: pulls one hero out of whatever they're in and back to the Fort to rest. Their bounty waits for someone else."},
+	"bolt_volley": {"name": "Bolt Volley", "rank": 3, "cost": 250, "cd": 40.0, "target": "point", "radius": 3.0, "damage": 45.0,
+		"desc": "The Citadel's great crossbows loose together: every monster within 3 tiles takes a heavy bolt."},
+}
+const RALLY_HIT := 10.0
+const RALLY_DODGE := 8.0
+const RALLY_MORALE := 20.0
+const MARCH_SPEED := 1.5
