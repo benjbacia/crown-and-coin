@@ -44,6 +44,7 @@ var shrine_alone_type: String = ""
 var shrine_alone_since: float = 0.0
 var shrine_devoted: bool = false
 var shrines_burned: Array[String] = []
+var consecrated: Array = []              # ground blessed by the Lamp Chapel's power: [{pos, until}] (see Powers)
 var hold_id: int = 0                     # the act's stronghold (Blackspire Hold in the first act)
 var boss_id: int = 0                     # the boss who holds it; slay them to win the act
 var victory: bool = false                # the act is won (see campaign_won for the whole campaign)
@@ -952,6 +953,7 @@ func tick(dt: float) -> void:
 	_update_research(dt)
 	Fort.update(self, dt)
 	Shrines.update(self)
+	Powers.update(self)
 	fog_timer -= dt
 	if fog_timer <= 0.0:
 		fog_timer = 0.5
@@ -1004,7 +1006,7 @@ func _new_day() -> void:
 	for l in lairs():
 		var lair: Lair = l
 		# Lairs only grow once the kingdom knows about them: it's ignoring them that's the sin.
-		if is_explored(Vector2i(lair.pos)):
+		if is_explored(Vector2i(lair.pos)) and not Powers.withered(self, lair):
 			lair.age_days += 1.0
 		var growth: float = lair.def_data().get("growth_days", Defs.LAIR_GROWTH_DAYS)
 		if lair.level < Defs.LAIR_MAX_LEVEL and lair.age_days >= growth * lair.level:
@@ -1245,7 +1247,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 			Skills.on_miss(self, a, target)
 			return
 	var armour := Defs.MAGIC_DEF_FACTOR if Defs.is_magic(a.weapon) else 0.5
-	var tdef := target.def + Skills.ward(self, target)
+	var tdef := target.def + Skills.ward(self, target) + Powers.hold_def(self, target)
 	var dmg := maxf(1.0, amount * (1.0 + tri * Defs.TRIANGLE_DAMAGE) - tdef * armour) * rng.randf_range(0.85, 1.15)
 	dmg *= Skills.damage_mult(self, a, target)
 	# Effective damage: bows against fliers, light against the undead.
@@ -1341,6 +1343,7 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 	if lair != null:
 		lair.spawned.erase(m.id)
 	var takers := _share_spoils(m, m.gold_value, int(round(m.xp_value * Defs.KILL_XP_SHARE)))
+	Powers.on_monster_killed(self, m, killer)
 	var purse: int = m.get_meta("purse", 0)
 	if purse > 0:
 		var names: Array[String] = []
@@ -1820,7 +1823,7 @@ func _update_lair(l: Lair, dt: float) -> void:
 	var every: float = l.def_data()["spawn_every"] / (1.0 + 0.15 * (l.level - 1))
 	if l.spawn_timer >= every:
 		l.spawn_timer = 0.0
-		if l.spawned.size() < l.max_monsters():
+		if l.spawned.size() < l.max_monsters() and not Powers.lair_stilled(self, l):
 			spawn_monster(l)
 	if time - l.last_hit_time > 15.0:
 		l.hp = minf(l.max_hp, l.hp + dt * 1.0)

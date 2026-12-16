@@ -26,7 +26,7 @@ func _process(delta: float) -> void:
 		if e["kind"] == "alert":
 			game.show_toast(String(e["text"]))
 			continue
-		if e["kind"] == "order":
+		if e["kind"] in ["order", "power"]:
 			var at: Vector2 = e.get("at", e["pos"])
 			game.burst(game.ground_pos(at) + Vector3(0, 0.6, 0), game.BURST_COLORS["order"], 50)
 			continue
@@ -128,6 +128,15 @@ func _draw() -> void:
 		var hp: Vector2 = game.hover_point()
 		if od.has("radius") and hp.x >= 0.0:
 			_ground_ring(game._mouse_ground(hp), float(od["radius"]), Color(1.0, 0.88, 0.45, 0.9))
+	# Aiming a guild power: show the ground it covers.
+	if String(game.mode).begins_with("power:"):
+		var pd := Powers.power_of(w.get_unit(int(String(game.mode).substr(6))) as Building)
+		var php: Vector2 = game.hover_point()
+		if pd.has("radius") and php.x >= 0.0:
+			_ground_ring(game._mouse_ground(php), float(pd["radius"]), Color(0.75, 0.85, 1.0, 0.9))
+	# Consecrated ground: a pale gold ring while the blessing lasts.
+	for z: Dictionary in w.consecrated:
+		_ground_ring(z["pos"], float(Defs.POWERS["lamp_chapel"]["radius"]), Color(1.0, 0.95, 0.7, 0.7))
 	_hover_tip(w, UITheme.body_font())
 
 ## The selected hero's party: a gold ring at each member's feet and the banner over the leader.

@@ -85,6 +85,10 @@ static func building_line(w: World, b: Building) -> String:
 	if b.upgrade_left > 0.0:
 		t += "  [color=#8a5a00](upgrading: %.1f days left)[/color]" % b.upgrade_left
 	t += "\n"
+	var pd := Powers.power_of(b)
+	if not pd.is_empty():
+		var state := "opens at level %d" % Defs.POWER_LEVEL if b.level < Defs.POWER_LEVEL else ("ready" if Powers.wait(w, b) <= 0.0 else "ready in %.1f days" % (Powers.wait(w, b) / Defs.DAY_LENGTH))
+		t += "Power: [hint=\"%s\"][color=#2f4f7a]%s[/color][/hint] [color=#6b5232](%s)[/color]\n" % [String(pd["desc"]).replace("\"", "'"), pd["name"], state]
 	if b.is_guild():
 		var taught: Array[String] = []
 		for l in range(2, b.level + 1):

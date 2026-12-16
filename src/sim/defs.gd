@@ -980,6 +980,68 @@ const SHRINE_RIVAL_COOL := 10.0     # heroes of two standing shrines start this 
 ## Old saves: the caster guilds the shrines replaced.
 const OLD_SHRINES := {"mage_tower": "kindlers_hearth", "hedge_lodge": "hollow_grove"}
 
+## Guild powers: one per guild, bought from the guild's card once it reaches POWER_LEVEL. A power
+## sends that guild's own heroes to do something; the Captain's orders stay the Fort's own.
+## "target": none, point, building, monster, lair or friend (a hero or building). "heroes": the
+## classes that answer ([] for powers that need nobody). Paid up front, never refunded.
+const POWERS := {
+	"barracks": {"key": "muster", "name": "Muster at the Gate", "cost": 160, "target": "building", "heroes": ["knight"],
+		"desc": "Every Knight goes to guard the building you pick for one day."},
+	"fencing_hall": {"key": "challenge", "name": "Open Challenge", "cost": 150, "target": "monster", "heroes": ["myrmidon"],
+		"desc": "Every Myrmidon goes after the monster you name. Whoever kills it gets half as much xp again."},
+	"cavalry_stable": {"key": "ride_out", "name": "Ride Out", "cost": 120, "target": "point", "anywhere": true, "heroes": ["cavalier"],
+		"desc": "Every Cavalier rides to the spot you pick and uncovers the fog 10 tiles around it."},
+	"fighters_guild": {"key": "hold_line", "name": "Hold the Line", "cost": 140, "target": "point", "radius": 8.0, "heroes": ["fighter"],
+		"desc": "Fighters within 8 tiles of the spot won't flee for 30 seconds and gain +3 defence."},
+	"archery_range": {"key": "volley", "name": "Volley Call", "cost": 140, "target": "point", "radius": 10.0, "heroes": ["archer"],
+		"desc": "Archers within 10 tiles of the spot turn on it and each loose three arrows."},
+	"temple": {"key": "vigil", "name": "Vigil", "cost": 150, "target": "friend", "heroes": ["cleric", "troubadour"],
+		"desc": "The Temple's healers go to the hero or building you pick and heal everyone there for 30 seconds."},
+	"lamp_chapel": {"key": "consecrate", "name": "Consecrate", "cost": 200, "target": "point", "radius": 4.0, "heroes": ["monk"],
+		"desc": "Monks bless the spot for two days: the undead and dark casters there take 30% more damage, and a crypt or Undercroft there stops spawning."},
+	"kindlers_hearth": {"key": "wildfire", "name": "Wildfire", "cost": 220, "target": "lair", "heroes": ["mage"],
+		"desc": "Mages set a lair they can see alight, burning off 20% of its health."},
+	"hollow_grove": {"key": "wither", "name": "Withering Curse", "cost": 200, "target": "lair", "heroes": ["shaman"],
+		"desc": "Shamans curse a lair: it stops spawning and stops growing for two days."},
+	"thieves_den": {"key": "word", "name": "Word on the Street", "cost": 120, "target": "none", "heroes": ["thief"],
+		"desc": "Every lair within 25 tiles of the Den shows on the map with its level, for good."},
+	"aerie": {"key": "sky_watch", "name": "Sky Watch", "cost": 180, "target": "point", "anywhere": true, "radius": 5.0, "heroes": ["pegasus_knight"],
+		"desc": "Pegasus Knights circle the spot you pick for a day, uncovering it and attacking anything that comes near."},
+	"wyvern_roost": {"key": "strafe", "name": "Strafing Run", "cost": 220, "target": "point", "radius": 3.0, "heroes": ["wyvern_rider"],
+		"desc": "Wyvern Riders dive on the spot, each hitting for twice their damage."},
+	"mercenary_camp": {"key": "press_gang", "name": "Press Gang", "cost": 100, "target": "none", "heroes": [],
+		"desc": "Hire one Pirate or Brigand at once for about half price, even one past the camp's limit."},
+	"training_yard": {"key": "open_drill", "name": "Open Drill", "cost": 150, "target": "none", "heroes": [],
+		"desc": "Every idle hero in town gets a free training session."},
+	"tavern": {"key": "free_round", "name": "Free Round", "cost": 100, "target": "none", "heroes": [],
+		"desc": "Heroes in or near the Tavern gain 25 morale, and friends among them grow 5 points closer."},
+}
+const POWER_LEVEL := 2             # guild level that opens its power
+const POWER_WAIT_DAYS := 1.0       # days before a guild can use its power again
+const POWER_WAIT_L3 := 0.667       # a level 3 guild waits two thirds as long
+const POWER_GUARD_DAYS := 1.0      # Muster at the Gate and Sky Watch last this long
+const POWER_GUARD_RANGE := 5.0     # how far from their post called guards go after monsters
+const POWER_CALL_MAX := 150.0      # seconds a hero keeps walking to a call before giving up
+const CHALLENGE_XP := 0.5
+const RIDE_OUT_REVEAL := 10.0
+const HOLD_SECONDS := 30.0
+const HOLD_DEF := 3.0
+const VOLLEY_ARROWS := 3
+const VIGIL_SECONDS := 30.0
+const VIGIL_RANGE := 4.0
+const VIGIL_HEAL := 0.02           # share of max health healed each second, per healer
+const CONSECRATE_DAYS := 2.0
+const CONSECRATE_DAMAGE := 0.3
+const WILDFIRE_BURN := 0.2
+const WITHER_DAYS := 2.0
+const WORD_RANGE := 25.0
+const STRAFE_MULT := 2.0
+const FREE_ROUND_RANGE := 6.0
+const FREE_ROUND_MORALE := 25.0
+const FREE_ROUND_BOND := 5.0
+## Bounties a called hero finishes first: someone is counting on them.
+const POWER_KEEPS := ["defend", "rescue", "escort"]
+
 const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3}
 
 ## Guild and Guard Tower upgrades, by level. Cost is a share of the building's own price; the level

@@ -517,6 +517,13 @@ func show_mode_hint(m: String) -> void:
 		hint_label.text = ""
 	elif m.begins_with("build:"):
 		hint_label.text = ("Place the %s near the fort. %s." % [Defs.BUILDINGS[m.substr(6)]["name"], cancel]) + ("" if game.touch_used else " Hold Shift to place several.")
+	elif m.begins_with("power:"):
+		var pd := Powers.power_of(world.get_unit(int(m.substr(6))) as Building)
+		var ptips := {"point": "Click the spot.", "building": "Click one of your buildings.", "monster": "Click a monster.", "lair": "Click a lair the company has found.", "friend": "Click one of your heroes or buildings."}
+		var ptip: String = ptips.get(String(pd.get("target", "point")), "Click the spot.")
+		if game.touch_used:
+			ptip = ptip.replace("Click", "Tap")
+		hint_label.text = "%s (%dg): %s %s." % [pd.get("name", ""), int(pd.get("cost", 0)), ptip, cancel]
 	elif m.begins_with("order:"):
 		var od: Dictionary = Defs.ORDERS[m.substr(6)]
 		var otip := "Click one of your heroes." if od["target"] == "hero" else "Click where it should land."
@@ -866,7 +873,7 @@ func _update_actions() -> void:
 	var mon0 := world.monarch()
 	var sel_b := world.get_unit(game.selected_id) as Building
 	var sig := "%d-%d-%d-%s-%d-%s%d-%s%s-%d%s-%s" % [game.selected_id, game.selected_flag_id, world.gold / 50, mon0.inside if mon0 else false, int(mon0.hp_ratio() * 2) if mon0 else 0, world.research_current, world.research_done.size(), _settle_armed, world.dragon_awake,
-		world.fort_rank, world.rank_left > 0.0, "%d%s" % [sel_b.level, sel_b.upgrade_left > 0.0] if sel_b != null else ""]
+		world.fort_rank, world.rank_left > 0.0, "%d%s%d%d" % [sel_b.level, sel_b.upgrade_left > 0.0, int(Powers.wait(world, sel_b) > 0.0), Powers.answerers(world, sel_b).size()] if sel_b != null else ""]
 	var sel_u := world.get_unit(game.selected_id)
 	if sel_u is Building and sel_u.type_id == "tavern":
 		sig += "-%d-%s" % [world.parties.size(), str(Party.charter_pick(world, sel_u).map(func(h): return h.id))]
@@ -908,6 +915,15 @@ func _update_actions() -> void:
 		_action("charter", "Charter a party %dg" % Defs.PARTY_CHARTER_COST, "Buy the round and the banner: the best fighter in town leads up to %d heroes who get on with them (one healer or dancer at most, no rivals). They follow their leader, take heart from each other and split loot evenly.%s%s" % [
 			Defs.PARTY_MAX, "" if who == "" else "\n\nWould band together: " + who, "" if cwhy == "" else "\n\n" + cwhy],
 			func(): Party.charter(world, u); _actions_sig = "", cwhy == "")
+	if u is Building and u.built and not Powers.power_of(u).is_empty():
+		var pd := Powers.power_of(u)
+		var pwhy := Powers.can_use(world, u, Vector2(-1, -1), null, false)
+		var classes: Array = pd["heroes"]
+		var would := "" if classes.is_empty() else "\n\nWould answer now: %d." % Powers.answerers(world, u).size()
+		var wait_days := Powers.wait_after(u) / Defs.DAY_LENGTH
+		_action("power", "%s  %dg" % [pd["name"], int(pd["cost"])], "%s%s\n\nPaid up front and never refunded. Can be used again after %s.%s" % [
+			pd["desc"], would, "a day" if wait_days >= 0.99 else "two thirds of a day", "" if pwhy == "" else "\n\n" + pwhy],
+			func(): game.start_power(u); _actions_sig = "", pwhy == "")
 	if u is Building and u.can_upgrade_kind() and u.built and u.level < Defs.MAX_BUILDING_LEVEL and u.upgrade_left <= 0.0:
 		var uwhy := Fort.can_upgrade(world, u)
 		_action("upgrade", "Upgrade to level %d  %dg" % [u.level + 1, Fort.upgrade_cost(u)], "%s Takes %d day%s.%s" % [

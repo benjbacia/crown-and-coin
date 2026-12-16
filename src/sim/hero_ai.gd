@@ -21,7 +21,7 @@ static func update(w: World, h: Hero, dt: float) -> void:
 	if h.hp_ratio() < Defs.SKILL_LOW_HP and w.time - h.last_hit_time < 3.0 and not h.skills.is_empty():
 		Skills.on_low_hp(w, h)
 	# Panic check: drink a potion or run.
-	if h.goal != "flee" and h.hp_ratio() < h.flee_threshold() and w.time - h.last_hit_time < 3.0:
+	if h.goal != "flee" and h.hp_ratio() < h.flee_threshold() and w.time - h.last_hit_time < 3.0 and not h.has_buff("hold", w.time):
 		if h.potions > 0:
 			h.potions -= 1
 			h.hp = minf(h.max_hp, h.hp + h.max_hp * 0.4)
@@ -30,9 +30,19 @@ static func update(w: World, h: Hero, dt: float) -> void:
 			_start_flee(w, h)
 
 	h.think_timer -= dt
-	if h.think_timer <= 0.0 and h.goal != "flee":
+	if h.call_key != "" and h.goal != "flee":
+		# Called by a guild power: no second thoughts until the work is done.
+		h.goal = "call"
+		h.think_timer = 0.5
+	elif h.think_timer <= 0.0 and h.goal != "flee":
 		h.think_timer = 1.0 + w.rng.randf() * 0.6
 		think(w, h)
+
+	# A called hero who has reached the spot does what they came for before anything else.
+	if h.goal == "call" and Powers.at_call(w, h):
+		Powers.do_call(w, h, dt)
+		h.last_pos = h.pos
+		return
 
 	# Self-defence: anything hitting us or right next to us gets dealt with first.
 	if h.goal != "flee":
@@ -702,6 +712,8 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 					_reset(h)
 				elif h.role() == "healer" and ally.hp_ratio() > 0.95:
 					_reset(h)
+		"call":
+			Powers.do_call(w, h, dt)
 		"follow":
 			if not Party.do_follow(w, h, dt):
 				_reset(h)

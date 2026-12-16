@@ -262,6 +262,37 @@ func give_order(key: String, mp: Vector2, p: Vector2) -> bool:
 	set_mode("")
 	return true
 
+## A guild's power: at once if it needs no target, otherwise the next click on the map aims it.
+func start_power(b: Building) -> void:
+	var d := Powers.power_of(b)
+	if d.is_empty():
+		return
+	if String(d["target"]) == "none":
+		use_power(b.id, Vector2.ZERO, Vector2(-1, -1))
+	else:
+		set_mode("power:%d" % b.id)
+
+func use_power(building_id: int, mp: Vector2, p: Vector2) -> bool:
+	var b := world.get_unit(building_id) as Building
+	var d := Powers.power_of(b)
+	if d.is_empty():
+		set_mode("")
+		return false
+	var target: Unit = null
+	match String(d["target"]):
+		"building": target = _flag_target("power_building", mp)
+		"monster": target = _flag_target("power_monster", mp)
+		"lair": target = _flag_target("power_lair", mp)
+		"friend": target = _flag_target("power_friend", mp)
+	var why := Powers.can_use(world, b, p, target)
+	if why != "":
+		show_toast(why)
+		return false
+	Powers.use(world, b, p, target)
+	show_toast("%s!" % d["name"])
+	set_mode("")
+	return true
+
 func show_toast(text: String) -> void:
 	toast = text
 	toast_timer = 2.5
@@ -977,6 +1008,9 @@ func _click(mp: Vector2) -> void:
 	if mode.begins_with("order:"):
 		give_order(mode.substr(6), mp, p)
 		return
+	if mode.begins_with("power:"):
+		use_power(int(mode.substr(6)), mp, p)
+		return
 	var hit := _pick(mp)
 	selected_flag_id = 0
 	selected_id = 0
@@ -1001,6 +1035,10 @@ func _flag_target(type: String, mp: Vector2) -> Unit:
 			"defend": ok = u is Building or u is Hero or u is Caravan or u is TaxCollector
 			"escort": ok = u is Building and u.type_id == "village"
 			"rescue": ok = u is Hero
+			"power_building": ok = u is Building
+			"power_monster": ok = u is Monster
+			"power_lair": ok = u is Lair
+			"power_friend": ok = u is Building or u is Hero
 		if ok:
 			var d := camera.unproject_position(ground_pos(u.pos) + Vector3(0, 0.4, 0)).distance_to(mp)
 			if d < best_d:
