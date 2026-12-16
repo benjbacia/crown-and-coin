@@ -1,7 +1,8 @@
 class_name StoryPanel
 extends Control
 ## The act briefing: when an act begins, the Chronicler sets the scene. Pauses the campaign
-## until the Captain is ready. Some acts open with a spoken scene first (see Scenes).
+## until the Captain is ready. Some acts open with a spoken scene first (see Scenes), and
+## side missions use the same page for their letters.
 
 var game   # main.gd
 var title: Label
@@ -17,6 +18,7 @@ var line_label: Label
 var skip_btn: Button
 var _lines: Array = []
 var _line := -1
+var _done_text := "To work"   # the button under the page's own text
 
 func _init(p_game) -> void:
 	game = p_game
@@ -83,7 +85,6 @@ func _ready() -> void:
 	body.add_theme_color_override("font_color", UITheme.INK)
 	col.add_child(body)
 	go_btn = Button.new()
-	go_btn.text = "To work"
 	go_btn.custom_minimum_size = Vector2(0, 44)
 	go_btn.add_theme_font_size_override("font_size", 17)
 	go_btn.pressed.connect(_on_go)
@@ -105,10 +106,27 @@ func open() -> void:
 	title.text = "Act %s: %s" % [roman(w.act), w.act_data()["title"]]
 	place.text = "In %s" % w.act_data()["place"]
 	body.text = Defs.act_text(w.act, "intro")
+	_done_text = "To work"
+	_show(Scenes.opening(w.act))
+
+## Shows a side mission's letter: its story, what it asks and what it pays.
+func open_mission(m: Dictionary) -> void:
+	var w: World = game.world
+	var d := Defs.side_mission(String(m["key"]))
+	var left := Missions.days_left(w, m)
+	var status := "Done" if m["state"] == "done" else ("Failed" if m["state"] == "failed" else ("No hurry" if left < 0 else ("Last day" if left <= 1 else "%d days left" % left)))
+	title.text = String(d["title"])
+	place.text = "A side mission from %s  ·  %s" % [Missions.giver(w, m), status]
+	body.text = Missions.letter(w, m)
+	_done_text = "Back to the map"
+	_show([])
+
+## `lines` is a spoken scene to play before the page's own text, or empty for none.
+func _show(lines: Array) -> void:
 	_speed_before = game.speed if game.speed > 0.0 else 1.0
 	game.set_speed(0.0)
 	game.set_mode("")
-	_lines = Scenes.opening(w.act)
+	_lines = lines
 	_line = -1
 	if _lines.is_empty():
 		_show_briefing()
@@ -145,7 +163,7 @@ func _show_briefing() -> void:
 	talk.visible = false
 	body.visible = true
 	skip_btn.visible = false
-	go_btn.text = "To work"
+	go_btn.text = _done_text
 
 ## A speaker's portrait, drawn like any hero's: their class in a kit of one tier.
 func _face(who: Dictionary) -> Texture2D:

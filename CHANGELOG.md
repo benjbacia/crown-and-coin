@@ -5,6 +5,44 @@
 - The company has a new name: **the Broken Bell Company**. It replaces the Tin Crown Company in the act briefings, the Chronicle, the endings and the main menu. Old Hask still keeps his battered tin crown; that one is his.
 - **Act I opens with a spoken scene.** Before the briefing, the Crown's envoy Orrin Vell reads out the contract and Hask Tinwright, the quartermaster, explains how the job really works, each with a portrait. Continue steps through it; Skip or Esc jumps to the briefing.
 - For developers: scenes live in `src/sim/scenes.gd`, keyed by act, so later acts can get one by adding lines.
+## Unreleased: heroes with character
+
+- Every class now **sounds like itself**. Cavaliers are gallant and cocky, Fighters gruff, Mages sophisticated and a little insufferable, Shamans menacing, Thieves underhanded and cruel, Knights stern, Pirates roaring, Brigands dim and cheerful, and so on for all 19 classes.
+- All 338 spoken lines are **rewritten** to those characters, and still change as a hero grows: greenhorn, veteran from level 5, and a new set once promoted.
+- The lines are now **acted**: each is performed with feeling in the class's own voice, at the class's own pace and pitch. Battle cries are shouted, routs are breathless, last words are quiet, and the cool heads (Shamans, Thieves, Archers and the like) keep their composure even when they run.
+- For developers: `VoiceLines.PERSONAS` describes each class. `tools/act_voices.py` performs the lines with the open Chatterbox model in the class's Kokoro voice, and checks each take by ear (Whisper) before keeping it. The **Record hero voices** workflow runs it one class per machine whenever the lines change on a `claude/` branch, and commits the recordings back; only changed lines are re-recorded.
+
+## Unreleased: side missions
+
+- **Side missions.** Every act of the campaign now brings three optional, scripted jobs, fifteen in all. A new one comes up every few days (never more than 3 open at once), the Chronicle announces it, and it is listed in a new **Side missions** tracker under the top bar. Click a job to read its letter, with the story, what it asks, how long there is and what it pays, and to jump to where it is. A notice post marks the spot on the map and a white diamond marks it on the minimap, even through the fog. Nothing is compulsory: you answer a job with ordinary bounties, or leave it.
+- **Kinds of job.**
+  - *Find*: a spot out in the fog. An Explore bounty on the marker does it.
+  - *Slay*: a named monster with a few guards, marked like an elite with its name overhead. Most leave with the takings when time runs out.
+  - *Raze*: a lair, either a new one or one already on the map.
+  - *Defend*: a raid marches on a village two days after the warning. See off the raiders and keep the village standing.
+  - *Escort*: get a caravan to a particular village.
+  - *Counts*: slay so many monsters, find so many villages, or grow the town to a size, in time.
+- **The jobs, act by act.**
+  - Act I: **The Missing Stores** (find Hask's lost wagon), **A Toll on the Bramble Road** (slay Tolliver Pinch, who is charging a village to use its own road), **Varga's Larder** (raze the Raiders' Supply Depot on the road to the hold; the next warband comes 4 days late).
+  - Act II: **Ysolde's Wager** (clear a lair before the Gilded Lances do, for her 250 gold; lose and it costs 100), **The Ferryman's Books** (a caravan to the far village), **The Day the Lances Were Elsewhere** (hold a village against four Reedmarsh raiders).
+  - Act III: **The Outlaw's Tithe** (find four villages and keep them standing), **The Thane's Outriders** (slay Skarn Ironbrow before he rides home with his list), **A Letter for Ysolde** (a caravan carries the Captain's letter; with it delivered, Ysolde forgives one lost village when she decides whether to join in Act IV).
+  - Act IV: **The Feral Season** (slay 20 monsters in 6 days), **Spend It While It's Cold** (grow the town to 7 buildings; Morvaunt's next interest payment comes 2 days late), **Brask's Parole** (raze the Kharrow Deserters' Camp and bring back the Thane's banner).
+  - Act V: **Elowen's Charter** (four villages sign; hiring Morvaunt costs 500 gold less), **The Steward's Tithe** (slay Osric Vane, the Tithe-Reeve), **Hask's Last Account** (find the chest Old Hask buried).
+- **Rewards are modest:** 100 to 350 gold each, sometimes with a little loyalty or morale, a potion for every hero, or a more prosperous village. Failing costs little: the target leaves, a village is a little poorer, or Ysolde collects on her wager.
+- The Gilded Lances never poach a side mission's target. The end-of-act and end-of-campaign tallies count the side missions done.
+- For developers: the rules are in `src/sim/missions.gd` and the jobs and their text in `Defs.SIDE_MISSIONS`. Jobs place things with their own random numbers, so an act's map is the same as before. `tests/run_tests.gd -- --only=side_missions` runs the new tests, the campaign soak prints a `missions:` line per act, and `tools/mission_shot.gd` stages screenshots.
+
+## Unreleased: Settings
+
+- **Settings**, from the game menu (Esc or Menu) and the title screen. Every change applies at once and is kept in `user://settings.cfg`, so it carries over between sessions. Each page has a button to restore its defaults.
+  - **Audio:** sound on/off (this replaces the old Sound toggle, and an old "off" carries over), master, music, effects and heroes' voices volumes, and how often heroes speak (Often, Sometimes, Rarely, Never). Chattiness thins out both the spoken lines and the speech boxes; last words stay unless it's Never. Effects and voices now play on their own audio buses. The game has no music yet, so the Music slider is ready for when it does.
+  - **Display:** fullscreen, window size (desktop only), interface size (85%, 100%, 115%), and a Low / Medium / High quality preset. Low turns off shadows, draws the map at three-quarter size and halves the sparks; High adds 2x anti-aliasing. Medium is how the game has always looked.
+  - **Gameplay:** game speed (0.75x to 1.5x, applied on top of the 1x/2x/4x buttons), **edge scrolling** (new: rest the mouse at the window's edge to move the map; Off, Slow, Normal or Fast), tooltip delay, autosave (every morning, every 2 or 3 days, weekly, or only when leaving), and **auto-pause** when a hero dies, a new lair turns up where you can see it, or a warband marches.
+  - **Accessibility:** text size (scales every label, button and tooltip; Interface size scales everything), **colour-blind friendly markers** (Okabe-Ito flag colours, a shape on each flag's marker, and blue-to-vermilion health bars), and **screen shake** (new: a small jolt when a Captain's order lands, a hero falls or a warband sets out).
+  - **Controls:** every hotkey can be rebound on desktop (click it, press the new key; a key already in use swaps places, Esc cancels). Camera pan keys are rebindable too; the arrow keys always pan. On touch screens, drag-to-pan and pinch-to-zoom sensitivity.
+- The help panel (F1), button labels and tooltips follow rebound keys.
+- For developers: `Settings` (src/view/settings.gd) holds every preference; scenes that react to a change join the `settings_listeners` group. `Hotkeys.key("pause")` and friends replace the old constants. Tests use their own settings file. `tests/run_tests.gd` checks persistence, migration and rebinding; `tests/test_menu.gd` walks the Settings pages and shoots each one.
+
 ## Unreleased: a tighter war chest
 
 By the end of Act I the company was rich and had bought every upgrade going. This pass keeps the first two weeks much as they were and takes the slack out of the weeks after.

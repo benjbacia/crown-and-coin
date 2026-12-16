@@ -7,6 +7,8 @@ var frames := 0
 var failures := 0
 
 func _init() -> void:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_settings.cfg"))
+	Settings.reset_for_tests("user://test_settings.cfg")   # never the player's own settings
 	main = load("res://src/view/main.tscn").instantiate()
 	root.add_child(main)
 
@@ -24,7 +26,7 @@ func _process(_d: float) -> bool:
 		var hit: Array = main._pick(sp)
 		_check(hit.size() == 2 and hit[1] == h.id, "clicking a hero selects it (%s)" % [hit])
 		# Sounds: the hire plays, and a hero who is gone still gets a death cry.
-		Sfx.enabled = true
+		Settings.set_value("audio/mute", false)
 		main.focus(h.pos)
 		main._update_camera(0.0)
 		main.sfx.on_event({"kind": "recruited", "id": h.id, "pos": h.pos, "time": w.time})
@@ -83,13 +85,13 @@ func _process(_d: float) -> bool:
 		# Hotkeys.
 		var key := InputEventKey.new()
 		key.pressed = true
-		key.keycode = Hotkeys.BUILD["market"]
+		key.keycode = Hotkeys.build_key("market")
 		main._input(key)
 		_check(main.mode == "build:market", "%s starts placing a Market" % Hotkeys.name_of(key.keycode))
 		key.keycode = KEY_ESCAPE
 		main._input(key)
 		_check(main.mode == "", "Esc cancels placement")
-		key.keycode = Hotkeys.PAUSE
+		key.keycode = Hotkeys.key("pause")
 		main._input(key)
 		_check(main.speed == 0.0, "Space pauses")
 		main.select_unit(hall.id)
@@ -97,7 +99,7 @@ func _process(_d: float) -> bool:
 		var heroes_before := w.heroes().size()
 		w.gold += 1000
 		main.hud.refresh()
-		key.keycode = Hotkeys.RECRUIT
+		key.keycode = Hotkeys.key("recruit")
 		main._input(key)
 		_check(w.heroes().size() == heroes_before + 1, "R recruits at the selected guild")
 		_fort_checks(w, c, h)
@@ -148,7 +150,7 @@ func _fort_checks(w: World, c: Building, h: Hero) -> void:
 	main._update_camera(0.0)
 	var key := InputEventKey.new()
 	key.pressed = true
-	key.keycode = Hotkeys.FLAG["keepout"]
+	key.keycode = Hotkeys.flag_key("keepout")
 	main._input(key)
 	_check(main.mode == "flag:keepout", "%s starts placing a Keep Out sign" % Hotkeys.name_of(key.keycode))
 	var spot := c.pos + Vector2(-6, 5)
@@ -257,6 +259,33 @@ func _monarch_checks(w: World, c: Building) -> void:
 	_check(m.order_pos.distance_to(dest2) < 0.5 and main.selected_id == m.id, "a tap orders the Captain to walk")
 	main.monarch_key()
 	_check(m.returning, "M again sends the Captain home")
+	_side_missions()
+
+## Side missions: the tracker lists an open job, a notice post marks it, and its letter opens and pauses.
+func _side_missions() -> void:
+	var sw: World = main.world
+	_check(not main.hud.mission_panel.visible, "no side mission tracker while there are no jobs")
+	var job := Missions.offer(sw, Defs.side_mission("vargas_larder"))
+	main.hud.refresh()
+	main._sync_missions()
+	main._sync_units(0.1)
+	_check(not job.is_empty() and main.hud.mission_panel.visible and main.hud.mission_list.get_child_count() == 1, "the tracker lists an open side mission")
+	var row: Button = main.hud.mission_list.get_child(0)
+	_check(row.text.contains("Varga's Larder") and row.text.contains("8 days") and row.tooltip_text.contains("250 gold"), "its row has the title, the time left and the reward (%s)" % row.text.replace("\n", " / "))
+	_check(main.mission_nodes.has("vargas_larder"), "a notice post marks the job on the map")
+	_check(Models.lair("supply_depot").get_child_count() > 0 and main.unit_nodes.has(int(job["target_id"])), "the supply depot has a model")
+	main.set_speed(1.0)
+	main.open_mission("vargas_larder")
+	var sp: StoryPanel = main.hud.story_panel
+	_check(sp.visible and sp.title.text == "Varga's Larder" and sp.body.text.contains("Reward: 250 gold") and main.speed == 0.0, "its letter opens and pauses the game")
+	sp.close()
+	_check(not sp.visible and main.speed == 1.0, "closing the letter carries on")
+	var depot: Unit = sw.get_unit(int(job["target_id"]))
+	depot.alive = false
+	Missions.update(sw)
+	main.hud.refresh()
+	main._sync_missions()
+	_check(not main.hud.mission_panel.visible and main.mission_nodes.is_empty(), "a finished job leaves the tracker and the map")
 
 ## The field book: a page per class and monster, opened from a hero's card, the K key or the top bar.
 func _codex_checks(w: World, h: Hero) -> void:
@@ -281,9 +310,9 @@ func _codex_checks(w: World, h: Hero) -> void:
 	main._input(key)
 	_check(not book.visible and main.speed == 1.0, "Esc closes the book and the campaign carries on")
 	main.selected_id = 0
-	key.keycode = Hotkeys.CODEX
+	key.keycode = Hotkeys.key("codex")
 	main._input(key)
-	_check(book.visible, "%s opens the book" % Hotkeys.name_of(Hotkeys.CODEX))
+	_check(book.visible, "%s opens the book" % Hotkeys.name_of(Hotkeys.key("codex")))
 	main._input(key)
 	_check(not book.visible, "and closes it again")
 	book.open("monster:goblin")

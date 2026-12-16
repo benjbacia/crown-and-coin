@@ -19,7 +19,8 @@ func get_icon(key: String) -> Texture2D:
 	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(vp)
 	var model := _model(key)
-	Models.outline(model, 0.01 if key.begins_with("hero:") or key.begins_with("monster:") else 0.016)
+	if not (HeroModels.gothic and key.begins_with("hero:")):
+		Models.outline(model, 0.01 if key.begins_with("hero:") or key.begins_with("monster:") else 0.016)
 	vp.add_child(model)
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -72,7 +73,9 @@ func _portrait(key: String) -> Texture2D:
 	add_child(vp)
 	var model := _model(sub)
 	var enemy := sub.begins_with("monster:")
-	Models.outline(model, 0.008 if enemy else 0.004)
+	var gothic_hero := HeroModels.gothic and sub.begins_with("hero:")
+	if not gothic_hero:
+		Models.outline(model, 0.008 if enemy else 0.004)
 	model.rotation_degrees = Vector3(0, -28, 0)
 	vp.add_child(model)
 	var cam := Camera3D.new()
@@ -89,7 +92,7 @@ func _portrait(key: String) -> Texture2D:
 	vp.add_child(cam)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-35, -40, 0)
-	sun.light_energy = 1.2
+	sun.light_energy = 1.2 if not gothic_hero else 0.85   # textured faces wash out under the full sun
 	vp.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(-10, 140, 0)
@@ -102,7 +105,7 @@ func _portrait(key: String) -> Texture2D:
 	env.background_color = Color("3a1014") if enemy else Color("1d2c4a")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.85, 0.85, 0.95)
-	env.ambient_light_energy = 0.55
+	env.ambient_light_energy = 0.55 if not gothic_hero else 0.4
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	we.environment = env
 	vp.add_child(we)
