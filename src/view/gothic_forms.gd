@@ -201,7 +201,7 @@ static func cowl(parent: Node3D, j: Dictionary, look: Material) -> MeshInstance3
 
 ## An animal's trunk or head lying along `axis`: rings are [distance along, half width,
 ## half height, lift] times `k`. `spine` below 2 raises a ridge along the back.
-static func barrel(parent: Node3D, at: Vector3, axis: Vector3, rings: Array, k: float, look: Material, spine := 2.3, sides := 16) -> MeshInstance3D:
+static func barrel(parent: Node3D, at: Vector3, axis: Vector3, rings: Array, k: float, look: Material, spine := 2.3, sides := 16, flat := false) -> MeshInstance3D:
 	var fwd := axis.normalized()
 	var down := Vector3.RIGHT.cross(fwd).normalized()
 	var out: Array = []
@@ -211,7 +211,72 @@ static func barrel(parent: Node3D, at: Vector3, axis: Vector3, rings: Array, k: 
 		var hgt: float = row[2]
 		var lift: float = row[3] if row.size() > 3 else 0.0
 		out.append([along * k, wid * k, hgt * k, 0.0, -lift * k])
-	return loft(parent, Transform3D(Basis(Vector3.RIGHT, fwd, down), at), out, look, sides, 2.3, spine)
+	return loft(parent, Transform3D(Basis(Vector3.RIGHT, fwd, down), at), out, look, sides, 2.3, spine, flat)
+
+## A horse's trunk from tail to breast, neck from withers to poll, and head from poll to
+## nose, as barrel rings. Barding reuses them, padded, so it lies on the horse.
+const HORSE_TRUNK := [[-0.32, 0.03, 0.04, 0.05], [-0.27, 0.085, 0.1, 0.035], [-0.18, 0.112, 0.132, 0.03], [-0.05, 0.104, 0.115, 0.012],
+	[0.08, 0.1, 0.122, 0.006], [0.2, 0.098, 0.134, 0.03], [0.285, 0.072, 0.108, 0.06], [0.325, 0.032, 0.05, 0.085]]
+const HORSE_NECK := [[-0.03, 0.058, 0.1], [0.08, 0.05, 0.088], [0.2, 0.04, 0.066], [0.31, 0.034, 0.05], [0.37, 0.028, 0.04]]
+const HORSE_HEAD := [[-0.085, 0.024, 0.03], [-0.05, 0.045, 0.052], [0.0, 0.038, 0.044], [0.06, 0.029, 0.031], [0.09, 0.026, 0.026], [0.103, 0.012, 0.014]]
+const HORSE_NECK_AT := Vector3(0, 0.57, 0.23)
+const HORSE_NECK_AXIS := Vector3(0, 0.3, 0.2)
+const HORSE_HEAD_AT := Vector3(0, 0.83, 0.49)
+const HORSE_HEAD_AXIS := Vector3(0, -0.11, 0.17)
+
+## The part of a ring stack between two distances, widened by `pad` and deepened downward
+## by `drop` (for cloth that hangs below the belly).
+static func cut(rings: Array, from: float, to: float, pad := 0.0, drop := 0.0) -> Array:
+	var out: Array = []
+	for i in rings.size():
+		var row: Array = rings[i]
+		var along: float = row[0]
+		if along < from - 0.0001 or along > to + 0.0001:
+			continue
+		var wid: float = row[1]
+		var hgt: float = row[2]
+		var lift: float = row[3] if row.size() > 3 else 0.0
+		out.append([along, wid + pad, hgt + pad + drop * 0.5, lift - drop * 0.5])
+	return out
+
+## A feathered wing for the pegasus: an arm out to a wrist, long pointed flight feathers
+## fanning from the wrist, shorter ones hanging from the arm, and a row of coverts over
+## their roots. Every piece is tagged "wing" for the rig.
+static func feather_wing(root: Node3D, at: Vector3, side: float, size: float, c: Color, arm: Material) -> void:
+	var sh := at + Vector3(side * 0.08, 0, 0)
+	var wrist := sh + Vector3(side * 0.24, 0.3, 0.03) * size
+	var hand := wrist + Vector3(side * 0.14, 0.06, -0.03) * size
+	var parts: Array = []
+	parts.append(HeroModels.tube(root, sh, wrist, 0.02 * size, 0.014 * size, arm, 8))
+	parts.append(HeroModels.tube(root, wrist, hand, 0.014 * size, 0.006 * size, arm, 8))
+	var looks: Array = [HeroModels.cloth(c, 0.7), HeroModels.cloth(c.darkened(0.1), 0.7), HeroModels.cloth(c.darkened(0.2), 0.75)]
+	var nrm := Vector3(0, 0.35, 1).normalized()
+	# Flight feathers: half hang from the arm, down and back; the rest fan out past the
+	# hand until the last points along the wing. Broad enough to overlap their neighbours.
+	var n := 16
+	var d0 := Vector3(side * 0.05, -0.85, -0.5).normalized()
+	var d1 := Vector3(side * 0.92, 0.22, -0.32).normalized()
+	for i in n:
+		var t := float(i) / (n - 1)
+		var base := sh.lerp(wrist, minf(t * 1.7, 1.0)) if t < 0.59 else wrist.lerp(hand, (t - 0.59) / 0.41)
+		var dir := d0.slerp(d1, pow(t, 1.5))
+		var length := lerpf(0.24, 0.44, t) * size
+		parts.append(_feather(root, base + nrm * 0.002 * i * size, dir, nrm, length, 0.075 * size, looks[i % 2]))
+		if i % 2 == 0:
+			parts.append(_feather(root, base + nrm * (0.012 + 0.002 * i) * size, dir, nrm, length * 0.5, 0.11 * size, looks[2]))
+	for part: MeshInstance3D in parts:
+		part.set_meta("wing", side)
+
+## One feather: a narrow blade widest two thirds along and coming to a point.
+static func _feather(root: Node3D, base: Vector3, dir: Vector3, nrm: Vector3, length: float, width: float, look: Material) -> MeshInstance3D:
+	var across := dir.cross(nrm).normalized() * width * 0.5
+	var rows: Array = [
+		PackedVector3Array([base - across * 0.5, base + across * 0.5]),
+		PackedVector3Array([base + dir * length * 0.65 - across, base + dir * length * 0.65 + across]),
+		PackedVector3Array([base + dir * length * 0.9 - across * 0.6, base + dir * length * 0.9 + across * 0.6]),
+		PackedVector3Array([base + dir * length - across * 0.05, base + dir * length + across * 0.05]),
+	]
+	return shell(root, rows, look)
 
 ## A bat's wing for the wyvern: an arm out to a wrist, a thumb claw, three long finger
 ## bones fanning back from the wrist, and skin stretched between them with a scalloped

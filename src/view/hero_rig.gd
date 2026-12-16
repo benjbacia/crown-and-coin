@@ -243,7 +243,7 @@ static func _rig_mount(root: Node3D, body_root: Node3D, kind: String) -> Diction
 				if d < best and d < 0.08:
 					best = d
 					target = piv
-		elif not wings.is_empty() and absf(at.x) > 0.12 and at.y > 0.6:
+		elif not wings.is_empty() and (mi.has_meta("wing") or (absf(at.x) > 0.12 and at.y > 0.6)):
 			target = wings[0] if at.x < 0 else wings[1]
 		if target != null:
 			var keep := mi.transform

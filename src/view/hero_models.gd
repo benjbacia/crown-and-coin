@@ -1424,11 +1424,10 @@ static func _mount(root: Node3D, kind: String, barding: String, promoted: bool, 
 	if gothic:
 		# One shaped trunk: haunches, a tucked belly, a deep girth and a breast, then a
 		# long wedge of a head.
-		GothicForms.barrel(root, Vector3(0, 0.5, 0), Vector3(0, 0, 1), [[-0.32, 0.03, 0.04, 0.05], [-0.27, 0.085, 0.1, 0.035], [-0.18, 0.112, 0.132, 0.03],
-			[-0.05, 0.104, 0.115, 0.012], [0.08, 0.1, 0.122, 0.006], [0.2, 0.098, 0.134, 0.03], [0.285, 0.072, 0.108, 0.06], [0.325, 0.032, 0.05, 0.085]], 1.0, m)
-		tube(root, Vector3(0, 0.58, 0.26), Vector3(0, 0.82, 0.42), 0.07, 0.046, m)
-		GothicForms.barrel(root, Vector3(0, 0.83, 0.49), Vector3(0, -0.11, 0.17), [[-0.085, 0.024, 0.03], [-0.05, 0.045, 0.052], [0.0, 0.038, 0.044],
-			[0.06, 0.029, 0.031], [0.09, 0.026, 0.026], [0.103, 0.012, 0.014]], 1.0, m, 1.8, 12)
+		# The neck is a blade: narrow from side to side, deep from crest to throat.
+		GothicForms.barrel(root, Vector3(0, 0.5, 0), Vector3(0, 0, 1), GothicForms.HORSE_TRUNK, 1.0, m)
+		GothicForms.barrel(root, GothicForms.HORSE_NECK_AT, GothicForms.HORSE_NECK_AXIS, GothicForms.HORSE_NECK, 1.0, m, 1.7, 12)
+		GothicForms.barrel(root, GothicForms.HORSE_HEAD_AT, GothicForms.HORSE_HEAD_AXIS, GothicForms.HORSE_HEAD, 1.0, m, 1.8, 12)
 	else:
 		blob(root, Vector3(0, 0.5, 0), Vector3(0.12, 0.13, 0.28), m)
 		blob(root, Vector3(0, 0.52, 0.2), Vector3(0.115, 0.13, 0.12), m)
@@ -1447,25 +1446,46 @@ static func _mount(root: Node3D, kind: String, barding: String, promoted: bool, 
 	for p: Vector3 in [Vector3(-0.07, 0, 0.2), Vector3(0.07, 0, 0.2), Vector3(-0.07, 0, -0.2), Vector3(0.07, 0, -0.2)]:
 		var hip := Vector3(p.x, 0.46, p.z)
 		var knee := Vector3(p.x, 0.24, p.z + (0.02 if p.z > 0 else -0.03))
+		if gothic:
+			# A muscled forearm or gaskin, a thin cannon bone, and a hoof like a cut cone.
+			var fet := Vector3(p.x, 0.075, p.z + (0.004 if p.z > 0 else -0.008))
+			GothicForms.taper(root, hip, knee, 0.037 if p.z > 0 else 0.042, 0.019, m, 0.1)
+			GothicForms.taper(root, knee, fet, 0.018, 0.0135, dark)
+			tube(root, fet, Vector3(p.x, 0.035, p.z + 0.012), 0.014, 0.017, dark, 8)
+			tube(root, Vector3(p.x, 0.036, p.z + 0.012), Vector3(p.x, 0.0, p.z + 0.02), 0.019, 0.027, cloth(Color("2a1d10"), 0.5), 8)
+			continue
 		limb(root, hip, knee, 0.032, m)
 		limb(root, knee, Vector3(p.x, 0.05, p.z), 0.022, dark)
 		blob(root, Vector3(p.x, 0.03, p.z + 0.01), Vector3(0.028, 0.03, 0.032), cloth(Color("2a1d10"), 0.5))
 	if kind == "pegasus":
-		_wings(root, Vector3(0, 0.62, 0.05), Color("f6f8ff"), 1.0 + 0.0 * ti, ti >= 2)
+		if gothic:
+			for side: float in [-1.0, 1.0]:
+				GothicForms.feather_wing(root, Vector3(0, 0.62, 0.05), side, 1.0, Color("f6f8ff"), cloth(Color("f6f8ff"), 0.6) if ti < 2 else metal(SILVER, 0.9))
+		else:
+			_wings(root, Vector3(0, 0.62, 0.05), Color("f6f8ff"), 1.0 + 0.0 * ti, ti >= 2)
 	# Barding: bare saddle, house saddle cloth, armour under a gold-edged caparison.
 	var saddle := Vector3(0, 0.66, -0.02)
 	var leather := cloth(LEATHER, 0.55)
 	blob(root, Vector3(0, 0.625, -0.02), Vector3(0.1, 0.03, 0.12), leather)
 	if ti >= 1:
 		var cap := cloth(house if not (kind == "white_horse" and ti >= 2) else Color("f8f4ec"), 0.8)
-		if ti == 1:
+		if gothic and ti == 1:
+			GothicForms.barrel(root, Vector3(0, 0.515, 0), Vector3(0, 0, 1), GothicForms.cut(GothicForms.HORSE_TRUNK, -0.18, 0.08, 0.009, -0.03), 1.0, cap, 2.3, 16)
+		elif gothic:
+			# The caparison follows the horse and hangs below the belly; it does not balloon.
+			GothicForms.barrel(root, Vector3(0, 0.5, 0), Vector3(0, 0, 1), GothicForms.cut(GothicForms.HORSE_TRUNK, -0.27, 0.285, 0.01, 0.07), 1.0, cap)
+		elif ti == 1:
 			blob(root, Vector3(0, 0.56, -0.02), Vector3(0.128, 0.07, 0.14), cap)   # saddle cloth
 		else:
 			blob(root, Vector3(0, 0.49, 0.0), Vector3(0.135, 0.13, 0.33), cap)     # full caparison
 			for side: float in [-1.0, 1.0]:
 				tube(root, Vector3(side * 0.1, 0.39, -0.24), Vector3(side * 0.1, 0.39, 0.26), 0.006, 0.006, gold())
 	if ti >= 2:
-		if kind != "pegasus":
+		if kind != "pegasus" and gothic:
+			# Neck and face plates that follow the horse, faceted.
+			GothicForms.barrel(root, GothicForms.HORSE_NECK_AT, GothicForms.HORSE_NECK_AXIS, GothicForms.cut(GothicForms.HORSE_NECK, 0.05, 0.32, 0.008), 1.0, tier_metal("silver"), 1.5, 8, true)
+			GothicForms.barrel(root, GothicForms.HORSE_HEAD_AT + Vector3(0, 0.006, 0.004), GothicForms.HORSE_HEAD_AXIS, GothicForms.cut(GothicForms.HORSE_HEAD, -0.06, 0.095, 0.004), 1.0, tier_metal("silver"), 1.5, 8, true)
+		elif kind != "pegasus":
 			blob(root, Vector3(0, 0.72, 0.36), Vector3(0.065, 0.1, 0.07), tier_metal("silver"), Vector3(35, 0, 0))   # crinet
 			blob(root, Vector3(0, 0.84, 0.5), Vector3(0.04, 0.05, 0.075), tier_metal("silver"), Vector3(35, 0, 0))   # chanfron
 		if kind == "pegasus":
@@ -1510,23 +1530,38 @@ static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted:
 	var n0: Vector3 = S.call(Vector3(0, 0.58, 0.26))
 	var n1: Vector3 = S.call(Vector3(0, 0.78, 0.4))
 	var n2: Vector3 = S.call(Vector3(0, 0.92, 0.5))
-	tube(root, n0, n1, 0.08 * big, 0.06 * big, scale_c)
-	tube(root, n1, n2, 0.06 * big, 0.05 * big, scale_c)
 	if gothic:
-		GothicForms.barrel(root, n2 + Vector3(0, 0.02, 0.08) * big, Vector3(0, -0.26, 0.97), [[-0.105, 0.03, 0.028], [-0.055, 0.058, 0.048], [0.02, 0.05, 0.04],
-			[0.08, 0.034, 0.027], [0.112, 0.014, 0.012]], big, scale_c, 1.7, 12)
+		# A sinewy, ridge-backed neck in two lengths.
+		GothicForms.barrel(root, n0, n1 - n0, [[-0.06, 0.07, 0.085], [0.1, 0.058, 0.07], [0.25, 0.046, 0.054], [0.27, 0.03, 0.036]], big, scale_c, 1.5, 12)
+		GothicForms.barrel(root, n1, n2 - n1, [[-0.03, 0.04, 0.048], [0.0, 0.046, 0.054], [0.17, 0.036, 0.042], [0.2, 0.026, 0.03]], big, scale_c, 1.5, 12)
+	else:
+		tube(root, n0, n1, 0.08 * big, 0.06 * big, scale_c)
+		tube(root, n1, n2, 0.06 * big, 0.05 * big, scale_c)
+	if gothic:
+		# A long faceted skull, wide at the brow and narrow at the snout, over a thin jaw.
+		GothicForms.barrel(root, n2 + Vector3(0, 0.02, 0.08) * big, Vector3(0, -0.26, 0.97), [[-0.11, 0.026, 0.024], [-0.06, 0.06, 0.044], [0.0, 0.046, 0.036],
+			[0.07, 0.032, 0.024], [0.12, 0.024, 0.018], [0.14, 0.008, 0.008]], big, scale_c, 1.5, 8, true)
+		GothicForms.barrel(root, n2 + Vector3(0, -0.018, 0.11) * big, Vector3(0, -0.26, 0.97), [[-0.075, 0.02, 0.01], [-0.02, 0.036, 0.016], [0.05, 0.026, 0.013],
+			[0.1, 0.01, 0.006]], big, belly, 2.3, 8, true)
 	else:
 		blob(root, n2 + Vector3(0, 0.02, 0.08) * big, Vector3(0.06, 0.05, 0.11) * big, scale_c, Vector3(15, 0, 0))
-	blob(root, n2 + Vector3(0, -0.02, 0.12) * big, Vector3(0.04, 0.025, 0.08) * big, belly, Vector3(15, 0, 0))
+		blob(root, n2 + Vector3(0, -0.02, 0.12) * big, Vector3(0.04, 0.025, 0.08) * big, belly, Vector3(15, 0, 0))
 	for side: float in [-1.0, 1.0]:
 		tube(root, n2 + Vector3(side * 0.035, 0.05, 0.02) * big, n2 + Vector3(side * 0.05, 0.13, -0.07) * big, 0.014 * big, 0.002, cloth(Color("e8e2d0"), 0.4))
 		blob(root, n2 + Vector3(side * 0.045, 0.035, 0.12) * big, Vector3(0.01, 0.008, 0.008) * big, glow(Color("ffd040"), 0.8))
 		# Legs.
 		var hip: Vector3 = S.call(Vector3(side * 0.1, 0.42, -0.06))
 		var knee: Vector3 = S.call(Vector3(side * 0.14, 0.24, 0.04))
-		limb(root, hip, knee, 0.045 * big, scale_c)
-		limb(root, knee, S.call(Vector3(side * 0.13, 0.05, -0.02)), 0.03 * big, dark)
-		blob(root, S.call(Vector3(side * 0.13, 0.03, 0.03)), Vector3(0.04, 0.025, 0.06) * big, dark)
+		if gothic:
+			# A heavy thigh, a lean shank and a splayed, flat foot.
+			var ankle: Vector3 = S.call(Vector3(side * 0.13, 0.065, -0.03))
+			GothicForms.taper(root, hip, knee, 0.052 * big, 0.027 * big, scale_c, 0.14)
+			GothicForms.taper(root, knee, ankle, 0.025 * big, 0.016 * big, dark, 0.06)
+			GothicForms.barrel(root, S.call(Vector3(side * 0.13, 0.03, 0.02)), Vector3(0, 0, 1), [[-0.06, 0.018, 0.018], [-0.02, 0.03, 0.028], [0.04, 0.036, 0.016], [0.075, 0.03, 0.008]], big, dark, 2.3, 8, true)
+		else:
+			limb(root, hip, knee, 0.045 * big, scale_c)
+			limb(root, knee, S.call(Vector3(side * 0.13, 0.05, -0.02)), 0.03 * big, dark)
+			blob(root, S.call(Vector3(side * 0.13, 0.03, 0.03)), Vector3(0.04, 0.025, 0.06) * big, dark)
 		if gothic:
 			GothicForms.bat_wing(root, side, big, dark, cloth(Color("b02a3a"), 0.7), cloth(Color("e8e2d0"), 0.4))
 			continue
@@ -1552,13 +1587,22 @@ static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted:
 		var nxt: Vector3 = prev + Vector3(0, -0.06 + i * 0.01, -0.13) * big
 		tube(root, prev, nxt, (0.07 - i * 0.013) * big, (0.057 - i * 0.012) * big, scale_c)
 		prev = nxt
+	if gothic:
+		# A barbed spade on the tail's end.
+		GothicForms.barrel(root, prev, Vector3(0, -0.05, -1), [[-0.01, 0.01, 0.008], [0.05, 0.055, 0.007], [0.075, 0.03, 0.006], [0.14, 0.003, 0.003]], big, dark, 2.0, 4, true)
 	# Barding: bare, a face plate, head and neck plates with gold edges.
 	if ti >= 1:
-		blob(root, n2 + Vector3(0, 0.045, 0.09) * big, Vector3(0.05, 0.02, 0.08) * big, tier_metal("steel" if ti == 1 else "silver"), Vector3(15, 0, 0))
+		if gothic:
+			GothicForms.barrel(root, n2 + Vector3(0, 0.05, 0.075) * big, Vector3(0, -0.26, 0.97), [[-0.075, 0.03, 0.008], [-0.03, 0.05, 0.012], [0.05, 0.03, 0.01], [0.09, 0.012, 0.006]], big, tier_metal("steel" if ti == 1 else "silver"), 1.5, 6, true)
+		else:
+			blob(root, n2 + Vector3(0, 0.045, 0.09) * big, Vector3(0.05, 0.02, 0.08) * big, tier_metal("steel" if ti == 1 else "silver"), Vector3(15, 0, 0))
 	if ti >= 2:
 		for k in 3:
 			var p := n0.lerp(n2, 0.2 + 0.3 * k)
-			blob(root, p + Vector3(0, 0.05, 0) * big, Vector3(0.06, 0.025, 0.06) * big, tier_metal("silver"))
+			if gothic:
+				GothicForms.barrel(root, p + Vector3(0, 0.04, -0.01) * big, n2 - n0, [[-0.045, 0.04, 0.012], [0.0, 0.056, 0.018], [0.045, 0.036, 0.012]], big, tier_metal("silver"), 1.5, 6, true)
+			else:
+				blob(root, p + Vector3(0, 0.05, 0) * big, Vector3(0.06, 0.025, 0.06) * big, tier_metal("silver"))
 			tube(root, p + Vector3(0, 0.03, 0) * big, p + Vector3(0, 0.036, 0) * big, 0.058 * big, 0.058 * big, gold())
 	blob(root, S.call(Vector3(0, 0.665, -0.02)), Vector3(0.11, 0.03, 0.13) * big, cloth(LEATHER, 0.55))
 	if ti >= 1:

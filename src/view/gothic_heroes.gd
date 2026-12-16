@@ -899,7 +899,7 @@ static func mount_detail(root: Node3D, kind: String, ti: int, house: Color, big 
 		HeroModels.limb(root, t0, t0 + Vector3((k - 1.5) * 0.02, -0.3 + 0.02 * (k % 2), -0.12 - 0.02 * k), 0.012, mane_c)
 	# Feathered fetlocks.
 	for p: Vector3 in [Vector3(-0.07, 0, 0.2), Vector3(0.07, 0, 0.2), Vector3(-0.07, 0, -0.2), Vector3(0.07, 0, -0.2)]:
-		HeroModels.tube(root, Vector3(p.x, 0.1, p.z), Vector3(p.x, 0.035, p.z + 0.005), 0.022, 0.032, mane_c, 10)
+		HeroModels.tube(root, Vector3(p.x, 0.085, p.z - 0.004), Vector3(p.x, 0.045, p.z + 0.004), 0.015, 0.024, mane_c, 7)
 	# Bridle: brow band, noseband, cheek straps, and reins to the saddle.
 	var browc := HeroModels.metal(BRONZE, 0.7) if ti >= 1 else leather_dk
 	HeroModels.tube(root, Vector3(0, 0.875, 0.47), Vector3(0, 0.885, 0.475), 0.05, 0.05, leather_dk)
