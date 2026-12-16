@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased: heroes in ink, and gear you can read at a glance
+
+- Heroes finally get the dark ink outlines the rest of the world has, so they stand out from the grass like proper late-90s strategy units. The lines were there before but came out far too thin to see on anything smaller than a horse.
+- Iron, Steel and Silver now look clearly different on every class, not just on Knights and Mages:
+  - **Myrmidon:** a plain tan tunic, then a white tunic with a red shoulder guard, then a long indigo coat with gold-edged guards on both shoulders.
+  - **Fighter:** gains a steel shoulder guard at Steel, and two guards with a fur collar at Silver.
+  - **Brigand:** starts with a bare chest and a leather strap, adds a pelt and a red loincloth at Steel, and wears a great pale wolf-pelt cloak with a gold torc at Silver.
+  - **Thief:** a Silver Thief trails a long red scarf with a gold pin, and their cloak is lined in red.
+  - **Monk and Cleric:** start in undyed robes, so a Steel robe's white stands out, and wear a red cope with a gold-edged mantle at Silver.
+  - **Dancer:** a plain skirt, then red, then cream and gold.
+  - **Archer:** a Silver Archer adds a gold-edged leather shoulder guard.
+- Steel and Silver armour are easier to tell apart: Steel is a cooler grey and Silver is brighter, with its gold trim.
+- For developers: `tools/hero_sheet.gd` renders every class in all three kits, and `tools/town_shot.gd` stages a line-up beside the castle.
+
 ## Unreleased: hidden growth grades and castle research
 
 - Every hero now rolls a growth grade, A to E, for HP, attack, defence and dodge when recruited. Most are C, typical for their class; one in ten is an A. The grade scales the class's own leaning, so an A-grade Knight's defence grows much faster than a C-grade one, but no grade teaches a Knight to dodge.
