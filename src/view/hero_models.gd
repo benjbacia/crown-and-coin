@@ -1038,6 +1038,8 @@ static func _extra_piece(r: Node3D, j: Dictionary, item: String, ctx: Dictionary
 # ---------------------------------------------------------------- weapons
 
 static func _weapon(r: Node3D, j: Dictionary, cls: String, weapon: String, ctx: Dictionary) -> void:
+	if gothic and GothicHeroes.weapon(r, j, cls, weapon):
+		return
 	var s: float = j["s"]
 	var hand: Vector3 = j["hand_r"]
 	var d: Dictionary = Defs.WEAPONS.get(weapon, {})

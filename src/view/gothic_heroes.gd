@@ -11,11 +11,15 @@ const BLACKSTEEL := Color("34323a")
 const BRONZE := Color("c8822e")
 const CRIMSON := Color("d42a2a")
 const SAPPHIRE := Color("2f63e8")
-const AMETHYST := Color("8a2ee0")
+const AMETHYST := Color("6a32e0")
 const EMBER := Color("ff8a2a")
 const RUNE := Color("7ff0ff")
 
 static var _grit: ImageTexture
+static var _grit_n: ImageTexture
+static var _mail_tex: ImageTexture
+static var _mail_n: ImageTexture
+static var _mats: Dictionary = {}
 
 ## A tileable grain texture (soft blotches plus fine speckle), so surfaces read as worn,
 ## painted and hammered rather than smooth plastic, as the old pre-rendered sprites did.
@@ -38,7 +42,78 @@ static func grit() -> ImageTexture:
 			v = clampf(v, 0.62, 1.0)
 			img.set_pixel(x, y, Color(v, v, v))
 	_grit = ImageTexture.create_from_image(img)
+	var bump := img.duplicate() as Image
+	bump.bump_map_to_normal_map(3.0)
+	_grit_n = ImageTexture.create_from_image(bump)
 	return _grit
+
+## Interlocking rings for mail: bright rings on dark gaps, with relief.
+static func _mail_textures() -> void:
+	if _mail_tex != null:
+		return
+	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
+	for y in 64:
+		for x in 64:
+			var v := 0.35
+			for cy: int in [-1, 0, 1, 2]:
+				for cx: int in [-1, 0, 1, 2]:
+					var ox := cx * 32 + (16 if cy % 2 != 0 else 0)
+					var oy := cy * 32
+					for k in 2:
+						for l in 2:
+							var px := float(ox + k * 16 + 8)
+							var py := float(oy + l * 16 + 8)
+							var d := Vector2(x - px, y - py).length()
+							if d > 4.0 and d < 8.0:
+								v = maxf(v, 1.0 - absf(d - 6.0) * 0.18)
+			img.set_pixel(x, y, Color(v, v, v))
+	_mail_tex = ImageTexture.create_from_image(img)
+	var bump := img.duplicate() as Image
+	bump.bump_map_to_normal_map(6.0)
+	_mail_n = ImageTexture.create_from_image(bump)
+
+## Mail: a ring texture on dull steel.
+static func mail(c := Color("9a9aa4")) -> StandardMaterial3D:
+	var key := "mail-%s" % c.to_html()
+	if _mats.has(key):
+		return _mats[key]
+	_mail_textures()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.albedo_texture = _mail_tex
+	m.normal_enabled = true
+	m.normal_texture = _mail_n
+	m.metallic = 0.7
+	m.roughness = 0.45
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3(40, 40, 40)
+	_mats[key] = m
+	return m
+
+## A flat-edged plate or strip (a box), for cloth panels, straps and trim that need hard edges.
+static func slab(parent: Node3D, at: Vector3, size: Vector3, look: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = bm
+	mi.material_override = look
+	mi.position = at
+	mi.rotation_degrees = rot
+	parent.add_child(mi)
+	return mi
+
+## Small domed rivets at each point.
+static func rivets(r: Node3D, pts: Array, size: float, look: Material) -> void:
+	for p: Vector3 in pts:
+		HeroModels.blob(r, p, Vector3(size, size, size), look)
+
+## Points on an arc around a centre in the horizontal plane (angle 0 = straight ahead).
+static func arc(c: Vector3, rx: float, rz: float, from: float, to: float, n: int) -> Array:
+	var out := []
+	for i in n:
+		var a := deg_to_rad(lerpf(from, to, float(i) / maxf(n - 1, 1)))
+		out.append(c + Vector3(sin(a) * rx, 0, cos(a) * rz))
+	return out
 
 ## Adds the grain to a material (in place). Cloth gets it in the colour, metal in the colour
 ## and the shine, so plates look beaten rather than chromed.
@@ -47,6 +122,9 @@ static func roughen(m: StandardMaterial3D, metal := false) -> void:
 	m.uv1_triplanar = true
 	m.uv1_scale = Vector3(14, 14, 14)
 	m.rim = 0.12
+	m.normal_enabled = true
+	m.normal_texture = _grit_n
+	m.normal_scale = 0.6 if metal else 1.0
 	if metal:
 		m.roughness_texture = grit()
 		m.roughness = clampf(m.roughness + 0.15, 0.0, 1.0)
@@ -126,74 +204,145 @@ static func _knight_armor(r: Node3D, j: Dictionary, item: String) -> void:
 	var fwd: Vector3 = j["fwd"]
 	var up: Vector3 = j["up"]
 	var m := _plate(c["t"]) if not legend else HeroModels.metal(house.lightened(0.2), 0.9)
-	var mail := HeroModels.metal(Color("8a8a94"), 0.4)
-	var trim := HeroModels.metal(BRONZE if ti == 1 else HeroModels.GOLD, 0.8)
-	# A mail hauberk under everything, hanging to mid-thigh.
-	HeroModels.tube(r, pelvis - up * 0.11 * s, chest, 0.078 * s * w, 0.068 * s * w, mail, 18)
-	# Breastplate with a raised centre ridge, and a gorget at the neck.
+	var mm := mail()
+	var trim := HeroModels.metal(BRONZE if ti <= 1 else HeroModels.GOLD, 0.8)
+	var rivet := HeroModels.metal(BRONZE, 0.7) if ti >= 1 else HeroModels.metal(Color("8a8890"), 0.5)
+	var strap := HeroModels.cloth(HeroModels.LEATHER, 0.7)
+	var strap_dk := HeroModels.cloth(HeroModels.LEATHER_DARK, 0.7)
+	# Mail hauberk to mid-thigh, with a mail collar showing above the gorget and a padded
+	# arming coat peeking out at the hem.
+	HeroModels.tube(r, pelvis - up * 0.13 * s, pelvis - up * 0.11 * s, 0.082 * s * w, 0.08 * s * w, HeroModels.cloth(Color("b8a47a"), 0.95), 18)
+	HeroModels.tube(r, pelvis - up * 0.11 * s, chest, 0.08 * s * w, 0.068 * s * w, mm, 18)
+	HeroModels.tube(r, neck - up * 0.01 * s, neck + up * 0.025 * s, 0.04 * s, 0.032 * s, mm)
+	for side: float in [-1.0, 1.0]:   # mail sleeves under the arm plates
+		var sh: Vector3 = j["shoulder_l" if side < 0 else "shoulder_r"]
+		var el: Vector3 = j["elbow_l" if side < 0 else "elbow_r"]
+		HeroModels.limb(r, sh, el, 0.029 * s * sw, mm)
+	# Breastplate: a peascod shape with a centre ridge, rolled and trimmed neck and arm
+	# openings, and a rivet line along the lower edge.
 	HeroModels.blob(r, chest + fwd * 0.006, Vector3(0.09 * w, 0.08, 0.064 * sw) * s, m, Vector3(lean, 0, 0))
-	HeroModels.limb(r, chest + fwd * 0.062 * s * sw + up * 0.04 * s, chest + fwd * 0.066 * s * sw - up * 0.05 * s, 0.007 * s, m)
-	HeroModels.tube(r, neck - up * 0.035 * s, neck + up * 0.012 * s, 0.062 * s * sw, 0.042 * s, m)
-	# Three overlapping lames below the breastplate.
+	HeroModels.limb(r, chest + fwd * 0.062 * s * sw + up * 0.04 * s, chest + fwd * 0.066 * s * sw - up * 0.05 * s, 0.006 * s, m)
+	var neckline := chest + up * 0.05 * s
+	for p: Vector3 in arc(neckline, 0.05 * s * w, 0.046 * s * sw, -70, 70, 7):
+		HeroModels.blob(r, p, Vector3(0.012, 0.009, 0.012) * s, trim if ti >= 1 else m)
+	rivets(r, arc(chest - up * 0.055 * s, 0.084 * s * w, 0.058 * s * sw, -80, 80, 9), 0.0055 * s, rivet)
+	if ti >= 1:
+		# Engraved bands down the breastplate either side of the ridge.
+		for side: float in [-1.0, 1.0]:
+			HeroModels.limb(r, chest + fwd * 0.058 * s * sw + up * 0.035 * s + Vector3(side * 0.03 * s * w, 0, 0), chest + fwd * 0.06 * s * sw - up * 0.045 * s + Vector3(side * 0.022 * s * w, 0, 0), 0.0035 * s, trim)
+	# Gorget in two lames.
+	HeroModels.tube(r, neck - up * 0.04 * s, neck - up * 0.015 * s, 0.065 * s * sw, 0.052 * s, m)
+	HeroModels.tube(r, neck - up * 0.018 * s, neck + up * 0.004 * s, 0.052 * s, 0.042 * s, m)
+	HeroModels.tube(r, neck - up * 0.019 * s, neck - up * 0.015 * s, 0.054 * s, 0.054 * s, trim)
+	# Overlapping lames below the breastplate, each edged and riveted.
 	for k in 3:
 		var y0 := 0.005 + 0.028 * k
-		HeroModels.tube(r, waist - up * y0 * s, waist - up * (y0 + 0.03) * s, (0.068 + 0.005 * k) * s * w, (0.074 + 0.006 * k) * s * w, m)
-		if ti >= 1:
-			HeroModels.tube(r, waist - up * (y0 + 0.027) * s, waist - up * (y0 + 0.031) * s, (0.075 + 0.006 * k) * s * w, (0.075 + 0.006 * k) * s * w, trim)
-	# Layered pauldrons that grow with the tier, spiked at Silver.
+		var rr := (0.074 + 0.006 * k) * s * w
+		HeroModels.tube(r, waist - up * y0 * s, waist - up * (y0 + 0.03) * s, (0.068 + 0.005 * k) * s * w, rr, m)
+		HeroModels.tube(r, waist - up * (y0 + 0.027) * s, waist - up * (y0 + 0.031) * s, rr + 0.002 * s, rr + 0.002 * s, trim if ti >= 1 else m)
+		rivets(r, arc(waist - up * (y0 + 0.015) * s, rr * 0.99, rr * 0.99, -70, 70, 5), 0.0045 * s, rivet)
+	# Tassets: two hanging plates over the thighs.
+	for side: float in [-1.0, 1.0]:
+		var at := pelvis + Vector3(side * 0.06 * s * w, -0.07 * s, 0.045 * s * sw)
+		var tp := slab(r, at, Vector3(0.06 * sw, 0.075, 0.008) * s, m, Vector3(lean - 12, side * 18, side * 8))
+		tp.set_meta("tasset", true)
+		rivets(r, [at + Vector3(side * 0.003 * s, 0.03 * s, 0.006 * s)], 0.005 * s, rivet)
+	# Layered pauldrons with riveted, trimmed edges; a spike at Silver.
 	var lames := 2 if ti == 0 else 3
 	var pr := (0.05 + 0.008 * ti) * s * sw
 	for side: float in [-1.0, 1.0]:
 		var sh: Vector3 = j["shoulder_l" if side < 0 else "shoulder_r"]
 		for k in lames:
 			var at := sh + up * (0.02 - 0.02 * k) * s + Vector3(side * 0.01 * k * s, 0, 0)
-			HeroModels.blob(r, at, Vector3(1.15, 0.6, 1.05) * pr * (1.0 - 0.1 * k), m, Vector3(0, 0, side * (-15 - 12 * k)))
-			if ti >= 1 and k == 0:
-				HeroModels._bold(HeroModels.tube(r, at + up * 0.012 * s, at + up * 0.018 * s, pr * 1.08, pr * 0.95, trim))
+			var sz := pr * (1.0 - 0.1 * k)
+			HeroModels.blob(r, at, Vector3(1.15, 0.6, 1.05) * sz, m, Vector3(0, 0, side * (-15 - 12 * k)))
+			HeroModels.blob(r, at - up * 0.004 * s, Vector3(1.18, 0.12, 1.08) * sz, trim if ti >= 1 else m, Vector3(0, 0, side * (-15 - 12 * k)))
+			rivets(r, [at + fwd * sz * 0.95 + up * 0.002 * s, at - fwd * sz * 0.95 + up * 0.002 * s, at + Vector3(side * sz * 1.05, -0.006 * s, 0)], 0.0045 * s, rivet)
 		if ti >= 2 or legend:
 			var base := sh + up * 0.03 * s + Vector3(side * 0.01 * s, 0, 0)
 			HeroModels.tube(r, base, base + Vector3(side * 0.035 * s, 0.065 * s, -0.01 * s), 0.014 * s, 0.0, m, 10)
+			HeroModels.tube(r, base, base + up * 0.008 * s, 0.017 * s, 0.015 * s, trim, 10)
 		var el: Vector3 = j["elbow_l" if side < 0 else "elbow_r"]
 		var hd: Vector3 = j["hand_l" if side < 0 else "hand_r"]
-		HeroModels.limb(r, sh.lerp(el, 0.3), el, 0.031 * s * sw, m)
+		HeroModels.limb(r, sh.lerp(el, 0.35), el.lerp(sh, 0.08), 0.031 * s * sw, m)   # rerebrace
 		HeroModels.blob(r, el, Vector3(0.034, 0.03, 0.034) * s * sw, m)   # couter
-		HeroModels.tube(r, el.lerp(hd, 0.2), el.lerp(hd, 0.85), 0.029 * s * sw, 0.034 * s * sw, m)   # flared vambrace
-		HeroModels.blob(r, hd, Vector3(0.028, 0.03, 0.028) * s, m)   # gauntlet
+		HeroModels.blob(r, el + Vector3(side * 0.02 * s, 0, -0.012 * s), Vector3(0.006, 0.026, 0.024) * s * sw, m, Vector3(0, side * 30, 0))   # couter wing
+		HeroModels.tube(r, el.lerp(hd, 0.2), el.lerp(hd, 0.78), 0.028 * s * sw, 0.033 * s * sw, m)   # vambrace
+		HeroModels.tube(r, el.lerp(hd, 0.74), el.lerp(hd, 0.8), 0.036 * s * sw, 0.036 * s * sw, trim if ti >= 1 else m)
+		# Gauntlet: a flared cuff, a plated back and knuckle ridge.
+		HeroModels.tube(r, el.lerp(hd, 0.8), el.lerp(hd, 0.92), 0.036 * s * sw, 0.026 * s, m)
+		HeroModels.blob(r, hd, Vector3(0.027, 0.03, 0.027) * s, m)
+		HeroModels.limb(r, hd + Vector3(-0.012 * s, 0.012 * s, 0.022 * s), hd + Vector3(0.012 * s, 0.012 * s, 0.022 * s), 0.006 * s, m)
 		if j.has("knee_l"):
 			var kn: Vector3 = j["knee_l" if side < 0 else "knee_r"]
 			var hp: Vector3 = j["hip_l" if side < 0 else "hip_r"]
 			var ft: Vector3 = j["foot_l" if side < 0 else "foot_r"]
-			HeroModels.limb(r, hp.lerp(kn, 0.35), kn, 0.036 * s * sw, m)
-			HeroModels.tube(r, kn, kn.lerp(ft, 0.8), 0.033 * s * sw, 0.03 * s * sw, m)
-			HeroModels.blob(r, kn + Vector3(0, 0, 0.01 * s), Vector3(0.034, 0.036, 0.034) * s * sw, m)
+			HeroModels.limb(r, hp.lerp(kn, 0.35), kn, 0.036 * s * sw, m)   # cuisse
+			HeroModels.tube(r, kn, kn.lerp(ft, 0.8), 0.033 * s * sw, 0.03 * s * sw, m)   # greave
+			HeroModels.limb(r, kn.lerp(ft, 0.15) + Vector3(0, 0, 0.03 * s * sw), kn.lerp(ft, 0.7) + Vector3(0, 0, 0.028 * s * sw), 0.004 * s, m)   # shin ridge
+			HeroModels.blob(r, kn + Vector3(0, 0, 0.01 * s), Vector3(0.034, 0.036, 0.034) * s * sw, m)   # poleyn
+			HeroModels.blob(r, kn + Vector3(side * 0.024 * s, 0, 0.0), Vector3(0.008, 0.028, 0.026) * s * sw, m)   # poleyn wing
+			rivets(r, [kn + Vector3(0, 0.018 * s, 0.036 * s * sw)], 0.005 * s, rivet)
 			if ti >= 2:
 				HeroModels.tube(r, kn + Vector3(0, 0, 0.02 * s), kn + Vector3(0, 0.006 * s, 0.05 * s), 0.01 * s, 0.0, m, 8)   # knee spike
-			HeroModels.blob(r, ft + Vector3(0, 0.005 * s, 0.03 * s), Vector3(0.034 * sw, 0.026, 0.066) * s, m)   # sabaton
-	# Belt with a big buckle.
-	HeroModels.tube(r, waist - up * 0.02 * s, waist + up * 0.0 * s, 0.07 * s * w, 0.07 * s * w, HeroModels.cloth(HeroModels.LEATHER_DARK, 0.7))
-	var buckle := waist - up * 0.01 * s + fwd * 0.072 * s * w
-	HeroModels.blob(r, buckle, Vector3(0.018, 0.016, 0.008) * s, trim if ti >= 1 else HeroModels.metal(BLACKSTEEL, 0.3))
-	if ti >= 2 or legend:
-		HeroModels.blob(r, buckle + fwd * 0.006 * s, Vector3(0.008, 0.008, 0.005) * s, HeroModels.glow(CRIMSON.lightened(0.2) if not legend else house.lightened(0.3), 1.6))
-	if ti == 0:
-		# Iron: a cross-strap and a scrap of sackcloth, nothing else.
-		HeroModels.limb(r, j["shoulder_l"] + fwd * 0.04 * s, waist + Vector3(0.06 * s * w, -0.06 * s, 0.06 * s), 0.009 * s, HeroModels.cloth(HeroModels.LEATHER, 0.7))
-		HeroModels.panel(r, pelvis + fwd * 0.08 * s * sw - up * 0.08 * s, Vector3(0.06, 0.11, 0.01) * s, HeroModels.cloth(Color("9a7a52"), 0.95), Vector3(lean + 6, 0, 4))
-	else:
-		# A long, narrow house surcoat panel front and back, with a ragged hem.
-		var tab := HeroModels.cloth(house if ti == 1 or legend else CRIMSON, 0.85)
-		for dir: float in [1.0, -1.0]:
-			var face := waist + fwd * dir * 0.09 * s * w - up * 0.09 * s
-			HeroModels.panel(r, face, Vector3(0.075 * w, 0.24, 0.012) * s, tab, Vector3(lean - dir * 4, 0, 0))
+			# Sabaton in lames, with a buckled strap.
 			for k in 3:
-				HeroModels.panel(r, face - up * (0.13 + 0.015 * (k % 2)) * s + Vector3((k - 1) * 0.024 * s * w, 0, 0), Vector3(0.024 * w, 0.05 + 0.02 * (k % 2), 0.01) * s, tab, Vector3(lean - dir * 6, 0, (k - 1) * 6.0))
-			if ti >= 2:
-				# A gold cross on the chest panel.
-				if dir > 0:
-					HeroModels._bold(HeroModels.panel(r, face + fwd * 0.008 * s + up * 0.03 * s, Vector3(0.014, 0.12, 0.006) * s, trim, Vector3(lean, 0, 0)))
-					HeroModels._bold(HeroModels.panel(r, face + fwd * 0.008 * s + up * 0.06 * s, Vector3(0.06, 0.014, 0.006) * s, trim, Vector3(lean, 0, 0)))
+				HeroModels.blob(r, ft + Vector3(0, 0.012 * s - 0.003 * k * s, (0.0 + 0.022 * k) * s), Vector3(0.033 * sw, 0.022, 0.03) * s * (1.0 - 0.08 * k), m)
+			HeroModels.tube(r, ft + Vector3(0, 0.03 * s, 0), ft + Vector3(0, 0.036 * s, 0), 0.034 * s * sw, 0.034 * s * sw, strap_dk)
+	# Sword belt slung across the hips: a strap, a buckle, a pouch and a sheathed sidearm.
+	var belt_c := waist - up * 0.1 * s
+	HeroModels.tube(r, belt_c - up * 0.006 * s, belt_c + up * 0.01 * s, 0.084 * s * w, 0.082 * s * w, strap)
+	rivets(r, arc(belt_c + up * 0.002 * s, 0.085 * s * w, 0.085 * s * w, -150, 150, 13), 0.0035 * s, rivet)
+	var buckle := belt_c + fwd * 0.085 * s * w
+	slab(r, buckle, Vector3(0.026, 0.024, 0.006) * s, trim if ti >= 1 else HeroModels.metal(Color("6a6670"), 0.3), Vector3(lean, 0, 0))
+	if ti >= 2 or legend:
+		HeroModels.blob(r, buckle + fwd * 0.005 * s, Vector3(0.008, 0.008, 0.005) * s, HeroModels.glow(CRIMSON.lightened(0.2) if not legend else house.lightened(0.3), 1.6))
+	var pouch := belt_c + Vector3(0.07 * s * w, -0.025 * s, 0.045 * s)
+	HeroModels.blob(r, pouch, Vector3(0.018, 0.024, 0.014) * s, strap)
+	HeroModels.blob(r, pouch + up * 0.016 * s + fwd * 0.004 * s, Vector3(0.019, 0.008, 0.015) * s, strap_dk)
+	# The sidearm hangs at the left hip, angled back.
+	var hilt := belt_c + Vector3(-0.088 * s * w, 0.02 * s, 0.02 * s)
+	var sdir := Vector3(-0.15, -1.0, -0.55).normalized()
+	HeroModels.tube(r, hilt, hilt + sdir * 0.3 * s, 0.012 * s, 0.009 * s, HeroModels.cloth(HeroModels.LEATHER_DARK, 0.5), 10)   # scabbard
+	HeroModels.tube(r, hilt + sdir * 0.29 * s, hilt + sdir * 0.31 * s, 0.012 * s, 0.006 * s, trim, 10)   # chape
+	HeroModels.limb(r, hilt + Vector3(0, 0, 0.03 * s), hilt + Vector3(0, 0, -0.03 * s), 0.005 * s, trim if ti >= 1 else m)   # crossguard
+	HeroModels.limb(r, hilt, hilt - sdir * 0.05 * s, 0.006 * s, strap_dk)   # grip
+	HeroModels.blob(r, hilt - sdir * 0.058 * s, Vector3(0.01, 0.01, 0.01) * s, trim if ti >= 1 else m)   # pommel
+	if ti == 0:
+		# Iron: a cross-strap and a scrap of sackcloth over the hip.
+		HeroModels.limb(r, j["shoulder_l"] + fwd * 0.045 * s, waist + Vector3(0.07 * s * w, -0.06 * s, 0.07 * s), 0.009 * s, strap)
+		slab(r, pelvis + fwd * 0.085 * s * w - up * 0.07 * s, Vector3(0.07, 0.12, 0.006) * s, HeroModels.cloth(Color("9a7a52"), 0.95), Vector3(lean + 6, 0, 4))
+	else:
+		# A house surcoat front and back: a hard-edged panel with a border, a ragged hem and
+		# a heraldic charge.
+		var tab_c := house if ti == 1 or legend else CRIMSON
+		var tab := HeroModels.cloth(tab_c, 0.85)
+		var border := HeroModels.cloth(tab_c.darkened(0.35), 0.85) if ti == 1 else trim
+		for dir: float in [1.0, -1.0]:
+			var face := waist + fwd * dir * 0.09 * s * w - up * 0.1 * s
+			var rot := Vector3(lean - dir * 4, 0, 0)
+			slab(r, face, Vector3(0.08 * w, 0.22, 0.006) * s, tab, rot)
+			for side: float in [-1.0, 1.0]:
+				slab(r, face + Vector3(side * 0.04 * w * s, 0, dir * 0.002 * s), Vector3(0.008, 0.22, 0.006) * s, border, rot)
+			for k in 4:
+				var lk := 0.045 + 0.02 * ((k * 7) % 3)
+				slab(r, face - up * (0.11 + lk * 0.5) * s + Vector3((k - 1.5) * 0.02 * s * w, 0, 0), Vector3(0.018 * w, lk, 0.006) * s, tab, Vector3(lean - dir * 6, 0, (k - 1.5) * 5.0))
+			if dir > 0:
+				var ch := face + fwd * 0.006 * s + up * 0.035 * s
+				if ti >= 2:
+					slab(r, ch, Vector3(0.014, 0.11, 0.004) * s, trim, rot)
+					slab(r, ch + up * 0.02 * s, Vector3(0.06, 0.014, 0.004) * s, trim, rot)
+					HeroModels.blob(r, ch + up * 0.02 * s + fwd * 0.004 * s, Vector3(0.01, 0.01, 0.005) * s, HeroModels.glow(Color("ffd070"), 1.2))
+				else:
+					# A plain chevron.
+					for side: float in [-1.0, 1.0]:
+						slab(r, ch + Vector3(side * 0.016 * s, 0, 0), Vector3(0.01, 0.05, 0.004) * s, HeroModels.cloth(Color("f2ead8"), 0.8), Vector3(lean, 0, side * -40))
 	if ti >= 2 or legend:
 		_tattered_cape(r, j, house if legend else CRIMSON.darkened(0.15), 1.15, HeroModels.GOLD)
+		# Cape clasps: two lion-head bosses on the shoulders.
+		for side: float in [-1.0, 1.0]:
+			var sh: Vector3 = j["shoulder_l" if side < 0 else "shoulder_r"]
+			HeroModels.blob(r, sh.lerp(neck, 0.45) + fwd * 0.04 * s + up * 0.01 * s, Vector3(0.014, 0.014, 0.008) * s, trim)
 
 static func _mage_robe(r: Node3D, j: Dictionary, item: String) -> void:
 	var c := _ctx(item)
@@ -223,6 +372,16 @@ static func _mage_robe(r: Node3D, j: Dictionary, item: String) -> void:
 	var knee_c := Vector3(waist.x, lerpf(waist.y, hem.y, 0.55), waist.z + 0.01)
 	HeroModels.tube(r, waist, knee_c, 0.07 * s * w, 0.092 * s, m, 22)
 	HeroModels.tube(r, knee_c, hem, 0.092 * s, flare, m, 22)
+	# Heavy folds running down the skirt.
+	var fold := HeroModels.cloth(col.darkened(0.1), 0.9)
+	for i in 10:
+		var a3 := deg_to_rad(-150 + i * 33.0)
+		var d3 := Vector3(sin(a3), 0, cos(a3))
+		var k0 := waist + d3 * 0.062 * s * w - up * 0.03 * s
+		var k1 := Vector3(knee_c.x, knee_c.y, knee_c.z) + d3 * 0.084 * s
+		var k2 := hem + d3 * flare * 0.92 + up * 0.01 * s
+		HeroModels.limb(r, k0, k1, 0.01 * s, fold)
+		HeroModels.limb(r, k1, k2, 0.012 * s, fold)
 	var front_top := chest + fwd * 0.05 * s
 	var front_bot := hem + fwd * (flare * 0.95)
 	HeroModels.limb(r, front_top, front_bot, 0.022 * s, under)
@@ -253,6 +412,40 @@ static func _mage_robe(r: Node3D, j: Dictionary, item: String) -> void:
 		var a := -PI * 0.95 + i * (PI * 1.9 / 8.0)
 		var p := neck - up * 0.05 * s + Vector3(sin(a) * 0.098 * w, 0, cos(a) * 0.072) * s
 		HeroModels.tube(r, p, p - up * (0.04 + 0.01 * (i % 2)) * s, 0.016 * s, 0.0, mantle, 8)
+	# Inner cuffs in the under-robe colour.
+	for side: float in [-1.0, 1.0]:
+		var el2: Vector3 = j["elbow_l" if side < 0 else "elbow_r"]
+		var hd2: Vector3 = j["hand_l" if side < 0 else "hand_r"]
+		HeroModels.tube(r, el2.lerp(hd2, 0.84), el2.lerp(hd2, 0.92), 0.03 * s, 0.026 * s, under, 12)
+	# Clasps that close the mantle, joined by a chain, and an amulet on a cord.
+	var clasp := HeroModels.metal(HeroModels.GOLD if ti >= 2 else BRONZE, 0.8)
+	for side: float in [-1.0, 1.0]:
+		HeroModels.blob(r, neck - up * 0.05 * s + fwd * 0.06 * s + Vector3(side * 0.03 * s, 0, 0), Vector3(0.011, 0.011, 0.006) * s, clasp)
+	HeroModels.limb(r, neck - up * 0.05 * s + fwd * 0.064 * s + Vector3(-0.03 * s, 0, 0), neck - up * 0.058 * s + fwd * 0.066 * s, 0.002 * s, clasp)
+	HeroModels.limb(r, neck - up * 0.058 * s + fwd * 0.066 * s, neck - up * 0.05 * s + fwd * 0.064 * s + Vector3(0.03 * s, 0, 0), 0.002 * s, clasp)
+	var amulet := chest + fwd * 0.062 * s - up * 0.01 * s
+	for side: float in [-1.0, 1.0]:
+		HeroModels.limb(r, neck - up * 0.06 * s + fwd * 0.05 * s + Vector3(side * 0.02 * s, 0, 0), amulet + up * 0.012 * s, 0.0018 * s, HeroModels.cloth(HeroModels.LEATHER_DARK, 0.6))
+	HeroModels.blob(r, amulet, Vector3(0.014, 0.018, 0.006) * s, clasp)
+	HeroModels.blob(r, amulet + fwd * 0.004 * s, Vector3(0.008, 0.011, 0.004) * s, HeroModels.glow([EMBER, RUNE, Color("ff4a8a")][ti], 1.4))
+	# A scroll case and a potion at the belt, and a buckle.
+	var belt := waist - up * 0.02 * s
+	slab(r, belt + fwd * 0.072 * s * w, Vector3(0.022, 0.02, 0.005) * s, clasp)
+	var case_top := belt + Vector3(-0.07 * s, -0.01 * s, 0.03 * s)
+	HeroModels.tube(r, case_top, case_top + Vector3(-0.012 * s, -0.09 * s, 0.01 * s), 0.012 * s, 0.012 * s, HeroModels.cloth(HeroModels.LEATHER, 0.6), 10)
+	HeroModels.tube(r, case_top + up * 0.004 * s, case_top - up * 0.004 * s, 0.014 * s, 0.014 * s, clasp, 10)
+	var vial := belt + Vector3(0.025 * s, -0.035 * s, 0.07 * s)
+	HeroModels.blob(r, vial, Vector3(0.011, 0.014, 0.011) * s, HeroModels.glow(Color("e83a5a"), 0.9))
+	HeroModels.tube(r, vial + up * 0.01 * s, vial + up * 0.022 * s, 0.004 * s, 0.004 * s, HeroModels.cloth(Color("cfe8f0"), 0.2), 8)
+	HeroModels.blob(r, vial + up * 0.024 * s, Vector3(0.005, 0.004, 0.005) * s, HeroModels.cloth(HeroModels.WOOD, 0.8))
+	# Embroidered motifs in a band above the hem from Steel up.
+	if ti >= 1:
+		for i in 14:
+			var a2 := i * TAU / 14.0
+			var p2 := hem + up * 0.04 * s + Vector3(sin(a2), 0, cos(a2)) * flare * 0.9
+			var rot := Vector3(0, rad_to_deg(a2), 45)
+			slab(r, p2 + Vector3(sin(a2), 0, cos(a2)) * 0.004 * s, Vector3(0.012, 0.012, 0.002) * s, clasp, rot)
+		HeroModels.tube(r, hem + up * 0.06 * s, hem + up * 0.064 * s, flare * 0.87, flare * 0.87, clasp, 22)
 	if ti >= 2 or legend:
 		HeroModels._bold(HeroModels.tube(r, hem + up * 0.006 * s, hem + up * 0.022 * s, flare * 1.01, flare * 0.97, trim, 22))
 		# Glowing runes around the hem.
@@ -290,20 +483,35 @@ static func _great_helm(r: Node3D, j: Dictionary, item: String) -> void:
 		HeroModels.blob(r, head + up * 0.02 * s, Vector3(0.058, 0.045, 0.058) * s, m)
 		HeroModels.blob(r, head + fwd * 0.058 * s + up * 0.006 * s, Vector3(0.034, 0.007, 0.005) * s, slit)
 		HeroModels.blob(r, head + fwd * 0.058 * s - up * 0.02 * s, Vector3(0.008, 0.024, 0.005) * s, slit)
+		HeroModels.limb(r, head + up * 0.06 * s - fwd * 0.05 * s, head + up * 0.064 * s + fwd * 0.04 * s, 0.005 * s, m)   # comb
+		rivets(r, arc(head - up * 0.03 * s, 0.06 * s, 0.06 * s, -160, 160, 10), 0.004 * s, HeroModels.metal(Color("8a8890"), 0.5))
+		HeroModels.tube(r, head - up * 0.075 * s, head - up * 0.045 * s, 0.07 * s, 0.06 * s, mail())   # aventail
 		return
 	# A flat-topped great helm: a tall drum with an eye slit and breaths.
 	var top := head + up * 0.058 * s
+	var rv := HeroModels.metal(BRONZE, 0.7)
+	HeroModels.tube(r, head - up * 0.078 * s, head - up * 0.05 * s, 0.072 * s, 0.062 * s, mail())   # aventail
 	HeroModels.tube(r, head - up * 0.05 * s, top, 0.061 * s, 0.056 * s, m, 18)
+	# Riveted bands where the plates join, around the brow and the base.
+	for y: float in [-0.044, 0.03]:
+		HeroModels.tube(r, head + up * (y - 0.004) * s, head + up * (y + 0.004) * s, 0.0625 * s, 0.062 * s, m, 18)
+		rivets(r, arc(head + up * y * s, 0.063 * s, 0.063 * s, -170, 170, 14), 0.0038 * s, rv)
+	# Rows of breaths on the right cheek.
+	for k in 3:
+		for l in 2:
+			HeroModels.blob(r, head + fwd * 0.059 * s - up * (0.012 + 0.012 * k) * s + Vector3((0.022 + 0.01 * l) * s, 0, -0.002 * l * s), Vector3(0.0035, 0.0035, 0.004) * s, slit)
 	HeroModels.tube(r, top, top + up * 0.008 * s, 0.056 * s, 0.045 * s, m, 18)
 	HeroModels.blob(r, head + fwd * 0.06 * s + up * 0.012 * s, Vector3(0.042, 0.006, 0.006) * s, slit)
-	for k in 3:
-		HeroModels.blob(r, head + fwd * 0.06 * s - up * (0.02 + 0.012 * k) * s + Vector3(0.024 * s, 0, 0), Vector3(0.004, 0.004, 0.004) * s, slit)
 	# A raised cross on the face, bronze at Steel and gold at Silver.
 	HeroModels._bold(HeroModels.panel(r, head + fwd * 0.061 * s - up * 0.01 * s, Vector3(0.012, 0.09, 0.008) * s, trim))
 	HeroModels.panel(r, head + fwd * 0.06 * s + up * 0.026 * s, Vector3(0.09, 0.01, 0.008) * s, trim)
 	if ti == 1:
 		# A short house mantling down the back.
-		HeroModels.panel(r, head - fwd * 0.055 * s - up * 0.04 * s, Vector3(0.08, 0.1, 0.01) * s, HeroModels.cloth(house, 0.85), Vector3(-12, 0, 0))
+		var mant := HeroModels.cloth(house, 0.85)
+		slab(r, head - fwd * 0.064 * s - up * 0.02 * s, Vector3(0.075, 0.07, 0.006) * s, mant, Vector3(-14, 0, 0))
+		for k in 3:
+			slab(r, head - fwd * 0.07 * s - up * (0.07 + 0.012 * (k % 2)) * s + Vector3((k - 1) * 0.024 * s, 0, 0), Vector3(0.022, 0.05 + 0.02 * (k % 2), 0.006) * s, mant, Vector3(-14, 0, (k - 1) * 8.0))
+		HeroModels.limb(r, top + up * 0.004 * s - fwd * 0.04 * s, top + up * 0.004 * s + fwd * 0.04 * s, 0.008 * s, m)   # ridge
 		return
 	# Silver: a crown band and swept-back horns with gold tips.
 	HeroModels._bold(HeroModels.tube(r, top - up * 0.012 * s, top, 0.059 * s, 0.057 * s, trim, 18))
@@ -331,16 +539,35 @@ static func _cowl(r: Node3D, j: Dictionary, item: String) -> void:
 	var hood := HeroModels.cloth(col.darkened(0.1), 0.85)
 	# A deep cowl set back from the face, so the face sits in its shadow, with a point
 	# (a liripipe) trailing down the back.
-	HeroModels.blob(r, head + up * 0.014 * s - fwd * 0.022 * s, Vector3(0.07, 0.074, 0.068) * s, hood)
+	HeroModels.blob(r, head + up * 0.008 * s - fwd * 0.018 * s, Vector3(0.06, 0.066, 0.062) * s, hood)
+	# The cowl's brim juts forward over the brow and droops at the sides of the face.
+	HeroModels.blob(r, head + up * 0.04 * s + fwd * 0.02 * s, Vector3(0.05, 0.026, 0.04) * s, hood, Vector3(-20, 0, 0))
+	for side: float in [-1.0, 1.0]:
+		HeroModels.blob(r, head + fwd * 0.018 * s - up * 0.008 * s + Vector3(side * 0.046 * s, 0, 0), Vector3(0.016, 0.05, 0.034) * s, hood)
 	HeroModels.blob(r, j["neck"] - up * 0.005 * s - fwd * 0.01 * s, Vector3(0.075, 0.04, 0.07) * s, hood)   # where the hood drapes onto the shoulders
+	# The inside of the hood, in shadow around the face.
+	HeroModels.blob(r, head - fwd * 0.004 * s + up * 0.008 * s, Vector3(0.056, 0.064, 0.05) * s, HeroModels.cloth(col.darkened(0.75), 0.9))
+	# A long beard, greying with rank, forked at Silver.
+	var beard_c: Color = Color(j["hair"]).lerp(Color("e8e4dc"), 0.3 + 0.3 * ti)
+	var bm := HeroModels.cloth(beard_c, 0.9)
+	var chin := head + fwd * 0.03 * s - up * 0.035 * s
+	HeroModels.blob(r, chin, Vector3(0.034, 0.026, 0.022) * s, bm)
+	if ti >= 2:
+		for side: float in [-1.0, 1.0]:
+			HeroModels.tube(r, chin, chin - up * 0.1 * s + fwd * 0.03 * s + Vector3(side * 0.014 * s, 0, 0), 0.016 * s, 0.003 * s, bm, 10)
+	else:
+		HeroModels.tube(r, chin, chin - up * (0.06 + 0.03 * ti) * s + fwd * 0.025 * s, 0.024 * s, 0.004 * s, bm, 10)
+	HeroModels.limb(r, chin + up * 0.03 * s + Vector3(-0.016 * s, 0, 0.008 * s), chin + up * 0.03 * s + Vector3(0.016 * s, 0, 0.008 * s), 0.006 * s, bm)   # moustache
 	var tail_a := head - fwd * 0.07 * s + up * 0.01 * s
 	var tail_b := tail_a - fwd * (0.05 + 0.02 * ti) * s - up * (0.1 + 0.04 * ti) * s
 	HeroModels.tube(r, tail_a, tail_b, 0.03 * s, 0.003 * s, hood, 12)
 	if ti >= 1:
 		var rim := HeroModels.metal(HeroModels.GOLD if ti >= 2 else BRONZE, 0.8)
-		HeroModels._bold(_ring(r, head + fwd * 0.036 * s + up * 0.008 * s, fwd, 0.056 * s, 0.005 * s, rim))
+		# A trimmed edge along the brim.
+		HeroModels.limb(r, head + up * 0.05 * s + fwd * 0.045 * s + Vector3(-0.035 * s, -0.012 * s, 0), head + up * 0.054 * s + fwd * 0.05 * s, 0.005 * s, rim)
+		HeroModels.limb(r, head + up * 0.054 * s + fwd * 0.05 * s, head + up * 0.05 * s + fwd * 0.045 * s + Vector3(0.035 * s, -0.012 * s, 0), 0.005 * s, rim)
 		# A circlet gem glowing on the brow.
-		HeroModels.blob(r, head + fwd * 0.046 * s + up * 0.034 * s, Vector3(0.01, 0.01, 0.006) * s, HeroModels.glow(RUNE if ti == 1 else EMBER, 1.5))
+		HeroModels.blob(r, head + fwd * 0.058 * s + up * 0.05 * s, Vector3(0.01, 0.01, 0.006) * s, HeroModels.glow(RUNE if ti == 1 else EMBER, 1.5))
 	if ti >= 2 or legend:
 		# Two rune-stones orbiting the head.
 		for side: float in [-1.0, 1.0]:
@@ -362,19 +589,96 @@ static func extra_piece(r: Node3D, j: Dictionary, item: String, cls: String) -> 
 	holder.rotation_degrees = Vector3(0, -40, 0)
 	r.add_child(holder)
 	var trim := HeroModels.metal(BRONZE if ti == 1 else HeroModels.GOLD, 0.8)
+	var rv := HeroModels.metal(BRONZE, 0.7) if ti >= 1 else HeroModels.metal(Color("8a8890"), 0.5)
+	var rim_pts := func(cy: float, rx: float, ry: float, z: float, n: int) -> Array:
+		var out := []
+		for i in n:
+			var an := TAU * i / n
+			out.append(Vector3(sin(an) * rx, cy + cos(an) * ry, z))
+		return out
 	match ti:
 		0:
-			# A battered wooden heater with an iron rim and boss.
-			HeroModels.blob(holder, Vector3(0, -0.01 * s, 0), Vector3(0.11, 0.15, 0.016) * s * sw, HeroModels.metal(BLACKSTEEL.lightened(0.12), 0.2))
+			# A battered wooden heater: planks, an iron rim and boss, and a gouge.
+			var iron := HeroModels.metal(Color("6a6670"), 0.25)
+			HeroModels.blob(holder, Vector3(0, -0.01 * s, 0), Vector3(0.11, 0.15, 0.016) * s * sw, iron)
 			HeroModels.blob(holder, Vector3(0, -0.01 * s, 0.005 * s), Vector3(0.1, 0.138, 0.015) * s * sw, HeroModels.cloth(HeroModels.WOOD, 0.9))
-			HeroModels.blob(holder, Vector3(0, 0.01 * s, 0.016 * s), Vector3(0.025, 0.025, 0.014) * s * sw, HeroModels.metal(BLACKSTEEL.lightened(0.12), 0.2))
+			for k in 4:
+				slab(holder, Vector3((k - 1.5) * 0.045 * s * sw, -0.01 * s, 0.016 * s * sw), Vector3(0.003, 0.22, 0.003) * s * sw, HeroModels.cloth(HeroModels.WOOD.darkened(0.45), 0.9))
+			for k in 2:
+				slab(holder, Vector3(0, (0.06 - 0.1 * k) * s * sw, 0.017 * s * sw), Vector3(0.19, 0.012, 0.004) * s * sw, iron)
+				rivets(holder, [Vector3(-0.07, 0.06 - 0.1 * k, 0.02) * s * sw, Vector3(0.07, 0.06 - 0.1 * k, 0.02) * s * sw, Vector3(0, 0.06 - 0.1 * k, 0.02) * s * sw], 0.005 * s, iron)
+			HeroModels.blob(holder, Vector3(0, 0.01 * s, 0.016 * s), Vector3(0.025, 0.025, 0.014) * s * sw, iron)
+			slab(holder, Vector3(0.03, -0.06, 0.017) * s * sw, Vector3(0.04, 0.004, 0.003) * s, HeroModels.cloth(Color("2a1a10"), 0.9), Vector3(0, 0, 35))
 		_:
-			# A kite shield in the house colour with a cross; a gem boss at Silver.
+			# A kite shield, quartered in the house colour and a jewel colour, with a cross,
+			# a riveted rim, and charges in the quarters; a gem boss at Silver.
 			var big := 1.0 if ti == 1 else 1.18
+			var rx := 0.102 * s * sw * big
+			var ry := 0.166 * s * sw * big
+			var zf := 0.02 * s * sw * big
+			var field_a := HeroModels.cloth(house if ti == 1 or legend else SAPPHIRE, 0.75)
+			var field_b := HeroModels.cloth(Color("f2ead8") if ti == 1 else CRIMSON, 0.75)
 			HeroModels.blob(holder, Vector3(0, -0.02 * s, 0), Vector3(0.115, 0.18, 0.018) * s * sw * big, trim)
-			HeroModels.blob(holder, Vector3(0, -0.02 * s, 0.006 * s), Vector3(0.102, 0.166, 0.017) * s * sw * big, HeroModels.cloth(house if ti == 1 or legend else SAPPHIRE, 0.75))
-			HeroModels._bold(HeroModels.panel(holder, Vector3(0, -0.02 * s, 0.022 * s), Vector3(0.022, 0.28, 0.008) * s * sw * big, trim))
-			HeroModels._bold(HeroModels.panel(holder, Vector3(0, 0.03 * s, 0.022 * s), Vector3(0.17, 0.022, 0.008) * s * sw * big, trim))
+			HeroModels.blob(holder, Vector3(0, -0.02 * s, 0.006 * s), Vector3(0.102, 0.166, 0.017) * s * sw * big, field_a)
+			# A bordure in the second colour around the field.
+			HeroModels.blob(holder, Vector3(0, -0.02 * s, 0.009 * s), Vector3(0.086, 0.148, 0.017) * s * sw * big, field_b)
+			HeroModels.blob(holder, Vector3(0, -0.02 * s, 0.012 * s), Vector3(0.07, 0.128, 0.017) * s * sw * big, field_a)
+			HeroModels._bold(slab(holder, Vector3(0, -0.02 * s, zf * 1.05), Vector3(0.022 * s * sw * big, ry * 1.85, 0.006 * s), trim))
+			HeroModels._bold(slab(holder, Vector3(0, 0.03 * s, zf * 1.05), Vector3(rx * 1.85, 0.022 * s * sw * big, 0.006 * s), trim))
+			rivets(holder, rim_pts.call(-0.02 * s, rx * 1.04, ry * 1.03, zf * 0.55, 18), 0.0045 * s, rv)
+			# Charges: a small four-pointed star in each quarter.
+			for q: Vector2 in [Vector2(-1, 1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1)]:
+				var at := Vector3(q.x * rx * 0.45, 0.03 * s + q.y * ry * (0.3 if q.y > 0 else 0.45), zf * 1.0)
+				var star := trim if ti >= 2 else HeroModels.cloth(Color("f6e7a8"), 0.6)
+				slab(holder, at, Vector3(0.004, 0.02, 0.002) * s, star)
+				slab(holder, at, Vector3(0.02, 0.004, 0.002) * s, star)
 			if ti >= 2 or legend:
-				HeroModels.blob(holder, Vector3(0, 0.03 * s, 0.03 * s), Vector3(0.02, 0.02, 0.012) * s, HeroModels.glow(CRIMSON.lightened(0.25) if not legend else house.lightened(0.3), 1.6))
+				HeroModels.blob(holder, Vector3(0, 0.03 * s, zf * 1.2), Vector3(0.024, 0.024, 0.012) * s, trim)
+				HeroModels.blob(holder, Vector3(0, 0.03 * s, zf * 1.5), Vector3(0.016, 0.016, 0.01) * s, HeroModels.glow(CRIMSON.lightened(0.25) if not legend else house.lightened(0.3), 1.6))
+	return true
+
+# ---------------------------------------------------------------- weapons
+
+## The Mage's tome and fire: an iron-bound grimoire with a glowing sigil and a chain to
+## the belt, and a flame in the casting hand that throws off embers.
+static func weapon(r: Node3D, j: Dictionary, cls: String, weapon_key: String) -> bool:
+	if cls != "mage":
+		return false
+	var d: Dictionary = Defs.WEAPONS.get(weapon_key, {})
+	var tier: String = d.get("tier", "iron")
+	var ti := 0 if tier == "iron" else (1 if tier in ["steel", "keen"] else 2)
+	var s: float = j["s"]
+	var trim := HeroModels.metal(HeroModels.GOLD if ti >= 2 else (BRONZE if ti == 1 else Color("6a6670")), 0.75)
+	var hl: Vector3 = j["hand_l"]
+	var book := Node3D.new()
+	book.position = hl + Vector3(0, 0.025 * s, 0.025 * s)
+	book.rotation_degrees = Vector3(-40, 15, 0)
+	r.add_child(book)
+	var cover := HeroModels.cloth([Color("6a2a1a"), Color("8a1a2a"), Color("2a1a4a")][ti], 0.6)
+	slab(book, Vector3.ZERO, Vector3(0.075, 0.095, 0.024) * s, cover)
+	slab(book, Vector3(0.004 * s, 0, 0), Vector3(0.07, 0.088, 0.02) * s, HeroModels.cloth(Color("efe2c0"), 0.9))   # page block
+	slab(book, Vector3(-0.036 * s, 0, 0), Vector3(0.008, 0.097, 0.026) * s, cover)   # spine
+	for cx: float in [-1.0, 1.0]:
+		for cy: float in [-1.0, 1.0]:
+			slab(book, Vector3(cx * 0.033 * s, cy * 0.043 * s, 0.0125 * s), Vector3(0.014, 0.014, 0.003) * s, trim, Vector3(0, 0, 45))   # corner guards
+	slab(book, Vector3(0.036 * s, 0, 0.004 * s), Vector3(0.006, 0.02, 0.028) * s, trim)   # clasp
+	var sig := [EMBER, RUNE, Color("ff4a8a")][ti] as Color
+	_ring(book, Vector3(0, 0, 0.0135 * s), Vector3(0, 0, 1), 0.018 * s, 0.002 * s, HeroModels.glow(sig, 1.2) if ti >= 1 else trim)
+	HeroModels.blob(book, Vector3(0, 0, 0.0135 * s), Vector3(0.006, 0.006, 0.002) * s, HeroModels.glow(sig, 1.4))
+	# A chain from the spine down to the belt.
+	var a := hl + Vector3(-0.03 * s, 0.0, 0.01 * s)
+	var b: Vector3 = j["waist"] + Vector3(-0.06 * s, -0.03 * s, 0.05 * s)
+	for k in 6:
+		var p := a.lerp(b, (k + 0.5) / 6.0) - Vector3(0, sin(PI * (k + 0.5) / 6.0) * 0.02 * s, 0)
+		_ring(r, p, Vector3(1, 0, 0) if k % 2 == 0 else Vector3(0, 0, 1), 0.005 * s, 0.0012 * s, trim)
+	# The flame: a core, an outer lick and embers rising off it.
+	var at: Vector3 = j["hand_r"] + Vector3(0, 0.045 * s, 0.02 * s)
+	var size := (0.028 if ti == 0 else (0.04 if ti == 1 else 0.05)) * s
+	HeroModels.blob(r, at, Vector3(size, size * 1.5, size), HeroModels.glow(EMBER, 1.8))
+	HeroModels.tube(r, at + Vector3(0, size * 0.6, 0), at + Vector3(0.004 * s, size * 2.6, -0.006 * s), size * 0.7, 0.0, HeroModels.glow(Color("ffb040"), 1.9), 10)
+	HeroModels.blob(r, at + Vector3(0, size * 0.4, 0), Vector3(size, size * 1.1, size) * 0.5, HeroModels.glow(Color("fff0a0"), 2.2))
+	for i in 3 + 3 * ti:
+		var an := i * 2.4
+		var h := size * (1.5 + fmod(i * 0.83, 2.2))
+		HeroModels.blob(r, at + Vector3(cos(an) * size * 0.9, h, sin(an) * size * 0.9), Vector3(0.004, 0.006, 0.004) * s, HeroModels.glow(Color("ffd060"), 2.0))
 	return true
