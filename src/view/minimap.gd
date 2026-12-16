@@ -63,6 +63,8 @@ func _repaint() -> void:
 				_px(p.x + d.x, p.y + d.y, Color("ffe066"))
 		elif u is Caravan:
 			_px(p.x, p.y, Color("ffffff"))
+		elif u is TaxCollector and not u.inside:
+			_px(p.x, p.y, Color("f2c14e"))
 	tex.update(img)
 
 func _px(x: int, y: int, c: Color) -> void:

@@ -179,6 +179,9 @@ static func load_world(path := PATH) -> World:
 		var fl := RewardFlag.new()
 		_apply(fl, fd)
 		w.flags[fl.id] = fl
+	# Saves from before tax collectors: the company hires its first one on the house.
+	if w.collectors().is_empty() and not w.game_over:
+		w._hire_collector()
 	return w
 
 # ---------------------------------------------------------------- helpers
@@ -218,6 +221,7 @@ static func _unit_data(u: Unit) -> Dictionary:
 	elif u is Building: cls = "Building"
 	elif u is Lair: cls = "Lair"
 	elif u is Caravan: cls = "Caravan"
+	elif u is TaxCollector: cls = "TaxCollector"
 	elif u is Monarch: cls = "Monarch"
 	var metas := {}
 	for m in u.get_meta_list():
@@ -232,6 +236,7 @@ static func _make_unit(ud: Dictionary) -> Unit:
 		"Building": u = Building.new()
 		"Lair": u = Lair.new()
 		"Caravan": u = Caravan.new()
+		"TaxCollector": u = TaxCollector.new()
 		"Monarch": u = Monarch.new()
 		_: return null
 	_apply(u, ud["props"])

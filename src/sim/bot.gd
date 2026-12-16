@@ -82,7 +82,12 @@ func _bounties() -> void:
 	var heroes := w.heroes()
 	if heroes.is_empty():
 		return
-	var lair = w.nearest(w.castle().pos, w.lairs().filter(func(l): return w.is_explored(Vector2i(l.pos)) and l.id != w.hold_id and not w.vault_ids.has(l.id)))
+	# An Undercroft in town gets a small bounty of its own: the wardens are close by anyway.
+	for u in w.undercrofts():
+		if not _flagged(u.id) and w.gold >= 400:
+			w.place_flag("attack", u, Vector2.ZERO, 100 + 40 * u.level)
+			return
+	var lair = w.nearest(w.castle().pos, w.lairs().filter(func(l): return w.is_explored(Vector2i(l.pos)) and l.id != w.hold_id and not w.vault_ids.has(l.id) and not l.is_town()))
 	var r := w.rng.randf()
 	if lair != null and r < 0.4 and not _flagged(lair.id):
 		w.place_flag("attack", lair, Vector2.ZERO, 200 + 100 * lair.level)

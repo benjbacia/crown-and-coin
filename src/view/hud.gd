@@ -543,6 +543,7 @@ func refresh() -> void:
 		"Autumn": "Harvest: villages pay half again as much tax.", "Winter": "Travel is slow, villages pay less, and lairs breed slowly."}
 	day_label.tooltip_text = "Each day lasts a minute at normal speed. Monsters raid at night.\nSeasons last %d days. %s: %s" % [Defs.SEASON_DAYS, sd["name"], effects[sd["name"]]]
 	gold_label.text = "%s gold" % _thousands(world.gold)
+	gold_label.get_parent().tooltip_text = "The company war chest.\n%s gold is waiting in strongboxes around the map for the tax collectors." % _thousands(world.uncollected())
 	tax_label.text = "Tax %d%%" % int(world.tax_rate * 100)
 	if game.toast_timer > 0.0:
 		hint_label.text = game.toast
@@ -661,6 +662,7 @@ func _icon_key_for(u: Unit) -> String:
 	if u is Building: return "building:" + u.type_id
 	if u is Lair: return "lair:" + u.type_id
 	if u is Caravan: return "caravan:"
+	if u is TaxCollector: return "collector:"
 	return ""
 
 func _update_card() -> void:
@@ -673,7 +675,7 @@ func _update_card() -> void:
 		key = _icon_key_for(u)
 	else:
 		key = "building:castle"
-	if key.begins_with("hero:") or key.begins_with("monster:"):
+	if key.begins_with("hero:") or key.begins_with("monster:") or key.begins_with("collector:"):
 		key = "portrait:" + key
 	if key != _portrait_key:
 		_portrait_key = key
@@ -767,6 +769,14 @@ func _selection_text() -> String:
 	if u is Lair:
 		return "[b]%s[/b]   [color=#a3160d]Level %d[/color]\nHP %s %d/%d\nMonsters: %d of %d\n\n[color=#6b5232]Grows stronger every %d days it is left alone. Double-click it to post an Attack bounty.[/color]" % [
 			u.display_name, u.level, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), int(Defs.LAIR_GROWTH_DAYS)]
+	if u is TaxCollector:
+		var c: TaxCollector = u
+		var doing := {"home": "Resting at the fort between rounds.", "rounds": "On the rounds, emptying strongboxes.",
+			"returning": "Carrying the takings home to the fort.", "fleeing": "Running for the fort!"}
+		var stop := world.get_unit(c.stop_id)
+		return "[b]%s[/b]   [color=#8a5a00]Tax collector[/color]\nHP %s %d/%d\nCarrying %d gold. Brought home %d so far.\n%s%s\n[color=#6b5232]Carries the strongboxes' gold home. Monsters hunt collectors and keep the purse.[/color]" % [
+			c.display_name, _bar(c.hp, c.max_hp, "#3d7a2a"), c.hp, c.max_hp, c.carrying, c.collected, doing.get(c.state, ""),
+			(" Next stop: the %s." % stop.display_name) if stop != null and c.state == "rounds" else ""]
 	if u is Caravan:
 		return "[b]Caravan[/b]\nHP %s %d/%d\nWaiting for an escort, or rolling on regardless." % [_bar(u.hp, u.max_hp, "#3d7a2a"), u.hp, u.max_hp]
 	if u is Building:
@@ -804,6 +814,10 @@ func _selection_text() -> String:
 				var pd: Dictionary = world.parties[pid]
 				names.append("%s (%d)" % [pd["name"], (pd["members"] as Array).size()])
 			t += "Parties: %s\n" % (", ".join(names) if not names.is_empty() else "[i]none yet[/i]. Friends who drink here may team up.")
+		if b.type_id != "castle" and (b.coffer > 0 or b.type_id == "village" or b.type_id in ["market", "tavern", "training_yard"]):
+			t += "Strongbox: %d gold, waiting for a tax collector.\n" % b.coffer
+		if b.type_id == "castle":
+			t += "Tax collectors: %d. Uncollected around the map: %d gold.\n" % [world.collectors().size(), world.uncollected()]
 		if b.type_id == "market":
 			t += ("[color=#8a5a00]Armoury: Silver gear on sale.[/color]\n" if b.armoury else "Sells Steel weapons and gear. No Armoury yet, so Silver only comes from loot and the Wagon.\n")
 		if b.type_id == "trading_wagon":
@@ -879,7 +893,7 @@ func _update_actions() -> void:
 				func(): world.start_research(rk); _actions_sig = "", rwhy == "")
 	if world.dragon_awake and not world.game_over and ((u is Monster and world.is_boss(u)) or (u is Building and u.type_id == "castle")):
 		_settle_actions()
-	if u != null and u.alive and (u is Building or u is Hero or u is Caravan):
+	if u != null and u.alive and (u is Building or u is Hero or u is Caravan or u is TaxCollector):
 		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold.%s" % [Defs.FLAG_TYPES["defend"]["default_reward"], _takers_tip("defend", u)],
 			func(): game.post_flag("defend", u, u.pos), world.gold >= Defs.FLAG_TYPES["defend"]["default_reward"])
 	var mon := world.monarch()

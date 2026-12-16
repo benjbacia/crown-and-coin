@@ -54,6 +54,8 @@ var campaign: Dictionary = {}            # totals from the acts already won: day
 var last_interest_day: int = 1
 var briefed: bool = false                # the act's briefing has been read
 var next_warband_day: int = Defs.WARBAND_START_DAY
+var next_collector_time: float = 0.0     # when a fallen collector's replacement can be hired
+var next_undercroft_day: int = Defs.UNDERCROFT_FIRST_DAY
 var parties: Dictionary = {}             # adventuring parties: id -> party dict (see Party)
 var next_party_id: int = 1
 var muster_tile: Vector2i = Vector2i(-1, -1)  # where heroes gather before charging the warlord
@@ -98,6 +100,8 @@ func setup(p_seed: int, p_act := 1) -> void:
 	else:
 		_place_hold()
 	reveal(castle.pos, 10.0)
+	for i in Defs.COLLECTORS_START:
+		_hire_collector()
 	last_day = 1
 	if act == 1:
 		chronicle("reign_begins", {})
@@ -556,7 +560,10 @@ func add_lair(type_id: String, tile: Vector2i) -> Lair:
 
 func spawn_monster(lair: Lair, type_id := "") -> Monster:
 	if type_id == "":
-		type_id = lair.def_data()["monster"]
+		var ld := lair.def_data()
+		type_id = ld["monster"]
+		if ld.has("big") and lair.level >= int(ld.get("big_from", 1)) and rng.randf() < float(ld.get("big_chance", 0.0)):
+			type_id = ld["big"]
 	var d: Dictionary = Defs.MONSTERS[type_id]
 	var m := Monster.new()
 	m.id = _new_id()
@@ -697,8 +704,8 @@ func can_place_flag(type: String, target: Unit, at: Vector2, reward: int) -> Str
 			if target == null or not (target is Monster or target is Lair):
 				return "Attack flags go on monsters or lairs."
 		"defend":
-			if target == null or not (target is Building or target is Hero or target is Caravan):
-				return "Defend flags go on your buildings, heroes or caravans."
+			if target == null or not (target is Building or target is Hero or target is Caravan or target is TaxCollector):
+				return "Defend flags go on your buildings, heroes, caravans or tax collectors."
 		"escort":
 			if target == null or not (target is Building) or target.type_id != "village":
 				return "Escort flags go on a village (the caravan's destination)."
@@ -870,6 +877,8 @@ func tick(dt: float) -> void:
 			_update_lair(u, dt)
 		elif u is Caravan:
 			_update_caravan(u, dt)
+		elif u is TaxCollector:
+			_update_collector(u, dt)
 		elif u is Monarch:
 			_update_monarch(u, dt)
 	_update_flags(dt)
@@ -879,6 +888,7 @@ func tick(dt: float) -> void:
 	if fog_timer <= 0.0:
 		fog_timer = 0.5
 		_update_fog()
+		_staff_collectors()
 	_cleanup()
 
 func run_for(seconds: float) -> void:
@@ -907,7 +917,7 @@ func _new_day() -> void:
 			b.max_hp += Defs.TOWN_HP_BONUS
 			b.hp += Defs.TOWN_HP_BONUS
 			chronicle("became_town", {"village": b.display_name})
-		income += int(Defs.VILLAGE_INCOME * b.prosperity * (tax_rate / 0.25) * float(sd["tax"]))
+		pay_in(b, int(Defs.VILLAGE_INCOME * b.prosperity * (tax_rate / 0.25) * float(sd["tax"])))
 	gold += income
 	for h in heroes():
 		var hero: Hero = h
@@ -941,8 +951,9 @@ func _new_day() -> void:
 	if day_number() % 28 == 1:
 		chronicle("new_year", {})
 	# The wilds refill: a cleared region doesn't stay empty for long.
-	if lairs().size() < Defs.MIN_LAIRS and day_number() % 3 == 0:
+	if lairs().filter(func(l): return not l.is_town()).size() < Defs.MIN_LAIRS and day_number() % 3 == 0:
 		_spawn_new_lair()
+	_open_undercroft()
 	_share_items()
 	Party.daily(self)
 	if act_data().get("rule", "") == "lances":
@@ -1079,7 +1090,8 @@ func _start_raids() -> void:
 		_send_warband()
 	for l in lairs():
 		var lair: Lair = l
-		if lair.level < 2 or rng.randf() > 0.15 + 0.1 * lair.level:
+		# Undercrofts only raid once they've grown: until then their vermin keep to the cellars' mouth.
+		if lair.level < (Defs.UNDERCROFT_RAID_LEVEL if lair.is_town() else 2) or rng.randf() > 0.15 + 0.1 * lair.level:
 			continue
 		var raiders := 0
 		for mid in lair.spawned:
@@ -1183,7 +1195,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 	var dealt := minf(dmg, maxf(target.hp, 0.0))
 	target.hp -= dmg
 	Skills.after_hit(a, dealt)
-	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan or target is Monarch, "effective": eff > 1.0, "weapon": a.weapon, "by": a.id})
+	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan or target is Monarch or target is TaxCollector, "effective": eff > 1.0, "weapon": a.weapon, "by": a.id})
 	target.last_attacker_id = a.id
 	target.last_hit_time = time
 	if a is Hero:
@@ -1210,6 +1222,8 @@ func _kill(target: Unit, killer: Unit) -> void:
 		_on_monarch_killed(target, killer)
 	elif target is Building:
 		_on_building_destroyed(target, killer)
+	elif target is TaxCollector:
+		_on_collector_killed(target, killer)
 	elif target is Caravan:
 		var f: RewardFlag = flags.get(target.flag_id)
 		if f != null and f.active:
@@ -1256,7 +1270,15 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 	var lair: Lair = units.get(m.lair_id)
 	if lair != null:
 		lair.spawned.erase(m.id)
-	_share_spoils(m, m.gold_value, int(round(m.xp_value * Defs.KILL_XP_SHARE)))
+	var takers := _share_spoils(m, m.gold_value, int(round(m.xp_value * Defs.KILL_XP_SHARE)))
+	var purse: int = m.get_meta("purse", 0)
+	if purse > 0:
+		var names: Array[String] = []
+		for h in takers:
+			names.append(h.display_name)
+		stats["purses_recovered"] = int(stats.get("purses_recovered", 0)) + purse
+		if not names.is_empty():
+			chronicle("purse_recovered", {"heroes": _join(names), "gold": purse, "monster": m.display_name})
 	var mon := monarch()
 	if mon != null and not mon.inside and (killer == mon or m.last_attacker_id == mon.id or m.damage_by.size() > 0 and mon.pos.distance_to(m.pos) < Defs.MONARCH_AURA):
 		monarch_gain_xp(m.xp_value if killer == mon else m.xp_value / 3)
@@ -1501,6 +1523,8 @@ func _carry_heroes(prev: World) -> void:
 
 func _on_lair_destroyed(l: Lair) -> void:
 	stats["lairs_cleared"] += 1
+	if l.is_town():
+		next_undercroft_day = maxi(next_undercroft_day, day_number() + Defs.UNDERCROFT_REOPEN_DAYS)
 	if l.id == hold_id:
 		chronicle("hold_razed", {"lair": l.display_name, "boss": boss().display_name if boss() != null else "the warlord"})
 	if vault_ids.has(l.id):
@@ -1513,7 +1537,8 @@ func _on_lair_destroyed(l: Lair) -> void:
 				note(h, "Recovered a Sovereign Mark from a %s." % l.display_name)
 		if vault_ids.is_empty():
 			_win_act("Victory on day %d! All %d Sovereign Marks are recovered." % [day_number(), marks_total])
-	var heroes_in := _share_spoils(l, 120 * l.level, 60 * l.level)
+	var spoils: int = l.def_data().get("spoils", 120)
+	var heroes_in := _share_spoils(l, spoils * l.level, 60 * l.level)
 	var names: Array[String] = []
 	for h in heroes_in:
 		h.lairs_cleared += 1
@@ -1524,6 +1549,7 @@ func _on_lair_destroyed(l: Lair) -> void:
 				"wolf_den": _give_title(h, "Wolfsbane")
 				"old_crypt": _give_title(h, "the Gravekeeper")
 				"outlaw_hideout": _give_title(h, "the Sheriff")
+				"undercroft": _give_title(h, "the Ratcatcher")
 		names.append(h.display_name)
 	if not l.has_meta("poached"):
 		chronicle("lair_cleared", {"lair": l.display_name, "heroes": _join(names) if names.size() > 0 else "the fort's guard"})
@@ -1537,7 +1563,7 @@ func _on_lair_destroyed(l: Lair) -> void:
 			if h.type_id == "thief":
 				thief = h
 		if thief != null:
-			var extra := int(120 * l.level * Defs.THIEF_PILFER)
+			var extra := int(spoils * l.level * Defs.THIEF_PILFER)
 			thief.gold += extra
 			thief.gold_earned += extra
 			chronicle("thief_pilfer", {"hero": thief.display_name, "gold": extra, "lair": l.display_name})
@@ -1596,6 +1622,8 @@ func _on_hero_killed(h: Hero, killer: Unit) -> void:
 
 func _on_building_destroyed(b: Building, killer: Unit) -> void:
 	stats["buildings_lost"] += 1
+	stats["coffers_lost"] = int(stats.get("coffers_lost", 0)) + b.coffer
+	b.coffer = 0
 	for t in building_tiles.keys():
 		if building_tiles[t] == b.id:
 			building_tiles.erase(t)
@@ -1725,7 +1753,7 @@ func _update_lair(l: Lair, dt: float) -> void:
 
 func _kingdom_targets() -> Array:
 	return units.values().filter(func(u): return u.alive and (
-		(u is Hero and u.inside_id == 0) or u is Caravan or (u is Building and u.type_id != "")))
+		(u is Hero and u.inside_id == 0) or u is Caravan or (u is TaxCollector and not u.inside) or (u is Building and u.type_id != "")))
 
 func _update_monster(m: Monster, dt: float) -> void:
 	var home := get_unit(m.lair_id)
@@ -1749,8 +1777,12 @@ func _update_monster(m: Monster, dt: float) -> void:
 			target = attacker
 		if target == null:
 			var candidates := units.values().filter(func(u): return u.alive and not u.has_buff("vanish", time) and (
-				(u is Hero and u.inside_id == 0) or u is Caravan or (u is Monarch and not u.inside)))
+				(u is Hero and u.inside_id == 0) or u is Caravan or (u is Monarch and not u.inside) or (u is TaxCollector and not u.inside)))
 			target = nearest(m.pos, candidates, aggro)
+			if target == null and not lord:
+				# A heavy purse carries: monsters notice a laden collector from further off.
+				var purses := units.values().filter(func(u): return u is TaxCollector and u.alive and not u.inside and u.carrying > 0)
+				target = nearest(m.pos, purses, aggro + Defs.COLLECTOR_LURE)
 		if target == null and m.warband:
 			var goal := get_unit(m.march_id)
 			if goal == null or not goal.alive:
@@ -1760,8 +1792,15 @@ func _update_monster(m: Monster, dt: float) -> void:
 		elif target == null and m.raiding:
 			var bs := buildings(false)
 			var villages := bs.filter(func(b): return b.type_id == "village")
-			target = nearest(home_pos, villages if not villages.is_empty() else bs)
+			# Things from under the town go for whatever is upstairs; the rest go for the villages.
+			var town := home is Lair and (home as Lair).is_town()
+			if town:
+				bs = bs.filter(func(b): return b.id != castle_id)   # vermin raid the town, not the fort's walls
+			target = nearest(home_pos, villages if not villages.is_empty() and not town else bs)
 		if target == null and home != null and m.pos.distance_to(home_pos) < 3.0:
+			target = null
+		# Cellar vermin scatter from the fort's bolts rather than chew on its walls.
+		if target != null and target.id == castle_id and home is Lair and (home as Lair).is_town():
 			target = null
 		# Leash: don't chase forever unless raiding.
 		if target != null and not m.raiding and home != null and target.pos.distance_to(home_pos) > 14.0:
@@ -1774,7 +1813,7 @@ func _update_monster(m: Monster, dt: float) -> void:
 		elif target == null and m.pos.distance_to(m.wander_to) < 0.5 and rng.randf() < 0.3:
 			m.wander_to = Vector2(nearest_passable(Vector2i(home_pos + Vector2(rng.randf_range(-5, 5), rng.randf_range(-5, 5))))) + Vector2(0.5, 0.5)
 	var t := get_unit(m.target_id)
-	if t != null and t.alive and not (t is Hero and t.inside_id != 0) and not (t is Monarch and t.inside):
+	if t != null and t.alive and not (t is Hero and t.inside_id != 0) and not (t is Monarch and t.inside) and not (t is TaxCollector and t.inside):
 		var was_hp := t.hp
 		engage(m, t, dt)
 		if t is Building and t.type_id == "village" and t.hp < was_hp and t.hp < t.max_hp * 0.5 and not t.has_meta("raided_day"):
@@ -1829,6 +1868,239 @@ func _update_flags(dt: float) -> void:
 			gold += f.reward
 		elif f.type == "rescue":
 			_update_rescue(f, t)
+
+# ---------------------------------------------------------------- tax collectors
+
+## Money a building takes in waits in its strongbox for a tax collector. The fort's own takings
+## (heroes resting there, say) go straight into the war chest.
+func pay_in(b: Unit, amount: int) -> void:
+	if amount <= 0:
+		return
+	if b is Building and b.id != castle_id and b.alive:
+		(b as Building).coffer += amount
+		stats["coffers_in"] = int(stats.get("coffers_in", 0)) + amount
+	else:
+		gold += amount
+
+func collectors() -> Array:
+	return units.values().filter(func(u): return u is TaxCollector and u.alive)
+
+## Gold sitting in strongboxes around the map, waiting to be collected.
+func uncollected() -> int:
+	var n := 0
+	for b in buildings(false):
+		n += (b as Building).coffer
+	return n
+
+## Built buildings in town, the fort included and villages not: what makes the cellars stir.
+func town_size() -> int:
+	return buildings().filter(func(b): return b.type_id != "village").size()
+
+func collectors_wanted() -> int:
+	return mini(Defs.COLLECTORS_MAX, Defs.COLLECTORS_START + town_size() / Defs.COLLECTOR_PER_BUILDINGS)
+
+func _door() -> Vector2:
+	return castle().pos + Vector2(0, 2.2)
+
+func _hire_collector() -> TaxCollector:
+	var d: Dictionary = Defs.COLLECTOR
+	var c := TaxCollector.new()
+	c.id = _new_id()
+	c.kind = "collector"
+	# Named from the id rather than the dice, so hiring one doesn't shift the world's random rolls.
+	c.display_name = "%s %s" % [Names.FIRST[(c.id * 7) % Names.FIRST.size()], Names.LAST[(c.id * 11) % Names.LAST.size()]]
+	c.max_hp = d["hp"]
+	c.hp = c.max_hp
+	c.def = d["def"]
+	c.dodge = d["dodge"]
+	c.acc = d["acc"]
+	c.speed = d["speed"]
+	c.radius = 0.35
+	c.pos = _door()
+	c.wait = Defs.COLLECTOR_REST
+	units[c.id] = c
+	return c
+
+## Replaces fallen collectors (after a day, for a fee) and hires more as the town grows.
+func _staff_collectors() -> void:
+	if time < next_collector_time or gold < Defs.COLLECTOR_HIRE_COST or castle() == null:
+		return
+	if collectors().size() >= collectors_wanted():
+		return
+	gold -= Defs.COLLECTOR_HIRE_COST
+	var c := _hire_collector()
+	chronicle("collector_hired", {"collector": c.display_name})
+
+## The best strongbox to empty next: full ones first, near ones preferred, and none that another
+## collector is already walking to or that has a monster prowling beside it.
+func _next_stop(c: TaxCollector, from: Vector2) -> Building:
+	var claimed := {}
+	for o in collectors():
+		if o != c and o.stop_id != 0:
+			claimed[o.stop_id] = true
+	var guarded := active_flags().any(func(f): return f.type == "defend" and f.target_id == c.id and not f.assigned.is_empty())
+	# With the war chest nearly empty, the company can't afford to be careful.
+	var desperate := gold < Defs.COLLECTOR_DESPERATE
+	var best: Building = null
+	var best_score := 0.0
+	for x in buildings():
+		var b: Building = x
+		if b.coffer < Defs.COLLECTOR_MIN_PICKUP or claimed.has(b.id) or b.id == castle_id:
+			continue
+		if not guarded and float(b.get_meta("spooked_until", -1.0)) > time:
+			continue
+		if nearest(b.pos, monsters(), Defs.COLLECTOR_SAFE) != null:
+			continue
+		# Near a known lair, only for a strongbox worth the risk, unless someone is paid to watch them.
+		if b.coffer < Defs.COLLECTOR_RISK_MIN and not guarded and not desperate:
+			if nearest(b.pos, lairs().filter(func(l): return is_explored(Vector2i(l.pos))), Defs.COLLECTOR_LAIR_BERTH) != null:
+				continue
+		var score := float(b.coffer) / (1.0 + from.distance_to(b.pos) / 15.0)
+		if score > best_score:
+			best_score = score
+			best = b
+	return best
+
+func _update_collector(c: TaxCollector, dt: float) -> void:
+	var home := castle()
+	if home == null:
+		return
+	if c.inside:
+		c.hp = minf(c.max_hp, c.hp + c.max_hp * 0.05 * dt)
+		c.wait -= dt
+		if c.wait > 0.0:
+			return
+		var first := _next_stop(c, home.pos)
+		if first == null:
+			c.wait = 2.0
+			return
+		c.inside = false
+		c.pos = _door()
+		c.path.clear()
+		c.stop_id = first.id
+		c.state = "rounds"
+		c.wait = 0.0
+		return
+	# Out on the rounds: run for the fort if anything comes close.
+	var threat: Unit = null
+	for x in monsters():
+		var m: Monster = x
+		# Bows and spells reach further: keep out of range, not just out of reach.
+		var reach := maxf(Defs.COLLECTOR_SAFE if c.state == "fleeing" else Defs.COLLECTOR_FLEE, m.attack_range + 1.5)
+		if is_explored(Vector2i(m.pos)) and m.pos.distance_to(c.pos) < reach:
+			threat = m
+			break
+	if threat != null:
+		if c.state != "fleeing":
+			# Scared off: that strongbox can wait half a day, and the round is over.
+			var spooked := get_unit(c.stop_id)
+			if spooked != null:
+				spooked.set_meta("spooked_until", time + Defs.DAY_LENGTH * 0.5)
+			c.stop_id = 0
+		c.state = "fleeing"
+	elif c.state == "fleeing":
+		c.state = "returning"
+	match c.state:
+		"fleeing", "returning":
+			if move_unit(c, home.pos, dt, home.radius + 0.6):
+				_bank(c)
+		"rounds":
+			var stop := get_unit(c.stop_id) as Building
+			if stop == null or not stop.alive or stop.coffer <= 0:
+				_after_stop(c)
+				return
+			if move_unit(c, stop.pos, dt, stop.radius + 0.7):
+				c.wait += dt
+				if c.wait >= Defs.COLLECTOR_STOP_TIME:
+					c.wait = 0.0
+					c.carrying += stop.coffer
+					stop.coffer = 0
+					_after_stop(c)
+
+func _after_stop(c: TaxCollector) -> void:
+	var next: Building = null
+	if c.carrying < Defs.COLLECTOR_CARRY:
+		next = _next_stop(c, c.pos)
+	if next != null:
+		c.stop_id = next.id
+	else:
+		c.stop_id = 0
+		c.state = "returning"
+
+func _bank(c: TaxCollector) -> void:
+	if c.carrying > 0:
+		gold += c.carrying
+		stats["taxes_collected"] = int(stats.get("taxes_collected", 0)) + c.carrying
+		fx("coins", castle(), {"amount": c.carrying})
+	c.collected += c.carrying
+	c.carrying = 0
+	c.stop_id = 0
+	c.inside = true
+	c.state = "home"
+	c.wait = Defs.COLLECTOR_REST
+	c.path.clear()
+
+func _on_collector_killed(c: TaxCollector, killer: Unit) -> void:
+	stats["collectors_lost"] = int(stats.get("collectors_lost", 0)) + 1
+	next_collector_time = time + Defs.COLLECTOR_HIRE_DAYS * Defs.DAY_LENGTH
+	var by := ("a " + killer.display_name) if killer != null else "misfortune"
+	if c.carrying > 0 and killer is Monster:
+		# The purse goes with whatever took it. Kill that, and the heroes find it.
+		var m: Monster = killer
+		m.gold_value += c.carrying
+		m.set_meta("purse", int(m.get_meta("purse", 0)) + c.carrying)
+		stats["purses_stolen"] = int(stats.get("purses_stolen", 0)) + c.carrying
+		chronicle("collector_robbed", {"collector": c.display_name, "monster": by, "gold": c.carrying})
+		fx("alert", m, {"text": "A %s has the tax collector's purse: %d gold. Put a bounty on it." % [m.display_name, c.carrying]})
+	else:
+		chronicle("collector_killed", {"collector": c.display_name, "monster": by})
+		fx("alert", c, {"text": "Tax collector %s has fallen. A replacement will be hired by evening." % c.display_name})
+
+# ---------------------------------------------------------------- undercrofts
+
+func undercrofts() -> Array:
+	return lairs().filter(func(l): return l.is_town())
+
+## How many Undercrofts a town this size can have open at once.
+func undercrofts_allowed() -> int:
+	var n := 0
+	var size := town_size()
+	for at in Defs.UNDERCROFT_AT:
+		if size >= int(at):
+			n += 1
+	return n
+
+## Each morning, if the town has outgrown its cellars, one more opens somewhere in town.
+func _open_undercroft() -> void:
+	if day_number() < next_undercroft_day or undercrofts().size() >= undercrofts_allowed():
+		return
+	var spot := _town_spot()
+	if spot.x < 0:
+		return
+	var l := add_lair("undercroft", spot)
+	var near := nearest(l.pos, buildings().filter(func(b): return b.type_id != "village" and b.id != castle_id))
+	if near != null:
+		l.display_name = "Undercroft by the %s" % near.display_name
+	next_undercroft_day = day_number() + 1
+	for i in 2:
+		spawn_monster(l)   # it doesn't open quietly
+	stats["undercrofts"] = int(stats.get("undercrofts", 0)) + 1
+	chronicle("undercroft_opened" if int(stats.get("undercrofts", 0)) == 1 else "undercroft_reopened", {"lair": l.display_name})
+	fx("alert", l, {"text": "Something has dug up through the cellars: the %s." % l.display_name})
+
+## A free, explored 2x2 spot among the town's buildings, or (-1, -1).
+func _town_spot() -> Vector2i:
+	var c := castle().pos
+	var reach := 5.0
+	for b in buildings():
+		if b.type_id != "village":
+			reach = maxf(reach, c.distance_to(b.pos) + 1.5)
+	for attempt in 200:
+		var p := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(4.0, reach)
+		var t := Vector2i(p) - Vector2i(1, 1)
+		if is_explored(t) and _footprint_free(t, 2, 1) and _reachable(Vector2i(c), t):
+			return t
+	return Vector2i(-1, -1)
 
 # ---------------------------------------------------------------- the monarch
 
@@ -2063,7 +2335,7 @@ func _update_fog() -> void:
 			reveal(u.pos, u.sight)
 		elif u is Building and u.built:
 			reveal(u.pos, float(u.def_data().get("sight", 4)))
-		elif u is Caravan:
+		elif u is Caravan or (u is TaxCollector and not u.inside):
 			reveal(u.pos, 3.0)
 		elif u is Monarch and not u.inside:
 			reveal(u.pos, u.sight)

@@ -656,6 +656,29 @@ static func monster(type_id: String) -> Node3D:
 			part(root, box(0.5, 0.6, 0.03), Color("26142f"), Vector3(0, 0.48, -0.2), Vector3(8, 0, 0))   # mantle
 			_staff(root, hand, Color("ff6a1a"))
 			_base_ring(root, GOLD, 0.42)
+		"cellar_rat":
+			# A rat the size of a dog, which is the size nobody wants a rat to be.
+			var fur := Color("5e5248")
+			part(root, sphere(0.16, 8), fur, Vector3(0, 0.16, -0.02), Vector3.ZERO, Vector3(0.9, 0.75, 1.4))
+			part(root, sphere(0.09, 8), fur.lightened(0.08), Vector3(0, 0.2, 0.2), Vector3.ZERO, Vector3(0.9, 0.85, 1.3))
+			part(root, cyl(0.0, 0.035, 0.08, 6), Color("d89a9a"), Vector3(0, 0.18, 0.32), Vector3(90, 0, 0))   # snout
+			part(root, sphere(0.04, 6), Color("d89a9a"), Vector3(-0.06, 0.28, 0.16))
+			part(root, sphere(0.04, 6), Color("d89a9a"), Vector3(0.06, 0.28, 0.16))
+			part(root, box(0.018, 0.018, 0.018), glow(Color("ff4422"), 2.0), Vector3(-0.04, 0.23, 0.27))
+			part(root, box(0.018, 0.018, 0.018), glow(Color("ff4422"), 2.0), Vector3(0.04, 0.23, 0.27))
+			part(root, cyl(0.008, 0.02, 0.4, 5), Color("c88a8a"), Vector3(0, 0.12, -0.36), Vector3(-70, 0, 0))   # tail
+			for p: Vector3 in [Vector3(-0.08, 0.04, 0.1), Vector3(0.08, 0.04, 0.1), Vector3(-0.08, 0.04, -0.12), Vector3(0.08, 0.04, -0.12)]:
+				part(root, box(0.04, 0.08, 0.05), fur.darkened(0.3), p)
+		"sump_lurker":
+			# Something pale and hunched that has lived in the dark under the town for a long time.
+			var skin := Color("8f9a7e")
+			var hand := _figure(root, Color("3c4636"), Color("23291f"), skin, 0.0, 1.05, 1.25)
+			part(root, box(0.04, 0.04, 0.02), glow(Color("b8ff6a"), 2.0), Vector3(-0.035, 0.64, 0.08))
+			part(root, box(0.04, 0.04, 0.02), glow(Color("b8ff6a"), 2.0), Vector3(0.035, 0.64, 0.08))
+			part(root, box(0.3, 0.05, 0.05), skin.darkened(0.2), Vector3(0, 0.56, -0.06), Vector3(30, 0, 0))   # hunch
+			for i in 3:
+				part(root, cyl(0.0, 0.012, 0.09, 4), Color("e8e2d0"), hand + Vector3(-0.02 + i * 0.02, -0.04, 0.03), Vector3(160, 0, 0))   # claws
+			part(root, cyl(0.16, 0.2, 0.05, 10), Color(0.2, 0.25, 0.18, 0.7), Vector3(0, 0.02, 0))   # puddle
 		"dragon":
 			# Morvaunt, the Hoard-Mother: an old red-gold dragon, gold coins still stuck in her scales.
 			var holder := Node3D.new()
@@ -669,6 +692,20 @@ static func monster(type_id: String) -> Node3D:
 			_base_ring(root, GOLD, 0.9)
 	if not bool(Defs.MONSTERS.get(type_id, {}).get("boss", false)):
 		_base_ring(root, ENEMY, 0.22)
+	return root
+
+## A company tax collector: a clerk's coat in company blue, a ledger and a strongbox on the back.
+static func collector() -> Node3D:
+	var root := Node3D.new()
+	var hand := _figure(root, KINGDOM_DARK, GOLD, SKIN, 0.0, 0.95, 1.0)
+	part(root, cyl(0.08, 0.1, 0.07, 10), Color("2a2a30"), Vector3(0, 0.66, 0))   # flat cap
+	part(root, cyl(0.13, 0.13, 0.012, 12), Color("2a2a30"), Vector3(0, 0.63, 0))
+	part(root, box(0.2, 0.17, 0.13), tex("planks", Color(0.8, 0.65, 0.45), 4.0), Vector3(0, 0.42, -0.14))   # strongbox
+	part(root, box(0.21, 0.03, 0.14), metal(Color("6b6f78")), Vector3(0, 0.46, -0.14))
+	part(root, box(0.04, 0.05, 0.02), metal(GOLD), Vector3(0, 0.42, -0.21))   # its lock
+	part(root, box(0.1, 0.13, 0.03), Color("7a2a1e"), hand + Vector3(0, 0.04, 0.02), Vector3(-20, 0, 0))   # the ledger
+	part(root, box(0.085, 0.115, 0.01), Color("f2ead8"), hand + Vector3(0, 0.045, 0.04), Vector3(-20, 0, 0))
+	_base_ring(root, GOLD, 0.25)
 	return root
 
 static func caravan() -> Node3D:
@@ -1069,6 +1106,21 @@ static func lair(type_id: String) -> Node3D:
 			part(root, box(0.26, 0.06, 0.06), Color("bfc4cc"), Vector3(0, 1.75, -0.05))
 			for p: Vector3 in [Vector3(-0.85, 0, 0.6), Vector3(0.85, 0, 0.55), Vector3(0.75, 0, -0.6)]:
 				part(root, box(0.16, 0.26, 0.06), ds, p + Vector3(0, 0.13, 0), Vector3(-8, p.x * 20.0, 0))  # gravestones
+		"undercroft":
+			# A cellar door torn off its hinges, a hole into the dark and a stain spreading round it.
+			var ds := tex("stone", Color(0.7, 0.68, 0.62), 2.0)
+			part(root, cyl(0.95, 1.0, 0.06, 16), Color("2e2a22"), Vector3(0, 0.03, 0))   # muck
+			part(root, box(1.0, 0.18, 0.85), ds, Vector3(0, 0.09, 0))
+			part(root, box(0.7, 0.1, 0.55), Color("07060a"), Vector3(0, 0.14, 0.02))   # the hole
+			part(root, box(0.6, 0.06, 0.04), glow(Color("b8ff6a"), 0.8), Vector3(0, 0.16, -0.22))   # something glinting below
+			part(root, box(0.55, 0.04, 0.42), tex("planks", Color(0.7, 0.6, 0.5), 3.0), Vector3(0.55, 0.32, 0.45), Vector3(-15, 25, 65))   # the door
+			part(root, box(0.06, 0.06, 0.06), metal(Color("6b6f78")), Vector3(0.6, 0.5, 0.45))
+			for i in 7:
+				var a := TAU * i / 7.0
+				part(root, box(0.18, 0.1, 0.12), tex("rock", Color.WHITE, 4.0), Vector3(cos(a) * 0.72, 0.05, sin(a) * 0.6), Vector3(0, a * 57.0, 10))   # broken flagstones
+			part(root, cyl(0.03, 0.03, 0.55, 6), WOOD, Vector3(-0.6, 0.27, -0.45), Vector3(0, 0, 18))   # a ladder rail
+			part(root, cyl(0.03, 0.03, 0.55, 6), WOOD, Vector3(-0.42, 0.27, -0.45), Vector3(0, 0, 18))
+			_banner(root, Vector3(-0.75, 0, 0.55), ENEMY, 0.7)
 		"poachers_lodge":
 			_house(root, Vector3(0, 0, -0.1), 0.9, 0.5, 0.75, "planks", tex("thatch", Color(0.55, 0.5, 0.45), 2.0))
 			for x: float in [-0.6, -0.3]:
