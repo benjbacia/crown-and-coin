@@ -104,6 +104,7 @@ func _process(_d: float) -> bool:
 		_touch_checks(w, c, lair)
 		_monarch_checks(w, c)
 		_treasure_checks(w, c)
+		_codex_checks(w, h)
 		print("view checks: %d failures" % failures)
 		quit(1 if failures > 0 else 0)
 	return false
@@ -283,6 +284,41 @@ func _side_missions() -> void:
 	main.hud.refresh()
 	main._sync_missions()
 	_check(not main.hud.mission_panel.visible and main.mission_nodes.is_empty(), "a finished job leaves the tracker and the map")
+
+## The field book: a page per class and monster, opened from a hero's card, the K key or the top bar.
+func _codex_checks(w: World, h: Hero) -> void:
+	var book: CodexPanel = main.hud.codex
+	main.set_speed(1.0)
+	main.select_unit(h.id)
+	main.hud._actions_sig = ""
+	main.hud.refresh()
+	_check(main.hud.action_box.get_children().any(func(b): return b.get_meta("action", "") == "codex"), "a hero's card has an About button")
+	_check(main.hud.press_action("codex") and book.visible and book.current == "class:" + h.type_id, "the About button opens the book at the hero's class (%s)" % book.current)
+	_check(main.speed == 0.0 and main.hud.menu_open(), "the book pauses the campaign and takes the keyboard")
+	_check(book.buttons.size() == Defs.HERO_CLASSES.size() + Defs.MONSTERS.size(), "one button per class and monster type")
+	_check((book.buttons["monster:dragon"] as Button).disabled and (book.buttons["monster:dragon"] as Button).text == CodexPanel.LOCKED, "foes the company hasn't met are locked")
+	var wolf: Button = book.buttons["monster:wolf"]
+	_check(wolf.size.y >= CodexPanel.ROW_H, "book buttons are finger-sized (%.0f px)" % wolf.size.y)
+	wolf.pressed.emit()
+	_check(book.current == "monster:wolf" and book.title.text == "Wolf" and book.body.text.contains("Typing") and book.body.text.contains("Fangs"), "pressing a monster's button shows its lore and typing")
+	_check(book.portrait.texture != null, "the page has a portrait")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_ESCAPE
+	main._input(key)
+	_check(not book.visible and main.speed == 1.0, "Esc closes the book and the campaign carries on")
+	main.selected_id = 0
+	key.keycode = Hotkeys.CODEX
+	main._input(key)
+	_check(book.visible, "%s opens the book" % Hotkeys.name_of(Hotkeys.CODEX))
+	main._input(key)
+	_check(not book.visible, "and closes it again")
+	book.open("monster:goblin")
+	var tap := InputEventScreenTouch.new()
+	tap.pressed = true
+	tap.position = Vector2(8, 8)
+	(book.get_child(0) as Control).gui_input.emit(tap)
+	_check(not book.visible, "tapping outside the book closes it")
 
 func _finger(i: int, p: Vector2, down: bool) -> void:
 	var e := InputEventScreenTouch.new()

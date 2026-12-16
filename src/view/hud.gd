@@ -9,7 +9,7 @@ const SIDEBAR_W := 316
 const CARD_H := 178
 const FLAG_COLORS := {"attack": "#e53e3e", "explore": "#3182ce", "defend": "#38a169", "escort": "#d69e2e", "rescue": "#9f7aea", "keepout": "#5a5f6b"}
 const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
-	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training",
+	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training", "study": "doing fieldwork",
 	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon", "open": "after a treasure chest", "rob": "digging up a grave"}
 
 var game  # main.gd
@@ -48,6 +48,7 @@ var story_panel: StoryPanel
 var mission_panel: PanelContainer
 var mission_list: VBoxContainer
 var _mission_sig := ""
+var codex: CodexPanel
 var _settle_armed := ""
 
 var _roster_sig := ""
@@ -81,6 +82,8 @@ func build() -> void:
 	root.add_child(game_menu)
 	story_panel = StoryPanel.new(game)
 	root.add_child(story_panel)
+	codex = CodexPanel.new(game)
+	root.add_child(codex)
 	show_mode_hint("")
 	show_tab("build")
 
@@ -136,6 +139,11 @@ func _build_top_bar(root: Control) -> void:
 		b.pressed.connect(game.set_speed.bind(s))
 		row.add_child(b)
 		speed_buttons[s] = b
+	var book := Button.new()
+	book.text = "Book"
+	book.tooltip_text = "The Captain's field book: lore and typing for every hero class and monster (%s)" % Hotkeys.name_of(Hotkeys.CODEX)
+	book.pressed.connect(func(): codex.toggle())
+	row.add_child(book)
 	var help := Button.new()
 	help.text = "?"
 	help.custom_minimum_size = Vector2(36, 0)
@@ -547,7 +555,9 @@ func toggle_help() -> void:
 	help_panel.visible = not help_panel.visible
 
 func toggle_menu() -> void:
-	if story_panel.visible:
+	if codex.visible:
+		codex.close()
+	elif story_panel.visible:
 		story_panel.close()
 	elif game_menu.visible:
 		game_menu.close()
@@ -556,7 +566,7 @@ func toggle_menu() -> void:
 		game_menu.open()
 
 func menu_open() -> bool:
-	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible)
+	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible) or (codex != null and codex.visible)
 
 func show_mode_hint(m: String) -> void:
 	var cancel := "Long-press to cancel" if game.touch_used else "Right-click to cancel"
@@ -1000,6 +1010,11 @@ func _update_actions() -> void:
 		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["rescue"]), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s%s" % [
 			u.display_name, Defs.FLAG_TYPES["rescue"]["default_reward"], _takers_tip("rescue", u), "" if rwhy == "" else "\n\n" + rwhy],
 			func(): game.post_flag("rescue", u, u.pos), rwhy == "")
+	var book_key := CodexPanel.key_for(u) if u != null and u.alive else ""
+	if book_key != "":
+		var what := String(Defs.HERO_CLASSES[u.type_id]["name"]) if u is Hero else String(Defs.MONSTERS[u.type_id]["name"])
+		_action("codex", "About: %s  (%s)" % [what, Hotkeys.name_of(Hotkeys.CODEX)], "Open the field book at this page: lore, and what it's strong and weak against.",
+			func(): codex.open(book_key), true)
 	if u != null and u.alive and (u is Monster or u is Lair):
 		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["attack"]), "Pay heroes to kill this. Default reward %d gold.%s" % [Defs.FLAG_TYPES["attack"]["default_reward"], _takers_tip("attack", u)],
 			func(): game.post_flag("attack", u, u.pos), world.gold >= Defs.FLAG_TYPES["attack"]["default_reward"])

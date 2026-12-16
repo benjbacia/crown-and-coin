@@ -19,6 +19,7 @@ const FASTER := KEY_BRACKETRIGHT
 const ROTATE_LEFT := KEY_Q
 const ROTATE_RIGHT := KEY_E
 const HELP := KEY_F1
+const CODEX := KEY_K           # the field book: every class and monster
 const SPEEDS := [0.0, 1.0, 2.0, 4.0]
 
 ## The key label for a building's hotkey, or "" if it has none.
@@ -50,6 +51,7 @@ static func help_rows() -> Array:
 		["Mouse wheel", "Zoom"],
 		["Esc / right-click", "Cancel placement, or deselect"],
 		["Shift + click", "Place several buildings of the same kind"],
+		[name_of(CODEX), "Open the field book: every hero class and monster, with lore and typing"],
 		[name_of(HELP), "Show or hide this list"],
 	])
 	return rows

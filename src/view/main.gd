@@ -884,7 +884,7 @@ func _input(event: InputEvent) -> void:
 	var handled := true
 	if hud.menu_open():
 		# The game menu takes the keyboard while it's up; only Esc (close) gets through.
-		if k == KEY_ESCAPE:
+		if k == KEY_ESCAPE or (k == Hotkeys.CODEX and hud.codex.visible):
 			hud.toggle_menu()
 			get_viewport().set_input_as_handled()
 		return
@@ -900,6 +900,9 @@ func _input(event: InputEvent) -> void:
 			hud.toggle_menu()
 	elif k == Hotkeys.HELP:
 		hud.toggle_help()
+	elif k == Hotkeys.CODEX:
+		var sel := world.get_unit(selected_id)
+		hud.codex.open(CodexPanel.key_for(sel) if sel != null and sel.alive else "")
 	elif k == Hotkeys.PAUSE:
 		set_speed(0.0 if speed > 0.0 else 1.0)
 	elif k == Hotkeys.FASTER or k == Hotkeys.SLOWER:
