@@ -42,7 +42,7 @@ static func rank_up(w: World) -> bool:
 	if can_rank_up(w) != "":
 		return false
 	var d: Dictionary = Defs.FORT_RANKS[w.fort_rank]
-	w.gold -= int(d["cost"])
+	w.spend("fort", int(d["cost"]))
 	w.rank_left = float(d["days"])
 	return true
 
@@ -117,7 +117,7 @@ static func can_upgrade(w: World, b: Building) -> String:
 static func upgrade(w: World, b: Building) -> bool:
 	if can_upgrade(w, b) != "":
 		return false
-	w.gold -= upgrade_cost(b)
+	w.spend("upgrades", upgrade_cost(b))
 	b.upgrade_left = float(Defs.UPGRADE_LEVELS[b.level + 1]["days"])
 	return true
 
@@ -223,7 +223,7 @@ static func give_order(w: World, key: String, at: Vector2, target: Unit) -> bool
 	if can_order(w, key, at, target) != "":
 		return false
 	var d: Dictionary = Defs.ORDERS[key]
-	w.gold -= int(d["cost"])
+	w.spend("orders", int(d["cost"]))
 	w.order_ready[key] = w.time + float(d["cd"])
 	w.stats["orders"] = int(w.stats.get("orders", 0)) + 1
 	var r: float = d.get("radius", 0.0)

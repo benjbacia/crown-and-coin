@@ -376,7 +376,10 @@ static func _apply(w: World, m: Dictionary, r: Dictionary) -> void:
 	var g := int(r.get("gold", 0))
 	if g != 0:
 		g = maxi(g, -w.gold)
-		w.gold += g
+		if g > 0:
+			w.earn("missions", g)
+		else:
+			w.spend("missions", -g)
 		w.stats["mission_gold"] = int(w.stats.get("mission_gold", 0)) + g
 	for h: Hero in w.heroes():
 		h.loyalty = clampf(h.loyalty + float(r.get("loyalty", 0.0)), 0.0, 100.0)
