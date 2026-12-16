@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: Iron & Parchment
+
+- The interface has a new **dark gothic look**: stained parchment panels in blackened wrought-iron frames with riveted corner brackets, oxblood blackletter headings, and dark iron buttons with gold lettering. The treasury sits beside the company's red wax seal. The title screen, briefings, in-game menu, save slots and tooltips all match.
+- The **build menu names each building** under its picture, with the cost below.
+- New period fonts: UnifrakturCook for headings and IM Fell English for text (both SIL Open Font License, in `assets/fonts/`).
+
 ## Unreleased: adventuring parties
 
 - Heroes can now band together in **parties** of up to 4. Friends (support C or better) who share a drink at the Tavern, or who idle in town together at dawn, may team up. Each party gets a leader, its best fighter, and a name such as *The Muddy Boots*.
