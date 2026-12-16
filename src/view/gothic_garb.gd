@@ -152,15 +152,15 @@ static func hood(r: Node3D, j: Dictionary, m: Material, height := 1.0) -> void:
 	var head: Vector3 = j["head"]
 	var fwd: Vector3 = j["fwd"]
 	var up: Vector3 = j["up"]
-	HeroModels.blob(r, head + up * 0.008 * s - fwd * 0.016 * s, Vector3(0.06, 0.066, 0.062) * s, m)
+	GothicForms.cowl(r, j, m)
 	HeroModels.blob(r, head + up * 0.04 * s + fwd * 0.02 * s, Vector3(0.05, 0.024, 0.04) * s, m, Vector3(-20, 0, 0))
 	for side: float in [-1.0, 1.0]:
-		HeroModels.blob(r, head + fwd * 0.018 * s - up * 0.008 * s + Vector3(side * 0.046 * s, 0, 0), Vector3(0.015, 0.05, 0.033) * s, m)
+		HeroModels.blob(r, head + fwd * 0.018 * s - up * 0.008 * s + Vector3(side * 0.046 * s, 0, 0), Vector3(0.011, 0.046, 0.03) * s, m)
 	var shade := HeroModels.cloth(Color("120e14"), 0.9)
 	HeroModels.blob(r, head - fwd * 0.004 * s + up * 0.008 * s, Vector3(0.056, 0.064, 0.05) * s, shade)
 	var tail_a := head - fwd * 0.068 * s + up * 0.012 * s
 	HeroModels.tube(r, tail_a, tail_a - fwd * (0.035 + 0.02 * height) * s - up * (0.06 + 0.04 * height) * s, 0.03 * s, 0.003 * s, m, 12)
-	HeroModels.blob(r, j["neck"] - up * 0.015 * s, Vector3(0.078, 0.034, 0.064) * s, m)
+	GothicForms.mantle(r, j, m, 0.045, 0.82, 1.6)
 	# Stitched seam over the crown.
 	HeroModels.limb(r, head + up * 0.06 * s + fwd * 0.03 * s, head + up * 0.05 * s - fwd * 0.06 * s, 0.002 * s, shade)
 

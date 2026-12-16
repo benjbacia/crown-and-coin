@@ -97,6 +97,10 @@ static func glow(c: Color, energy := 1.2) -> StandardMaterial3D:
 
 # ---------------------------------------------------------------- smooth shapes
 
+## True while a gothic hero's body and gear are being assembled: limbs and large panels
+## then come out as the shaped GothicForms meshes. Mounts keep the classic shapes.
+static var _shape := false
+
 ## An ellipsoid: radii along x, y, z.
 static func blob(parent: Node3D, at: Vector3, r: Vector3, look: Material, rot := Vector3.ZERO) -> MeshInstance3D:
 	var m := SphereMesh.new()
@@ -115,6 +119,8 @@ static func blob(parent: Node3D, at: Vector3, r: Vector3, look: Material, rot :=
 
 ## A rounded limb from a to b.
 static func limb(parent: Node3D, a: Vector3, b: Vector3, r: float, look: Material) -> MeshInstance3D:
+	if gothic and _shape and r >= 0.014:
+		return GothicForms.taper(parent, a, b, r, r * 0.8, look)
 	var d := b - a
 	var m := CapsuleMesh.new()
 	m.radius = r
@@ -146,6 +152,8 @@ static func tube(parent: Node3D, a: Vector3, b: Vector3, ra: float, rb: float, l
 
 ## A thin curved panel (cape, tabard, wing membrane): a flattened ellipsoid.
 static func panel(parent: Node3D, at: Vector3, size: Vector3, look: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	if gothic and _shape and size.y >= 0.09:
+		return GothicForms.sheet(parent, at, size, look, rot)
 	return blob(parent, at, size * 0.5, look, rot)
 
 static func _basis_y(d: Vector3) -> Basis:
@@ -228,7 +236,10 @@ static func body(root: Node3D, b: Dictionary, seed_v: int, pose: String) -> Dict
 	if b.get("robed", false):
 		# Under a robe only the feet show.
 		for f: Vector3 in [foot_l, foot_r]:
-			blob(root, f + Vector3(0, 0.0, 0.035 * s), Vector3(0.03 * wf, 0.025, 0.055) * s, boots)
+			if gothic:
+				GothicForms.foot(root, f, s, wf, boots, 0.92)
+			else:
+				blob(root, f + Vector3(0, 0.0, 0.035 * s), Vector3(0.03 * wf, 0.025, 0.055) * s, boots)
 	elif pose != "rider":
 		var knee_l := _ik(hip_l, foot_l + Vector3(0, 0.02 * s, 0), thigh, shin, Vector3(-0.2, 0, 1))
 		var knee_r := _ik(hip_r, foot_r + Vector3(0, 0.02 * s, 0), thigh, shin, Vector3(0.2, 0, 1))
@@ -263,10 +274,16 @@ static func body(root: Node3D, b: Dictionary, seed_v: int, pose: String) -> Dict
 	j["shoulder_l"] = sh_l
 	j["shoulder_r"] = sh_r
 	# Torso: pelvis, belly and chest, widened for broad classes.
-	blob(root, pelvis + Vector3(0, 0.01 * s, 0), Vector3(0.066 * s * w, 0.05 * s, 0.048 * s), legs, Vector3(lean, 0, 0))
-	tube(root, pelvis + up * 0.02 * s, chest, 0.058 * s * w, 0.07 * s * w, shirt, 18)
-	blob(root, chest, Vector3(0.08 * s * w, 0.07 * s, 0.05 * s * wf), shirt, Vector3(lean, 0, 0))
-	limb(root, chest, neck, 0.022 * s, skin)
+	if gothic:
+		# A shaped trunk: hips, a narrower waist, ribs and a shoulder line.
+		GothicForms.torso(root, j, legs, -0.04, 0.04)
+		GothicForms.torso(root, j, shirt, 0.03, 0.268)
+		tube(root, neck - up * 0.02 * s, neck + up * 0.03 * s, 0.021 * s, 0.019 * s, skin, 12)
+	else:
+		blob(root, pelvis + Vector3(0, 0.01 * s, 0), Vector3(0.066 * s * w, 0.05 * s, 0.048 * s), legs, Vector3(lean, 0, 0))
+		tube(root, pelvis + up * 0.02 * s, chest, 0.058 * s * w, 0.07 * s * w, shirt, 18)
+		blob(root, chest, Vector3(0.08 * s * w, 0.07 * s, 0.05 * s * wf), shirt, Vector3(lean, 0, 0))
+		limb(root, chest, neck, 0.022 * s, skin)
 	# Head: a face, a nose, ears and hair.
 	_head(root, j, b, skin, rng)
 
@@ -314,14 +331,23 @@ static func body(root: Node3D, b: Dictionary, seed_v: int, pose: String) -> Dict
 	var sleeve := skin if bare else shirt
 	var elbow_l := _ik(sh_l, hand_l, 0.135 * s, 0.125 * s, Vector3(-1, -0.4, -0.6))
 	var elbow_r := _ik(sh_r, hand_r, 0.135 * s, 0.125 * s, Vector3(1, -0.4, -0.6))
-	limb(root, sh_l, elbow_l, 0.026 * s * wf, sleeve)
-	limb(root, sh_r, elbow_r, 0.026 * s * wf, sleeve)
-	limb(root, elbow_l, hand_l, 0.021 * s * wf, skin if bare else sleeve)
-	limb(root, elbow_r, hand_r, 0.021 * s * wf, skin if bare else sleeve)
-	blob(root, hand_l, Vector3(0.022, 0.026, 0.022) * s, skin)
-	blob(root, hand_r, Vector3(0.022, 0.026, 0.022) * s, skin)
-	blob(root, sh_l, Vector3(0.034, 0.03, 0.034) * s * wf, sleeve)
-	blob(root, sh_r, Vector3(0.034, 0.03, 0.034) * s * wf, sleeve)
+	if gothic:
+		# Arms that narrow from shoulder to wrist, with muscle on bare-armed bruisers, and
+		# squared fists in place of ball hands.
+		var brawn := 0.14 if bare else 0.05
+		for arm: Array in [[sh_l, elbow_l, hand_l], [sh_r, elbow_r, hand_r]]:
+			GothicForms.taper(root, arm[0], arm[1], 0.0255 * s * wf, 0.019 * s * wf, sleeve, brawn)
+			GothicForms.taper(root, arm[1], arm[2], 0.019 * s * wf, 0.0135 * s * wf, sleeve, brawn * 0.8)
+			GothicForms.fist(root, arm[2], arm[1], 0.017 * s, skin)
+	else:
+		limb(root, sh_l, elbow_l, 0.026 * s * wf, sleeve)
+		limb(root, sh_r, elbow_r, 0.026 * s * wf, sleeve)
+		limb(root, elbow_l, hand_l, 0.021 * s * wf, skin if bare else sleeve)
+		limb(root, elbow_r, hand_r, 0.021 * s * wf, skin if bare else sleeve)
+		blob(root, hand_l, Vector3(0.022, 0.026, 0.022) * s, skin)
+		blob(root, hand_r, Vector3(0.022, 0.026, 0.022) * s, skin)
+		blob(root, sh_l, Vector3(0.034, 0.03, 0.034) * s * wf, sleeve)
+		blob(root, sh_r, Vector3(0.034, 0.03, 0.034) * s * wf, sleeve)
 	j["elbow_l"] = elbow_l
 	j["elbow_r"] = elbow_r
 	j["hand_l"] = hand_l
@@ -329,6 +355,16 @@ static func body(root: Node3D, b: Dictionary, seed_v: int, pose: String) -> Dict
 	return j
 
 static func _leg(root: Node3D, hip: Vector3, knee: Vector3, foot: Vector3, s: float, wf: float, legs: Material, boots: Material) -> void:
+	if gothic:
+		# A thigh that narrows to the knee, a calf, and a boot with a cuff and a flat sole.
+		var ank := foot + Vector3(0, 0.03 * s, 0)
+		GothicForms.taper(root, hip, knee, 0.034 * s * wf, 0.024 * s * wf, legs, 0.04)
+		GothicForms.taper(root, knee, ank, 0.024 * s * wf, 0.017 * s * wf, legs, 0.12)
+		var cuff := knee.lerp(ank, 0.38)
+		tube(root, ank + Vector3(0, -0.012 * s, 0), cuff, 0.021 * s * wf, 0.027 * s * wf, boots, 12)
+		tube(root, cuff, cuff + (knee - ank).normalized() * 0.014 * s, 0.03 * s * wf, 0.03 * s * wf, boots, 12)
+		GothicForms.foot(root, foot, s, wf, boots)
+		return
 	limb(root, hip, knee, 0.032 * s * wf, legs)
 	var ankle := foot + Vector3(0, 0.03 * s, 0)
 	limb(root, knee, ankle, 0.025 * s * wf, legs)
@@ -394,6 +430,7 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 	root.add_child(body_root)
 	var mount: String = b.get("mount", "")
 	var saddle := Vector3.ZERO
+	_shape = gothic
 	if mount != "":
 		saddle = _mount(root, mount, String(g.get("extra", "")), promoted, base_cls)
 	var j := body(body_root, b, seed_v, pose)
@@ -421,6 +458,8 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 			GothicGarb.extra_after(body_root, j, String(g["extra"]), base_cls)
 		layers["extra"] = [e0, body_root.get_child_count()]
 		layers["extra_fam"] = String(Defs.GEAR.get(String(g["extra"]), {}).get("family", ""))
+	if gothic:
+		GothicForms.flatten_trunk(body_root, j, [[0, body_root.get_child_count()]])
 	var w0 := body_root.get_child_count()
 	_weapon(body_root, j, cls, weapon, ctx)
 	layers["weapon"] = [w0, body_root.get_child_count()]
@@ -442,6 +481,7 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 	elif wtype == "":
 		var ws: Array = Defs.HERO_CLASSES.get(cls, {}).get("weapons", [])
 		wtype = String(ws[0]) if not ws.is_empty() else ""
+	_shape = false
 	HeroRig.build(root, body_root, j, layers, mount, wtype, base_cls)
 	bake_scales(root)
 	return root
@@ -623,6 +663,9 @@ static func _pauldron(r: Node3D, j: Dictionary, side: float, m: Material, size :
 	var sw := sqrt(float(j["w"]))
 	var sh: Vector3 = j["shoulder_l" if side < 0 else "shoulder_r"]
 	var up: Vector3 = j["up"]
+	if gothic:
+		GothicForms.pauldron(r, sh + up * 0.004 * s, up, j["fwd"], side, 0.04 * s * sw * size, 0.04 * s * sw * size, m, 2, gold() if trim else null)
+		return
 	var r0 := Vector3(0.05, 0.034, 0.048) * s * sw * size
 	blob(r, sh + up * 0.014 * s + Vector3(side * 0.008 * s, 0, 0), r0, m, Vector3(0, 0, side * -22))
 	blob(r, sh - up * 0.008 * s + Vector3(side * 0.016 * s, 0, 0), r0 * Vector3(0.9, 0.7, 0.95), m, Vector3(0, 0, side * -32))
@@ -659,9 +702,13 @@ static func _garb(r: Node3D, j: Dictionary, item: String, t: String, cls: String
 				blob(r, chest + fwd * 0.05 * s * sw, Vector3(0.014, 0.014, 0.006) * s, metal(IRON, 0.2))
 			else:
 				var fur := cloth(Color("8a6a46") if ti == 1 else Color("b8b2a8"), 0.95)
-				blob(r, j["neck"] - up * 0.02 * s, Vector3(0.11 * w, 0.05 + 0.012 * ti, 0.075) * s, fur, Vector3(lean, 0, 0))
+				if gothic:
+					GothicForms.mantle(r, j, fur, 0.08 + 0.012 * ti, 1.1, 1.8)
+				else:
+					blob(r, j["neck"] - up * 0.02 * s, Vector3(0.11 * w, 0.05 + 0.012 * ti, 0.075) * s, fur, Vector3(lean, 0, 0))
 				for side: float in [-1.0, 1.0]:
-					blob(r, j["shoulder_l" if side < 0 else "shoulder_r"] + up * 0.008 * s, Vector3(0.056 + 0.01 * ti, 0.04, 0.054) * s * sw, fur)
+					if not gothic:
+						blob(r, j["shoulder_l" if side < 0 else "shoulder_r"] + up * 0.008 * s, Vector3(0.056 + 0.01 * ti, 0.04, 0.054) * s * sw, fur)
 				panel(r, waist + fwd * 0.05 * s * sw - up * 0.07 * s, Vector3(0.06, 0.16, 0.01) * s, cloth(house), Vector3(lean, 0, 0))
 				if ti >= 2 or legend:
 					_cape(r, j, Color("a8a298") if not legend else c, 0.95, 1.35, Color("6a5a48"))
@@ -681,11 +728,18 @@ static func _garb(r: Node3D, j: Dictionary, item: String, t: String, cls: String
 				tube(r, pelvis - up * 0.17 * s, pelvis - up * 0.18 * s, 0.14 * s, 0.14 * s, gold(), 20)
 				for i in 3:
 					blob(r, chest + fwd * 0.05 * s + Vector3((i - 1) * 0.025 * s, -0.03 * s, 0), Vector3(0.008, 0.008, 0.006) * s, glow(Color("7fe0ff"), 0.8))
-			blob(r, chest, Vector3(0.082 * w, 0.06, 0.055) * s, m, Vector3(lean, 0, 0))
+			if gothic:
+				GothicForms.torso(r, j, m, 0.11, 0.235, 0.004)
+			else:
+				blob(r, chest, Vector3(0.082 * w, 0.06, 0.055) * s, m, Vector3(lean, 0, 0))
 		_:
 			# Tunic, vest or jerkin over the shirt.
-			blob(r, chest + fwd * 0.003, Vector3(0.084 * w, 0.074, 0.054 * sw) * s, m, Vector3(lean, 0, 0))
-			tube(r, pelvis + up * 0.03 * s, chest, 0.062 * s * w, 0.074 * s * w, m, 18)
+			if gothic:
+				# Cut to the body: no sleeves, an open collar.
+				GothicForms.torso(r, j, m, 0.02, 0.263, 0.005)
+			else:
+				blob(r, chest + fwd * 0.003, Vector3(0.084 * w, 0.074, 0.054 * sw) * s, m, Vector3(lean, 0, 0))
+				tube(r, pelvis + up * 0.03 * s, chest, 0.062 * s * w, 0.074 * s * w, m, 18)
 			if cls == "pirate" and ti == 0:
 				panel(r, chest + fwd * 0.055 * s, Vector3(0.03, 0.09, 0.01) * s, cloth(Color("b89a7a")), Vector3(lean, 0, 0))   # torn shirt opening
 			if cls == "fighter" and ti >= 1:
@@ -723,7 +777,10 @@ static func _garb(r: Node3D, j: Dictionary, item: String, t: String, cls: String
 					_pauldron(r, j, -1.0, tier_metal(t), 1.0, ti >= 2)
 				if ti >= 2:
 					_pauldron(r, j, 1.0, tier_metal(t), 1.0, true)
-					blob(r, j["neck"] - up * 0.02 * s, Vector3(0.09 * w, 0.035, 0.065) * s, cloth(Color("8a6a46"), 0.95))   # fur collar
+					if gothic:
+						GothicForms.mantle(r, j, cloth(Color("8a6a46"), 0.95), 0.045, 0.9, 1.5)
+					else:
+						blob(r, j["neck"] - up * 0.02 * s, Vector3(0.09 * w, 0.035, 0.065) * s, cloth(Color("8a6a46"), 0.95))   # fur collar
 			if cls == "archer" and ti >= 2:
 				_pauldron(r, j, -1.0, cloth(LEATHER, 0.6), 0.85, true)
 			if cls == "thief" and ti >= 2:
@@ -922,7 +979,11 @@ static func _head_piece(r: Node3D, j: Dictionary, item: String, ctx: Dictionary)
 				_bold(blob(r, head - fwd * 0.05 * s + up * 0.025 * s, Vector3(0.012, 0.012, 0.008) * s, gold()))
 		"pirate":
 			if ti < 2:
-				blob(r, head + up * 0.025 * s, Vector3(0.053, 0.035, 0.055) * s, cloth(Color("d63a3a") if ti == 0 else house))
+				if gothic:
+					# A bandana tied flat to the skull, not a ball on top of it.
+					GothicForms.loft(r, Transform3D(Basis(Vector3.RIGHT, up, fwd), head), [[0.012 * s, 0.054 * s, 0.056 * s], [0.034 * s, 0.05 * s, 0.053 * s], [0.05 * s, 0.036 * s, 0.04 * s], [0.057 * s, 0.014 * s, 0.016 * s]], cloth(Color("d63a3a") if ti == 0 else house), 14)
+				else:
+					blob(r, head + up * 0.025 * s, Vector3(0.053, 0.035, 0.055) * s, cloth(Color("d63a3a") if ti == 0 else house))
 				if ti == 1:
 					for k in 2:
 						limb(r, head - fwd * 0.05 * s + up * 0.01 * s, head - fwd * 0.1 * s - up * (0.03 + 0.02 * k) * s, 0.008 * s, c_house)
@@ -1360,13 +1421,22 @@ static func _mount(root: Node3D, kind: String, barding: String, promoted: bool, 
 	var dark := cloth(coat.darkened(0.25), 0.6)
 	var mane_c := cloth(Color("2a1d10") if coat.v < 0.7 else Color("d8d0c0"), 0.9)
 	# Barrel, chest and rump.
-	blob(root, Vector3(0, 0.5, 0), Vector3(0.12, 0.13, 0.28), m)
-	blob(root, Vector3(0, 0.52, 0.2), Vector3(0.115, 0.13, 0.12), m)
-	blob(root, Vector3(0, 0.53, -0.2), Vector3(0.12, 0.13, 0.12), m)
-	# Neck and head.
-	tube(root, Vector3(0, 0.58, 0.26), Vector3(0, 0.82, 0.42), 0.07, 0.05, m)
-	blob(root, Vector3(0, 0.84, 0.47), Vector3(0.05, 0.06, 0.07), m, Vector3(35, 0, 0))
-	blob(root, Vector3(0, 0.79, 0.55), Vector3(0.038, 0.04, 0.06), m, Vector3(35, 0, 0))
+	if gothic:
+		# One shaped trunk: haunches, a tucked belly, a deep girth and a breast, then a
+		# long wedge of a head.
+		GothicForms.barrel(root, Vector3(0, 0.5, 0), Vector3(0, 0, 1), [[-0.32, 0.03, 0.04, 0.05], [-0.27, 0.085, 0.1, 0.035], [-0.18, 0.112, 0.132, 0.03],
+			[-0.05, 0.104, 0.115, 0.012], [0.08, 0.1, 0.122, 0.006], [0.2, 0.098, 0.134, 0.03], [0.285, 0.072, 0.108, 0.06], [0.325, 0.032, 0.05, 0.085]], 1.0, m)
+		tube(root, Vector3(0, 0.58, 0.26), Vector3(0, 0.82, 0.42), 0.07, 0.046, m)
+		GothicForms.barrel(root, Vector3(0, 0.83, 0.49), Vector3(0, -0.11, 0.17), [[-0.085, 0.024, 0.03], [-0.05, 0.045, 0.052], [0.0, 0.038, 0.044],
+			[0.06, 0.029, 0.031], [0.09, 0.026, 0.026], [0.103, 0.012, 0.014]], 1.0, m, 1.8, 12)
+	else:
+		blob(root, Vector3(0, 0.5, 0), Vector3(0.12, 0.13, 0.28), m)
+		blob(root, Vector3(0, 0.52, 0.2), Vector3(0.115, 0.13, 0.12), m)
+		blob(root, Vector3(0, 0.53, -0.2), Vector3(0.12, 0.13, 0.12), m)
+		# Neck and head.
+		tube(root, Vector3(0, 0.58, 0.26), Vector3(0, 0.82, 0.42), 0.07, 0.05, m)
+		blob(root, Vector3(0, 0.84, 0.47), Vector3(0.05, 0.06, 0.07), m, Vector3(35, 0, 0))
+		blob(root, Vector3(0, 0.79, 0.55), Vector3(0.038, 0.04, 0.06), m, Vector3(35, 0, 0))
 	for side: float in [-1.0, 1.0]:
 		tube(root, Vector3(side * 0.025, 0.89, 0.44), Vector3(side * 0.03, 0.95, 0.42), 0.012, 0.002, m)
 		blob(root, Vector3(side * 0.04, 0.85, 0.5), Vector3(0.008, 0.008, 0.006), cloth(Color("101010"), 0.2))
@@ -1428,15 +1498,25 @@ static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted:
 	var belly := cloth(Color("c9b27a") if not gothic else Color("d8b070"), 0.6)
 	var dark := cloth(Color("3a5a2a") if not gothic else Color("1c4a48"), 0.55)
 	var S := func(v: Vector3) -> Vector3: return v * big
-	blob(root, S.call(Vector3(0, 0.5, 0)), Vector3(0.17, 0.16, 0.32) * big, scale_c)
-	blob(root, S.call(Vector3(0, 0.44, 0.04)), Vector3(0.13, 0.11, 0.28) * big, belly)
+	if gothic:
+		# A ridge-backed trunk, narrow at the hips and deep at the chest, over a pale belly.
+		GothicForms.barrel(root, S.call(Vector3(0, 0.5, 0)), Vector3(0, 0, 1), [[-0.35, 0.05, 0.055, 0.0], [-0.24, 0.105, 0.11, 0.0], [-0.08, 0.142, 0.14, 0.0],
+			[0.08, 0.142, 0.15, 0.01], [0.2, 0.115, 0.13, 0.04], [0.29, 0.078, 0.09, 0.08], [0.335, 0.04, 0.05, 0.1]], big, scale_c, 1.55)
+		GothicForms.barrel(root, S.call(Vector3(0, 0.44, 0.02)), Vector3(0, 0, 1), [[-0.26, 0.03, 0.03, 0.0], [-0.12, 0.1, 0.085, 0.0], [0.1, 0.1, 0.09, 0.01], [0.24, 0.06, 0.07, 0.05], [0.3, 0.02, 0.03, 0.09]], big, belly)
+	else:
+		blob(root, S.call(Vector3(0, 0.5, 0)), Vector3(0.17, 0.16, 0.32) * big, scale_c)
+		blob(root, S.call(Vector3(0, 0.44, 0.04)), Vector3(0.13, 0.11, 0.28) * big, belly)
 	# Long neck curving up, and a horned head.
 	var n0: Vector3 = S.call(Vector3(0, 0.58, 0.26))
 	var n1: Vector3 = S.call(Vector3(0, 0.78, 0.4))
 	var n2: Vector3 = S.call(Vector3(0, 0.92, 0.5))
 	tube(root, n0, n1, 0.08 * big, 0.06 * big, scale_c)
 	tube(root, n1, n2, 0.06 * big, 0.05 * big, scale_c)
-	blob(root, n2 + Vector3(0, 0.02, 0.08) * big, Vector3(0.06, 0.05, 0.11) * big, scale_c, Vector3(15, 0, 0))
+	if gothic:
+		GothicForms.barrel(root, n2 + Vector3(0, 0.02, 0.08) * big, Vector3(0, -0.26, 0.97), [[-0.105, 0.03, 0.028], [-0.055, 0.058, 0.048], [0.02, 0.05, 0.04],
+			[0.08, 0.034, 0.027], [0.112, 0.014, 0.012]], big, scale_c, 1.7, 12)
+	else:
+		blob(root, n2 + Vector3(0, 0.02, 0.08) * big, Vector3(0.06, 0.05, 0.11) * big, scale_c, Vector3(15, 0, 0))
 	blob(root, n2 + Vector3(0, -0.02, 0.12) * big, Vector3(0.04, 0.025, 0.08) * big, belly, Vector3(15, 0, 0))
 	for side: float in [-1.0, 1.0]:
 		tube(root, n2 + Vector3(side * 0.035, 0.05, 0.02) * big, n2 + Vector3(side * 0.05, 0.13, -0.07) * big, 0.014 * big, 0.002, cloth(Color("e8e2d0"), 0.4))

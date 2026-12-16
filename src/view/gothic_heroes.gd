@@ -232,7 +232,7 @@ static func _knight_armor(r: Node3D, j: Dictionary, item: String, cls := "knight
 	# Mail hauberk to mid-thigh, with a mail collar showing above the gorget and a padded
 	# arming coat peeking out at the hem.
 	HeroModels.tube(r, pelvis - up * 0.13 * s, pelvis - up * 0.11 * s, 0.082 * s * w, 0.08 * s * w, HeroModels.cloth(Color("b8a47a"), 0.95), 18)
-	HeroModels.tube(r, pelvis - up * 0.11 * s, chest, 0.08 * s * w, 0.068 * s * w, mm, 18)
+	HeroModels.tube(r, pelvis - up * 0.11 * s, pelvis + up * 0.11 * s, 0.08 * s * w, 0.066 * s * w, mm, 18)
 	HeroModels.tube(r, neck - up * 0.01 * s, neck + up * 0.025 * s, 0.04 * s, 0.032 * s, mm)
 	for side: float in [-1.0, 1.0]:   # mail sleeves under the arm plates
 		var sh: Vector3 = j["shoulder_l" if side < 0 else "shoulder_r"]
@@ -240,12 +240,12 @@ static func _knight_armor(r: Node3D, j: Dictionary, item: String, cls := "knight
 		HeroModels.limb(r, sh, el, 0.029 * s * sw, mm)
 	# Breastplate: a peascod shape with a centre ridge, rolled and trimmed neck and arm
 	# openings, and a rivet line along the lower edge.
-	HeroModels.blob(r, chest + fwd * 0.006, Vector3(0.09 * w, 0.08, 0.064 * sw) * s, m, Vector3(lean, 0, 0))
+	GothicForms.torso(r, j, m, 0.1, 0.262, 0.013, 1.75)
 	HeroModels.limb(r, chest + fwd * 0.062 * s * sw + up * 0.04 * s, chest + fwd * 0.066 * s * sw - up * 0.05 * s, 0.006 * s, m)
 	var neckline := chest + up * 0.05 * s
-	for p: Vector3 in arc(neckline, 0.05 * s * w, 0.046 * s * sw, -70, 70, 7):
+	for p: Vector3 in arc(neckline, 0.05 * s * w, 0.058 * s * sw, -70, 70, 7):
 		HeroModels.blob(r, p, Vector3(0.012, 0.009, 0.012) * s, trim if ti >= 1 else m)
-	rivets(r, arc(chest - up * 0.055 * s, 0.084 * s * w, 0.058 * s * sw, -80, 80, 9), 0.0055 * s, rivet)
+	rivets(r, arc(chest - up * 0.055 * s, 0.08 * s * w, 0.058 * s * sw, -80, 80, 9), 0.0055 * s, rivet)
 	if ti >= 1:
 		# Engraved bands down the breastplate either side of the ridge.
 		for side: float in [-1.0, 1.0]:
@@ -272,12 +272,8 @@ static func _knight_armor(r: Node3D, j: Dictionary, item: String, cls := "knight
 	var pr := (0.05 + 0.008 * ti) * s * sw
 	for side: float in [-1.0, 1.0]:
 		var sh: Vector3 = j["shoulder_l" if side < 0 else "shoulder_r"]
-		for k in lames:
-			var at := sh + up * (0.02 - 0.02 * k) * s + Vector3(side * 0.01 * k * s, 0, 0)
-			var sz := pr * (1.0 - 0.1 * k)
-			HeroModels.blob(r, at, Vector3(1.15, 0.6, 1.05) * sz, m, Vector3(0, 0, side * (-15 - 12 * k)))
-			HeroModels.blob(r, at - up * 0.004 * s, Vector3(1.18, 0.12, 1.08) * sz, trim if ti >= 1 else m, Vector3(0, 0, side * (-15 - 12 * k)))
-			rivets(r, [at + fwd * sz * 0.95 + up * 0.002 * s, at - fwd * sz * 0.95 + up * 0.002 * s, at + Vector3(side * sz * 1.05, -0.006 * s, 0)], 0.0045 * s, rivet)
+		# Angular plates with a centre ridge, one overlapping the next down the arm.
+		GothicForms.pauldron(r, sh + up * 0.006 * s, up, fwd, side, pr * 0.8, pr * 0.84, m, lames, trim if ti >= 1 else null)
 		if ti >= spikes_from or legend:
 			var base := sh + up * 0.03 * s + Vector3(side * 0.01 * s, 0, 0)
 			HeroModels.tube(r, base, base + Vector3(side * 0.035 * s, 0.065 * s, -0.01 * s), 0.014 * s, 0.0, m, 10)
@@ -287,13 +283,13 @@ static func _knight_armor(r: Node3D, j: Dictionary, item: String, cls := "knight
 		var el: Vector3 = j["elbow_l" if side < 0 else "elbow_r"]
 		var hd: Vector3 = j["hand_l" if side < 0 else "hand_r"]
 		HeroModels.limb(r, sh.lerp(el, 0.35), el.lerp(sh, 0.08), 0.031 * s * sw, m)   # rerebrace
-		HeroModels.blob(r, el, Vector3(0.034, 0.03, 0.034) * s * sw, m)   # couter
+		GothicForms.cop(r, el, (el - (sh + hd) * 0.5).normalized(), 0.028 * s * sw, 0.03 * s, m)   # couter
 		HeroModels.blob(r, el + Vector3(side * 0.02 * s, 0, -0.012 * s), Vector3(0.006, 0.026, 0.024) * s * sw, m, Vector3(0, side * 30, 0))   # couter wing
 		HeroModels.tube(r, el.lerp(hd, 0.2), el.lerp(hd, 0.78), 0.028 * s * sw, 0.033 * s * sw, m)   # vambrace
 		HeroModels.tube(r, el.lerp(hd, 0.74), el.lerp(hd, 0.8), 0.036 * s * sw, 0.036 * s * sw, trim if ti >= 1 else m)
 		# Gauntlet: a flared cuff, a plated back and knuckle ridge.
 		HeroModels.tube(r, el.lerp(hd, 0.8), el.lerp(hd, 0.92), 0.036 * s * sw, 0.026 * s, m)
-		HeroModels.blob(r, hd, Vector3(0.027, 0.03, 0.027) * s, m)
+		GothicForms.fist(r, hd, el, 0.021 * s, m)
 		HeroModels.limb(r, hd + Vector3(-0.012 * s, 0.012 * s, 0.022 * s), hd + Vector3(0.012 * s, 0.012 * s, 0.022 * s), 0.006 * s, m)
 		if j.has("knee_l"):
 			var kn: Vector3 = j["knee_l" if side < 0 else "knee_r"]
@@ -302,14 +298,13 @@ static func _knight_armor(r: Node3D, j: Dictionary, item: String, cls := "knight
 			HeroModels.limb(r, hp.lerp(kn, 0.35), kn, 0.036 * s * sw, m)   # cuisse
 			HeroModels.tube(r, kn, kn.lerp(ft, 0.8), 0.033 * s * sw, 0.03 * s * sw, m)   # greave
 			HeroModels.limb(r, kn.lerp(ft, 0.15) + Vector3(0, 0, 0.03 * s * sw), kn.lerp(ft, 0.7) + Vector3(0, 0, 0.028 * s * sw), 0.004 * s, m)   # shin ridge
-			HeroModels.blob(r, kn + Vector3(0, 0, 0.01 * s), Vector3(0.034, 0.036, 0.034) * s * sw, m)   # poleyn
+			GothicForms.cop(r, kn + Vector3(0, 0, 0.004 * s), Vector3(0, 0.12, 1).normalized(), 0.031 * s * sw, 0.036 * s, m)   # poleyn
 			HeroModels.blob(r, kn + Vector3(side * 0.024 * s, 0, 0.0), Vector3(0.008, 0.028, 0.026) * s * sw, m)   # poleyn wing
 			rivets(r, [kn + Vector3(0, 0.018 * s, 0.036 * s * sw)], 0.005 * s, rivet)
 			if ti >= maxi(spikes_from, 2):
 				HeroModels.tube(r, kn + Vector3(0, 0, 0.02 * s), kn + Vector3(0, 0.006 * s, 0.05 * s), 0.01 * s, 0.0, m, 8)   # knee spike
 			# Sabaton in lames, with a buckled strap.
-			for k in 3:
-				HeroModels.blob(r, ft + Vector3(0, 0.012 * s - 0.003 * k * s, (0.0 + 0.022 * k) * s), Vector3(0.033 * sw, 0.022, 0.03) * s * (1.0 - 0.08 * k), m)
+			GothicForms.foot(r, ft, s, sw, m, 1.14, ti >= 1)
 			HeroModels.tube(r, ft + Vector3(0, 0.03 * s, 0), ft + Vector3(0, 0.036 * s, 0), 0.034 * s * sw, 0.034 * s * sw, strap_dk)
 	# Sword belt slung across the hips: a strap, a buckle, a pouch and a sheathed sidearm.
 	var belt_c := waist - up * 0.1 * s
@@ -410,7 +405,7 @@ static func _mage_robe(r: Node3D, j: Dictionary, item: String, cls := "mage") ->
 	var hem := Vector3(pelvis.x, hem_y, pelvis.z + 0.01)
 	var flare := (0.12 + 0.02 * ti) * s * sqrt(w)
 	# Dark under-robe, then an open coat over it so a dark band shows down the front.
-	HeroModels.blob(r, chest + fwd * 0.003, Vector3(0.082 * w, 0.074, 0.055) * s, m)
+	GothicForms.torso(r, j, m, 0.1, 0.262, 0.006)
 	HeroModels.tube(r, waist, chest, 0.066 * s * w, 0.075 * s * w, m, 20)
 	var knee_c := Vector3(waist.x, lerpf(waist.y, hem.y, 0.55), waist.z + 0.01)
 	HeroModels.tube(r, waist, knee_c, 0.07 * s * w, 0.092 * s, m, 22)
@@ -463,7 +458,7 @@ static func _mage_robe(r: Node3D, j: Dictionary, item: String, cls := "mage") ->
 	var mantle := HeroModels.cloth(col.darkened(0.25) if ti >= 1 else col.darkened(0.35), 0.85)
 	if cls in ["cleric", "troubadour"] and ti >= 1:
 		mantle = HeroModels.cloth(house, 0.8)
-	HeroModels.blob(r, neck - up * 0.035 * s, Vector3(0.1 * w, 0.042, 0.075) * s, mantle)
+	GothicForms.mantle(r, j, mantle, 0.06)
 	for i in (9 if st["points"] else 0):
 		var a := -PI * 0.95 + i * (PI * 1.9 / 8.0)
 		var p := neck - up * 0.05 * s + Vector3(sin(a) * 0.098 * w, 0, cos(a) * 0.072) * s
@@ -666,13 +661,13 @@ static func _cowl(r: Node3D, j: Dictionary, item: String, cls := "mage") -> void
 	var shaman := cls == "shaman"
 	# A deep cowl set back from the face, so the face sits in its shadow, with a point
 	# (a liripipe) trailing down the back.
-	HeroModels.blob(r, head + up * 0.008 * s - fwd * 0.018 * s, Vector3(0.06, 0.066, 0.062) * s, hood)
+	GothicForms.cowl(r, j, hood)
 	# The cowl's brim juts forward over the brow and droops at the sides of the face.
 	if cls != "cleric":
 		HeroModels.blob(r, head + up * 0.04 * s + fwd * 0.02 * s, Vector3(0.05, 0.026, 0.04) * s, hood, Vector3(-20, 0, 0))
 	for side: float in [-1.0, 1.0]:
-		HeroModels.blob(r, head + fwd * 0.018 * s - up * 0.008 * s + Vector3(side * 0.046 * s, 0, 0), Vector3(0.016, 0.05, 0.034) * s, hood)
-	HeroModels.blob(r, j["neck"] - up * 0.005 * s - fwd * 0.01 * s, Vector3(0.075, 0.04, 0.07) * s, hood)   # where the hood drapes onto the shoulders
+		HeroModels.blob(r, head + fwd * 0.018 * s - up * 0.008 * s + Vector3(side * 0.046 * s, 0, 0), Vector3(0.011, 0.046, 0.03) * s, hood)
+	GothicForms.mantle(r, j, hood, 0.045, 0.82, 1.6)   # where the hood drapes onto the shoulders
 	# The inside of the hood, in shadow around the face.
 	HeroModels.blob(r, head - fwd * 0.004 * s + up * 0.008 * s, Vector3(0.056, 0.064, 0.05) * s, HeroModels.cloth(col.darkened(0.75), 0.9))
 	if shaman:
