@@ -7,6 +7,13 @@ const START_GOLD := 1500
 const CASTLE_INCOME := 50         # gold per day
 const VILLAGE_INCOME := 40        # gold per day at 25% tax, before prosperity
 const DEFAULT_TAX := 0.2
+## A village's taxable wealth follows its prosperity, but not coin for coin: each point of
+## prosperity above 1.0 adds this much to its tax (a town at 2.0 pays half as much again).
+const PROSPERITY_TAX := 0.5
+## What heroes spend at the Market, Tavern and Training Yard is the company's turnover, not its
+## profit: this share reaches the building's strongbox, and the rest pays for stock, ale and staff.
+const TRADE_CROWN_SHARE := 0.85
+const CARAVAN_TRADE := 100        # gold of trade the company earns when a caravan arrives
 const MAX_HEROES_PER_GUILD := 4
 const LAIR_GROWTH_DAYS := 4.0     # an uncleared lair levels up this often
 const LAIR_MAX_LEVEL := 5
@@ -59,7 +66,7 @@ const ROB_NIGHT := 1.5             # Thieves prefer to do it after dark
 const START_CHESTS := 7
 const CHEST_MAX := 9               # never more than this many waiting on the map
 const CHEST_DAILY := 0.35          # chance each dawn that word comes of another
-const CHEST_GOLD := [40, 110]      # times the chest's level (1 to 3, further out is richer)
+const CHEST_GOLD := [30, 90]       # times the chest's level (1 to 3, further out is richer)
 const CHEST_ITEM_CHANCE := 0.25    # plus CHEST_ITEM_LEVEL per level
 const CHEST_ITEM_LEVEL := 0.15
 const CHEST_LOOT := [["steel", 36], ["keen", 18], ["gold", 14], ["potion", 14], ["silver", 12], ["promo", 3], ["legendary", 3]]
@@ -495,6 +502,10 @@ const ENDINGS := {
 }
 const CAMPAIGN_EPILOGUE := "Three hundred years later, the Company Chronicle sits on a library shelf. Its title has been changed to The Captain Who Slew the Dragon, whatever actually happened."
 
+## What a village of this prosperity is worth to the tax collector, as a multiple of VILLAGE_INCOME.
+static func village_wealth(prosperity: float) -> float:
+	return prosperity if prosperity <= 1.0 else 1.0 + (prosperity - 1.0) * PROSPERITY_TAX
+
 static func act(n: int) -> Dictionary:
 	return ACTS[clampi(n, 1, ACTS.size()) - 1]
 
@@ -679,7 +690,7 @@ const GEAR_RESERVE := 60        # gold a hero keeps back before buying gear
 const GEAR_LOOT_SHARE := 0.5    # share of Steel and Silver loot that is gear rather than a weapon
 const GEAR_OWN_FAMILY := 0.35   # chance loot gear is one of the finder's own families
 const ESTATE_GEAR_CHANCE := 0.5 # chance each Steel or Silver piece of a fallen hero reaches the Wagon
-const ARMOURY_COST := 600       # a Market upgrade that stocks Silver pieces
+const ARMOURY_COST := 800       # a Market upgrade that stocks Silver pieces
 const LEGENDARY_GEAR_SHARE := 0.5   # share of legendary loot that is gear rather than a weapon
 const LEGENDARY_GEAR_LEVEL := 8
 const LEGENDARY_GEAR_VALUE := 1500
@@ -917,9 +928,9 @@ const TAKERS_EVERY := 2.0
 ## Guard Towers upgrade to the same level, opens new buildings and teaches the Captain new orders.
 const FORT_RANKS := [
 	{"name": "Stockade", "desc": "Timber walls and a borrowed flag."},
-	{"name": "Stone Keep", "cost": 900, "days": 2.0, "guilds": 2, "hp": 300, "atk": 3, "range": 0.5,
+	{"name": "Stone Keep", "cost": 1200, "days": 2.0, "guilds": 2, "hp": 300, "atk": 3, "range": 0.5,
 		"desc": "Stone walls, a proper gatehouse and a clerk who insists on receipts. Guilds and towers can upgrade to level 2."},
-	{"name": "Citadel", "cost": 2000, "days": 3.0, "guilds": 4, "hp": 450, "atk": 4, "range": 1.0,
+	{"name": "Citadel", "cost": 2800, "days": 3.0, "guilds": 4, "hp": 450, "atk": 4, "range": 1.0,
 		"desc": "Curtain walls, a bell tower and a war room with a very large table. Guilds and towers can upgrade to level 3."},
 ]
 ## Buildings that wait for a Fort rank. Anything not listed can be built from the start.
@@ -928,8 +939,8 @@ const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3}
 ## Guild and Guard Tower upgrades, by level. Cost is a share of the building's own price; the level
 ## needs the Fort at the same rank. A guild upgrade teaches its heroes that level's skill (GUILD_SKILLS).
 const UPGRADE_LEVELS := {
-	2: {"cost_mult": 1.0, "days": 1.0, "hp_pct": 0.25},
-	3: {"cost_mult": 2.0, "days": 2.0, "hp_pct": 0.25},
+	2: {"cost_mult": 1.5, "days": 1.0, "hp_pct": 0.25},
+	3: {"cost_mult": 3.0, "days": 2.0, "hp_pct": 0.25},
 }
 const MAX_BUILDING_LEVEL := 3
 ## The Guard Tower's own upgrades: plain bolts get heavier, then it fires at two targets at once.

@@ -972,7 +972,7 @@ func _new_day() -> void:
 			b.max_hp += Defs.TOWN_HP_BONUS
 			b.hp += Defs.TOWN_HP_BONUS
 			chronicle("became_town", {"village": b.display_name})
-		pay_in(b, int(Defs.VILLAGE_INCOME * b.prosperity * (tax_rate / 0.25) * float(sd["tax"])), "taxes")
+		pay_in(b, int(Defs.VILLAGE_INCOME * Defs.village_wealth(b.prosperity) * (tax_rate / 0.25) * float(sd["tax"])), "taxes")
 	earn("stipend", income)
 	for h in heroes():
 		var hero: Hero = h
@@ -1908,7 +1908,7 @@ func _update_caravan(c: Caravan, dt: float) -> void:
 		for id in near:
 			weights[id] = 1.0
 			names.append(units[id].display_name)
-		var trade := 100
+		var trade := Defs.CARAVAN_TRADE
 		earn("caravans", trade)
 		chronicle("escort_done", {"village": dest.display_name, "heroes": _join(names) if names.size() > 0 else "nobody in particular", "trade": trade})
 		c.alive = false
@@ -1935,6 +1935,8 @@ func _update_flags(dt: float) -> void:
 ## (heroes resting there, say) go straight into the war chest.
 ## `why` names the source for the ledger: "taxes" from villages, "trade" for what heroes spend.
 func pay_in(b: Unit, amount: int, why: String = "trade") -> void:
+	if why == "trade":
+		amount = int(round(amount * Defs.TRADE_CROWN_SHARE))   # the rest pays for the stock, the ale and the staff
 	if amount <= 0:
 		return
 	if b is Building and b.id != castle_id and b.alive:

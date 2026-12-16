@@ -7,6 +7,7 @@ func _init() -> void:
 	var seeds: Array = [1, 2, 3, 4, 5]
 	var days := 50
 	var acts := 5
+	var thrift := 1.0   # --bounties=0.3: the Captain posts everyday bounties only that share of the time
 	var boss_day := 0   # --boss-day=N: the Captain leaves the act's boss alone until day N
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--seeds="):
@@ -15,6 +16,8 @@ func _init() -> void:
 			days = int(a.substr(7))
 		elif a.begins_with("--acts="):
 			acts = int(a.substr(7))
+		elif a.begins_with("--bounties="):
+			thrift = float(a.substr(11))
 		elif a.begins_with("--boss-day="):
 			boss_day = int(a.substr(11))
 	for seed: int in seeds:
@@ -22,6 +25,7 @@ func _init() -> void:
 		w.setup(seed)
 		var bot := Bot.new(w)
 		bot.boss_from_day = boss_day
+		bot.bounty_rate = thrift
 		while true:
 			var steps := int(days * Defs.DAY_LENGTH / World.STEP)
 			var last_day := 0
@@ -43,6 +47,7 @@ func _init() -> void:
 			row["hero_income"] = _hero_income(w)
 			row["paid_in"] = {"taxes": int(w.stats.get("paid_in:taxes", 0)), "trade": int(w.stats.get("paid_in:trade", 0))}
 			row["uncollected"] = w.uncollected()
+			row["stats"] = w.stats
 			row["start_gold"] = int(w.get_meta("probe_start_gold", Defs.START_GOLD))
 			print("ACT ", JSON.stringify(row))
 			if not w.act_won() or w.act >= acts:
@@ -51,6 +56,7 @@ func _init() -> void:
 			w.set_meta("probe_start_gold", w.gold)
 			bot = Bot.new(w)
 			bot.boss_from_day = boss_day
+			bot.bounty_rate = thrift
 	quit(0)
 
 func _hero_income(w: World) -> int:
