@@ -682,7 +682,7 @@ func can_place_building(type_id: String, tile: Vector2i) -> String:
 func place_building(type_id: String, tile: Vector2i) -> Building:
 	if can_place_building(type_id, tile) != "":
 		return null
-	gold -= Defs.BUILDINGS[type_id]["cost"]
+	spend("buildings", Defs.BUILDINGS[type_id]["cost"])
 	var b := add_building(type_id, tile, false)
 	Shrines.on_placed(self, b)
 	return b
@@ -706,7 +706,7 @@ func recruit(guild: Building, cls := "") -> Hero:
 		cls = guild.recruit_classes()[0]
 	if can_recruit(guild, cls) != "":
 		return null
-	gold -= Defs.HERO_CLASSES[cls]["cost"]
+	spend("hiring", Defs.HERO_CLASSES[cls]["cost"])
 	var h := Hero.new()
 	h.id = _new_id()
 	h.kind = "hero"
@@ -807,7 +807,7 @@ func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1) -> Re
 		reward = Defs.FLAG_TYPES[type]["default_reward"]
 	if can_place_flag(type, target, at, reward) != "":
 		return null
-	gold -= reward
+	spend("bounties", reward)
 	var f := RewardFlag.new()
 	f.id = _new_id()
 	f.type = type
@@ -845,7 +845,7 @@ func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1) -> Re
 func raise_flag(f: RewardFlag, amount: int) -> bool:
 	if not f.active or gold < amount or not f.is_bounty():
 		return false
-	gold -= amount
+	spend("bounties", amount)
 	f.reward += amount
 	return true
 
@@ -879,7 +879,7 @@ func _pay_flag(f: RewardFlag, raw_weights: Dictionary) -> void:
 			payees[hid] = weights[hid]
 			total += weights[hid]
 	if total <= 0.0:
-		gold += f.reward
+		refund("bounties", f.reward)
 		_close_flag(f)
 		return
 	var names: Array[String] = []
@@ -987,8 +987,8 @@ func _new_day() -> void:
 			b.max_hp += Defs.TOWN_HP_BONUS
 			b.hp += Defs.TOWN_HP_BONUS
 			chronicle("became_town", {"village": b.display_name})
-		pay_in(b, int(Defs.VILLAGE_INCOME * b.prosperity * (tax_rate / 0.25) * float(sd["tax"])))
-	gold += income
+		pay_in(b, int(Defs.VILLAGE_INCOME * Defs.village_wealth(b.prosperity) * (tax_rate / 0.25) * float(sd["tax"])), "taxes")
+	earn("stipend", income)
 	for h in heroes():
 		var hero: Hero = h
 		var tax_pain := maxf(0.0, tax_rate - 0.2) * 15.0
@@ -1077,7 +1077,7 @@ func _charge_interest() -> void:
 	var taken := int(maxi(0, gold - Defs.INTEREST_FLOOR) * rate)
 	if taken <= 0:
 		return
-	gold -= taken
+	spend("interest", taken)
 	stats["interest_paid"] = int(stats.get("interest_paid", 0)) + taken
 	chronicle("interest", {"gold": taken})
 	fx("alert", castle(), {"text": "%d gold in the war chest has turned to cinders." % taken})
@@ -1299,7 +1299,7 @@ func _kill(target: Unit, killer: Unit) -> void:
 	elif target is Caravan:
 		var f: RewardFlag = flags.get(target.flag_id)
 		if f != null and f.active:
-			gold += f.reward
+			refund("bounties", f.reward)
 			var v := get_unit(target.dest_id)
 			chronicle("escort_failed", {"village": v.display_name if v else "the village"})
 			_close_flag(f)
@@ -1325,7 +1325,7 @@ func _share_spoils(target: Unit, gold_amount: int, xp_amount: int) -> Array[Hero
 		var w: float = weights[hid] / total
 		var g := int(round(gold_amount * w * (1.0 + h.skill_bonus("gold_pct"))))
 		var crown := int(round(g * tax_rate))
-		gold += crown
+		earn("loot_cut", crown)
 		h.gold += g - crown
 		h.gold_earned += g - crown
 		HeroAI.gain_xp(self, h, int(ceil(xp_amount * (0.5 + 0.5 * w))))
@@ -1444,11 +1444,11 @@ func can_settle(kind: String) -> String:
 func settle(kind: String) -> bool:
 	if can_settle(kind) != "":
 		return false
-	gold -= Defs.DEBT_PAY if kind == "pay" else Defs.DEBT_HIRE
+	spend("debt", Defs.DEBT_PAY if kind == "pay" else Defs.DEBT_HIRE)
 	var d := boss()
 	for f in active_flags():
 		if f.target_id == d.id:
-			gold += f.reward   # no need for a bounty on someone you've hired
+			refund("bounties", f.reward)   # no need for a bounty on someone you've hired
 			_close_flag(f)
 	chronicle("debt_" + kind, {"boss": d.display_name})
 	if kind == "hire":
@@ -1909,7 +1909,7 @@ func _update_caravan(c: Caravan, dt: float) -> void:
 	if f == null or not f.active or dest == null or not dest.alive:
 		c.alive = false
 		if f != null and f.active:
-			gold += f.reward
+			refund("bounties", f.reward)
 			_close_flag(f)
 		return
 	var escorts := f.assigned.filter(func(id): return units.has(id) and units[id].alive and units[id].pos.distance_to(c.pos) < 4.0)
@@ -1925,8 +1925,8 @@ func _update_caravan(c: Caravan, dt: float) -> void:
 		for id in near:
 			weights[id] = 1.0
 			names.append(units[id].display_name)
-		var trade := 100
-		gold += trade
+		var trade := Defs.CARAVAN_TRADE
+		earn("caravans", trade)
 		chronicle("escort_done", {"village": dest.display_name, "heroes": _join(names) if names.size() > 0 else "nobody in particular", "trade": trade})
 		c.alive = false
 		_pay_flag(f, weights)
@@ -1942,7 +1942,7 @@ func _update_flags(dt: float) -> void:
 				_finish_defend(f)
 		elif f.type == "attack" and (t == null or not t.alive):
 			_close_flag(f)
-			gold += f.reward
+			refund("bounties", f.reward)
 		elif f.type == "rescue":
 			_update_rescue(f, t)
 
@@ -1950,14 +1950,43 @@ func _update_flags(dt: float) -> void:
 
 ## Money a building takes in waits in its strongbox for a tax collector. The fort's own takings
 ## (heroes resting there, say) go straight into the war chest.
-func pay_in(b: Unit, amount: int) -> void:
+## `why` names the source for the ledger: "taxes" from villages, "trade" for what heroes spend.
+func pay_in(b: Unit, amount: int, why: String = "trade") -> void:
+	if why == "trade":
+		amount = int(round(amount * Defs.TRADE_CROWN_SHARE))   # the rest pays for the stock, the ale and the staff
 	if amount <= 0:
 		return
 	if b is Building and b.id != castle_id and b.alive:
 		(b as Building).coffer += amount
 		stats["coffers_in"] = int(stats.get("coffers_in", 0)) + amount
+		stats["paid_in:" + why] = int(stats.get("paid_in:" + why, 0)) + amount
 	else:
-		gold += amount
+		earn("fort_takings", amount)
+
+## The war chest's ledger. Every coin in or out of `gold` goes through one of these three, so the
+## soak can say where the money came from and where it went (stats "in:<source>", "out:<sink>").
+func earn(source: String, amount: int) -> void:
+	gold += amount
+	stats["in:" + source] = int(stats.get("in:" + source, 0)) + amount
+
+func spend(sink: String, amount: int) -> void:
+	gold -= amount
+	stats["out:" + sink] = int(stats.get("out:" + sink, 0)) + amount
+
+## Money that comes back unspent (a bounty nobody could claim) is taken off what was spent.
+func refund(sink: String, amount: int) -> void:
+	gold += amount
+	stats["out:" + sink] = int(stats.get("out:" + sink, 0)) - amount
+
+## The ledger as two dictionaries, {"in": {source: gold}, "out": {sink: gold}}.
+func ledger() -> Dictionary:
+	var out := {"in": {}, "out": {}}
+	for k: String in stats:
+		if k.begins_with("in:"):
+			out["in"][k.substr(3)] = int(stats[k])
+		elif k.begins_with("out:"):
+			out["out"][k.substr(4)] = int(stats[k])
+	return out
 
 func collectors() -> Array:
 	return units.values().filter(func(u): return u is TaxCollector and u.alive)
@@ -2004,7 +2033,7 @@ func _staff_collectors() -> void:
 		return
 	if collectors().size() >= collectors_wanted():
 		return
-	gold -= Defs.COLLECTOR_HIRE_COST
+	spend("collectors", Defs.COLLECTOR_HIRE_COST)
 	var c := _hire_collector()
 	chronicle("collector_hired", {"collector": c.display_name})
 
@@ -2106,7 +2135,7 @@ func _after_stop(c: TaxCollector) -> void:
 
 func _bank(c: TaxCollector) -> void:
 	if c.carrying > 0:
-		gold += c.carrying
+		earn("collected", c.carrying)
 		stats["taxes_collected"] = int(stats.get("taxes_collected", 0)) + c.carrying
 		fx("coins", castle(), {"amount": c.carrying})
 	c.collected += c.carrying
@@ -2305,7 +2334,7 @@ func rescue_flag_for(h: Unit) -> RewardFlag:
 
 func _update_rescue(f: RewardFlag, t: Unit) -> void:
 	if t == null or not t.alive:
-		gold += f.reward
+		refund("bounties", f.reward)
 		_close_flag(f)
 		return
 	var h: Hero = t
@@ -2314,11 +2343,11 @@ func _update_rescue(f: RewardFlag, t: Unit) -> void:
 		_finish_rescue(f, h)
 	elif f.presence.is_empty() and home and h.hp_ratio() > 0.6:
 		# Made it back on their own before anyone arrived.
-		gold += f.reward
+		refund("bounties", f.reward)
 		_close_flag(f)
 	elif day() >= f.expires_day:
 		if f.presence.is_empty():
-			gold += f.reward
+			refund("bounties", f.reward)
 			_close_flag(f)
 		else:
 			_finish_rescue(f, h)
@@ -2723,7 +2752,7 @@ func start_research(key: String) -> bool:
 	if can_research(key) != "":
 		return false
 	var d: Dictionary = Defs.RESEARCH[key]
-	gold -= int(d["cost"])
+	spend("research", int(d["cost"]))
 	research_current = key
 	research_left = float(d["days"])
 	return true
@@ -2743,7 +2772,7 @@ func _update_research(dt: float) -> void:
 func buy_armoury(b: Building) -> bool:
 	if can_buy_armoury(b) != "":
 		return false
-	gold -= Defs.ARMOURY_COST
+	spend("upgrades", Defs.ARMOURY_COST)
 	b.armoury = true
 	chronicle("armoury", {"market": b.display_name})
 	return true
@@ -2762,7 +2791,7 @@ func wagon_buy(h: Hero, listing: Dictionary) -> void:
 		_change_relation(h.id, seller.id, 5.0)
 	else:
 		crown = price
-	gold += crown
+	earn("wagon_cut", crown)
 	stats["trades"] = stats.get("trades", 0) + 1
 	var it: String = listing["item"]
 	if item_rarity(it) != "common":
