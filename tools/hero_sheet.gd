@@ -1,7 +1,8 @@
 extends SceneTree
 ## Renders every hero class in Iron, Steel and Silver kits from the game's camera, close up
 ## and at game size, for checking the art. Needs a display (or xvfb):
-## godot --path . --rendering-driver opengl3 --resolution 1920x1080 -s tools/hero_sheet.gd -- --out=/tmp/heroes.png [--size=9] [--dusk]
+## godot --path . --rendering-driver opengl3 --resolution 1920x1080 -s tools/hero_sheet.gd -- --out=/tmp/heroes.png [--size=9] [--dusk] [--gothic]
+## --gothic: the prototype gothic look (GothicHeroes), with no ink outlines, on a dark earth ground.
 
 const CLASSES := ["knight", "myrmidon", "fighter", "brigand", "pirate", "archer", "thief", "dancer",
 	"mage", "monk", "shaman", "cleric", "cavalier", "troubadour", "pegasus_knight", "wyvern_rider"]
@@ -16,6 +17,7 @@ func _init() -> void:
 	var cam_size := 12.0
 	var dusk := false
 	var only := ""
+	var gothic := false
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out_path = a.substr(6)
@@ -23,6 +25,9 @@ func _init() -> void:
 			cam_size = float(a.substr(7))
 		elif a == "--dusk":
 			dusk = true
+		elif a == "--gothic":
+			gothic = true
+			HeroModels.gothic = true
 		elif a.begins_with("--only="):
 			only = a.substr(7)
 	var scene := Node3D.new()
@@ -38,11 +43,20 @@ func _init() -> void:
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.08
 	env.adjustment_contrast = 1.08
+	if gothic:
+		env.background_color = Color("3a3630")
+		env.ambient_light_color = Color(0.8, 0.78, 0.76)
+		env.ambient_light_energy = 0.5
+		env.adjustment_saturation = 1.0
+		env.adjustment_contrast = 1.12
 	we.environment = env
 	scene.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, -30, 0)
 	sun.shadow_enabled = true
+	if gothic:
+		sun.light_color = Color("fff0dc")
+		sun.light_energy = 1.1
 	if dusk:
 		sun.light_energy = 0.35
 		sun.light_color = Color("8fa0d8")
@@ -52,7 +66,7 @@ func _init() -> void:
 	pm.size = Vector2(200, 200)
 	ground.mesh = pm
 	var gm := StandardMaterial3D.new()
-	gm.albedo_color = Color("5d7a3a")
+	gm.albedo_color = Color("5d7a3a") if not gothic else Color("3e3a33")
 	gm.roughness = 1.0
 	ground.material_override = gm
 	scene.add_child(ground)
@@ -82,7 +96,8 @@ func _init() -> void:
 			h.position = right * col - fwd_flat * row
 			h.rotation_degrees.y = 45.0 + 15.0
 			h.scale = Vector3.ONE * 1.35   # as in the game
-			Models.outline(h, OUTLINE)
+			if not gothic:
+				Models.outline(h, OUTLINE)
 			scene.add_child(h)
 	cam.position = Vector3.ZERO - cam.transform.basis.z * -60.0 + Vector3(0, 0.5, 0)
 

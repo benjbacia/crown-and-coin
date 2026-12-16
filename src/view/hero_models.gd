@@ -45,11 +45,14 @@ const BUILD := {
 
 static var _mats: Dictionary = {}
 
+## PROTOTYPE switch: the gothic look (GothicHeroes). Off in the game for now.
+static var gothic := false
+
 # ---------------------------------------------------------------- materials
 
 ## Cloth and skin: soft, slightly sheened.
 static func cloth(c: Color, rough := 0.78) -> StandardMaterial3D:
-	var key := "cloth-%s-%s" % [c.to_html(), rough]
+	var key := "cloth-%s-%s-%s" % [c.to_html(), rough, gothic]
 	if _mats.has(key):
 		return _mats[key]
 	var m := StandardMaterial3D.new()
@@ -58,12 +61,14 @@ static func cloth(c: Color, rough := 0.78) -> StandardMaterial3D:
 	m.rim_enabled = true
 	m.rim = 0.25
 	m.rim_tint = 0.6
+	if gothic:
+		GothicHeroes.roughen(m)
 	_mats[key] = m
 	return m
 
 ## Metal by finish: iron is dark and matte, steel bright, silver polished, gold warm.
 static func metal(c: Color, shine := 0.5) -> StandardMaterial3D:
-	var key := "metal-%s-%s" % [c.to_html(), shine]
+	var key := "metal-%s-%s-%s" % [c.to_html(), shine, gothic]
 	if _mats.has(key):
 		return _mats[key]
 	var m := StandardMaterial3D.new()
@@ -73,6 +78,8 @@ static func metal(c: Color, shine := 0.5) -> StandardMaterial3D:
 	m.metallic_specular = 0.7
 	m.rim_enabled = true
 	m.rim = 0.2
+	if gothic:
+		GothicHeroes.roughen(m, true)
 	_mats[key] = m
 	return m
 
@@ -503,6 +510,8 @@ static func _body_piece(r: Node3D, j: Dictionary, item: String, ctx: Dictionary)
 	var fwd: Vector3 = j["fwd"]
 	var up: Vector3 = j["up"]
 	var house := _house(item)
+	if gothic and GothicHeroes.body_piece(r, j, item, cls):
+		return
 	match fam:
 		"armor":
 			var m := tier_metal(t) if not legend else metal(_legend_color(item).lightened(0.15), 0.9)
@@ -783,6 +792,8 @@ static func _head_piece(r: Node3D, j: Dictionary, item: String, ctx: Dictionary)
 	var up: Vector3 = j["up"]
 	var house := _house(item)
 	var hr := 0.05 * s
+	if gothic and GothicHeroes.head_piece(r, j, item, cls):
+		return
 	if fam == "helm":
 		var m := tier_metal(t) if not legend else metal(_legend_color(item), 0.9)
 		match cls:
@@ -967,6 +978,8 @@ static func _extra_piece(r: Node3D, j: Dictionary, item: String, ctx: Dictionary
 	var up: Vector3 = j["up"]
 	var fwd: Vector3 = j["fwd"]
 	var house := _house(item)
+	if gothic and GothicHeroes.extra_piece(r, j, item, String(ctx["cls"])):
+		return
 	match fam:
 		"shield":
 			# Board, kite, tower; held on the left arm, facing out.
