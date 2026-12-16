@@ -147,7 +147,7 @@ func _on_continue() -> void:
 ## A new campaign takes over the autosave once it saves, so warn first if that holds one.
 func _on_new() -> void:
 	var h := SaveGame.read_header(SaveGame.slot_path(SaveGame.AUTO))
-	if _new_armed or h.is_empty() or bool(h.get("game_over", false)):
+	if _new_armed or h.is_empty() or bool(h.get("campaign_over", h.get("game_over", false))):
 		GameLaunch.new_campaign(get_tree())
 		return
 	_new_armed = true

@@ -4,6 +4,7 @@ class_name Bot
 
 var w: World
 var think_timer := 0.0
+var settle_debts := true   # pay or hire the dragon when the war chest allows, instead of fighting her
 
 func _init(world: World) -> void:
 	w = world
@@ -17,6 +18,9 @@ func tick(dt: float) -> void:
 	_build()
 	_warbands()
 	_boss()
+	_vaults()
+	if settle_debts:
+		_settle()
 	_bounties()
 
 func _build() -> void:
@@ -73,7 +77,7 @@ func _bounties() -> void:
 	var heroes := w.heroes()
 	if heroes.is_empty():
 		return
-	var lair = w.nearest(w.castle().pos, w.lairs().filter(func(l): return w.is_explored(Vector2i(l.pos)) and l.id != w.hold_id))
+	var lair = w.nearest(w.castle().pos, w.lairs().filter(func(l): return w.is_explored(Vector2i(l.pos)) and l.id != w.hold_id and not w.vault_ids.has(l.id)))
 	var r := w.rng.randf()
 	if lair != null and r < 0.4 and not _flagged(lair.id):
 		w.place_flag("attack", lair, Vector2.ZERO, 200 + 100 * lair.level)
@@ -118,6 +122,32 @@ func _boss() -> void:
 		w.cancel_flag(f)   # the first push failed; train up a new band and try again later
 	elif w.gold >= 900 and f.reward < 3000 and f.assigned.size() < Defs.BOSS_MUSTER + 1:
 		w.raise_flag(f, 200)
+
+## A "marks" act: once the heroes are seasoned, a big bounty on the nearest Cinder Vault, one at a time.
+func _vaults() -> void:
+	if w.vault_ids.is_empty():
+		return
+	var seasoned := w.heroes().filter(func(h): return h.can_fight() and h.level >= Defs.BOSS_MIN_LEVEL)
+	var flagged: Array = w.vault_ids.filter(func(id): return _flagged(id))
+	if flagged.is_empty():
+		if seasoned.size() >= 3 and w.gold >= 1000:
+			var vaults: Array = w.vault_ids.map(func(id): return w.get_unit(id)).filter(func(u): return u != null)
+			var v = w.nearest(w.castle().pos, vaults)
+			if v != null and w.can_place_flag("attack", v, v.pos, 800) == "":
+				w.place_flag("attack", v, Vector2.ZERO, 800)
+		return
+	var f := _flag_on(flagged[0])
+	if f != null and w.gold >= 700 and f.reward < 2000 and f.assigned.size() < 4:
+		w.raise_flag(f, 150)
+
+## When the dragon wakes, settle her account if the war chest allows; otherwise keep fighting.
+func _settle() -> void:
+	if not w.dragon_awake or w.game_over:
+		return
+	for kind in ["hire", "pay"]:
+		if w.can_settle(kind) == "":
+			w.settle(kind)
+			return
 
 func _flag_on(id: int) -> RewardFlag:
 	for f in w.active_flags():

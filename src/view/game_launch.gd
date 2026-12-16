@@ -20,6 +20,12 @@ static func load_campaign(tree: SceneTree, slot: String) -> void:
 	tree.paused = false
 	tree.change_scene_to_file(GAME_SCENE)
 
+## Starts the game scene on a world made elsewhere: the next act of a campaign.
+static func start_world(tree: SceneTree, world: World) -> void:
+	_pending = {"mode": "world", "world": world}
+	tree.paused = false
+	tree.change_scene_to_file(GAME_SCENE)
+
 static func to_menu(tree: SceneTree) -> void:
 	_pending = {}
 	tree.paused = false

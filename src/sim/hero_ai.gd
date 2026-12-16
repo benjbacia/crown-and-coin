@@ -232,7 +232,7 @@ static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 	if (f.target_id == w.boss_id or f.target_id == w.hold_id) and h.level < Defs.BOSS_MIN_LEVEL and not h.promoted:
 		# Green recruits know their limits, at least where the warlord is concerned.
 		return {"goal": "flag", "flag": f.id, "target": f.target_id, "score": -99.0, "why": "",
-			"why_not": "Not ready to face Blackspire yet. Needs level %d." % Defs.BOSS_MIN_LEVEL}
+			"why_not": "Not ready to face %s yet. Needs level %d." % [w.boss().display_name if w.boss() != null else w.hold_name(), Defs.BOSS_MIN_LEVEL]}
 	var target_pos: Vector2 = f.tile
 	var others := f.assigned.filter(func(id): return id != h.id)
 	var share := f.reward / 100.0
@@ -542,7 +542,7 @@ static func _boss_charge(w: World, h: Hero, f: RewardFlag, dt: float) -> bool:
 	if w.move_unit(h, rally, dt, 1.5):
 		h.thought = "Waiting at the muster point for the others (%d of %d here)." % [here.size(), need]
 	else:
-		h.thought = "Heading for the muster point. Nobody storms %s alone." % Defs.LAIRS[Defs.BOSS_LAIR]["name"]
+		h.thought = "Heading for the muster point. Nobody storms %s alone." % (w.hold_name() if w.hold_name() != "" else "a dragon")
 	return false
 
 static func _enter(w: World, h: Hero, b: Unit) -> void:

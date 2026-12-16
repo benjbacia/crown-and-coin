@@ -64,6 +64,9 @@ static func header_for(w: World) -> Dictionary:
 		"has_hold": w.hold_id != 0,
 		"game_over": w.game_over,
 		"victory": w.victory,
+		"act": w.act,
+		"act_title": String(w.act_data()["title"]),
+		"campaign_over": w.campaign_over(),
 		"saved_at": int(Time.get_unix_time_from_system()),
 	}
 
@@ -104,7 +107,8 @@ static func latest_slot() -> String:
 	var best_time := -1
 	for e: Dictionary in list_slots():
 		var h: Dictionary = e["header"]
-		if h.is_empty() or bool(h.get("game_over", false)):
+		# A won act that isn't the last is still a campaign in progress: the next act awaits.
+		if h.is_empty() or bool(h.get("campaign_over", h.get("game_over", false))):
 			continue
 		var t := int(h.get("saved_at", 0))
 		if t > best_time:

@@ -36,7 +36,7 @@ func _process(_d: float) -> bool:
 		print("  title screen up after %d ms" % Time.get_ticks_msec())
 	elif frames == 30:
 		_check(not menu.continue_btn.disabled, "Continue is offered with a campaign in a slot")
-		_check(menu.continue_detail.text.begins_with("Slot 2: Day 4"), "Continue says which campaign (%s)" % menu.continue_detail.text)
+		_check(menu.continue_detail.text.begins_with("Slot 2: Act I  ·  Day 4"), "Continue says which campaign (%s)" % menu.continue_detail.text)
 		_check(menu.backdrop.attract and not menu.backdrop.persist and menu.backdrop.bot != null, "the backdrop plays itself and never saves")
 		_shot("menu-title.png")
 		menu._show_loader(true)
@@ -68,6 +68,36 @@ func _process(_d: float) -> bool:
 	elif frames == 110:
 		_check(current_scene != null and current_scene.name == "MainMenu", "the title screen comes back (%s)" % current_scene)
 		_check(not SaveGame.read_header(SaveGame.slot_path(SaveGame.AUTO)).is_empty(), "leaving for the title screen autosaves")
+		# A campaign saved on Act I's victory screen: Continue marches on to Act II.
+		for s: String in SaveGame.SLOTS:
+			SaveGame.delete(SaveGame.slot_path(s))
+		var won := World.new()
+		won.setup(8)
+		won._win_act("test")
+		SaveGame.save_slot(won, SaveGame.AUTO)
+		_check(SaveGame.latest_slot() == SaveGame.AUTO, "a won act is offered to Continue")
+		current_scene._on_continue()
+	elif frames == 140:
+		game = current_scene
+		_check(game.world != null and game.world.act == 2 and not game.world.game_over, "Continue on a won act opens the next act (act %d)" % game.world.act)
+		_check(game.hud.story_panel.visible and game.speed == 0.0 and game.hud.menu_open(), "the act's briefing is up and the game waits")
+		_check(game.hud.story_panel.title.text.contains("The Paymaster's Ledger"), "the briefing names the act (%s)" % game.hud.story_panel.title.text)
+		_check(int(SaveGame.read_header(SaveGame.slot_path(SaveGame.AUTO)).get("act", 0)) == 2, "the autosave holds act II")
+		_shot("act-briefing.png")
+		game.hud.toggle_menu()
+		_check(not game.hud.story_panel.visible and game.speed == 1.0 and game.world.briefed, "Esc closes the briefing and the act begins")
+		game.world._win_act("Victory on day 1! test.")
+		game.hud.refresh()
+		_check(game.hud.game_over_panel.visible and game.hud.march_btn.visible and game.hud.march_btn.text.contains("Act III"), "the victory screen offers to march on")
+	elif frames == 145:
+		_shot("act-victory.png")
+		game._autosave()
+		_check(SaveGame.read_header(SaveGame.slot_path(SaveGame.AUTO)).get("victory", false) == true, "the won act is autosaved")
+		game.hud.march_btn.pressed.emit()
+	elif frames == 175:
+		game = current_scene
+		_check(game.world != null and game.world.act == 3 and game.world.story_hero("elowen") != null, "marching on opens act III, with Elowen")
+		_check(game.hud.story_panel.visible, "act III has its briefing")
 		for s: String in SaveGame.SLOTS:
 			SaveGame.delete(SaveGame.slot_path(s))
 		print("menu checks: %d failures" % failures)

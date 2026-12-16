@@ -9,6 +9,18 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var soak := args.has("--soak")
 	# Tuning: `-- --soak-only --days=30 --seeds=1,2,3` runs just the soak with those settings.
+	if args.has("--campaign-only"):
+		var cdays := 50
+		var cseeds: Array = [1, 2, 3, 4, 5]
+		for a in args:
+			if a.begins_with("--days="):
+				cdays = int(a.substr(7))
+			elif a.begins_with("--seeds="):
+				cseeds = Array(a.substr(8).split(",")).map(func(x): return int(x))
+		test_campaign_soak(cseeds, cdays)
+		print("\n%d checks, %d failures" % [checks, failures])
+		quit(1 if failures > 0 else 0)
+		return
 	if args.has("--soak-only"):
 		var days := 20
 		var seeds: Array = [1, 2, 3, 4, 5]
@@ -42,8 +54,10 @@ func _init() -> void:
 	test_save_slots()
 	test_gear()
 	test_first_level()
+	test_campaign()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 30)
+		test_campaign_soak([1, 2, 3, 4, 5], 50)
 	else:
 		test_soak([7], 6)
 	print("\n%d checks, %d failures" % [checks, failures])
@@ -577,7 +591,7 @@ func test_save_slots() -> void:
 	check(SaveGame.save_slot(w, "2"), "a campaign saves to slot 2")
 	var h := SaveGame.read_header(SaveGame.slot_path("2"))
 	check(int(h.get("day", 0)) == w.day_number() and int(h.get("gold", 0)) == 1234 and int(h.get("heroes", -1)) == w.heroes().size(), "the slot header has the day, war chest and heroes (%s)" % h)
-	check(SlotList.describe(h).begins_with("Day 2"), "a slot row reads like a campaign (%s)" % SlotList.describe(h))
+	check(SlotList.describe(h).begins_with("Act I  ·  Day 2"), "a slot row reads like a campaign (%s)" % SlotList.describe(h))
 	check(SlotList.describe({}) == "Empty", "an empty slot says so")
 	var w2 := SaveGame.load_slot("2")
 	check(w2 != null and w2.gold == 1234 and w2.time == w.time, "slot 2 loads back")
@@ -1001,3 +1015,343 @@ func test_soak(seeds: Array, days: int) -> void:
 	print("  first level won in %d of %d seeds within %d days" % [wins, seeds.size(), days])
 	if days >= 30 and seeds.size() >= 3:
 		check(wins * 2 > seeds.size(), "the scripted player usually wins the first level within %d days (%d of %d)" % [days, wins, seeds.size()])
+
+## A world for one act of the campaign, as if the company had just marched in.
+func act_world(act: int, seed := 42, story := {}) -> World:
+	var w := World.new()
+	w.story = story
+	w.setup(seed, act)
+	return w
+
+## Kills a unit as a hero's blow would, with that hero on the damage record.
+func slay(w: World, target: Unit, by: Hero) -> void:
+	target.damage_by[by.id] = 10.0
+	target.hp = 0.5
+	by.acc = 1000
+	var tries := 0
+	while target.alive and tries < 50:
+		w.strike(by, target, 5000.0)
+		tries += 1
+
+func test_campaign() -> void:
+	print("the campaign: five acts")
+	check(Defs.ACTS.size() == 5, "five acts")
+	for i in Defs.ACTS.size():
+		var a: Dictionary = Defs.ACTS[i]
+		var n := i + 1
+		check(Defs.act_text(n, "intro").length() > 100 and not Defs.act_text(n, "intro").contains("{"), "act %d has a briefing" % n)
+		if n < Defs.ACTS.size():
+			check(Defs.act_text(n, "outro").length() > 100, "act %d has an ending" % n)
+		if a["goal"] == "boss":
+			check(Defs.MONSTERS.has(a["boss"]) and Defs.MONSTERS[a["boss"]].get("boss", false), "act %d's boss exists" % n)
+			check(Defs.LAIRS.has(a["boss_lair"]) and Defs.LAIRS[a["boss_lair"]].get("boss", false), "act %d's stronghold exists" % n)
+			check(Defs.MONSTERS.has(Defs.LAIRS[a["boss_lair"]]["monster"]), "act %d's garrison exists" % n)
+		else:
+			check(Defs.LAIRS.has(a["vault"]) and Defs.LAIRS[a["vault"]].get("mark", false), "act %d's vaults exist" % n)
+	for kind in ["slay", "pay", "hire"]:
+		check(Defs.ENDINGS.has(kind) and String(Defs.ENDINGS[kind]["text"]).length() > 100, "the %s ending is written" % kind)
+	check(Defs.common_lairs().all(func(k): return not Defs.LAIRS[k].get("boss", false) and not Defs.LAIRS[k].get("mark", false)), "random lairs are never strongholds or vaults")
+	# Every act's map has its goal on it from day one, far from the fort and reachable on foot.
+	for act in range(1, 6):
+		for seed in [1, 2, 3, 42]:
+			var w := act_world(act, seed)
+			var a := w.act_data()
+			var c := w.castle().pos
+			if a["goal"] == "boss":
+				var hold := w.hold()
+				var lord := w.boss()
+				check(hold != null and hold.type_id == a["boss_lair"] and lord != null and lord.type_id == a["boss"], "act %d: the stronghold and its boss stand (seed %d)" % [act, seed])
+				if hold != null:
+					check(hold.pos.distance_to(c) >= 34.0 and w.is_explored(Vector2i(hold.pos)), "act %d: the stronghold is far off and on the map (seed %d)" % [act, seed])
+					check(not w.astar.get_id_path(w.nearest_passable(Vector2i(c)), w.nearest_passable(Vector2i(hold.pos))).is_empty(), "act %d: the stronghold can be reached on foot (seed %d)" % [act, seed])
+				check(w.vault_ids.is_empty() and w.marks_total == 0, "act %d: no vaults (seed %d)" % [act, seed])
+			else:
+				check(w.hold() == null and w.boss() == null, "act %d: no stronghold (seed %d)" % [act, seed])
+				check(w.vault_ids.size() == int(a["vaults"]) and w.marks_total == w.vault_ids.size(), "act %d: %d Cinder Vaults (seed %d)" % [act, w.vault_ids.size(), seed])
+				for vid in w.vault_ids:
+					var v := w.get_unit(vid)
+					check(v.pos.distance_to(c) >= 24.0 and w.is_explored(Vector2i(v.pos)), "act %d: a vault is far off and on the map (seed %d, %.0f tiles)" % [act, seed, v.pos.distance_to(c)])
+					check(not w.astar.get_id_path(w.nearest_passable(Vector2i(c)), w.nearest_passable(Vector2i(v.pos))).is_empty(), "act %d: a vault can be reached on foot (seed %d)" % [act, seed])
+			if act > 1:
+				check(w.log_entries.any(func(e): return String(e["text"]).contains(String(a["title"]))), "act %d: the chronicle opens the act (seed %d)" % [act, seed])
+	# The first act's map is the same as before the campaign existed.
+	var w1 := new_world(42)
+	var w1b := act_world(1, 42)
+	check(w1.hold().pos == w1b.hold().pos and w1.lairs().size() == w1b.lairs().size(), "act I is the first level, unchanged")
+
+	# Act III: outlawed. The fort pays nothing, Princess Elowen joins.
+	var w := act_world(3, 5)
+	var elowen := w.story_hero("elowen")
+	check(elowen != null and elowen.type_id == "cleric" and elowen.level == 5 and elowen.display_name == "Princess Elowen", "Princess Elowen joins in act III")
+	check(w.log_entries.any(func(e): return String(e["text"]).contains("Elowen")), "the chronicle notes Elowen joining")
+	for b in w.buildings_of("village"):
+		b.visited = false
+	var g0 := w.gold
+	w._new_day()
+	check(w.gold == g0, "outlawed, the fort earns nothing (%d to %d)" % [g0, w.gold])
+	var wa := act_world(1, 5)
+	for b in wa.buildings_of("village"):
+		b.visited = false
+	g0 = wa.gold
+	wa._new_day()
+	check(wa.gold == g0 + Defs.CASTLE_INCOME, "in act I the fort still pays")
+	# Ysolde joins act IV only if no village fell in act III.
+	w.stats["villages_lost"] = 0
+	w._win_act("test")
+	var w4 := World.next_act(w)
+	check(w4.act == 4 and w4.story_hero("ysolde") != null and w4.story_hero("ysolde").promoted, "Ysolde Marr joins act IV when every village stood")
+	check(w4.story_hero("elowen") != null, "Elowen marches on with the company")
+	w = act_world(3, 5)
+	w.stats["villages_lost"] = 1
+	w._win_act("test")
+	check(World.next_act(w).story_hero("ysolde") == null, "Ysolde stays away if a village fell in act III")
+	var vt := act_world(3, 6)
+	var vill: Building = vt.buildings_of("village")[0]
+	vt._kill(vill, null)
+	check(int(vt.stats.get("villages_lost", 0)) == 1, "a ruined village is counted")
+
+	# Act IV: interest, and the Marks that slow it.
+	w = act_world(4, 7)
+	check(w.story_hero("ysolde") == null, "Ysolde only comes when earned")
+	check(is_equal_approx(w.interest_rate(), 0.15), "interest starts at 15%")
+	w.gold = 10500
+	w.last_interest_day = w.day_number() - Defs.INTEREST_EVERY
+	w._charge_interest()
+	check(w.gold == 10500 - int(10000 * 0.15), "interest takes its share of the chest above the floor (%d)" % w.gold)
+	var g1 := w.gold
+	w._charge_interest()
+	check(w.gold == g1, "interest waits for its day")
+	w.gold = 300
+	w.last_interest_day = -10
+	w._charge_interest()
+	check(w.gold == 300, "interest never takes the last few hundred")
+	check(act_world(1, 7).interest_rate() == 0.0 and act_world(3, 7).interest_rate() == 0.0, "no interest before act IV")
+	var heroes_in := w.heroes()
+	var hall := place_near_castle(w, "fighters_guild")
+	hall.built = true
+	w.gold = 5000
+	var hh := w.recruit(hall)
+	var first_vault := w.get_unit(w.vault_ids[0])
+	var f := w.place_flag("attack", first_vault, Vector2.ZERO, 500)
+	f.assigned.append(hh.id)
+	hh.flag_id = f.id
+	var hero_gold := hh.gold
+	slay(w, first_vault, hh)
+	check(w.marks_recovered == 1 and w.vault_ids.size() == 2 and not w.game_over, "razing a vault recovers a Mark")
+	check(is_equal_approx(w.interest_rate(), 0.15 - Defs.INTEREST_PER_MARK), "each Mark slows the interest")
+	check(hh.gold > hero_gold and not f.active, "the bounty on a vault pays")
+	check(w.log_entries.any(func(e): return String(e["text"]).contains("Sovereign Mark")), "the chronicle notes the Mark")
+	while not w.vault_ids.is_empty():
+		slay(w, w.get_unit(w.vault_ids[0]), hh)
+	check(w.victory and w.game_over and w.act_won() and not w.campaign_over(), "recovering every Mark wins act IV, and act V follows")
+	check(w.marks_recovered == 3, "three Marks recovered")
+
+	# Act II: the Gilded Lances poach bounties left untaken.
+	w = act_world(2, 8)
+	var lair: Lair = null
+	for l in w.lairs():
+		if l.id != w.hold_id:
+			lair = l
+			break
+	var lf := w.place_flag("attack", lair, Vector2.ZERO, 300)
+	var gold_after_post := w.gold
+	var lord_flag := w.place_flag("attack", w.boss(), Vector2.ZERO, 500)
+	w.time += Defs.DAY_LENGTH * (Defs.LANCES_POACH_DAYS + 1)
+	for i in 30:
+		w._lances_poach()
+		if not lf.active:
+			break
+	check(not lf.active and not lair.alive, "the Gilded Lances clear an untaken bounty's target")
+	check(w.gold == gold_after_post - 500, "and keep the reward")
+	check(lord_flag.active and w.boss() != null, "they never touch the act's boss")
+	check(int(w.stats.get("poached", 0)) == 1 and w.log_entries.any(func(e): return String(e["text"]).contains("Gilded Lances")), "the chronicle notes the poaching")
+	# A bounty a hero has taken is safe.
+	var hall2 := place_near_castle(w, "fighters_guild")
+	hall2.built = true
+	w.gold = 5000
+	var taker := w.recruit(hall2)
+	var lair2: Lair = null
+	for l in w.lairs():
+		if l.id != w.hold_id and l.alive:
+			lair2 = l
+			break
+	var tf := w.place_flag("attack", lair2, Vector2.ZERO, 300)
+	tf.assigned.append(taker.id)
+	tf.created_day -= 10.0
+	for i in 30:
+		w._lances_poach()
+	check(tf.active and lair2.alive, "a bounty a hero has taken is never poached")
+	check(act_world(1, 8).act_data().get("rule", "") != "lances", "no Lances in act I")
+
+	# Act V: the Steward, then the dragon, and three ways to end it.
+	w = act_world(5, 9, {"ysolde": true})
+	hall = place_near_castle(w, "fighters_guild")
+	hall.built = true
+	w.gold = 50000
+	hh = w.recruit(hall)
+	var steward := w.boss()
+	check(steward != null and steward.type_id == "steward", "Corvane holds the Hoard Gate")
+	slay(w, steward, hh)
+	check(not w.game_over and w.dragon_awake and w.boss() != null and w.boss().type_id == "dragon", "slaying the Steward wakes Morvaunt")
+	check(w.boss().pos.distance_to(w.gate_pos) < 2.0, "she wakes at the gate")
+	check(w.can_settle("hire") != "", "without Elowen there's no hiring her (%s)" % w.can_settle("hire"))
+	check(w.can_settle("pay") == "", "the debt can be paid")
+	w.gold = Defs.DEBT_PAY - 1
+	check(w.can_settle("pay") != "" and not w.settle("pay"), "paying takes the full sum")
+	w.gold = Defs.DEBT_PAY + 100
+	check(w.settle("pay") and w.game_over and w.victory and w.ending == "pay" and w.campaign_over(), "paying the debt ends the campaign")
+	check(w.gold == 100, "the debt is paid from the war chest")
+	# Hiring needs Elowen.
+	w = act_world(5, 9)
+	w.add_story_hero(Defs.ACTS[2]["joins"][0])
+	w.gold = 50000
+	hall = place_near_castle(w, "fighters_guild")
+	hall.built = true
+	hh = w.recruit(hall)
+	slay(w, w.boss(), hh)
+	var df := w.place_flag("attack", w.boss(), Vector2.ZERO, 1000)
+	var g2 := w.gold
+	check(w.can_settle("hire") == "" and w.settle("hire"), "with Elowen, Morvaunt can be hired")
+	check(w.ending == "hire" and w.campaign_over() and not df.active and w.gold == g2 - Defs.DEBT_HIRE + 1000, "hiring her ends the campaign and refunds her bounty")
+	# Or slay her.
+	w = act_world(5, 10)
+	w.gold = 50000
+	hall = place_near_castle(w, "fighters_guild")
+	hall.built = true
+	hh = w.recruit(hall)
+	slay(w, w.boss(), hh)
+	slay(w, w.boss(), hh)
+	check(w.ending == "slay" and w.victory and w.campaign_over(), "slaying Morvaunt ends the campaign")
+	check(hh.title != "", "the dragon's bane gets a title (%s)" % hh.title)
+	check(w.can_settle("pay") != "", "nothing to settle once it's over")
+
+	# Marching on: the veterans, the Captain and the war chest carry over.
+	w = act_world(1, 11)
+	hall = place_near_castle(w, "fighters_guild")
+	hall.built = true
+	w.gold = 50000
+	var crew: Array[Hero] = []
+	for i in 6:
+		var r := w.recruit(hall) if i < 4 else null
+		if r == null:
+			var hall3 := place_near_castle(w, "fencing_hall")
+			hall3.built = true
+			r = w.recruit(hall3)
+		r.level = 2 + i
+		r.recompute_stats()
+		crew.append(r)
+	crew[5].change_relation(crew[4].id, 60.0)
+	crew[4].change_relation(crew[0].id, 30.0)
+	w.monarch().level = 4
+	w.gold = 321
+	w.research_done.append("muster_rolls")
+	slay(w, w.boss(), crew[5])
+	check(w.act_won(), "act I won")
+	var going := World.veterans_of(w)
+	check(going.size() == Defs.VETERANS and going.has(crew[5]) and not going.has(crew[0]), "the best %d heroes march on" % Defs.VETERANS)
+	var n2 := World.next_act(w)
+	check(n2.act == 2 and not n2.game_over and not n2.victory and n2.seed_value != w.seed_value, "act II is a new map")
+	check(n2.heroes().size() == Defs.VETERANS, "the veterans arrive (%d)" % n2.heroes().size())
+	var ids := {}
+	for u in n2.units.values():
+		check(not ids.has(u.id), "unit ids are unique after marching on")
+		ids[u.id] = true
+	var top: Hero = null
+	for h in n2.heroes():
+		if h.display_name == crew[5].display_name:
+			top = h
+	check(top != null and top.level == crew[5].level and top.guild_id == 0 and top.flag_id == 0 and top.hp == top.max_hp, "a veteran keeps their level and starts fresh")
+	var friend_id := -1
+	for h in n2.heroes():
+		if h.display_name == crew[4].display_name:
+			friend_id = h.id
+	check(top != null and top.relations.size() == 1 and top.relations.has(friend_id), "friendships carry over with the right ids")
+	check(n2.gold == Defs.ACT_START_GOLD, "a thin war chest is topped up to %d" % Defs.ACT_START_GOLD)
+	check(n2.monarch().level == 4 and n2.research_done.has("muster_rolls"), "the Captain's level and research carry over")
+	check(int(n2.campaign.get("days", 0)) == w.day_number() and int(n2.campaign.get("monster_kills", 0)) == int(w.stats["monster_kills"]), "the campaign keeps its totals")
+	check(n2.heroes().all(func(h): return h.history.size() > 0 and h.history[-1].contains("Greywater")), "veterans remember marching on")
+	n2.run_for(Defs.DAY_LENGTH * 2.0)
+	check(not n2.game_over and n2.heroes().size() >= 1, "act II runs")
+	# Hask's death weighs on act III.
+	n2._win_act("test")
+	var morale_before := {}
+	for h in n2.heroes():
+		morale_before[h.display_name] = h.morale
+	var n3 := World.next_act(n2)
+	var veterans3 := n3.heroes().filter(func(h): return not h.has_meta("story"))
+	check(not veterans3.is_empty() and veterans3.all(func(h): return is_equal_approx(h.morale, maxf(0.0, float(morale_before[h.display_name]) - 20.0))), "Hask's death lowers morale in act III")
+
+	# Saving and loading in the middle of the campaign.
+	w = act_world(4, 12)
+	slay(w, w.get_unit(w.vault_ids[0]), _hero_for(w))
+	w.story["ysolde"] = true
+	var spath := "user://test_campaign.save"
+	check(SaveGame.save(w, spath), "act IV saves")
+	var back := SaveGame.load_world(spath)
+	check(back != null and back.act == 4 and back.marks_recovered == 1 and back.vault_ids.size() == 2 and back.marks_total == 3 and bool(back.story.get("ysolde", false)), "the act, its Marks and the story survive a save")
+	var hdr := SaveGame.read_header(spath)
+	check(int(hdr.get("act", 0)) == 4 and not bool(hdr.get("campaign_over", true)), "the save header knows the act")
+	# A won act still counts as a campaign in progress.
+	w = act_world(2, 13)
+	w._win_act("test")
+	SaveGame.save(w, spath)
+	hdr = SaveGame.read_header(spath)
+	check(bool(hdr.get("game_over", false)) and not bool(hdr.get("campaign_over", true)), "a won act is a campaign in progress")
+	back = SaveGame.load_world(spath)
+	check(back.act_won() and World.next_act(back).act == 3, "loading a won act marches on")
+	w = act_world(5, 13)
+	w.end_campaign("pay")
+	SaveGame.save(w, spath)
+	check(bool(SaveGame.read_header(spath).get("campaign_over", false)), "a finished campaign is over")
+	SaveGame.delete(spath)
+
+## A level 10 fighter at the fort, for tests that need a hero's blow.
+func _hero_for(w: World) -> Hero:
+	var hall := place_near_castle(w, "fighters_guild")
+	hall.built = true
+	w.gold += 1000
+	var h := w.recruit(hall)
+	h.level = 10
+	h.recompute_stats()
+	return h
+
+## The scripted Captain plays the whole campaign, act by act.
+func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
+	print("campaign soak: %d seeds, up to %d days an act" % [seeds.size(), days_per_act])
+	var finished := 0
+	var acts_won := 0
+	for seed in seeds:
+		var w := new_world(seed)
+		var bot := Bot.new(w)
+		var t0 := Time.get_ticks_msec()
+		var line := []
+		while true:
+			var steps := int(days_per_act * Defs.DAY_LENGTH / World.STEP)
+			for i in steps:
+				bot.tick(World.STEP)
+				w.tick(World.STEP)
+				if w.game_over:
+					break
+			var s := w.stats
+			var lv: Array = w.heroes().map(func(h): return h.level)
+			print("  seed %d act %d: %s, gold %d, heroes %d %s, dead %d, interest %d, poached %d, villages lost %d, marks %d/%d" % [
+				seed, w.act, ("WON on day %d" % w.day_number()) if w.victory else ("LOST: " + w.game_over_reason if w.game_over else "still going on day %d" % w.day_number()),
+				w.gold, w.heroes().size(), str(lv), s["hero_deaths"], int(s.get("interest_paid", 0)), int(s.get("poached", 0)), int(s.get("villages_lost", 0)),
+				w.marks_recovered, w.marks_total])
+			check(w.gold >= 0, "gold never negative (seed %d, act %d)" % [seed, w.act])
+			check(not w.game_over or w.victory, "the fort and the Captain stand (seed %d, act %d: %s)" % [seed, w.act, w.game_over_reason])
+			if w.act == 5 and w.dragon_awake:
+				print("    the dragon woke on day %d; ending %s" % [int(w.stats.get("dragon_day", 0)), w.ending if w.ending != "" else "none yet"])
+			if not w.act_won():
+				break
+			acts_won += 1
+			line.append(w.act)
+			w = World.next_act(w)
+			bot = Bot.new(w)
+		if w.campaign_over() and w.victory:
+			finished += 1
+			acts_won += 1
+			print("    campaign finished: %s, %d days in all, %d ms" % [w.ending, int(w.campaign.get("days", 0)) + w.day_number(), Time.get_ticks_msec() - t0])
+	print("  campaign: %d of %d seeds finished, %d acts won" % [finished, seeds.size(), acts_won])
+	if seeds.size() >= 3 and days_per_act >= 40:
+		check(finished * 2 > seeds.size(), "the scripted Captain usually finishes the campaign (%d of %d)" % [finished, seeds.size()])

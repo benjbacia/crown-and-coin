@@ -52,6 +52,8 @@ func get_icon(key: String) -> Texture2D:
 ## lit from the upper left against a house-coloured backdrop, so the face, colours and gear
 ## always match the sprite. Hero keys carry their gear: see hero_key().
 const PORTRAIT_SIZE := Vector2i(120, 130)
+## Portrait framing for oversized models: [camera size, camera height].
+const BIG_PORTRAITS := {"monster:dragon": [3.2, 1.5]}
 
 ## The icon key for a hero as they look right now (class, promotion, gear, weapon, face).
 static func hero_key(h: Hero) -> String:
@@ -79,6 +81,11 @@ func _portrait(key: String) -> Texture2D:
 	cam.size = 0.3 if not enemy else 0.6
 	cam.rotation_degrees = Vector3(-8, 0, 0)
 	cam.position = Vector3(0, top - (0.06 if not enemy else 0.1), 0) + cam.transform.basis.z * 20.0
+	if BIG_PORTRAITS.has(sub):
+		# Models far bigger than a person: frame the whole creature instead of a head.
+		var fr: Array = BIG_PORTRAITS[sub]
+		cam.size = float(fr[0])
+		cam.position = Vector3(0, float(fr[1]), 0) + cam.transform.basis.z * 20.0
 	vp.add_child(cam)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-35, -40, 0)
