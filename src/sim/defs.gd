@@ -118,6 +118,8 @@ const GRADUATION_LEVEL := 10      # trainees become a full class at this level
 const TRAINEE_XP_MULT := 5        # trainees (Recruit, Journeyman, Pupil) earn xp this many times as fast
 const BOW_VS_FLYING := 2.5        # bows are deadly to anything with wings
 const LIGHT_VS_UNDEAD := 2.0
+const FOREST_SLOW := 0.65         # speed in forest on foot (fliers ignore it)
+const FOREST_SLOW_MOUNTED := 0.45 # horses hate trees
 ## XP from fighting: a monster's xp is paid half hit by hit (by the share of its health each hero
 ## takes off) and half when it dies (split by damage dealt, as before). A solo kill earns the same.
 const HIT_XP_SHARE := 0.5
@@ -371,7 +373,7 @@ const MONSTERS := {
 		"acc": 75, "dodge": 10, "crit": 3, "xp": 10, "gold": 12},
 	"wolf": {"name": "Wolf", "weapon": "fang", "hp": 24, "atk": 6, "def": 0, "speed": 3.2, "range": 1.1, "cooldown": 0.8,
 		"acc": 80, "dodge": 20, "crit": 5, "xp": 8, "gold": 4},
-	"skeleton": {"name": "Bone Spearman", "weapon": "lance", "hp": 40, "atk": 8, "def": 3, "speed": 1.8, "range": 1.5, "cooldown": 1.2,
+	"skeleton": {"name": "Bone Spearman", "weapon": "lance", "undead": true, "hp": 40, "atk": 8, "def": 3, "speed": 1.8, "range": 1.5, "cooldown": 1.2,
 		"acc": 75, "dodge": 5, "crit": 0, "xp": 14, "gold": 10},
 	"poacher": {"name": "Poacher", "weapon": "bow", "hp": 28, "atk": 7, "def": 1, "speed": 2.2, "range": 4.0, "cooldown": 1.4,
 		"acc": 80, "dodge": 8, "crit": 3, "xp": 13, "gold": 16},
@@ -921,6 +923,11 @@ const WORTHY_FRACTION := 0.5     # a kill is worthy if the foe's level is at lea
 const OPPOSED_TRAITS := [["brave", "coward"], ["lazy", "glory_hound"]]
 
 ## Returns +1 if weapon a beats b, -1 if b beats a, else 0.
+## Monster types marked "undead" take LIGHT_VS_UNDEAD from light magic.
+static func is_undead(monster_type: String) -> bool:
+	var md: Dictionary = MONSTERS.get(monster_type, {})
+	return md.get("undead", false)
+
 static func is_magic(weapon: String) -> bool:
 	return MAGIC.has(weapon)
 

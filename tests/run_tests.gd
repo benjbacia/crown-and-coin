@@ -73,6 +73,7 @@ func _init() -> void:
 	test_guild_skills()
 	test_captains_orders()
 	test_graves_chests_and_elites()
+	test_field_book()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 30)
 		test_campaign_soak([1, 2, 3, 4, 5], 50)
@@ -2401,3 +2402,48 @@ func test_graves_chests_and_elites() -> void:
 	var le: Monster = lw.get_unit(se.id) if lw != null else null
 	check(le != null and le.elite and le.display_name == se.display_name, "an elite stays elite")
 	SaveGame.delete(path)
+
+func test_field_book() -> void:
+	print("field book: lore and typing for every class and monster")
+	check(Codex.classes().size() == Defs.HERO_CLASSES.size(), "every hero class has a page (%d of %d)" % [Codex.classes().size(), Defs.HERO_CLASSES.size()])
+	check(Codex.monsters().size() == Defs.MONSTERS.size(), "every monster type has a page (%d of %d)" % [Codex.monsters().size(), Defs.MONSTERS.size()])
+	for cid: String in Defs.HERO_CLASSES:
+		var e := Codex.class_entry(cid)
+		check(String(e["lore"]).length() > 80, "%s has lore" % cid)
+		check(not (e["tags"] as Array).is_empty(), "%s has typing" % cid)
+	for mid: String in Defs.MONSTERS:
+		var e := Codex.monster_entry(mid)
+		check(String(e["lore"]).length() > 80, "%s has lore" % mid)
+		check((e["tags"] as Array).size() >= 1 and e["tags"][0]["name"] == Codex.WEAPON_NAMES[Defs.MONSTERS[mid]["weapon"]], "%s's typing starts with its weapon" % mid)
+	var names := func(e: Dictionary) -> Array: return (e["tags"] as Array).map(func(t): return t["name"])
+	# Typing follows the rules the fights actually use.
+	var lance := Codex.weapon_tag("lance")
+	check(String(lance["good"][0]).contains("swords") and String(lance["bad"][0]).contains("axes"), "lances beat swords and lose to axes")
+	check(String(Codex.weapon_tag("bow")["good"][0]).contains("fliers"), "bows are good against fliers")
+	check(names.call(Codex.class_entry("pegasus_knight")).has("Flier") and names.call(Codex.class_entry("wyvern_rider")).has("Flier"), "fliers are typed as fliers")
+	check(names.call(Codex.class_entry("cavalier")).has("Mounted") and names.call(Codex.class_entry("troubadour")).has("Mounted") and not names.call(Codex.class_entry("knight")).has("Mounted"), "riders are typed as mounted")
+	check(names.call(Codex.class_entry("cleric")).has("Healer") and names.call(Codex.class_entry("dancer")).has("Dancer"), "healers and dancers are typed by role")
+	check(names.call(Codex.class_entry("pirate")).has("Wader") and names.call(Codex.class_entry("brigand")).has("Climber"), "pirates wade and brigands climb")
+	check(names.call(Codex.class_entry("recruit")).has("Trainee") and names.call(Codex.class_entry("myrmidon")).has("Promotion"), "trainees and promotions are listed")
+	check(names.call(Codex.monster_entry("skeleton")).has("Undead") and not names.call(Codex.monster_entry("goblin")).has("Undead"), "only the undead are typed undead")
+	check(names.call(Codex.monster_entry("cinder_sworn")).has("Dark caster"), "dark casters are typed")
+	check(names.call(Codex.monster_entry("warlord")).has("Boss"), "bosses are typed")
+	# The undead tag drives the fights: light still hits a Bone Spearman twice as hard.
+	var w := new_world(5)
+	var at := w.castle().pos + Vector2(6, 0)
+	var bones := w.make_monster("skeleton", 1, at)
+	var gob := w.make_monster("goblin", 1, at + Vector2(1, 0))
+	check(Defs.is_undead("skeleton") and not Defs.is_undead("goblin"), "skeletons are undead and goblins aren't")
+	var temple := place_near_castle(w, "temple")
+	temple.built = true
+	w.gold = 100000
+	var monk := w.recruit(temple, "monk")
+	check(HeroAI._effectiveness(monk, bones) > HeroAI._effectiveness(monk, gob), "a Monk rates light effective against the undead")
+	check(HeroAI._unholy(bones) and not HeroAI._unholy(gob), "the undead count as unholy for Devotion")
+	# Campaign foes stay out of the book until the company meets them.
+	check(Codex.monster_known(w, "goblin") and Codex.monster_known(w, "cellar_rat"), "the wilds' monsters are in the book from the start")
+	check(Codex.monster_known(w, "warlord") and not Codex.monster_known(w, "kharrow_pike") and not Codex.monster_known(w, "dragon"), "later acts' foes are hidden in act 1")
+	w.act = 5
+	check(Codex.monster_known(w, "steward") and not Codex.monster_known(w, "dragon"), "the dragon stays hidden until she wakes")
+	w.dragon_awake = true
+	check(Codex.monster_known(w, "dragon"), "and appears once she does")
