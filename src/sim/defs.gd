@@ -13,7 +13,23 @@ const PROSPERITY_TAX := 0.5
 ## What heroes spend at the Market, Tavern and Training Yard is the company's turnover, not its
 ## profit: this share reaches the building's strongbox, and the rest pays for stock, ale and staff.
 const TRADE_CROWN_SHARE := 0.85
-const CARAVAN_TRADE := 100        # gold of trade the company earns when a caravan arrives
+## Trade. A caravan pays on arrival: CARAVAN_BASE plus CARAVAN_PER_TILE for each tile between where
+## it set out and the village, more for a town and less for a hamlet (Trade.pay).
+const CARAVAN_BASE := 20
+const CARAVAN_PER_TILE := 3
+const CARAVAN_TOWN := 1.25        # a town buys a quarter more
+const CARAVAN_HAMLET := 0.75      # a struggling hamlet a quarter less
+const CARAVAN_WAIT := 25.0        # seconds a caravan waits at the gate for an escort before it rolls
+const CARAVAN_HP := 140
+const POST_MAX := 2               # Trading Posts the company can run
+const POST_ESCORT_REWARD := 60    # the standing Escort bounty on each of a post's caravans, when switched on
+const WAYSTATION_MAX := 2
+const WAYSTATION_RANGE := 4.0     # a caravan passing this close stops in
+const WAYSTATION_BONUS := 0.2     # and pays this much more at the end of the road
+const WAYSTATION_MEND := 0.5      # share of its health the waystation's wheelwright puts back
+const WAYSTATION_VILLAGE := 12.0  # a waystation is built within this many tiles of a village the company knows
+const WRECK_SHARE := 0.5          # share of a lost caravan's trade left in the wreck
+const WRECK_DAYS := 1.0           # days before the wreck is picked clean by somebody else
 const MAX_HEROES_PER_GUILD := 2
 const LAIR_GROWTH_DAYS := 4.0     # an uncleared lair levels up this often
 const LAIR_MAX_LEVEL := 5
@@ -77,6 +93,7 @@ const TREASURES := {
 	"chest": {"name": "Treasure Chest", "desc": "Somebody hid this out here and never came back for it. Any hero can open it; some are trapped."},
 	"barrow": {"name": "Old Barrow", "desc": "A grave from before the company came. Thieves will dig it up. Something may not like that."},
 	"grave": {"name": "Grave", "desc": "A fallen hero, buried with their weapon and some of their gold. Only a Thief would dig it up."},
+	"wreck": {"name": "Caravan Wreck", "desc": "A wagon on its side and half its goods still under the canvas. The first hero to reach it keeps what they can carry. By tomorrow there will be nothing left."},
 }
 ## Elite spawns: now and then a lair sends out one of its best. Tougher, richer, and they always
 ## carry something worth having. One per lair at a time, and never more than ELITE_MAX on the map.
@@ -701,16 +718,18 @@ const BUILDINGS := {
 		"recruits": ["dancer"]},
 	"guard_tower": {"name": "Guard Tower", "desc": "Shoots monsters in range without needing heroes. Good near villages.", "cost": 200, "hp": 300, "size": 1, "build_time": 6.0, "buildable": true,
 		"atk": 9, "range": 5.0, "cooldown": 1.5, "sight": 7, "weapon": "bolt", "acc": 85},
+	"trading_post": {"name": "Trading Post", "desc": "Sends a caravan to a village of your choosing every dawn. The longer the road, the better it pays, and the more there is along it that would like the goods. Needs a Stone Keep. The company can run two.", "cost": 400, "hp": 260, "size": 2, "build_time": 9.0, "buildable": true, "sight": 4},
+	"waystation": {"name": "Waystation", "desc": "A roadside house out by the villages, far from the Fort. Heroes rest here as they would at a Tavern and buy potions at the Market's price. Caravans that pass close by are patched up and fetch a better price. Lairs raid it by night.", "cost": 220, "hp": 200, "size": 1, "build_time": 6.0, "buildable": true, "sight": 5},
 }
 const BUILD_ORDER := ["fencing_hall", "cavalry_stable", "fighters_guild", "market", "tavern", "guard_tower",
 	"barracks", "archery_range", "temple", "lamp_chapel", "kindlers_hearth", "hollow_grove", "thieves_den",
-	"mercenary_camp", "training_yard", "aerie", "wyvern_roost", "trading_wagon"]
+	"mercenary_camp", "training_yard", "aerie", "wyvern_roost", "trading_wagon", "trading_post", "waystation"]
 
 const FLAG_TYPES := {
 	"attack": {"name": "Attack", "default_reward": 100, "desc": "Pay for a monster or lair to die. The reward is split by damage dealt."},
 	"explore": {"name": "Explore", "default_reward": 80, "desc": "Pay the first hero to reach a spot in the fog. Cavaliers love these."},
 	"defend": {"name": "Defend", "default_reward": 150, "days": 2.0, "desc": "Pay heroes to guard a building, hero or caravan for 2 days, split by time on guard."},
-	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan to a village. Escorts share the reward, and the company gets %d gold of trade." % CARAVAN_TRADE},
+	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan from the Fort to a village. Escorts share the reward, and the company gets %d gold of trade plus %d for every tile of road." % [CARAVAN_BASE, CARAVAN_PER_TILE]},
 	"rescue": {"name": "Rescue", "default_reward": 120, "days": 1.5, "desc": "Pay heroes to reach a wounded hero, patch them up and see them safely home. Lasts a day and a half."},
 	"keepout": {"name": "Keep Out", "default_reward": 25, "desc": "Not a bounty: a sign, 25 gold for the post and the paint. Heroes won't hunt, wander, visit or loiter within 5 tiles of it, and walk around that ground when they can. A bounty you post inside still counts. Stays until you take it down."},
 }
@@ -1200,7 +1219,7 @@ const FREE_ROUND_BOND := 5.0
 ## Bounties a called hero finishes first: someone is counting on them.
 const POWER_KEEPS := ["defend", "rescue", "escort"]
 
-const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3}
+const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3, "trading_post": 2}
 
 ## Guild and Guard Tower upgrades, by level. Cost is a share of the building's own price; the level
 ## needs the Fort at the same rank. A guild upgrade teaches its heroes that level's skill (GUILD_SKILLS).
