@@ -20,6 +20,7 @@ const DEFAULTS := {
 	"rotate_left": KEY_Q,
 	"rotate_right": KEY_E,
 	"pan_up": KEY_W, "pan_left": KEY_A, "pan_down": KEY_S, "pan_right": KEY_D,
+	"codex": KEY_K,          # the field book: every class and monster
 	"help": KEY_F1,
 }
 ## Keys that can't be bound: Esc always cancels and opens the menu.
@@ -103,6 +104,7 @@ static func describe(action: String) -> String:
 		"pan_left": return "Pan the camera left"
 		"pan_down": return "Pan the camera down"
 		"pan_right": return "Pan the camera right"
+		"codex": return "Open the field book: every hero class and monster, with lore and typing"
 		"help": return "Show or hide the hotkey list"
 	return action
 
@@ -127,6 +129,7 @@ static func help_rows() -> Array:
 		["Mouse wheel", "Zoom"],
 		["Esc / right-click", "Cancel placement, or deselect"],
 		["Shift + click", "Place several buildings of the same kind"],
+		[name_of(key("codex")), describe("codex")],
 		[name_of(key("help")), "Show or hide this list"],
 		["", "Change any of these in Menu > Settings > Controls."],
 	])

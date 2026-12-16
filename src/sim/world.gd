@@ -1179,7 +1179,7 @@ func move_unit(u: Unit, dest: Vector2, dt: float, arrive_dist := 0.35) -> bool:
 	if u.has_buff("march", time):
 		step *= Defs.MARCH_SPEED
 	if terrain_at(Vector2i(u.pos)) == Defs.TERRAIN_FOREST and not u.is_flying():
-		step *= 0.45 if (u is Hero and u.is_mounted()) else 0.65
+		step *= Defs.FOREST_SLOW_MOUNTED if (u is Hero and u.is_mounted()) else Defs.FOREST_SLOW
 	var next := dest
 	if u.path.size() > 1:
 		next = Vector2(u.path[0]) + Vector2(0.5, 0.5)
@@ -1239,7 +1239,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 	var eff := 1.0
 	if a.weapon == "bow" and target.is_flying():
 		eff = Defs.BOW_VS_FLYING
-	elif a.weapon == "light" and target is Monster and target.type_id == "skeleton":
+	elif a.weapon == "light" and target is Monster and Defs.is_undead(target.type_id):
 		eff = Defs.LIGHT_VS_UNDEAD
 	dmg *= eff
 	var is_crit := false
