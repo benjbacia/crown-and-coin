@@ -708,6 +708,60 @@ static func collector() -> Node3D:
 	_base_ring(root, GOLD, 0.25)
 	return root
 
+## Chests, old barrows and heroes' graves (World treasure). `opened` shows a dug-up grave.
+static func treasure(type_id: String, level := 1, opened := false) -> Node3D:
+	var root := Node3D.new()
+	match type_id:
+		"chest":
+			var wood := tex("planks", [Color(0.85, 0.65, 0.45), Color(0.55, 0.5, 0.48), Color(0.75, 0.45, 0.35)][clampi(level, 1, 3) - 1], 3.0)
+			var band := metal([Color("7a5a2a"), Color("6b6f78"), GOLD][clampi(level, 1, 3) - 1])
+			part(root, box(0.42, 0.24, 0.28), wood, Vector3(0, 0.12, 0))
+			part(root, cyl(0.14, 0.14, 0.42, 10), wood, Vector3(0, 0.24, 0), Vector3(0, 0, 90), Vector3(1, 1, 1))   # domed lid
+			for x: float in [-0.15, 0.15]:
+				part(root, box(0.04, 0.27, 0.3), band, Vector3(x, 0.135, 0))
+				part(root, cyl(0.145, 0.145, 0.04, 10), band, Vector3(x, 0.24, 0), Vector3(0, 0, 90))
+			part(root, box(0.07, 0.08, 0.03), metal(GOLD), Vector3(0, 0.22, 0.15))   # the lock
+			part(root, box(0.05, 0.03, 0.02), glow(GOLD, 0.9), Vector3(0, 0.33, 0.12))   # a glint
+		"barrow":
+			# A low earth mound ringed with pale standing stones, a dark doorway on one side.
+			part(root, sphere(0.5, 14), tex("dirt", Color(0.95, 0.85, 0.7), 2.0), Vector3(0, 0.0, 0), Vector3.ZERO, Vector3(1.0, 0.6, 0.85))
+			part(root, sphere(0.42, 14), tex("grass", Color(1.25, 1.2, 0.9), 2.0), Vector3(0, 0.05, -0.04), Vector3.ZERO, Vector3(1.0, 0.6, 0.85))
+			var ds := tex("stone", Color(1.1, 1.08, 1.0), 3.0)
+			part(root, box(0.24, 0.22, 0.06), Color("08080c") if not opened else Color("3a2a1a"), Vector3(0, 0.11, 0.4))
+			for x: float in [-0.15, 0.15]:
+				part(root, box(0.07, 0.26, 0.07), ds, Vector3(x, 0.13, 0.42))
+			part(root, box(0.4, 0.07, 0.1), ds, Vector3(0, 0.29, 0.42))   # lintel
+			for i in 7:
+				var a := TAU * i / 7.0 + 0.9
+				part(root, box(0.09, 0.34 + 0.08 * (i % 2), 0.07), ds, Vector3(cos(a) * 0.72, 0.17, sin(a) * 0.62), Vector3(0, -rad_to_deg(a), 7 * (i % 2)))
+			if opened:
+				part(root, box(0.28, 0.08, 0.22), Color("5a4026"), Vector3(0.12, 0.04, 0.62))   # spoil heap
+		_:
+			# A hero's grave: a headstone and a low mound, with their sword driven in at the head.
+			var stone := tex("stone", Color(0.85, 0.85, 0.82), 3.0)
+			part(root, box(0.2, 0.28, 0.05), stone, Vector3(0, 0.14, -0.2), Vector3(-6, 0, 0))
+			part(root, cyl(0.1, 0.1, 0.05, 10), stone, Vector3(0, 0.28, -0.2), Vector3(84, 0, 0))
+			if opened:
+				part(root, box(0.26, 0.05, 0.38), Color("2a1d10"), Vector3(0, 0.02, 0.04))   # the open hole
+				part(root, box(0.16, 0.08, 0.14), Color("5a4026"), Vector3(0.24, 0.04, 0.12), Vector3(0, 20, 0))
+			else:
+				part(root, box(0.24, 0.07, 0.36), Color("5a4026"), Vector3(0, 0.035, 0.04))
+				part(root, box(0.025, 0.3, 0.01), metal(STEEL), Vector3(0.0, 0.17, -0.12), Vector3(-6, 0, 0))   # the sword
+				part(root, box(0.1, 0.02, 0.02), metal(GOLD), Vector3(0.0, 0.26, -0.12))
+	return root
+
+## The mark of a lair's elite: a gold ring underfoot and a small gold crest above the head.
+static func elite_mark(root: Node3D) -> void:
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.3
+	ring.outer_radius = 0.35
+	ring.rings = 24
+	ring.ring_segments = 6
+	_shadowless(part(root, ring, glow(GOLD, 0.6), Vector3(0, 0.02, 0), Vector3.ZERO, Vector3(1, 0.3, 1))).set_meta("no_outline", true)
+	var crest := part(root, cyl(0.0, 0.05, 0.1, 4), glow(GOLD, 0.9), Vector3(0, 0.78, 0))
+	crest.set_meta("no_outline", true)
+	crest.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 static func caravan() -> Node3D:
 	var root := Node3D.new()
 	part(root, box(0.46, 0.16, 0.8), tex("planks", Color.WHITE, 2.0), Vector3(0, 0.3, 0))

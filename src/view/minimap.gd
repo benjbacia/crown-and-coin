@@ -63,6 +63,8 @@ func _repaint() -> void:
 				_px(p.x + d.x, p.y + d.y, Color("ffe066"))
 		elif u is Caravan:
 			_px(p.x, p.y, Color("ffffff"))
+		elif u is Treasure and not u.opened:
+			_px(p.x, p.y, Color("ffd23f") if u.type_id == "chest" else Color("c9c3b8"))
 		elif u is TaxCollector and not u.inside:
 			_px(p.x, p.y, Color("f2c14e"))
 	tex.update(img)

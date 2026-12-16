@@ -21,6 +21,13 @@ func _init() -> void:
 		print("\n%d checks, %d failures" % [checks, failures])
 		quit(1 if failures > 0 else 0)
 		return
+	# `-- --only=graves_chests_and_elites` runs one test function (without the test_ prefix).
+	for a in args:
+		if a.begins_with("--only="):
+			call("test_" + a.substr(7))
+			print("\n%d checks, %d failures" % [checks, failures])
+			quit(1 if failures > 0 else 0)
+			return
 	if args.has("--soak-only"):
 		var days := 20
 		var seeds: Array = [1, 2, 3, 4, 5]
@@ -66,6 +73,7 @@ func _init() -> void:
 	test_fort_ranks_and_upgrades()
 	test_guild_skills()
 	test_captains_orders()
+	test_graves_chests_and_elites()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 30)
 		test_campaign_soak([1, 2, 3, 4, 5], 50)
@@ -1465,6 +1473,13 @@ func test_soak(seeds: Array, days: int) -> void:
 		print("    taxes: collected %dg of %dg paid in, uncollected %dg, collectors %d (lost %d), purses stolen %dg (recovered %dg), coffers razed %dg; undercrofts opened %d, open now %d, town size %d" % [
 			s.get("taxes_collected", 0), s.get("coffers_in", 0), w.uncollected(), w.collectors().size(), s.get("collectors_lost", 0),
 			s.get("purses_stolen", 0), s.get("purses_recovered", 0), s.get("coffers_lost", 0), s.get("undercrofts", 0), w.undercrofts().size(), w.town_size()])
+		print("    treasure: chests opened %d of %d rumoured+%d (%dg, traps sprung %d), graves dug %d, robbed %d (%dg, grudges %d), barrows woken %d; elites %d, slain %d, alive %d" % [
+			s.get("chests_opened", 0), s.get("chests_rumoured", 0), Defs.START_CHESTS, s.get("chest_gold", 0), s.get("traps_sprung", 0),
+			s.get("graves", 0), s.get("graves_robbed", 0), s.get("grave_gold", 0), s.get("grave_grudges", 0), s.get("barrows_woken", 0),
+			s.get("elites", 0), s.get("elites_slain", 0), w.elites().size()])
+		check(int(s.get("chests_opened", 0)) > 0, "heroes opened treasure chests (seed %d)" % seed)
+		check(w.unopened("chest").size() <= Defs.CHEST_MAX, "chests stay under the cap (seed %d)" % seed)
+		check(w.elites().size() <= Defs.ELITE_MAX, "elites stay rare (seed %d)" % seed)
 		check(int(s.get("taxes_collected", 0)) > 0, "tax collectors brought gold home (seed %d)" % seed)
 		check(w.heroes().all(func(h): return h.growth_grades.size() == 4), "every hero has growth grades (seed %d)" % seed)
 		check(not w.game_over or w.victory, "the castle stands (seed %d: %s)" % [seed, w.game_over_reason])
@@ -2093,6 +2108,9 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 			var skilled := w.heroes().filter(func(h): return not h.skills.is_empty()).size()
 			print("    fort: %s, upgrades %d, heroes with skills %d of %d, skills used %d, orders %d, keep out signs %d" % [
 				Fort.rank_name(w), s.get("upgrades", 0), skilled, w.heroes().size(), s.get("skills_used", 0), s.get("orders", 0), s.get("keep_out_signs", 0)])
+			print("    treasure: chests %d, traps %d, graves robbed %d of %d, barrows woken %d, elites %d (slain %d)" % [
+				s.get("chests_opened", 0), s.get("traps_sprung", 0), s.get("graves_robbed", 0), s.get("graves", 0), s.get("barrows_woken", 0),
+				s.get("elites", 0), s.get("elites_slain", 0)])
 			check(w.gold >= 0, "gold never negative (seed %d, act %d)" % [seed, w.act])
 			check(not w.game_over or w.victory, "the fort and the Captain stand (seed %d, act %d: %s)" % [seed, w.act, w.game_over_reason])
 			if w.act == 5 and w.dragon_awake:
@@ -2110,3 +2128,255 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 	print("  campaign: %d of %d seeds finished, %d acts won" % [finished, seeds.size(), acts_won])
 	if seeds.size() >= 3 and days_per_act >= 40:
 		check(finished * 2 > seeds.size(), "the scripted Captain usually finishes the campaign (%d of %d)" % [finished, seeds.size()])
+
+func test_graves_chests_and_elites() -> void:
+	print("graves, treasure chests and elite spawns")
+	for seed in [1, 2, 3, 42]:
+		var w := new_world(seed)
+		var chests := w.unopened("chest")
+		var barrows := w.unopened("barrow")
+		check(chests.size() == Defs.START_CHESTS, "%d chests hidden in the wilds (seed %d, got %d)" % [Defs.START_CHESTS, seed, chests.size()])
+		check(barrows.size() == Defs.START_BARROWS, "%d old barrows (seed %d, got %d)" % [Defs.START_BARROWS, seed, barrows.size()])
+		var c := w.castle().pos
+		check(w.treasures().all(func(t): return t.pos.distance_to(c) >= 14.0 and w.passable(Vector2i(t.pos))), "treasure lies out in the wilds, on open ground (seed %d)" % seed)
+		check(w.treasures().all(func(t): return not w.astar.get_id_path(w.nearest_passable(Vector2i(c)), Vector2i(t.pos)).is_empty()), "every treasure can be reached on foot (seed %d)" % seed)
+		check(chests.all(func(t): return t.level == (1 if t.pos.distance_to(c) < 26.0 else (2 if t.pos.distance_to(c) < 42.0 else 3))), "chests further out are richer (seed %d)" % seed)
+	# Treasure draws on its own numbers: the map is the same as it would be without it.
+	var a := new_world(8)
+	var b := new_world(8)
+	check(a.lairs().map(func(l): return l.pos) == b.lairs().map(func(l): return l.pos) and a.rng.state == b.rng.state, "setting out treasure doesn't shift the rest of the map")
+
+	var w := new_world(11)
+	w.gold = 100000
+	w.fort_rank = 3
+	w.reveal(w.castle().pos, 14.0)
+	var den := place_near_castle(w, "thieves_den")
+	den.built = true
+	var hall := place_near_castle(w, "fighters_guild")
+	hall.built = true
+	var thief := w.recruit(den)
+	var fighter := w.recruit(hall)
+	check(thief.robs_graves() and not fighter.robs_graves(), "only Thieves rob graves")
+
+	# Chests: anyone can open one. A trap hurts a fighter but never kills; a Thief spots it and finds more.
+	var chest: Treasure = w._hide_chest(false)
+	chest.trapped = true
+	chest.gold = 100
+	fighter.hp = fighter.max_hp
+	var g0 := fighter.gold
+	w.open_treasure(fighter, chest)
+	check(fighter.gold - g0 >= 100 and fighter.hp < fighter.max_hp and fighter.hp >= 1.0, "a trapped chest hurts whoever opens it, and pays out")
+	check(not chest.alive and chest.opened, "an opened chest is gone")
+	g0 = thief.gold
+	w.open_treasure(thief, chest)
+	check(thief.gold == g0, "an empty chest pays nobody twice")
+	var chest2: Treasure = w._hide_chest(false)
+	chest2.trapped = true
+	chest2.gold = 100
+	thief.hp = thief.max_hp
+	g0 = thief.gold
+	w.open_treasure(thief, chest2)
+	check(thief.hp == thief.max_hp and thief.gold - g0 >= 100 + int(100 * Defs.THIEF_CHEST_BONUS), "a Thief spots the trap and finds the false bottom")
+	check(int(w.stats.get("chests_opened", 0)) == 2, "chests opened are counted")
+	w._cleanup()
+
+	# Heroes go for chests they know about; a hero won't walk under a Keep Out sign for one.
+	for t in w.treasures():
+		t.alive = false
+	w._cleanup()
+	var near := w._add_treasure("chest", Vector2(w.nearest_passable(Vector2i(w.castle().pos + Vector2(9, 0)))) + Vector2(0.5, 0.5))
+	near.gold = 60
+	w.reveal(near.pos, 3.0)
+	var opt := HeroAI._pick_treasure(w, fighter, 1.0, 1.0, false)
+	check(opt.get("goal", "") == "open" and opt.get("target", 0) == near.id, "a hero considers a chest they know about")
+	check(HeroAI._pick_treasure(w, fighter, 1.0, 1.0, false).get("goal", "") != "rob", "a fighter never thinks about robbing graves")
+
+	# Graves: a fallen hero is buried with their weapon and half their purse.
+	var doomed := w.recruit(hall)
+	doomed.gold = 200
+	doomed.weapon_item = "steel_sword"
+	doomed.weapon_uses = 11
+	doomed.pos = w.castle().pos + Vector2(12, 3)
+	var friend := w.recruit(den)
+	friend.relations[doomed.id] = 60.0
+	w._kill(doomed, null)
+	var graves := w.unopened("grave")
+	check(graves.size() == 1, "a fallen hero gets a grave")
+	var grave: Treasure = graves[0]
+	check(grave.gold == 100 and grave.item == "steel_sword" and grave.buried_name == doomed.full_name(), "buried with their weapon and half their purse")
+	check(grave.pos.distance_to(doomed.pos) < 2.0, "buried where they fell")
+	w.reveal(grave.pos, 3.0)
+	# Fighters walk past graves; the Thief sees an opportunity, unless it's a friend.
+	var fopt := HeroAI._pick_treasure(w, fighter, 1.0, 1.0, false)
+	check(fopt.is_empty() or fopt["target"] != grave.id, "a fighter leaves the grave alone")
+	near.alive = false
+	w._cleanup()
+	thief.relations[doomed.id] = 50.0
+	check(HeroAI._pick_treasure(w, thief, 1.0, 1.0, false).is_empty(), "a Thief won't rob a friend's grave")
+	thief.relations[doomed.id] = 0.0
+	var day_opt := HeroAI._pick_treasure(w, thief, 1.0, 1.0, false)
+	var night_opt := HeroAI._pick_treasure(w, thief, 1.0, 1.0, true)
+	check(day_opt.get("goal", "") == "rob" and day_opt.get("target", 0) == grave.id, "a Thief eyes a stranger's grave")
+	check(float(night_opt.get("score", 0.0)) > float(day_opt.get("score", 0.0)), "and likes it better after dark")
+	# Walk them there and let them dig.
+	thief.pos = grave.pos + Vector2(4, 0)
+	thief.goal = "rob"
+	thief.goal_target = grave.id
+	g0 = thief.gold
+	for i in 200:
+		HeroAI._execute_goal(w, thief, World.STEP)
+		if grave.opened:
+			break
+	check(grave.opened and grave.alive, "the Thief digs it up, and the grave stays as a marker")
+	check(thief.gold - g0 == 100 and (thief.bag.has("steel_sword") or thief.weapon_item == "steel_sword"), "the Thief takes the gold and the weapon")
+	check(friend.relation(thief.id) < 0.0 or friend.relation(thief.id) <= Defs.GRAVE_ROB_GRUDGE + 1.0, "the dead hero's friend holds a grudge (%.0f)" % friend.relation(thief.id))
+	check(w.log_entries.any(func(e): return String(e["text"]).contains(doomed.full_name()) and String(e["text"]).contains(thief.display_name)), "the Chronicle tells on the grave robber")
+	check(HeroAI._pick_treasure(w, thief, 1.0, 1.0, true).is_empty(), "a robbed grave is not robbed twice")
+
+	# Barrows: old gold, and sometimes an old guardian.
+	var woke := 0
+	var paid := 0
+	for i in 40:
+		var bw := w._add_treasure("barrow", grave.pos + Vector2(0.5, 0.5))
+		bw.gold = 80
+		bw.level = 2
+		var before := w.monsters().size()
+		g0 = thief.gold
+		w.open_treasure(thief, bw)
+		paid += thief.gold - g0
+		if w.monsters().size() > before:
+			woke += 1
+		for m in w.monsters():
+			if m.display_name == "Barrow Guardian":
+				m.alive = false
+		w._cleanup()
+	check(paid >= 80 * 40, "barrows pay out (%d gold from 40)" % paid)
+	check(woke > 0 and woke < 40, "some barrows have a guardian (%d of 40)" % woke)
+
+	# Chests turn up over time, up to a limit.
+	for t in w.treasures():
+		t.alive = false
+	w._cleanup()
+	for d in 60:
+		w.time += Defs.DAY_LENGTH
+		w._new_day()
+	var n := w.unopened("chest").size()
+	check(n > 0 and n <= Defs.CHEST_MAX, "word comes of new chests, up to %d (%d)" % [Defs.CHEST_MAX, n])
+
+	# Elites: rare, one per lair, tougher, and they always carry something.
+	var ew := new_world(21)
+	ew.time = Defs.DAY_LENGTH * (Defs.ELITE_FIRST_DAY + 1)
+	var lair: Lair = null
+	for l in ew.lairs():
+		if not l.def_data().get("boss", false) and not l.is_town():
+			lair = l
+			break
+	lair.level = 3
+	var made := 0
+	var tries := 400
+	for i in tries:
+		var m := ew.spawn_monster(lair)
+		if m.elite:
+			made += 1
+		else:
+			m.alive = false
+			ew._cleanup()
+	check(made == 1, "a lair has one elite out at a time (%d)" % made)
+	var elite: Monster = ew.elites()[0]
+	var plain: Dictionary = Defs.MONSTERS[elite.type_id]
+	check(elite.max_hp > float(plain["hp"]) * 2.0 and elite.gold_value > int(plain["gold"]) * 3, "an elite is much tougher and richer than its kin")
+	check(elite.display_name.contains(String(Defs.ELITES.get(elite.type_id, "Champion"))), "an elite has a name and a title (%s)" % elite.display_name)
+	check(ew.log_entries.any(func(e): return String(e["text"]).contains(elite.display_name)), "the Chronicle reports an elite")
+	var hold := ew.hold()
+	var any_hold_elite := false
+	for i in 300:
+		var hm := ew.spawn_monster(hold)
+		any_hold_elite = any_hold_elite or hm.elite
+		hm.alive = false
+	ew._cleanup()
+	check(not any_hold_elite, "the act's stronghold never sends an elite")
+	# Chance per spawn, roughly what Defs says.
+	var ew2 := new_world(22)
+	ew2.time = Defs.DAY_LENGTH * (Defs.ELITE_FIRST_DAY + 1)
+	var l2: Lair = null
+	for l in ew2.lairs():
+		if not l.def_data().get("boss", false) and not l.is_town():
+			l2 = l
+			break
+	var hits := 0
+	for i in 2000:
+		var m := ew2.spawn_monster(l2)
+		if m.elite:
+			hits += 1
+		m.alive = false
+		ew2._cleanup()
+	check(hits > 20 and hits < 120, "elites are rare: %d in 2000 spawns at level 1" % hits)
+	# Nothing before ELITE_FIRST_DAY.
+	var ew3 := new_world(23)
+	var early := false
+	for i in 500:
+		var m := ew3.spawn_monster(ew3.lairs().filter(func(l): return not l.def_data().get("boss", false))[0])
+		early = early or m.elite
+		m.alive = false
+	check(not early, "no elites in the first days")
+	# Slaying one: the hero who did the most gets its loot.
+	ew.gold = 100000
+	var ehall := place_near_castle(ew, "fighters_guild")
+	ehall.built = true
+	var slayer := ew.recruit(ehall)
+	var helper := ew.recruit(ehall)
+	elite.damage_by[slayer.id] = 100.0
+	elite.damage_by[helper.id] = 10.0
+	var items0 := slayer.bag.size() + (1 if slayer.weapon_item != "" else 0)
+	var g1 := slayer.gold + slayer.potions
+	ew._kill(elite, slayer)
+	check(slayer.bag.size() + (1 if slayer.weapon_item != "" else 0) > items0 or slayer.gold + slayer.potions > g1, "the slayer gets the elite's loot")
+	check(int(ew.stats.get("elites_slain", 0)) == 1, "elites slain are counted")
+
+	# Live: Thieves left to themselves find the barrows and dig them up, without getting stuck.
+	var lw0 := new_world(12)
+	lw0.gold = 100000
+	lw0.fort_rank = 3
+	lw0.reveal(lw0.castle().pos, 14.0)
+	var lden := place_near_castle(lw0, "thieves_den")
+	lden.built = true
+	var thieves: Array[Hero] = []
+	for i in 3:
+		thieves.append(lw0.recruit(lden))
+	for t in lw0.treasures():
+		lw0.reveal(t.pos, 4.0)
+	var stuck_for := 0.0
+	var last := {}
+	for i in int(4 * Defs.DAY_LENGTH / World.STEP):
+		lw0.tick(World.STEP)
+		if i % 50 == 0:
+			for th in thieves:
+				if th.alive and th.inside_id == 0 and th.goal in ["open", "rob"] and Vector2(last.get(th.id, Vector2(-9, -9))).distance_to(th.pos) < 0.05:
+					stuck_for += 5.0
+				last[th.id] = th.pos
+	var ls := lw0.stats
+	print("    live thieves: chests %d, barrows/graves robbed %d (%dg), barrows woken %d, stuck %.0fs" % [ls.get("chests_opened", 0), ls.get("graves_robbed", 0), ls.get("grave_gold", 0), ls.get("barrows_woken", 0), stuck_for])
+	check(int(ls.get("graves_robbed", 0)) > 0, "Thieves go grave robbing on their own")
+	check(int(ls.get("chests_opened", 0)) > 0, "and open chests")
+	check(stuck_for < 40.0, "nobody gets stuck on the way to a chest or a grave (%.0fs)" % stuck_for)
+
+	# Save and load keep treasure and elites.
+	var sw := new_world(31)
+	sw.time = Defs.DAY_LENGTH * (Defs.ELITE_FIRST_DAY + 1)
+	var sl: Lair = sw.lairs().filter(func(l): return not l.def_data().get("boss", false))[0]
+	var se := sw.spawn_monster(sl)
+	if not se.elite:
+		sw.make_elite(se)
+	var gr := sw._add_treasure("grave", Vector2(40.5, 40.5))
+	gr.buried_name = "Someone Brave"
+	gr.gold = 77
+	gr.item = "steel_lance"
+	var path := "user://test_treasure.save"
+	check(SaveGame.save(sw, path), "a world with treasure saves")
+	var lw := SaveGame.load_world(path)
+	check(lw != null and lw.treasures().size() == sw.treasures().size(), "treasure survives a save and load")
+	var lg: Treasure = lw.get_unit(gr.id) if lw != null else null
+	check(lg != null and lg.gold == 77 and lg.item == "steel_lance" and lg.buried_name == "Someone Brave", "a grave keeps what's in it")
+	var le: Monster = lw.get_unit(se.id) if lw != null else null
+	check(le != null and le.elite and le.display_name == se.display_name, "an elite stays elite")
+	SaveGame.delete(path)

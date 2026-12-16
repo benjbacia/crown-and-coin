@@ -9,7 +9,7 @@ const SIDEBAR_W := 316
 const CARD_H := 178
 const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
 	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training",
-	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon"}
+	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon", "open": "after a treasure chest", "rob": "digging up a grave"}
 
 var game  # main.gd
 var world: World:
@@ -697,6 +697,7 @@ func _icon_key_for(u: Unit) -> String:
 	if u is Lair: return "lair:" + u.type_id
 	if u is Caravan: return "caravan:"
 	if u is TaxCollector: return "collector:"
+	if u is Treasure: return "treasure:%s:%d:%d" % [u.type_id, u.level, 1 if u.opened else 0]
 	return ""
 
 func _update_card() -> void:
@@ -793,6 +794,23 @@ func _selection_text() -> String:
 	if u is Lair and world.vault_ids.has(u.id):
 		return "[b]%s[/b]   [color=#a3160d]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#6b5232]A Sovereign Mark is sinking into the ground inside. Raze it to recover the Mark: %d of %d found so far.[/color]" % [
 			u.display_name, u.level, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), world.marks_recovered, world.marks_total]
+	if u is Monster and u.elite:
+		return "[b]%s[/b]   [color=#a3160d]Elite, Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f  Def %.0f\n\n[color=#6b5232]One of the %s's best. Much tougher than the rest, worth %d gold, and always carrying something worth having for whoever does the most to bring it down.[/color]" % [
+			u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, u.def,
+			world.get_unit(u.lair_id).display_name if world.get_unit(u.lair_id) != null else "wilds", u.gold_value]
+	if u is Treasure:
+		var tr: Treasure = u
+		var desc: String = tr.def_data()["desc"]
+		if tr.type_id == "grave":
+			var t := "[b]%s[/b]\n[i]%s, fell on day %d.[/i]\n" % [tr.display_name, tr.buried_name, tr.day]
+			if tr.opened:
+				t += "[color=#a3160d]Dug up by %s.[/color]" % tr.opened_by
+			else:
+				t += "Buried with %s%d gold.\n\n[color=#6b5232]%s[/color]" % [("the %s and " % Hero.item_name(tr.item)) if tr.item != "" else "", tr.gold, desc]
+			return t
+		if tr.opened:
+			return "[b]%s[/b]\n[color=#a3160d]Dug up by %s.[/color]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, tr.opened_by, desc]
+		return "[b]%s[/b]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, desc]
 	if u is Monster:
 		return "[b]%s[/b]   [color=#a3160d]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, ("Marching on %s!" % world.get_unit(u.march_id).display_name if world.get_unit(u.march_id) != null else "On the warpath!") if u.warband else ("Raiding!" if u.raiding else "")]
 	if u is Lair and u.id == world.hold_id:

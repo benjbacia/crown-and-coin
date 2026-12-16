@@ -105,9 +105,42 @@ func _process(_d: float) -> bool:
 		_fort_checks(w, c, h)
 		_touch_checks(w, c, lair)
 		_monarch_checks(w, c)
+		_treasure_checks(w, c)
 		print("view checks: %d failures" % failures)
 		quit(1 if failures > 0 else 0)
 	return false
+
+## Chests, graves and elites: they get models, can be clicked, and explain themselves.
+func _treasure_checks(w: World, c: Building) -> void:
+	var at := c.pos + Vector2(-5, 4)
+	var chest := w._add_treasure("chest", Vector2(w.nearest_passable(Vector2i(at))) + Vector2(0.5, 0.5))
+	chest.level = 3
+	var grave := w._add_treasure("grave", Vector2(w.nearest_passable(Vector2i(at + Vector2(2, 0)))) + Vector2(0.5, 0.5))
+	grave.buried_name = "Test Hero"
+	grave.display_name = "Grave of Test"
+	var barrow := w._add_treasure("barrow", Vector2(w.nearest_passable(Vector2i(at + Vector2(-2, 1)))) + Vector2(0.5, 0.5))
+	var l: Lair = w.lairs().filter(func(x): return not x.def_data().get("boss", false))[0]
+	var elite := w.spawn_monster(l)
+	if not elite.elite:
+		w.make_elite(elite)
+	elite.pos = at + Vector2(0, -2)
+	w.reveal(at, 6.0)
+	main.focus(at)
+	main._update_camera(0.0)
+	main._sync_units(0.1)
+	_check(main.unit_nodes.has(chest.id) and main.unit_nodes.has(grave.id) and main.unit_nodes.has(barrow.id), "chests, graves and barrows get models")
+	_check(main.unit_nodes.has(elite.id) and main.unit_nodes[elite.id].scale.x > 1.5, "an elite stands taller than its kin")
+	var sp: Vector2 = main.camera.unproject_position(main.ground_pos(chest.pos) + Vector3(0, 0.4, 0))
+	var hit: Array = main._pick(sp)
+	_check(hit.size() == 2 and hit[1] == chest.id, "clicking a chest selects it (%s)" % [hit])
+	main.select_unit(grave.id)
+	_check(main.hud._selection_text().contains("Test Hero"), "a grave says who lies in it")
+	main.select_unit(elite.id)
+	_check(main.hud._selection_text().contains("Elite"), "an elite's card says so")
+	grave.opened = true
+	grave.opened_by = "Sly"
+	main._sync_units(0.1)
+	_check(main.unit_nodes.has(grave.id) and main.unit_nodes[grave.id].get_meta("look", "") == "opened", "a robbed grave changes its look")
 
 ## Keep Out signs, the Fort tab and Captain's orders, through the same clicks and keys a player uses.
 func _fort_checks(w: World, c: Building, h: Hero) -> void:
