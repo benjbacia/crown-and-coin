@@ -7,7 +7,6 @@ extends CanvasLayer
 
 const SIDEBAR_W := 316
 const CARD_H := 178
-const FLAG_COLORS := {"attack": "#e53e3e", "explore": "#3182ce", "defend": "#38a169", "escort": "#d69e2e", "rescue": "#9f7aea", "keepout": "#5a5f6b"}
 const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
 	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training", "study": "doing fieldwork",
 	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon", "open": "after a treasure chest", "rob": "digging up a grave"}
@@ -44,6 +43,7 @@ var game_over_body: Label
 var march_btn: Button
 var new_campaign_btn: Button
 var game_menu: GameMenu
+var help_grid: GridContainer
 var story_panel: StoryPanel
 var mission_panel: PanelContainer
 var mission_list: VBoxContainer
@@ -107,6 +107,8 @@ func _build_top_bar(root: Control) -> void:
 	rows.add_child(goal_label)
 	day_label = Label.new()
 	day_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	day_label.clip_text = true   # large text (Settings) shortens the date rather than pushing Menu off the bar
+	day_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	day_label.add_theme_font_override("font", UITheme.caps_font())
 	day_label.add_theme_font_size_override("font_size", 19)
 	day_label.tooltip_text = "Each day lasts a minute at normal speed. Monsters raid at night."
@@ -141,7 +143,7 @@ func _build_top_bar(root: Control) -> void:
 		speed_buttons[s] = b
 	var book := Button.new()
 	book.text = "Book"
-	book.tooltip_text = "The Captain's field book: lore and typing for every hero class and monster (%s)" % Hotkeys.name_of(Hotkeys.CODEX)
+	book.tooltip_text = "The Captain's field book: lore and typing for every hero class and monster (%s)" % Hotkeys.name_of(Hotkeys.key("codex"))
 	book.pressed.connect(func(): codex.toggle())
 	row.add_child(book)
 	var help := Button.new()
@@ -230,8 +232,7 @@ func _build_sidebar(root: Control) -> void:
 	for t in Defs.BUILD_ORDER:
 		var d: Dictionary = Defs.BUILDINGS[t]
 		var key := Hotkeys.build_key_name(t)
-		var tip := "%s%s\nCost: %d gold\n\n%s" % [d["name"], "  (%s)" % key if key != "" else "", d["cost"], d["desc"]]
-		var b := _cameo(icons.get_icon("building:" + t), "%dg" % d["cost"], key, tip, Vector2(94, 118), d["name"])
+		var b := _cameo(icons.get_icon("building:" + t), "%dg" % d["cost"], key, _build_tip(t), Vector2(94, 118), d["name"])
 		b.pressed.connect(game.set_mode.bind("build:" + t))
 		build_grid.add_child(b)
 		build_buttons[t] = b
@@ -247,10 +248,7 @@ func _build_sidebar(root: Control) -> void:
 	flag_grid.add_theme_constant_override("h_separation", 4)
 	for t in ["attack", "explore", "defend", "escort", "rescue", "keepout"]:
 		var d: Dictionary = Defs.FLAG_TYPES[t]
-		var tip := "%s flag  (%s)\n%s: %d gold\n\n%s" % [d["name"], Hotkeys.name_of(Hotkeys.FLAG[t]), "Cost" if t == "keepout" else "Default reward", d["default_reward"], d["desc"]]
-		if t in ["attack", "explore", "defend"]:
-			tip += "\n\nShortcut: double-click %s." % {"attack": "a monster or lair", "explore": "unexplored land", "defend": "your building or hero"}[t]
-		var b := _cameo(icons.get_icon("flag:" + FLAG_COLORS[t]), d["name"], Hotkeys.name_of(Hotkeys.FLAG[t]), tip, Vector2(68, 78))
+		var b := _cameo(icons.get_icon("flag:" + Settings.flag_hex(t)), d["name"], Hotkeys.name_of(Hotkeys.flag_key(t)), _flag_tip(t), Vector2(68, 78))
 		b.pressed.connect(game.set_mode.bind("flag:" + t))
 		flag_grid.add_child(b)
 		flag_buttons[t] = b
@@ -298,6 +296,7 @@ func _cameo(tex: Texture2D, caption: String, key: String, tip: String, min_size 
 	b.add_theme_stylebox_override("normal", UITheme.iron_frame())
 	var pic := TextureRect.new()
 	pic.texture = tex
+	b.set_meta("pic", pic)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	pic.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -340,7 +339,20 @@ func _cameo(tex: Texture2D, caption: String, key: String, tip: String, min_size 
 	k.add_theme_color_override("font_color", UITheme.PARCH_DIM)
 	k.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(k)
+	b.set_meta("key_label", k)
 	return b
+
+func _build_tip(t: String) -> String:
+	var d: Dictionary = Defs.BUILDINGS[t]
+	var key := Hotkeys.build_key_name(t)
+	return "%s%s\nCost: %d gold\n\n%s" % [d["name"], "  (%s)" % key if key != "" else "", d["cost"], d["desc"]]
+
+func _flag_tip(t: String) -> String:
+	var d: Dictionary = Defs.FLAG_TYPES[t]
+	var tip := "%s flag  (%s)\n%s: %d gold\n\n%s" % [d["name"], Hotkeys.name_of(Hotkeys.flag_key(t)), "Cost" if t == "keepout" else "Default reward", d["default_reward"], d["desc"]]
+	if t in ["attack", "explore", "defend"]:
+		tip += "\n\nShortcut: double-click %s." % {"attack": "a monster or lair", "explore": "unexplored land", "defend": "your building or hero"}[t]
+	return tip
 
 func _build_card(root: Control) -> void:
 	card = PanelContainer.new()
@@ -479,18 +491,11 @@ func _build_help(root: Control) -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 24)
-	col.add_child(grid)
-	for r in Hotkeys.help_rows():
-		var k := Label.new()
-		k.text = r[0]
-		k.add_theme_color_override("font_color", UITheme.RUBRIC)
-		grid.add_child(k)
-		var v := Label.new()
-		v.text = r[1]
-		grid.add_child(v)
+	help_grid = GridContainer.new()
+	help_grid.columns = 2
+	help_grid.add_theme_constant_override("h_separation", 24)
+	col.add_child(help_grid)
+	_fill_help()
 	var mouse := Label.new()
 	mouse.text = "\nDouble-click unexplored land to post an Explore flag, a monster or lair for Attack,\nor your own building or hero for Defend."
 	mouse.add_theme_color_override("font_color", UITheme.INK_DIM)
@@ -500,7 +505,7 @@ func _build_help(root: Control) -> void:
 	jobs.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(jobs)
 	var saves := Label.new()
-	saves.text = "Your campaign is autosaved every day and when you close the game.\nEsc or the Menu button saves to a slot, loads one, or starts a new campaign."
+	saves.text = "Your campaign is autosaved when you close the game, and on the schedule in Settings.\nEsc or the Menu button saves to a slot, loads one, changes settings, or starts a new campaign."
 	saves.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(saves)
 
@@ -546,6 +551,35 @@ func _build_game_over(root: Control) -> void:
 
 # ---------------------------------------------------------------- called by main.gd
 
+func _fill_help() -> void:
+	for c in help_grid.get_children():
+		c.queue_free()
+	for r in Hotkeys.help_rows():
+		var k := Label.new()
+		k.text = r[0]
+		k.add_theme_color_override("font_color", UITheme.RUBRIC)
+		help_grid.add_child(k)
+		var v := Label.new()
+		v.text = r[1]
+		help_grid.add_child(v)
+
+## Keys rebound or flag colours changed in Settings: bring the labels, tips and icons up to date.
+func settings_changed(k: String) -> void:
+	if k == "keys" or k == "accessibility/colorblind" or k.begins_with("controls"):
+		for t in build_buttons:
+			var b: Button = build_buttons[t]
+			(b.get_meta("key_label") as Label).text = Hotkeys.build_key_name(t)
+			b.tooltip_text = _build_tip(t)
+		for t in flag_buttons:
+			var b: Button = flag_buttons[t]
+			(b.get_meta("key_label") as Label).text = Hotkeys.name_of(Hotkeys.flag_key(t))
+			b.tooltip_text = _flag_tip(t)
+			(b.get_meta("pic") as TextureRect).texture = icons.get_icon("flag:" + Settings.flag_hex(t))
+		_fill_help()
+		_bounty_sig = ""
+		_actions_sig = ""
+		_portrait_key = ""
+
 func show_tab(name: String) -> void:
 	for k in pages:
 		pages[k].visible = k == name
@@ -560,7 +594,7 @@ func toggle_menu() -> void:
 	elif story_panel.visible:
 		story_panel.close()
 	elif game_menu.visible:
-		game_menu.close()
+		game_menu.back_or_close()
 	else:
 		help_panel.visible = false
 		game_menu.open()
@@ -745,7 +779,7 @@ func _update_card() -> void:
 	var f: RewardFlag = world.flags.get(game.selected_flag_id)
 	var u := world.get_unit(game.selected_id)
 	if f != null and f.active:
-		key = "flag:" + FLAG_COLORS[f.type]
+		key = "flag:" + Settings.flag_hex(f.type)
 	elif u != null and u.alive:
 		key = _icon_key_for(u)
 	else:
@@ -950,7 +984,7 @@ func _update_actions() -> void:
 		_action("withdraw", "Take it down  (Del)", "Pull up the sign. Heroes go back to treating the ground like anywhere else.", func(): world.cancel_flag(f); game.selected_flag_id = 0, true)
 		return
 	if f != null and f.active:
-		var g := Hotkeys.name_of(Hotkeys.RAISE)
+		var g := Hotkeys.name_of(Hotkeys.key("raise"))
 		_action("raise50", "+50 gold  (%s)" % g, "Raise the reward. Heroes reconsider bigger bounties.", func(): world.raise_flag(f, 50); _actions_sig = "", world.gold >= 50)
 		_action("raise200", "+200 gold  (Shift+%s)" % g, "Raise the reward a lot.", func(): world.raise_flag(f, 200); _actions_sig = "", world.gold >= 200)
 		_action("withdraw", "Withdraw  (Del)", "Take the flag down. The gold is not refunded: the Captain's word is the company's bond.", func(): world.cancel_flag(f); game.selected_flag_id = 0, true)
@@ -994,11 +1028,11 @@ func _update_actions() -> void:
 	if world.dragon_awake and not world.game_over and ((u is Monster and world.is_boss(u)) or (u is Building and u.type_id == "castle")):
 		_settle_actions()
 	if u != null and u.alive and (u is Building or u is Hero or u is Caravan or u is TaxCollector):
-		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["defend"]), "Pay heroes to guard this for 2 days. Default reward %d gold.%s" % [Defs.FLAG_TYPES["defend"]["default_reward"], _takers_tip("defend", u)],
+		_action("defend", "Defend bounty  (%s)" % Hotkeys.name_of(Hotkeys.flag_key("defend")), "Pay heroes to guard this for 2 days. Default reward %d gold.%s" % [Defs.FLAG_TYPES["defend"]["default_reward"], _takers_tip("defend", u)],
 			func(): game.post_flag("defend", u, u.pos), world.gold >= Defs.FLAG_TYPES["defend"]["default_reward"])
 	var mon := world.monarch()
 	if mon != null and ((u is Building and u.type_id == "castle" and mon.inside) or u == mon):
-		var key := Hotkeys.name_of(Hotkeys.MONARCH)
+		var key := Hotkeys.name_of(Hotkeys.key("monarch"))
 		if mon.inside:
 			var why := "" if mon.hp >= mon.max_hp * 0.5 else "The Captain is still recovering."
 			_action("ride_out", "Ride out  (%s)" % key, "Leave the fort in person. You control the Captain directly, and heroes nearby fight harder and take heart. If the Captain falls, the campaign ends.%s" % ("" if why == "" else "\n\n" + why),
@@ -1007,16 +1041,16 @@ func _update_actions() -> void:
 			_action("ride_home", "Ride home  (%s)" % key, "Back to the safety of the fort, where the Captain heals.", func(): world.recall_monarch(); _actions_sig = "", true)
 	if u is Hero and u.alive:
 		var rwhy := world.can_place_flag("rescue", u, u.pos, Defs.FLAG_TYPES["rescue"]["default_reward"])
-		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["rescue"]), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s%s" % [
+		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.flag_key("rescue")), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s%s" % [
 			u.display_name, Defs.FLAG_TYPES["rescue"]["default_reward"], _takers_tip("rescue", u), "" if rwhy == "" else "\n\n" + rwhy],
 			func(): game.post_flag("rescue", u, u.pos), rwhy == "")
 	var book_key := CodexPanel.key_for(u) if u != null and u.alive else ""
 	if book_key != "":
 		var what := String(Defs.HERO_CLASSES[u.type_id]["name"]) if u is Hero else String(Defs.MONSTERS[u.type_id]["name"])
-		_action("codex", "About: %s  (%s)" % [what, Hotkeys.name_of(Hotkeys.CODEX)], "Open the field book at this page: lore, and what it's strong and weak against.",
+		_action("codex", "About: %s  (%s)" % [what, Hotkeys.name_of(Hotkeys.key("codex"))], "Open the field book at this page: lore, and what it's strong and weak against.",
 			func(): codex.open(book_key), true)
 	if u != null and u.alive and (u is Monster or u is Lair):
-		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.FLAG["attack"]), "Pay heroes to kill this. Default reward %d gold.%s" % [Defs.FLAG_TYPES["attack"]["default_reward"], _takers_tip("attack", u)],
+		_action("attack", "Attack bounty  (%s)" % Hotkeys.name_of(Hotkeys.flag_key("attack")), "Pay heroes to kill this. Default reward %d gold.%s" % [Defs.FLAG_TYPES["attack"]["default_reward"], _takers_tip("attack", u)],
 			func(): game.post_flag("attack", u, u.pos), world.gold >= Defs.FLAG_TYPES["attack"]["default_reward"])
 
 ## "Likely takers at the default reward: N", for a bounty's action tooltip.
@@ -1257,7 +1291,7 @@ func _update_bounties() -> void:
 		else:
 			b.text = "%s\n%d on it, %d likely" % [f.label(world), f.assigned.size(), f.takers]
 		b.add_theme_font_size_override("font_size", 13)
-		b.add_theme_color_override("font_color", Color(FLAG_COLORS[f.type]).lightened(0.35))
+		b.add_theme_color_override("font_color", Color(Settings.flag_hex(f.type)).lightened(0.35))
 		b.tooltip_text = "Select this bounty and jump to it."
 		b.pressed.connect(func(): game.select_flag(f.id))
 		bounty_list.add_child(b)
