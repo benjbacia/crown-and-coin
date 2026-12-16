@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: restless heroes, mages in the field
+
+- **Restlessness.** A hero with nothing to do in town slowly gets itchy feet. Once bored enough they go and find the edge of the map, from further away than before, and if there's nothing left to discover nearby they go for a look around outside town anyway. Cavaliers and Mages bore quickly, Knights and Dancers slowly, and Lazy heroes take their time. Time spent out of town wears it off. Nobody strolls off while monsters are at the gates.
+- **Fieldwork.** Mages and Pupils now walk out to the woods, the waterside and the hills to run experiments ("Off to the water to see whether fire floats. For science."). A field trip earns xp, feeds their love of Knowledge, and happens about once a day when no bounty tempts them.
+- **Trainees learn fast.** Recruits, Journeymen and Pupils earn xp at 5 times the usual rate.
+- For developers: tuning is in `defs.gd` (`RESTLESS_*`, `OUTING_*`, `FIELDWORK_*`, `TRAINEE_XP_MULT`). The soak's habits line now shows how much time each temperament spends out of town, and each seed prints its field trips.
+
 ## Unreleased: graves, treasure chests and elite spawns
 
 - **Treasure chests.** Seven chests are hidden in the wilds when an act begins, and word of another comes in most mornings (never more than 9 waiting). Further from the fort they get richer: a plain **Treasure Chest** near home, an **Iron-bound Chest** further out and a **Gilded Chest** at the edge of the map. Any hero who knows about one may go and open it for gold, and sometimes a weapon, piece of gear, potions or a promotion item. Errants and Thieves like chests best.

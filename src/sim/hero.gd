@@ -38,6 +38,9 @@ var trained_day: int = -1        # one practice session a day
 var rescues: int = 0             # times this hero saved someone
 var trouble_day: int = -1        # last day the crown was told this hero was in trouble
 var motive_fed_day: int = -1     # last day something fed this hero's motive (see HeroAI.feel)
+var restless: float = 0.0        # 0..RESTLESS_MAX: builds while loitering in town, fades outside it
+var studied_at: float = -999.0   # world time of the last field trip
+var study_timer: float = -1.0    # time left on the experiment at hand, or -1 while walking to it
 var fight_target_id: int = 0     # the last thing this hero swung at, so a new foe gets a battle cry
 var battle_cry_time: float = -100.0
 

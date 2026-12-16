@@ -118,7 +118,7 @@ func _draw() -> void:
 			target = f.tile
 		elif w.get_unit(sel.goal_target) != null and sel.goal in ["hunt", "rest", "shop", "drink", "flee", "follow"]:
 			target = w.get_unit(sel.goal_target).pos
-		elif sel.goal in ["wander", "patrol"]:
+		elif sel.goal in ["wander", "patrol", "study"]:
 			target = sel.goal_pos
 		if target.x >= 0.0:
 			draw_dashed_line(_screen(sel.pos, 0.05), _screen(target, 0.05), Color(1, 1, 0.5, 0.7), 2.0, 8.0)
