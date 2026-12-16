@@ -332,6 +332,25 @@ func test_healers_and_dancers() -> void:
 	check(fighter.hp > hp0 + cleric.heal_power * 0.9, "a cleric heals a hurt hero nearby (%.0f -> %.0f)" % [hp0, fighter.hp])
 	check(fighter.fatigue < fat0 - 20.0, "a dancer refreshes a tired hero (%.0f -> %.0f)" % [fat0, fighter.fatigue])
 	check(w.stats["heals"] > 0, "heals are counted")
+	# Healers learn by healing: a big heal teaches more than a top-up.
+	var xp_before := cleric.xp + cleric.level * 1000
+	fighter.hp = fighter.max_hp * 0.2
+	cleric.support_cd = 0.0
+	cleric.pos = fighter.pos + Vector2(1, 0)
+	HeroAI._support(w, cleric, fighter, 0.0)
+	check(cleric.xp + cleric.level * 1000 - xp_before >= int(round(cleric.heal_power * Defs.HEAL_XP_PER_HP)), "healers earn xp by the health they restore")
+	# Fighters learn from every hit, not only the killing blow.
+	var lair: Lair = w.lairs()[0]
+	var mob := w.spawn_monster(lair)
+	mob.hp = mob.max_hp * 100.0
+	mob.max_hp = mob.hp
+	mob.xp_value = 1000
+	fighter.acc = 999.0
+	fighter.crit = 0.0
+	var fxp := fighter.xp + fighter.level * 1000
+	for i in 5:
+		w.strike(fighter, mob, fighter.atk)
+	check(mob.alive and fighter.xp + fighter.level * 1000 > fxp, "a hero earns xp from hits that don't kill")
 
 func test_loot_and_trading() -> void:
 	print("loot and trading")

@@ -669,6 +669,14 @@ static func on_hurt(w: World, h: Hero) -> void:
 		h.trouble_day = w.day_number()
 		w.fx("trouble", h, {"text": "%s is in trouble!" % h.display_name})
 
+## Adds xp that may be a fraction of a point (from a hit or a heal); whole points go to gain_xp.
+static func gain_partial_xp(w: World, h: Hero, amount: float) -> void:
+	h.xp_carry += amount
+	var whole := int(h.xp_carry)
+	if whole > 0:
+		h.xp_carry -= whole
+		gain_xp(w, h, whole)
+
 static func gain_xp(w: World, h: Hero, amount: int) -> void:
 	h.xp += amount
 	while h.xp >= Defs.xp_for_level(h.level):
@@ -799,7 +807,7 @@ static func _support(w: World, h: Hero, ally: Hero, dt: float) -> void:
 		w._change_relation(h.id, ally.id, 2.0)
 		if w.rng.randf() < 0.15:
 			h.say(Chronicle.bark("heal", {}, w.rng), 1.5)
-		gain_xp(w, h, Defs.HEAL_XP)
+		gain_xp(w, h, maxi(Defs.HEAL_XP_MIN, int(round(amount * Defs.HEAL_XP_PER_HP))))
 	else:
 		var strength := 1.0 + h.gear_bonus("dance")
 		_refresh(w, h, ally, strength)

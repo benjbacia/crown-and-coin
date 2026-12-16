@@ -1103,12 +1103,16 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 		is_crit = true
 		if a is Hero:
 			a.say(Chronicle.bark("crit", {}, rng), 1.5)
+	var dealt := minf(dmg, maxf(target.hp, 0.0))
 	target.hp -= dmg
 	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan or target is Monarch, "effective": eff > 1.0, "weapon": a.weapon})
 	target.last_attacker_id = a.id
 	target.last_hit_time = time
 	if a is Hero:
 		target.damage_by[a.id] = target.damage_by.get(a.id, 0.0) + dmg
+		# Every hit on a monster teaches something, not only the killing blow.
+		if target is Monster:
+			HeroAI.gain_partial_xp(self, a, (target as Monster).xp_value * Defs.HIT_XP_SHARE * dealt / target.max_hp)
 	if target is Hero:
 		HeroAI.on_hurt(self, target)
 	if target.hp <= 0.0:
@@ -1173,7 +1177,7 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 	var lair: Lair = units.get(m.lair_id)
 	if lair != null:
 		lair.spawned.erase(m.id)
-	_share_spoils(m, m.gold_value, m.xp_value)
+	_share_spoils(m, m.gold_value, int(round(m.xp_value * Defs.KILL_XP_SHARE)))
 	var mon := monarch()
 	if mon != null and not mon.inside and (killer == mon or m.last_attacker_id == mon.id or m.damage_by.size() > 0 and mon.pos.distance_to(m.pos) < Defs.MONARCH_AURA):
 		monarch_gain_xp(m.xp_value if killer == mon else m.xp_value / 3)
