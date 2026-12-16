@@ -32,6 +32,10 @@ func _build() -> void:
 	for rk: String in ["muster_rolls", "royal_ledger"]:
 		if w.day_number() >= 5 and w.gold >= int(Defs.RESEARCH[rk]["cost"]) + 1200 and w.can_research(rk) == "":
 			w.start_research(rk)
+	# A chartered party or two, once there's gold to spare.
+	for t in w.buildings_of("tavern"):
+		if w.day_number() >= 6 and w.parties.size() < 2 and w.gold >= Defs.PARTY_CHARTER_COST + 900 and Party.can_charter(w, t) == "":
+			Party.charter(w, t)
 	var have := {}
 	for b in w.buildings(false):
 		have[b.type_id] = true
