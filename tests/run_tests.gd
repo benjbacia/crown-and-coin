@@ -2089,6 +2089,8 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 			acts_won += 1
 			line.append(w.act)
 			w = World.next_act(w)
+			print("    marching on: %d heroes march, %d on the Veterans' Roll %s" % [w.heroes().size(), w.roll.size(), str(w.roll.map(func(e): return int(e["level"])))])
+			check(w.roll.size() <= Defs.ROLL_MAX, "the Roll keeps its cap (seed %d, act %d)" % [seed, w.act])
 			bot = Bot.new(w)
 		if w.campaign_over() and w.victory:
 			finished += 1

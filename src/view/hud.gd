@@ -42,6 +42,8 @@ var game_over_panel: PanelContainer
 var game_over_label: Label
 var game_over_body: Label
 var march_btn: Button
+var muster_scroll: ScrollContainer
+var muster_box: VBoxContainer
 var new_campaign_btn: Button
 var game_menu: GameMenu
 var story_panel: StoryPanel
@@ -464,6 +466,16 @@ func _build_game_over(root: Control) -> void:
 	game_over_stats = Label.new()
 	game_over_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(game_over_stats)
+	# The muster: tick who marches on with the Captain.
+	muster_scroll = ScrollContainer.new()
+	muster_scroll.custom_minimum_size = Vector2(580, 230)
+	muster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	muster_scroll.visible = false
+	col.add_child(muster_scroll)
+	muster_box = VBoxContainer.new()
+	muster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	muster_box.add_theme_constant_override("separation", 2)
+	muster_scroll.add_child(muster_box)
 	march_btn = Button.new()
 	march_btn.custom_minimum_size = Vector2(0, 44)
 	march_btn.add_theme_font_size_override("font_size", 17)
@@ -581,11 +593,12 @@ func _show_game_over() -> void:
 		game_over_label.text = "  Act %s won: %s  " % [StoryPanel.roman(world.act), world.act_data()["title"]]
 		game_over_body.text = "%s\n\n%s" % [world.game_over_reason, Defs.act_text(world.act, "outro")]
 		game_over_body.visible = true
-		var going: Array = World.veterans_of(world).map(func(h): return h.display_name)
-		game_over_stats.text = "%s\n%s" % [tally, ("Marching on with the Captain: %s." % ", ".join(going)) if not going.is_empty() else "Nobody is left to march on but the Captain."]
+		game_over_stats.text = tally
+		_fill_muster()
 		march_btn.text = "March on to Act %s: %s" % [StoryPanel.roman(world.act + 1), nxt["title"]]
 		new_campaign_btn.text = "Abandon this campaign and begin a new one"
 		return
+	muster_scroll.visible = false
 	new_campaign_btn.text = "Begin a new campaign"
 	if world.victory and world.ending != "":
 		var e: Dictionary = Defs.ENDINGS[world.ending]
@@ -600,6 +613,64 @@ func _show_game_over() -> void:
 		return
 	game_over_label.text = "  %s  " % (world.game_over_reason if world.game_over_reason != "" else "The campaign has ended on day %d." % world.day_number())
 	game_over_stats.text = tally + ("\nThe roads are safe, and the taverns will be busy for a month." if world.victory else "")
+
+## The muster screen: every hero who could march on, with the Captain's pick ticked.
+func _fill_muster() -> void:
+	for c in muster_box.get_children():
+		muster_box.remove_child(c)
+		c.queue_free()
+	var cands := world.muster_candidates()
+	var picked := world.march_pick_ids()
+	var limit := world.march_limit()
+	muster_scroll.visible = not cands.is_empty()
+	var story: Array = world.story_heroes().map(func(h): return h.display_name)
+	var head := Label.new()
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.custom_minimum_size = Vector2(560, 0)
+	head.add_theme_color_override("font_color", UITheme.INK)
+	if cands.is_empty():
+		head.text = ("Marching on with the Captain: %s." % ", ".join(story)) if not story.is_empty() else "Nobody is left to march on but the Captain."
+		game_over_stats.text += "\n" + head.text
+		head.free()
+		return
+	head.text = "Pick up to %d heroes to march on (%d picked).%s The rest wait on the Veterans' Roll, to be rehired in a later act." % [
+		limit, picked.size(), (" %s always come%s." % [", ".join(story), "s" if story.size() == 1 else ""]) if not story.is_empty() else ""]
+	muster_box.add_child(head)
+	for h: Hero in cands:
+		var cb := CheckBox.new()
+		cb.button_pressed = picked.has(h.id)
+		cb.disabled = not cb.button_pressed and picked.size() >= limit
+		cb.text = muster_line(h)
+		cb.tooltip_text = _gear_plain(h)
+		cb.add_theme_font_size_override("font_size", 13)
+		cb.set_meta("hero_id", h.id)
+		cb.toggled.connect(func(_on: bool):
+			world.toggle_march(h.id)
+			_fill_muster.call_deferred())
+		muster_box.add_child(cb)
+
+## One hero on the muster screen: level, class, skills and friends.
+func muster_line(h: Hero) -> String:
+	var t := "%s, Lv %d %s" % [h.display_name, h.level, h.class_title()]
+	if not h.skills.is_empty():
+		t += "  ·  " + ", ".join(h.skills.map(func(k): return String(Defs.SKILLS[k]["name"]) if Defs.SKILLS.has(k) else String(k)))
+	var friends: Array[String] = []
+	for oid in h.relations:
+		var o := world.get_unit(int(oid))
+		if o is Hero and o.alive and Defs.support_rank(float(h.relations[oid])) >= 1:
+			friends.append(o.display_name)
+	if not friends.is_empty():
+		t += "  ·  friends: " + ", ".join(friends)
+	return t
+
+## A hero's weapon and armour, as plain text for a tooltip.
+func _gear_plain(h: Hero) -> String:
+	var kit: Array[String] = []
+	if h.weapon_item != "":
+		kit.append(Hero.item_name(h.weapon_item))
+	for slot in h.gear_slots:
+		kit.append(Hero.item_name(String(h.gear_slots[slot])))
+	return "Gear: " + (", ".join(kit) if not kit.is_empty() else "nothing to speak of")
 
 static func _count(n: int, one: String, many := "") -> String:
 	return "%d %s" % [n, one if n == 1 else (many if many != "" else one + "s")]

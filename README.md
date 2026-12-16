@@ -11,7 +11,7 @@ Design doc: kept in the project's Claude Doc ("Kingdom sim game design doc").
 
 ## Playing
 
-**Goal:** the campaign, *The Debt of the First Crown*, runs over five acts, one map each. In the first, a warlord holds Blackspire Hold at the far edge of the map, and from day 10 sends warbands against your settlements. Grow your heroes, then put a bounty on the warlord's head. Heroes of level 4 and up gather at a muster point and charge together. Slay the warlord to win the act, then march on with your four best heroes, the Captain and the war chest. Each later act has its own goal and its own rule, set out in its briefing; the last ends with a dragon you can slay, pay or hire. Lose the Fort or the Captain and it's over.
+**Goal:** the campaign, *The Debt of the First Crown*, runs over five acts, one map each. In the first, a warlord holds Blackspire Hold at the far edge of the map, and from day 10 sends warbands against your settlements. Grow your heroes, then put a bounty on the warlord's head. Heroes of level 4 and up gather at a muster point and charge together. Slay the warlord to win the act, then pick four heroes to march on with the Captain and the war chest. The rest wait on the **Veterans' Roll**, and you can rehire them from the Fort tab in a later act. Each later act has its own goal and its own rule, set out in its briefing; the last ends with a dragon you can slay, pay or hire. Lose the Fort or the Captain and it's over.
 
 **Parties:** friends who drink together at the Tavern may band into a party of up to four. The leader picks the outing, the rest follow when they're fit to, and they split loot evenly. You can also pay a Tavern to charter one from the heroes in town.
 
