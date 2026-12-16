@@ -34,6 +34,10 @@ var game_over_reason: String = ""
 var research_done: Array[String] = []   # finished Castle research keys (Defs.RESEARCH)
 var research_current: String = ""        # the research under way, "" for none
 var research_left: float = 0.0           # days until it finishes
+var fort_rank: int = 1                   # Defs.FORT_RANKS: 1 Stockade, 2 Stone Keep, 3 Citadel (see Fort)
+var rank_left: float = 0.0               # days until the next rank is built, 0 for none under way
+var order_ready: Dictionary = {}         # Captain's order key -> world time it can be given again
+var takers_timer: float = 0.0
 var hold_id: int = 0                     # the act's stronghold (Blackspire Hold in the first act)
 var boss_id: int = 0                     # the boss who holds it; slay them to win the act
 var victory: bool = false                # the act is won (see campaign_won for the whole campaign)
@@ -262,6 +266,33 @@ func grid_for(move_type: String) -> AStarGrid2D:
 		return astar
 	if move_grids.has(move_type):
 		return move_grids[move_type]
+	var g := _make_grid(move_type)
+	move_grids[move_type] = g
+	return g
+
+## The path grid heroes use: the usual one, or with Keep Out ground made costly while any flag is up.
+func hero_grid(move_type: String) -> AStarGrid2D:
+	var signs := Fort.keep_out_flags(self)
+	if signs.is_empty():
+		return grid_for(move_type)
+	var key := "keep:" + (move_type if move_type != "" else "foot")
+	if move_grids.has(key):
+		return move_grids[key]
+	var g := _make_grid(move_type)
+	var r := int(ceil(Defs.KEEP_OUT_RADIUS))
+	for f in signs:
+		var centre := Vector2i(f.tile)
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				var c := centre + Vector2i(x, y)
+				if c.x < 0 or c.y < 0 or c.x >= W or c.y >= H or g.is_point_solid(c):
+					continue
+				if Vector2(c).distance_to(f.tile) <= Defs.KEEP_OUT_RADIUS:
+					g.set_point_weight_scale(c, g.get_point_weight_scale(c) * Defs.KEEP_OUT_PATH)
+	move_grids[key] = g
+	return g
+
+func _make_grid(move_type: String) -> AStarGrid2D:
 	var g := AStarGrid2D.new()
 	g.region = Rect2i(0, 0, W, H)
 	g.cell_size = Vector2(1, 1)
@@ -280,7 +311,6 @@ func grid_for(move_type: String) -> AStarGrid2D:
 					g.set_point_weight_scale(c, 1.8)
 				elif move_type != "fly" and t == Defs.TERRAIN_FOREST:
 					g.set_point_weight_scale(c, 1.6)
-	move_grids[move_type] = g
 	return g
 
 func passable_for(t: Vector2i, move_type: String) -> bool:
@@ -370,6 +400,10 @@ func buildings(only_built := true) -> Array:
 func buildings_of(type_id: String) -> Array:
 	return buildings().filter(func(b): return b.type_id == type_id)
 
+## Active flags that pay out: everything but Keep Out signs.
+func bounty_flags() -> Array:
+	return active_flags().filter(func(f): return f.type != "keepout")
+
 func active_flags() -> Array:
 	return flags.values().filter(func(f): return f.active)
 
@@ -398,8 +432,10 @@ func unit_at(p: Vector2, max_dist := 1.0) -> Unit:
 	return best
 
 ## Rough threat around a position, relative to a hero's own strength. 1.0 = an even fight.
-func estimate_danger(p: Vector2, hero: Hero) -> float:
+## Ground under a Keep Out flag counts as dangerous too, unless keep_out is false (bounties).
+func estimate_danger(p: Vector2, hero: Hero, keep_out := true) -> float:
 	var threat := 0.0
+	var sign_dread := Defs.KEEP_OUT_DANGER if keep_out and Fort.in_keep_out(self, p) else 0.0
 	for m in monsters():
 		if not is_explored(Vector2i(m.pos)):
 			continue
@@ -413,7 +449,7 @@ func estimate_danger(p: Vector2, hero: Hero) -> float:
 			threat += 3.0 * l.level * (Defs.BOSS_DREAD if l.id == hold_id else 1.0)
 	var pw := hero.power() if hero.can_fight() else 8.0   # support heroes count on their friends
 	pw += Party.nerve(self, hero)
-	return threat / maxf(pw, 1.0)
+	return threat / maxf(pw, 1.0) + sign_dread
 
 func find_spot(near: Vector2, min_d: float, max_d: float, size: int, angle := -1.0) -> Vector2i:
 	for attempt in 400:
@@ -554,6 +590,8 @@ func spawn_monster(lair: Lair, type_id := "") -> Monster:
 ## Returns "" on success or a reason the building can't go there.
 func can_place_building(type_id: String, tile: Vector2i) -> String:
 	var d: Dictionary = Defs.BUILDINGS[type_id]
+	if fort_rank < Fort.building_rank(type_id):
+		return "Needs the Fort to be a %s first." % Fort.rank_name(self, Fort.building_rank(type_id))
 	if gold < d["cost"]:
 		return "Not enough gold."
 	var size: int = d["size"]
@@ -622,6 +660,7 @@ func recruit(guild: Building, cls := "") -> Hero:
 	stats["recruits"] += 1
 	chronicle("recruit", {"hero": h.display_name, "class": h.class_data()["name"]})
 	note(h, "Signed on as a %s." % h.class_data()["name"])
+	Fort.teach(self, h, Fort.guild_levels(self))
 	if guild.type_id == "tavern":
 		h.guild_id = guild.id
 	return h
@@ -667,6 +706,11 @@ func can_place_flag(type: String, target: Unit, at: Vector2, reward: int) -> Str
 		"explore":
 			if is_explored(Vector2i(at)) and explored_around(at, 3) > 0.9:
 				return "That area is already explored."
+		"keepout":
+			if Fort.keep_out_flags(self).size() >= Defs.MAX_KEEP_OUT:
+				return "The company only has %d Keep Out signs." % Defs.MAX_KEEP_OUT
+			if at.x < 0.0 or at.y < 0.0 or at.x >= W or at.y >= H:
+				return "Off the edge of the map."
 	return ""
 
 func explored_around(p: Vector2, r: int) -> float:
@@ -714,10 +758,13 @@ func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1) -> Re
 		f.caravan_id = c.id
 	flags[f.id] = f
 	stats["flags_placed"] += 1
+	if type == "keepout":
+		stats["keep_out_signs"] = int(stats.get("keep_out_signs", 0)) + 1
+		Fort.keep_out_changed(self)
 	return f
 
 func raise_flag(f: RewardFlag, amount: int) -> bool:
-	if not f.active or gold < amount:
+	if not f.active or gold < amount or not f.is_bounty():
 		return false
 	gold -= amount
 	f.reward += amount
@@ -731,6 +778,8 @@ func cancel_flag(f: RewardFlag) -> void:
 
 func _close_flag(f: RewardFlag) -> void:
 	f.active = false
+	if f.type == "keepout":
+		Fort.keep_out_changed(self)
 	for hid in f.assigned:
 		var h: Hero = units.get(hid)
 		if h != null and h.flag_id == f.id:
@@ -821,6 +870,7 @@ func tick(dt: float) -> void:
 			_update_monarch(u, dt)
 	_update_flags(dt)
 	_update_research(dt)
+	Fort.update(self, dt)
 	fog_timer -= dt
 	if fog_timer <= 0.0:
 		fog_timer = 0.5
@@ -861,7 +911,7 @@ func _new_day() -> void:
 		if hero.has_trait("loyal"):
 			tax_pain *= 0.5
 		hero.loyalty -= tax_pain
-		if active_flags().is_empty():
+		if bounty_flags().is_empty():
 			hero.loyalty -= float(hero.temperament().get("idle_pain", 1.0))
 		# A hero who got what they came for yesterday thinks better of the company.
 		if hero.motive_fed_day >= day_number() - 1:
@@ -1047,12 +1097,14 @@ func move_unit(u: Unit, dest: Vector2, dt: float, arrive_dist := 0.35) -> bool:
 		var mt := u.move_type()
 		var from := nearest_passable(Vector2i(u.pos), mt)
 		var to := nearest_passable(goal_tile, mt)
-		u.path = grid_for(mt).get_id_path(from, to)
+		u.path = (hero_grid(mt) if u is Hero else grid_for(mt)).get_id_path(from, to)
 		if not u.path.is_empty():
 			u.path.remove_at(0)
 		u.path_goal = goal_tile
 		u.repath_timer = 0.6
 	var step := u.speed * dt * float(season_data()["speed"])
+	if u.has_buff("march", time):
+		step *= Defs.MARCH_SPEED
 	if terrain_at(Vector2i(u.pos)) == Defs.TERRAIN_FOREST and not u.is_flying():
 		step *= 0.45 if (u is Hero and u.is_mounted()) else 0.65
 	var next := dest
@@ -1074,7 +1126,9 @@ func engage(a: Unit, target: Unit, dt: float) -> void:
 	if in_range(a, target):
 		a.path.clear()
 		if a.cd_timer <= 0.0:
-			a.cd_timer = a.cooldown
+			a.cd_timer = a.cooldown * Skills.haste(self, a)
+			if a is Hero and Skills.on_swing(self, a, target):
+				return
 			strike(a, target, a.atk)
 	else:
 		var stand := target.pos + (a.pos - target.pos).normalized() * (target.radius + a.attack_range * 0.8)
@@ -1095,14 +1149,18 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 		if in_royal_presence(target):
 			bond -= Defs.MONARCH_DODGE
 		bond += lionmane_aura(a)
+		bond += Skills.hit_bonus(self, a) - Skills.dodge_bonus(self, target)
 		var hit := clampf(a.acc - target.dodge + tri * Defs.TRIANGLE_HIT + bond, 5.0, 99.0)
 		if rng.randf() * 100.0 >= hit:
 			fx("miss", target)
 			if target is Hero and rng.randf() < 0.1:
 				target.say(Chronicle.bark("dodge", {}, rng), 1.5)
+			Skills.on_miss(self, a, target)
 			return
 	var armour := Defs.MAGIC_DEF_FACTOR if Defs.is_magic(a.weapon) else 0.5
-	var dmg := maxf(1.0, amount * (1.0 + tri * Defs.TRIANGLE_DAMAGE) - target.def * armour) * rng.randf_range(0.85, 1.15)
+	var tdef := target.def + Skills.ward(self, target)
+	var dmg := maxf(1.0, amount * (1.0 + tri * Defs.TRIANGLE_DAMAGE) - tdef * armour) * rng.randf_range(0.85, 1.15)
+	dmg *= Skills.damage_mult(self, a, target)
 	# Effective damage: bows against fliers, light against the undead.
 	var eff := 1.0
 	if a.weapon == "bow" and target.is_flying():
@@ -1119,6 +1177,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 			a.say(Chronicle.bark("crit", {}, rng), 1.5)
 	var dealt := minf(dmg, maxf(target.hp, 0.0))
 	target.hp -= dmg
+	Skills.after_hit(a, dealt)
 	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan or target is Monarch, "effective": eff > 1.0, "weapon": a.weapon})
 	target.last_attacker_id = a.id
 	target.last_hit_time = time
@@ -1173,7 +1232,7 @@ func _share_spoils(target: Unit, gold_amount: int, xp_amount: int) -> Array[Hero
 		if h == null or not h.alive:
 			continue
 		var w: float = weights[hid] / total
-		var g := int(round(gold_amount * w))
+		var g := int(round(gold_amount * w * (1.0 + h.skill_bonus("gold_pct"))))
 		var crown := int(round(g * tax_rate))
 		gold += crown
 		h.gold += g - crown
@@ -1417,6 +1476,8 @@ func _carry_heroes(prev: World) -> void:
 		h.trained_day = -1
 		h.recruited_day = 0.0
 		h.cd_timer = 0.0
+		h.buffs = {}
+		h.skill_ready = {}
 		h.remove_meta("stuck_for")
 		h.recompute_stats()
 		h.hp = h.max_hp
@@ -1625,6 +1686,11 @@ func _update_building(b: Building, dt: float) -> void:
 		if target != null:
 			b.cd_timer = b.cooldown
 			strike(b, target, b.atk)
+			# Twin Crossbows: a second bolt at the next monster in range.
+			if Fort.tower_shots(b) > 1:
+				var second := nearest(b.pos, monsters().filter(func(m): return m != target and m.alive), b.attack_range + 0.5)
+				if second != null:
+					strike(b, second, b.atk)
 
 func _update_lair(l: Lair, dt: float) -> void:
 	l.spawned = l.spawned.filter(func(id): return units.has(id) and units[id].alive)
@@ -1662,7 +1728,7 @@ func _update_monster(m: Monster, dt: float) -> void:
 		if attacker != null and attacker.alive and time - m.last_hit_time < 4.0 and not (attacker is Hero and attacker.inside_id != 0) and not (attacker is Monarch and attacker.inside):
 			target = attacker
 		if target == null:
-			var candidates := units.values().filter(func(u): return u.alive and (
+			var candidates := units.values().filter(func(u): return u.alive and not u.has_buff("vanish", time) and (
 				(u is Hero and u.inside_id == 0) or u is Caravan or (u is Monarch and not u.inside)))
 			target = nearest(m.pos, candidates, aggro)
 		if target == null and m.warband:

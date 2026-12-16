@@ -17,6 +17,9 @@ static func update(w: World, h: Hero, dt: float) -> void:
 		_update_inside(w, h, dt)
 		return
 
+	# Badly hurt in a fight: a guild skill may get them out of it.
+	if h.hp_ratio() < Defs.SKILL_LOW_HP and w.time - h.last_hit_time < 3.0 and not h.skills.is_empty():
+		Skills.on_low_hp(w, h)
 	# Panic check: drink a potion or run.
 	if h.goal != "flee" and h.hp_ratio() < h.flee_threshold() and w.time - h.last_hit_time < 3.0:
 		if h.potions > 0:
@@ -91,7 +94,7 @@ static func think(w: World, h: Hero) -> void:
 	var rejected := ""
 	var best_rejected_reward := 0
 
-	for f in w.active_flags():
+	for f in w.bounty_flags():
 		var o := _score_flag(w, h, f)
 		if o.is_empty():
 			continue
@@ -145,7 +148,7 @@ static func think(w: World, h: Hero) -> void:
 	# Wander into the unknown.
 	if h.has_trait("curious") or h.is_mounted() or h.act_mult("wander") > 1.0:
 		var p := w.random_frontier(h.pos)
-		if p.x >= 0.0:
+		if p.x >= 0.0 and not Fort.in_keep_out(w, p):
 			var s := 0.4 + (0.25 if h.has_trait("curious") else 0.0)
 			s = s * health - w.estimate_danger(p, h) * risk * 0.4
 			options.append({"goal": "wander", "pos": p, "score": s, "why": "Wondering what's over the next hill."})
@@ -289,7 +292,7 @@ static func _pick_prey(w: World, h: Hero) -> Dictionary:
 	var best_v := -INF
 	for u in w.monsters():
 		var m := u as Monster
-		if m == null or w.is_boss(m) or not w.is_explored(Vector2i(m.pos)):
+		if m == null or w.is_boss(m) or not w.is_explored(Vector2i(m.pos)) or Fort.in_keep_out(w, m.pos):
 			continue
 		var d := h.pos.distance_to(m.pos)
 		var home := castle != null and m.pos.distance_to(castle.pos) < Defs.HOME_RANGE
@@ -383,7 +386,7 @@ static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 	var health := h.hp_ratio()
 	if health < 0.5:
 		health *= 0.6
-	var danger := w.estimate_danger(target_pos, h)
+	var danger := w.estimate_danger(target_pos, h, false)   # the Captain's bounty wins over a Keep Out sign
 	var fear := 0.0
 	var lair := w.nearest(target_pos, w.lairs(), 8.0)
 	if lair != null:
@@ -485,6 +488,15 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 
 ## Where this hero loiters, by its temperament's "patrol" style.
 static func _patrol_point(w: World, h: Hero) -> Vector2:
+	# Loitering never happens under a Keep Out sign, if there's anywhere else to stand.
+	var p := _patrol_spot(w, h)
+	for i in 4:
+		if not Fort.in_keep_out(w, p):
+			break
+		p = _patrol_spot(w, h)
+	return p
+
+static func _patrol_spot(w: World, h: Hero) -> Vector2:
 	var c := w.castle().pos
 	var p := c + Vector2(w.rng.randf_range(-6, 6), w.rng.randf_range(-6, 6))
 	match String(h.temperament().get("patrol", "town")):
@@ -871,6 +883,9 @@ static func gain_partial_xp(w: World, h: Hero, amount: float) -> void:
 		gain_xp(w, h, whole)
 
 static func gain_xp(w: World, h: Hero, amount: int) -> void:
+	var drill := h.skill_bonus("xp_pct")
+	if drill > 0.0:
+		amount = int(round(amount * (1.0 + drill)))
 	h.xp += amount
 	while h.xp >= Defs.xp_for_level(h.level):
 		h.xp -= Defs.xp_for_level(h.level)
@@ -982,6 +997,7 @@ static func _support(w: World, h: Hero, ally: Hero, dt: float) -> void:
 	if h.support_cd > 0.0:
 		return
 	h.support_cd = h.cooldown
+	Skills.on_support(w, h)
 	if h.role() == "healer":
 		if ally.hp_ratio() >= 0.95:
 			return
@@ -1003,7 +1019,7 @@ static func _support(w: World, h: Hero, ally: Hero, dt: float) -> void:
 		gain_xp(w, h, maxi(Defs.HEAL_XP_MIN, int(round(amount * Defs.HEAL_XP_PER_HP))))
 		feel(w, h, "heal")
 	else:
-		var strength := 1.0 + h.gear_bonus("dance")
+		var strength := 1.0 + h.gear_bonus("dance") + h.skill_bonus("dance_pct")
 		_refresh(w, h, ally, strength)
 		# The Midsummer Veils: the dance carries to a second hero nearby.
 		if h.has_gear_power("dance_targets"):

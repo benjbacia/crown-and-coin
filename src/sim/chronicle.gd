@@ -182,6 +182,21 @@ const ENTRIES := {
 	"armoury": [
 		"The {market} has opened an Armoury. Silver now sits on the shelves, and heroes have started counting their coins out loud.",
 	],
+	"fort_rank": [
+		"The masons are done: the Fort is now a {rank}. The Captain walked every wall twice and tried very hard not to look pleased.",
+		"The Fort is a {rank} at last. The company toasted the masons, then the walls, then each stone in turn, until the quartermaster hid the barrel.",
+	],
+	"guild_upgraded": [
+		"The {building} has finished its level {level} works, and its instructors now teach {skill}. {heroes} picked it up before lunch and haven't stopped showing it off.",
+		"New drill yards and a new instructor at the {building}: level {level}, and a trick called {skill}. {heroes} learned it the first afternoon. The instructor claims full credit.",
+	],
+	"tower_upgraded": [
+		"The {building} is now {upgrade}. The guards have given the new crossbow a name, and refuse to say what it is.",
+	],
+	"recalled": [
+		"The Fort's signal rocket went up and {hero} came home at a gallop, insisting the whole way that they'd had it under control.",
+		"{hero} answered the Captain's recall just in time. They call it a strategic withdrawal, and have bought the horse an apple.",
+	],
 	"hold_sighted": [
 		"Smoke rises over {lair}, at the far edge of the map. {boss} has made it their home, and is already eyeing the neighbours. Bring {boss} down and the land is safe.",
 		"Travellers whisper about {lair} and who waits inside it: {boss}. Every road out there ends at its gate. End {boss}, and the troubles end with them.",
@@ -258,6 +273,7 @@ const BARKS := {
 	"rest": ["My feet hurt.", "Nap time.", "Five more minutes."],
 	"shop": ["Ooh, shiny.", "Shopping!", "Time for an upgrade."],
 	"drink": ["First round's on me. Second's on you.", "Tavern!", "Just the one."],
+	"recalled": ["Coming, Captain!", "Saved by the horn!", "I had them right where I wanted them!"],
 	"flee": ["Nope!", "Tactical retreat!", "Not today!", "MUMMY!"],
 	"party_formed": ["To us, then!", "Same road, same fire, same share.", "We'll need a better name. Later."],
 	"party_joined": ["Room for one more?", "I'll carry the pot.", "Count me in."],

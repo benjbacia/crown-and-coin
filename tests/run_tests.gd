@@ -58,6 +58,10 @@ func _init() -> void:
 	test_gear()
 	test_first_level()
 	test_campaign()
+	test_keep_out()
+	test_fort_ranks_and_upgrades()
+	test_guild_skills()
+	test_captains_orders()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 30)
 		test_campaign_soak([1, 2, 3, 4, 5], 50)
@@ -275,6 +279,7 @@ func test_all_classes() -> void:
 	print("all classes")
 	var w := new_world(8)
 	w.gold = 100000
+	w.fort_rank = Fort.max_rank()   # some guilds wait for the Citadel
 	var guilds := {}
 	for cls: String in Defs.HERO_CLASSES:
 		var g: String = Defs.HERO_CLASSES[cls]["guild"]
@@ -1222,6 +1227,13 @@ func test_soak(seeds: Array, days: int) -> void:
 					grades[h.growth_grade(stat)] += 1
 		var hints := w.heroes().filter(func(h): return h.has_meta("growth_hinted")).size()
 		print("    research %s, growth grades %s, gifted heroes hinted %d" % [str(w.research_done), str(grades), hints])
+		var lvls := {}
+		for b in w.buildings():
+			if b.can_upgrade_kind() and b.level > 1:
+				lvls[b.display_name] = b.level
+		print("    fort: %s (stone keep day %s, citadel day %s), upgrades %d %s, skills learned %d, used %d, orders %d, keep out signs %d" % [
+			Fort.rank_name(w), str(s.get("rank2_day", "-")), str(s.get("rank3_day", "-")), s.get("upgrades", 0), str(lvls),
+			s.get("skills_learned", 0), s.get("skills_used", 0), s.get("orders", 0), s.get("keep_out_signs", 0)])
 		check(w.heroes().all(func(h): return h.growth_grades.size() == 4), "every hero has growth grades (seed %d)" % seed)
 		check(not w.game_over or w.victory, "the castle stands (seed %d: %s)" % [seed, w.game_over_reason])
 		if w.victory:
@@ -1250,6 +1262,274 @@ func test_soak(seeds: Array, days: int) -> void:
 		print("    %s: %s" % [tid, ", ".join(parts)])
 	if days >= 30 and seeds.size() >= 3:
 		check(wins * 2 > seeds.size(), "the scripted player usually wins the first level within %d days (%d of %d)" % [days, wins, seeds.size()])
+
+func test_keep_out() -> void:
+	print("keep out flags and likely takers")
+	var w := new_world(11)
+	w.gold = 100000
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(9.0)
+	var heroes: Array[Hero] = []
+	for i in 3:
+		heroes.append(w.recruit(hall))
+	var h := heroes[0]
+	h.traits = ["glory_hound"] as Array[String]
+	var lair: Lair = w.lairs()[0]
+	var m := w.spawn_monster(lair)
+	m.pos = Vector2(w.nearest_passable(Vector2i(w.castle().pos + Vector2(7, 0)))) + Vector2(0.5, 0.5)
+	m.lair_id = 0
+	m.wander_to = m.pos
+	w.reveal(m.pos, 4)
+	h.pos = m.pos + Vector2(-4, 0)
+	var prey := HeroAI._pick_prey(w, h)
+	check(not prey.is_empty() and prey["prey"] == m, "a glory-hound eyes a goblin near town")
+	var d0 := w.estimate_danger(m.pos, h)
+	var gold0 := w.gold
+	var sign := w.place_flag("keepout", null, m.pos)
+	check(sign != null and sign.type == "keepout" and w.gold == gold0 - int(Defs.FLAG_TYPES["keepout"]["default_reward"]), "a Keep Out sign costs a little gold")
+	check(not w.raise_flag(sign, 50), "a Keep Out sign can't be raised like a bounty")
+	check(w.bounty_flags().is_empty(), "a Keep Out sign isn't a bounty")
+	prey = HeroAI._pick_prey(w, h)
+	check(prey.is_empty() or prey["prey"] != m, "nobody hunts under a Keep Out sign")
+	check(w.estimate_danger(m.pos, h) >= d0 + Defs.KEEP_OUT_DANGER - 0.01, "heroes rate the ground inside as dangerous")
+	check(is_equal_approx(w.estimate_danger(m.pos, h, false), d0), "but not when sizing up a bounty there")
+	# Paths bend around the sign: a walk straight through it costs more than going round.
+	var a := Vector2i(sign.tile) + Vector2i(-7, 0)
+	var b := Vector2i(sign.tile) + Vector2i(7, 0)
+	a = w.nearest_passable(a)
+	b = w.nearest_passable(b)
+	var inside := func(path: Array) -> int:
+		return path.filter(func(t): return Vector2(t).distance_to(sign.tile) <= Defs.KEEP_OUT_RADIUS - 0.5).size()
+	var plain: Array = w.grid_for("foot").get_id_path(a, b)
+	var bent: Array = w.hero_grid("foot").get_id_path(a, b)
+	check(inside.call(bent) < inside.call(plain), "hero paths go round Keep Out ground (%d tiles inside, not %d)" % [inside.call(bent), inside.call(plain)])
+	# Patrols stay out too.
+	var spots := 0
+	for i in 20:
+		if Fort.in_keep_out(w, HeroAI._patrol_point(w, h)):
+			spots += 1
+	check(spots <= 2, "heroes hardly ever loiter under the sign (%d of 20)" % spots)
+	# A bounty inside still counts, and the card says who's likely to take it.
+	var f := w.place_flag("attack", m, Vector2.ZERO, 400)
+	Fort.update(w, Defs.TAKERS_EVERY + 0.1)
+	check(f.takers >= 1, "a fat bounty near town has likely takers (%d)" % f.takers)
+	var cheap := Fort.takers_if_posted(w, "attack", m, 1)
+	check(cheap <= f.takers, "a stingy bounty interests no more heroes than a fat one (%d vs %d)" % [cheap, f.takers])
+	w.run_for(40.0)
+	check(not m.alive, "heroes still take a bounty posted inside a Keep Out sign")
+	for i in Defs.MAX_KEEP_OUT - 1:
+		w.place_flag("keepout", null, w.castle().pos + Vector2(20 + i * 3, 20))
+	check(w.can_place_flag("keepout", null, w.castle().pos, 25) != "", "only %d Keep Out signs at once" % Defs.MAX_KEEP_OUT)
+	w.cancel_flag(sign)
+	check(not w.move_grids.has("keep:foot"), "taking a sign down resets hero paths")
+
+func test_fort_ranks_and_upgrades() -> void:
+	print("fort ranks and upgrades")
+	var w := new_world(4)
+	w.gold = 100000
+	check(w.fort_rank == 1 and Fort.rank_name(w) == "Stockade", "the fort starts as a Stockade")
+	check(w.can_place_building("aerie", Vector2i(w.castle().pos) + Vector2i(5, 0)).begins_with("Needs the Fort"), "an Aerie waits for the Stone Keep")
+	check(Fort.can_rank_up(w).begins_with("Needs 2"), "the Stone Keep needs guilds first")
+	var hall := place_near_castle(w, "fighters_guild")
+	var range_b := place_near_castle(w, "archery_range")
+	var tower := place_near_castle(w, "guard_tower")
+	w.run_for(10.0)
+	check(Fort.can_upgrade(w, hall).begins_with("Needs the Fort"), "guild upgrades wait for the Fort's rank")
+	var c := w.castle()
+	var hp0 := c.max_hp
+	var atk0 := c.atk
+	check(Fort.rank_up(w), "the Stone Keep is under way")
+	check(not Fort.rank_up(w), "one rank at a time")
+	Fort.update(w, float(Defs.FORT_RANKS[1]["days"]) * Defs.DAY_LENGTH + 1.0)
+	check(w.fort_rank == 2 and c.max_hp > hp0 and c.atk > atk0, "a Stone Keep is tougher and shoots harder")
+	check(Fort.known_orders(w).has("recall") and not Fort.known_orders(w).has("bolt_volley"), "the Stone Keep teaches the recall, not the volley")
+	check(w.can_place_building("aerie", Vector2i(-50, -50)) != "" and not w.can_place_building("aerie", Vector2i(-50, -50)).begins_with("Needs the Fort"), "the Stone Keep opens the Aerie")
+	var g0 := w.gold
+	var cost := Fort.upgrade_cost(hall)
+	check(Fort.upgrade(w, hall) and w.gold == g0 - cost, "a guild upgrade starts, paid up front")
+	check(hall.upgrade_left > 0.0 and Fort.can_upgrade(w, hall) != "", "one upgrade at a time per building")
+	check(Fort.can_upgrade(w, hall) != "" and Fort.upgrade(w, tower), "a guard tower upgrades too")
+	var tatk := tower.atk
+	Fort.update(w, Defs.DAY_LENGTH * 1.1)
+	check(hall.level == 2 and tower.level == 2 and tower.atk > tatk, "upgrades finish after a day")
+	check(Fort.can_upgrade(w, hall).begins_with("Needs the Fort"), "level 3 waits for the Citadel")
+	place_near_castle(w, "fencing_hall")
+	place_near_castle(w, "cavalry_stable")
+	w.run_for(10.0)
+	check(Fort.rank_up(w), "the Citadel is under way")
+	Fort.update(w, float(Defs.FORT_RANKS[2]["days"]) * Defs.DAY_LENGTH + 1.0)
+	check(w.fort_rank == 3 and Fort.known_orders(w).size() == Defs.ORDERS.size(), "the Citadel knows every order")
+	check(Fort.upgrade(w, tower), "the tower goes to level 3")
+	Fort.update(w, Defs.DAY_LENGTH * 2.1)
+	check(Fort.tower_shots(tower) == 2, "a level-3 tower shoots twice")
+	var lair: Lair = w.lairs()[0]
+	var mobs: Array = []
+	for i in 2:
+		var m := w.spawn_monster(lair)
+		m.pos = tower.pos + Vector2(1.5, 0.5 * i)
+		m.lair_id = 0
+		m.hp = 1000.0
+		m.max_hp = 1000.0
+		m.dodge = -1000.0
+		mobs.append(m)
+	tower.cd_timer = 0.0
+	w._update_building(tower, 0.0)
+	check(mobs.all(func(m): return m.hp < 1000.0), "twin crossbows hit two monsters at once")
+	check(Fort.can_upgrade(w, range_b) == "", "every guild can reach level 2 and 3 with the Citadel")
+	# Saved and loaded, the fort keeps its rank and the guilds their levels.
+	SaveGame.dir = "user://test_saves/"
+	SaveGame.save(w, "user://test_saves/fort.save")
+	var w2 := SaveGame.load_world("user://test_saves/fort.save")
+	check(w2 != null and w2.fort_rank == 3 and (w2.get_unit(hall.id) as Building).level == 2, "fort rank and guild levels survive a save")
+	SaveGame.delete("user://test_saves/fort.save")
+	SaveGame.dir = SaveGame.DIR
+
+func test_guild_skills() -> void:
+	print("guild skills")
+	var w := new_world(6)
+	w.gold = 100000
+	w.fort_rank = Fort.max_rank()
+	for t: String in Defs.GUILD_SKILLS:
+		var list: Array = Defs.GUILD_SKILLS[t]
+		check(list.size() == 2 and Defs.BUILDINGS.has(t) and Defs.BUILDINGS[t].has("recruits"), "%s teaches two skills" % t)
+		check(not Defs.SKILLS[list[0]].get("active", false) and Defs.SKILLS[list[1]].get("active", false), "%s: a passive at level 2, an active at level 3" % t)
+	var hall := place_near_castle(w, "fighters_guild")
+	var lodge := place_near_castle(w, "hedge_lodge")
+	var temple := place_near_castle(w, "temple")
+	var barracks := place_near_castle(w, "barracks")
+	w.run_for(15.0)
+	var f := w.recruit(hall)
+	var def0 := f.def
+	var hp0 := f.max_hp
+	check(f.skills.is_empty(), "a level-1 guild teaches nothing")
+	Fort.upgrade(w, hall)
+	Fort.update(w, Defs.DAY_LENGTH * 1.1)
+	check(f.has_skill("thick_skin") and f.def >= def0 + 3.0 and f.max_hp > hp0, "a guild upgrade teaches its heroes a passive skill")
+	var f2 := w.recruit(hall)
+	check(f2.has_skill("thick_skin"), "new recruits learn it on signing")
+	Fort.upgrade(w, hall)
+	Fort.update(w, Defs.DAY_LENGTH * 2.1)
+	check(f.has_skill("cleave"), "level 3 teaches an active skill")
+	# Cleave: one swing catches every foe beside the target.
+	var lair: Lair = w.lairs()[0]
+	var mobs: Array = []
+	for i in 3:
+		var m := w.spawn_monster(lair)
+		m.lair_id = 0
+		m.pos = f.pos + Vector2(1.0, -0.6 + 0.6 * i)
+		m.hp = 5000.0
+		m.max_hp = 5000.0
+		m.dodge = -1000.0
+		mobs.append(m)
+	f.acc = 999.0
+	f.cd_timer = 0.0
+	f.skill_ready.clear()
+	w.engage(f, mobs[1], 0.1)
+	check(mobs.all(func(m): return m.hp < 5000.0), "Cleave hits every foe beside the target")
+	check(f.skill_ready.get("cleave", 0.0) > w.time, "then it needs time to come back")
+	# Hex: the cursed take more damage. Blood Price heals the shaman.
+	Fort.upgrade(w, lodge)
+	Fort.update(w, Defs.DAY_LENGTH * 1.1)
+	Fort.upgrade(w, lodge)
+	Fort.update(w, Defs.DAY_LENGTH * 2.1)
+	var s := w.recruit(lodge)
+	check(s.has_skill("blood_price") and s.has_skill("hex"), "a level-3 guild's recruits know both skills")
+	s.hp = s.max_hp * 0.5
+	var shp := s.hp
+	s.pos = mobs[0].pos + Vector2(-2, 0)
+	s.acc = 999.0
+	s.cd_timer = 0.0
+	w.engage(s, mobs[0], 0.1)
+	check(mobs[0].has_buff("hex", w.time), "Hex curses the target")
+	check(s.hp > shp, "Blood Price heals the shaman as they hit")
+	# Shield Wall: knights make their neighbours harder to hurt.
+	Fort.upgrade(w, barracks)
+	Fort.update(w, Defs.DAY_LENGTH * 1.1)
+	var k := w.recruit(barracks)
+	k.pos = f.pos + Vector2(0.5, 0)
+	check(k.has_skill("shield_wall") and Skills.ward(w, f) >= 2.0, "a knight's Shield Wall guards the heroes beside them")
+	# Sanctuary: a cleric heals everyone nearby when two or more are hurt.
+	Fort.upgrade(w, temple)
+	Fort.update(w, Defs.DAY_LENGTH * 1.1)
+	Fort.upgrade(w, temple)
+	Fort.update(w, Defs.DAY_LENGTH * 2.1)
+	var cl := w.recruit(temple, "cleric")
+	check(cl.has_skill("devotion") and cl.has_skill("sanctuary"), "temple heroes learn Devotion and Sanctuary")
+	for o in [f, f2]:
+		o.pos = cl.pos + Vector2(1, 0)
+		o.hp = o.max_hp * 0.3
+	var hurt := f.hp + f2.hp
+	cl.skill_ready.clear()
+	Skills.on_support(w, cl)
+	check(f.hp + f2.hp > hurt, "Sanctuary heals every hurt hero nearby")
+	# Skills stay with a hero into the next act.
+	w.victory = true
+	var nxt := World.next_act(w)
+	var carried: Array = nxt.heroes().filter(func(x): return x.display_name == f.display_name)
+	check(not carried.is_empty() and (carried[0] as Hero).has_skill("cleave"), "skills march on with the hero")
+	check(nxt.fort_rank == 1, "each act's fort starts as a Stockade")
+
+func test_captains_orders() -> void:
+	print("captain's orders")
+	var w := new_world(9)
+	w.gold = 100000
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(9.0)
+	var a := w.recruit(hall)
+	var b := w.recruit(hall)
+	var spot := Vector2(w.nearest_passable(Vector2i(w.castle().pos + Vector2(9, 3)))) + Vector2(0.5, 0.5)
+	w.reveal(spot, 6)
+	for h in [a, b]:
+		h.pos = spot + Vector2(w.rng.randf_range(-1, 1), 0)
+		h.hp = h.max_hp * 0.3
+	check(Fort.can_order(w, "recall", spot, a).begins_with("Needs the Fort"), "the recall waits for the Stone Keep")
+	var g0 := w.gold
+	var before := a.hp + b.hp
+	check(Fort.give_order(w, "field_mend", spot, null), "Field Mend is given")
+	check(a.hp + b.hp > before and w.gold == g0 - int(Defs.ORDERS["field_mend"]["cost"]), "Field Mend heals heroes nearby, for gold")
+	check(not Fort.give_order(w, "field_mend", spot, null) and Fort.order_wait(w, "field_mend") > 0.0, "an order needs time before it can be given again")
+	check(Fort.give_order(w, "rallying_horn", spot, null) and a.has_buff("rally", w.time) and Skills.hit_bonus(w, a) > 0.0, "the Rallying Horn steadies heroes nearby")
+	check(Fort.can_order(w, "field_mend", Vector2(w.W - 2, w.H - 2), null, false) != "" , "orders can't be given while they recharge")
+	w.fort_rank = Fort.max_rank()
+	check(Fort.can_order(w, "bolt_volley", Vector2(w.W - 2, w.H - 2), null).contains("explored"), "orders only reach explored land")
+	check(Fort.give_order(w, "forced_march", spot, null) and a.has_buff("march", w.time), "Forced March hurries heroes nearby")
+	var p0 := a.pos
+	w.move_unit(a, a.pos + Vector2(5, 0), 0.5)
+	var marched := a.pos.distance_to(p0)
+	a.buffs.erase("march")
+	a.pos = p0
+	a.path.clear()
+	a.path_goal = Vector2i(-999, -999)
+	w.move_unit(a, a.pos + Vector2(5, 0), 0.5)
+	check(marched > a.pos.distance_to(p0) * 1.3, "marching heroes move faster (%.2f vs %.2f)" % [marched, a.pos.distance_to(p0)])
+	# Sound the Recall: out of a losing fight and home to rest.
+	var lair: Lair = w.lairs()[0]
+	var m := w.spawn_monster(lair)
+	m.lair_id = 0
+	m.pos = a.pos + Vector2(1, 0)
+	m.target_id = a.id
+	var f := w.place_flag("attack", m, Vector2.ZERO, 200)
+	a.flag_id = f.id
+	a.goal = "flag"
+	f.assigned.append(a.id)
+	check(Fort.give_order(w, "recall", Vector2.ZERO, a), "the recall is sounded")
+	check(a.pos.distance_to(w.castle().pos) < Defs.RESCUE_HOME and a.goal == "rest" and m.target_id != a.id and not f.assigned.has(a.id), "a recalled hero is back at the fort, resting, and off the bounty")
+	check(Fort.can_order(w, "recall", Vector2.ZERO, a) != "", "nobody needs recalling from the fort")
+	# Bolt Volley: every monster in the circle takes a bolt.
+	var mobs: Array = []
+	for i in 3:
+		var mm := w.spawn_monster(lair)
+		mm.lair_id = 0
+		mm.pos = spot + Vector2(i - 1, 1)
+		mobs.append(mm)
+	var hps: Array = mobs.map(func(x): return x.hp)
+	check(Fort.give_order(w, "bolt_volley", spot, null), "the volley looses")
+	var hit := 0
+	for i in 3:
+		if not mobs[i].alive or mobs[i].hp < hps[i]:
+			hit += 1
+	check(hit == 3, "every monster under the volley is hit (%d of 3)" % hit)
+	check(w.stats.get("orders", 0) == 5, "orders are counted")
 
 ## A world for one act of the campaign, as if the company had just marched in.
 func act_world(act: int, seed := 42, story := {}) -> World:
@@ -1573,6 +1853,14 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 				seed, w.act, ("WON on day %d" % w.day_number()) if w.victory else ("LOST: " + w.game_over_reason if w.game_over else "still going on day %d" % w.day_number()),
 				w.gold, w.heroes().size(), str(lv), s["hero_deaths"], int(s.get("interest_paid", 0)), int(s.get("poached", 0)), int(s.get("villages_lost", 0)),
 				w.marks_recovered, w.marks_total])
+			if OS.has_environment("DEBUG_DEATHS"):
+				var by := {}
+				for d in w.fallen:
+					by[str(d.get("killer", "?"))] = by.get(str(d.get("killer", "?")), 0) + 1
+				print("    killers: ", by)
+			var skilled := w.heroes().filter(func(h): return not h.skills.is_empty()).size()
+			print("    fort: %s, upgrades %d, heroes with skills %d of %d, skills used %d, orders %d, keep out signs %d" % [
+				Fort.rank_name(w), s.get("upgrades", 0), skilled, w.heroes().size(), s.get("skills_used", 0), s.get("orders", 0), s.get("keep_out_signs", 0)])
 			check(w.gold >= 0, "gold never negative (seed %d, act %d)" % [seed, w.act])
 			check(not w.game_over or w.victory, "the fort and the Captain stand (seed %d, act %d: %s)" % [seed, w.act, w.game_over_reason])
 			if w.act == 5 and w.dragon_awake:

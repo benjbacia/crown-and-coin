@@ -39,6 +39,10 @@ var rescues: int = 0             # times this hero saved someone
 var trouble_day: int = -1        # last day the crown was told this hero was in trouble
 var motive_fed_day: int = -1     # last day something fed this hero's motive (see HeroAI.feel)
 
+## Guild skills this hero has learned (keys of Defs.SKILLS), and when each active one is ready again.
+var skills: Array[String] = []
+var skill_ready: Dictionary = {}
+
 ## Memory: place key -> fear (0..1). Near-death experiences make a place scarier.
 var fears: Dictionary = {}
 ## Relationships: other hero id -> -100 (rival) .. 100 (friend)
@@ -154,7 +158,7 @@ func recompute_stats() -> void:
 	var hp_mult := 1.0 + 0.12 * growth("hp") * (level - 1)
 	var atk_g := growth("atk") if base_stat("atk") > 0.0 else 1.0
 	var atk_mult := 1.0 + 0.12 * atk_g * (level - 1)
-	max_hp = round((base_stat("hp") + promo.get("hp", 0)) * hp_mult * (1.0 + gear_bonus("hp_pct")))
+	max_hp = round((base_stat("hp") + promo.get("hp", 0)) * hp_mult * (1.0 + gear_bonus("hp_pct") + skill_bonus("hp_pct")))
 	hp = max_hp * ratio
 	var wd: Dictionary = Defs.WEAPONS.get(weapon_item, {})
 	var w_might: float = wd.get("might", 0)
@@ -176,12 +180,42 @@ func recompute_stats() -> void:
 	cooldown = base_stat("cooldown")
 	speed = base_stat("speed") + promo.get("speed", 0.0) + gear_bonus("speed")
 	sight = base_stat("sight") + gear_bonus("sight")
+	# Passive guild skills.
+	atk *= 1.0 + skill_bonus("atk_pct")
+	def += skill_bonus("def")
+	acc += skill_bonus("acc")
+	dodge += skill_bonus("dodge")
+	crit += skill_bonus("crit")
+	speed += skill_bonus("speed")
+	sight += skill_bonus("sight")
+	attack_range += skill_bonus("range")
+	heal_power *= 1.0 + skill_bonus("heal_pct")
 	# A Hood's focus sharpens whatever the hero does best.
 	var focus := gear_bonus("focus")
 	match role():
 		"healer": heal_power *= 1.0 + Defs.FOCUS_HEAL * focus
 		"dancer": dodge += Defs.FOCUS_DODGE * focus
 		_: acc += Defs.FOCUS_HIT * focus
+
+# ---------------------------------------------------------------- skills
+
+func has_skill(key: String) -> bool:
+	return skills.has(key)
+
+## The sum of one passive field over every skill this hero knows.
+func skill_bonus(stat: String) -> float:
+	var total := 0.0
+	for k: String in skills:
+		total += float(Defs.SKILLS.get(k, {}).get(stat, 0.0))
+	return total
+
+## Learns a skill. Returns false if they already knew it.
+func learn_skill(key: String) -> bool:
+	if skills.has(key) or not Defs.SKILLS.has(key):
+		return false
+	skills.append(key)
+	recompute_stats()
+	return true
 
 # ---------------------------------------------------------------- gear
 
