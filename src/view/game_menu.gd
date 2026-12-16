@@ -1,13 +1,15 @@
 class_name GameMenu
 extends Control
 ## The in-game menu (Esc, the Menu button, or Android's back button): pauses the campaign and
-## offers to save it to a slot, load another, start afresh, or leave.
+## offers to save it to a slot, load another, change the settings, start afresh, or leave.
 
 var game   # main.gd
 var _speed_before := 1.0
 var home: VBoxContainer
 var saver: VBoxContainer
 var loader: VBoxContainer
+var settings: SettingsPanel
+var title: Label
 var save_list: SlotList
 var load_list: SlotList
 var status: Label
@@ -35,7 +37,7 @@ func _ready() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 8)
 	panel.add_child(col)
-	var title := Label.new()
+	title = Label.new()
 	title.text = "The campaign waits"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UITheme.title_font())
@@ -56,11 +58,7 @@ func _ready() -> void:
 	home.add_child(_button("Load a campaign", _show.bind("load")))
 	new_btn = _button("New campaign", _on_new)
 	home.add_child(new_btn)
-	var sound_btn := _button(_sound_label(), func(): pass)
-	sound_btn.pressed.connect(func():
-		Sfx.set_enabled(not Sfx.enabled)
-		sound_btn.text = _sound_label())
-	home.add_child(sound_btn)
+	home.add_child(_button("Settings", _show.bind("settings")))
 	home.add_child(_button("Title screen", func(): game.to_main_menu()))
 	if not OS.has_feature("mobile") and not OS.has_feature("web"):
 		home.add_child(_button("Save and quit", func(): game.quit_game()))
@@ -85,10 +83,11 @@ func _ready() -> void:
 	load_list.chosen.connect(func(s: String): game.load_from(s))
 	loader.add_child(load_list)
 	loader.add_child(_button("Back", _show.bind("home")))
-	_show("home")
 
-func _sound_label() -> String:
-	return "Sound: on" if Sfx.enabled else "Sound: off"
+	settings = SettingsPanel.new()
+	settings.closed.connect(_show.bind("home"))
+	col.add_child(settings)
+	_show("home")
 
 func _button(text: String, cb: Callable) -> Button:
 	var b := Button.new()
@@ -113,6 +112,9 @@ func _show(page: String) -> void:
 	home.visible = page == "home"
 	saver.visible = page == "save"
 	loader.visible = page == "load"
+	settings.visible = page == "settings"
+	title.text = "Settings" if page == "settings" else "The campaign waits"
+	status.visible = page != "settings"
 	if page == "save":
 		save_list.rebuild()
 	elif page == "load":
@@ -126,7 +128,7 @@ func _show(page: String) -> void:
 	elif w.act_won():
 		status.text = "Act %s is won. Saving here keeps the campaign; loading it marches on to the next act." % StoryPanel.roman(w.act)
 	else:
-		status.text = "Day %d, %s. Autosaved each morning." % [w.day_number(), w.season_data()["name"]]
+		status.text = "Day %d, %s. %s" % [w.day_number(), w.season_data()["name"], autosave_note()]
 
 func _on_save(slot: String) -> void:
 	if game.world.campaign_over():
@@ -144,3 +146,17 @@ func _on_new() -> void:
 	_new_armed = true
 	new_btn.text = "Abandon this campaign?"
 	status.text = "Unsaved progress goes, and the new campaign takes over the autosave."
+
+static func autosave_note() -> String:
+	match Settings.get_int("gameplay/autosave_days"):
+		0: return "Autosaved when you leave."
+		1: return "Autosaved each morning."
+		7: return "Autosaved once a week."
+		var n: return "Autosaved every %s day." % ("second" if n == 2 else ("third" if n == 3 else "%dth" % n))
+
+## Esc on the settings page goes back to the menu rather than closing it.
+func back_or_close() -> void:
+	if settings.visible and settings.capturing == "":
+		_show("home")
+	elif not settings.visible:
+		close()

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased: Settings
+
+- **Settings**, from the game menu (Esc or Menu) and the title screen. Every change applies at once and is kept in `user://settings.cfg`, so it carries over between sessions. Each page has a button to restore its defaults.
+  - **Audio:** sound on/off (this replaces the old Sound toggle, and an old "off" carries over), master, music, effects and heroes' voices volumes, and how often heroes speak (Often, Sometimes, Rarely, Never). Chattiness thins out both the spoken lines and the speech boxes; last words stay unless it's Never. Effects and voices now play on their own audio buses. The game has no music yet, so the Music slider is ready for when it does.
+  - **Display:** fullscreen, window size (desktop only), interface size (85%, 100%, 115%), and a Low / Medium / High quality preset. Low turns off shadows, draws the map at three-quarter size and halves the sparks; High adds 2x anti-aliasing. Medium is how the game has always looked.
+  - **Gameplay:** game speed (0.75x to 1.5x, applied on top of the 1x/2x/4x buttons), **edge scrolling** (new: rest the mouse at the window's edge to move the map; Off, Slow, Normal or Fast), tooltip delay, autosave (every morning, every 2 or 3 days, weekly, or only when leaving), and **auto-pause** when a hero dies, a new lair turns up where you can see it, or a warband marches.
+  - **Accessibility:** text size (scales every label, button and tooltip; Interface size scales everything), **colour-blind friendly markers** (Okabe-Ito flag colours, a shape on each flag's marker, and blue-to-vermilion health bars), and **screen shake** (new: a small jolt when a Captain's order lands, a hero falls or a warband sets out).
+  - **Controls:** every hotkey can be rebound on desktop (click it, press the new key; a key already in use swaps places, Esc cancels). Camera pan keys are rebindable too; the arrow keys always pan. On touch screens, drag-to-pan and pinch-to-zoom sensitivity.
+- The help panel (F1), button labels and tooltips follow rebound keys.
+- For developers: `Settings` (src/view/settings.gd) holds every preference; scenes that react to a change join the `settings_listeners` group. `Hotkeys.key("pause")` and friends replace the old constants. Tests use their own settings file. `tests/run_tests.gd` checks persistence, migration and rebinding; `tests/test_menu.gd` walks the Settings pages and shoots each one.
+
 ## Unreleased: tax collectors, and trouble under the town
 
 - **Tax collectors.** Village taxes and whatever heroes spend at the Market, Tavern and Training Yard no longer land in the war chest by magic. Each building keeps a **strongbox**, and a company tax collector walks the rounds, empties them and carries the gold home to the fort. The fort's own income, the crown's cut of loot and the Wagon's cut still go straight to the war chest.
