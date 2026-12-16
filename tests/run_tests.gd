@@ -35,6 +35,7 @@ func _init() -> void:
 		return
 	test_world_setup()
 	test_build_and_recruit()
+	test_sound_events()
 	test_flags_cost_gold_and_cancel_keeps_it()
 	test_explore_flag_gets_claimed()
 	test_attack_flag_pays_heroes()
@@ -117,6 +118,37 @@ func test_build_and_recruit() -> void:
 	w.gold += 500
 	check(w.can_recruit(hall) == "This guild is full.", "guild caps at 4 heroes")
 	check(w.can_place_building("market", Vector2i(1, 1)) != "", "can't build at the map edge / in fog")
+
+func _has_fx(w: World, kind: String, id: int) -> bool:
+	return w.fx_events.any(func(e: Dictionary) -> bool: return e["kind"] == kind and int(e["id"]) == id)
+
+## The view plays sounds and chirps from these presentation events.
+func test_sound_events() -> void:
+	print("sound events")
+	var w := new_world()
+	var hall := place_near_castle(w, "fighters_guild")
+	w.fx_events.clear()
+	w.run_for(9.0)
+	check(_has_fx(w, "built", hall.id), "a finished building announces itself")
+	w.fx_events.clear()
+	var h := w.recruit(hall)
+	check(_has_fx(w, "recruited", h.id), "a new hire announces themselves")
+	check(h.bark != "", "a new hire has something to say")
+	var m := w.spawn_monster(w.lairs()[0])
+	m.pos = h.pos + Vector2(0.8, 0)
+	w.fx_events.clear()
+	w.strike(h, m, 1.0)
+	check(_has_fx(w, "engage", h.id), "squaring up to a new foe is a battle cry")
+	check(w.fx_events.any(func(e: Dictionary) -> bool: return e["kind"] in ["hit", "crit", "miss"] and int(e.get("by", 0)) == h.id), "a swing says who swung")
+	w.fx_events.clear()
+	w.strike(h, m, 1.0)
+	check(not _has_fx(w, "engage", h.id), "no second battle cry for the same foe")
+	HeroAI._start_flee(w, h)
+	check(_has_fx(w, "flee", h.id), "running away is heard")
+	w.fx_events.clear()
+	w._kill(h, m)
+	var died: Array = w.fx_events.filter(func(e: Dictionary) -> bool: return e["kind"] == "died" and int(e["id"]) == h.id)
+	check(died.size() == 1 and String(died[0].get("name", "")) == h.display_name, "a death is heard, with the hero's name for their voice")
 
 func test_flags_cost_gold_and_cancel_keeps_it() -> void:
 	print("flags")

@@ -23,6 +23,24 @@ func _process(_d: float) -> bool:
 		var sp: Vector2 = main.camera.unproject_position(main.ground_pos(h.pos) + Vector3(0, 0.4, 0))
 		var hit: Array = main._pick(sp)
 		_check(hit.size() == 2 and hit[1] == h.id, "clicking a hero selects it (%s)" % [hit])
+		# Sounds: the hire plays, and a hero who is gone still gets a death cry.
+		Sfx.enabled = true
+		main.focus(h.pos)
+		main._update_camera(0.0)
+		main.sfx.on_event({"kind": "recruited", "id": h.id, "pos": h.pos, "time": w.time})
+		_check(main.sfx.players.any(func(p: AudioStreamPlayer) -> bool: return p.playing and p.stream != null), "hiring a hero plays a sound")
+		for p: AudioStreamPlayer in main.sfx.players:
+			p.stop()
+		main.sfx.on_event({"kind": "died", "id": 99999, "pos": h.pos, "time": w.time, "name": "Nobody", "type": "fighter"})
+		_check(main.sfx.players.any(func(p: AudioStreamPlayer) -> bool: return p.playing and p.stream.resource_path.ends_with("death.wav")), "a death plays a sound")
+		main.sfx._chirp(99999, "Nobody", "fighter", "die", h.pos)
+		_check(main.sfx.players.any(func(p: AudioStreamPlayer) -> bool: return p.playing and p.has_meta("chirp")), "a hero who is gone still gets a last cry")
+		for v: String in Sfx.VOICES:
+			for line: String in Sfx.CHIRP_COUNTS:
+				for i in int(Sfx.CHIRP_COUNTS[line]):
+					var path := "%s%s/%s_%d.wav" % [Sfx.CHIRP_DIR, v, line, i + 1]
+					if not ResourceLoader.exists(path):
+						_check(false, "chirp %s exists" % path)
 		var gp: Vector2 = main._mouse_ground(main.camera.unproject_position(main.ground_pos(c.pos + Vector2(4, -3))))
 		_check(gp.distance_to(c.pos + Vector2(4, -3)) < 0.3, "screen-to-ground round trip (%s)" % gp)
 		var csp: Vector2 = main.camera.unproject_position(main.ground_pos(c.pos) + Vector3(0, 0.5, 0))

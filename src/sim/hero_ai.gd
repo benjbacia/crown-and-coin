@@ -504,6 +504,7 @@ static func _start_flee(w: World, h: Hero) -> void:
 	h.path_goal = Vector2i(-999, -999)
 	h.thought = "Running for their life."
 	h.say(Chronicle.bark("flee", {}, w.rng), 2.5)
+	w.fx("flee", h)
 
 ## Heads for the nearest safe building to rest, without the panic of fleeing.
 static func go_home(w: World, h: Hero, why: String) -> void:

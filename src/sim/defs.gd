@@ -37,6 +37,10 @@ const LIGHT_VS_UNDEAD := 2.0
 ## takes off) and half when it dies (split by damage dealt, as before). A solo kill earns the same.
 const HIT_XP_SHARE := 0.5
 const KILL_XP_SHARE := 0.5
+## Battle cries: a hero squaring up to a new foe shouts at most this often (seconds),
+## and puts it into words this often (the rest are wordless chirps).
+const BATTLE_CRY_COOLDOWN := 8.0
+const BATTLE_CRY_BARK_CHANCE := 0.35
 ## Healers earn xp for each point of health they restore, with a small floor for a top-up.
 const HEAL_XP_PER_HP := 0.4
 const HEAL_XP_MIN := 2

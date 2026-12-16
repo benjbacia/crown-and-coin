@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: sound, and heroes with voices
+
+- The game has **sound**. A finished building gets hammer knocks and a bell, a new hire gets coins and a short fanfare, heroes' swings clang, thud, twang or crackle by weapon, a hero running away scrambles off in a clatter, and a death lands with a thud and a low horn.
+- Heroes **chirp** in their own made-up tongue: a cheerful hello when hired, a battle cry when they square up to a new foe, a yelp when they run, and a last groan when they fall. Each hero keeps one of four voices for life, pitched a little differently for each hero and class.
+- New spoken lines too: heroes say something when they sign on, now and then shout as they pick a fight, and have a few more excuses for running.
+- Sounds fade away for things off screen, and a big brawl is kept from turning into noise. **Sound: on/off** is in the game menu (Esc), and the title screen's backdrop stays quiet.
+- For developers: every sound is synthesised by `tools/gen_audio.py` (needs numpy) into `assets/audio/`; tweak and rerun it to change them. `src/view/sfx.gd` plays them from `World.fx_events`.
+
 ## Unreleased: the campaign, The Debt of the First Crown
 
 - Blackspire Hold is now the first of **five acts**. Win an act and the victory screen tells what happened next, then offers to **march on** to the next act's map. The Captain's level, the war chest (topped up to at least 1,500 gold), the company's research, the Fallen, and the **four best heroes** come along. Story heroes always come too.

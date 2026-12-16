@@ -56,6 +56,11 @@ func _ready() -> void:
 	home.add_child(_button("Load a campaign", _show.bind("load")))
 	new_btn = _button("New campaign", _on_new)
 	home.add_child(new_btn)
+	var sound_btn := _button(_sound_label(), func(): pass)
+	sound_btn.pressed.connect(func():
+		Sfx.set_enabled(not Sfx.enabled)
+		sound_btn.text = _sound_label())
+	home.add_child(sound_btn)
 	home.add_child(_button("Title screen", func(): game.to_main_menu()))
 	if not OS.has_feature("mobile") and not OS.has_feature("web"):
 		home.add_child(_button("Save and quit", func(): game.quit_game()))
@@ -81,6 +86,9 @@ func _ready() -> void:
 	loader.add_child(load_list)
 	loader.add_child(_button("Back", _show.bind("home")))
 	_show("home")
+
+func _sound_label() -> String:
+	return "Sound: on" if Sfx.enabled else "Sound: off"
 
 func _button(text: String, cb: Callable) -> Button:
 	var b := Button.new()

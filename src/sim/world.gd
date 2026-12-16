@@ -619,6 +619,8 @@ func recruit(guild: Building, cls := "") -> Hero:
 	stats["recruits"] += 1
 	chronicle("recruit", {"hero": h.display_name, "class": h.class_data()["name"]})
 	note(h, "Signed on as a %s." % h.class_data()["name"])
+	h.say(Chronicle.bark("hired", {}, rng), 2.5)
+	fx("recruited", h)
 	if guild.type_id == "tavern":
 		h.guild_id = guild.id
 	return h
@@ -1079,6 +1081,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 	target.last_attacker_id = a.id
 	if a is Hero:
 		_wear(a)
+		_battle_cry(a, target)
 	# Hit roll: accuracy minus dodge, nudged by the weapon triangle. Buildings and lairs can't dodge.
 	if not (target is Building or target is Lair):
 		var bond := support_rank_near(a) * Defs.SUPPORT_HIT - support_rank_near(target) * Defs.SUPPORT_DODGE
@@ -1089,7 +1092,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 		bond += lionmane_aura(a)
 		var hit := clampf(a.acc - target.dodge + tri * Defs.TRIANGLE_HIT + bond, 5.0, 99.0)
 		if rng.randf() * 100.0 >= hit:
-			fx("miss", target)
+			fx("miss", target, {"by": a.id, "weapon": a.weapon})
 			if target is Hero and rng.randf() < 0.1:
 				target.say(Chronicle.bark("dodge", {}, rng), 1.5)
 			return
@@ -1111,7 +1114,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 			a.say(Chronicle.bark("crit", {}, rng), 1.5)
 	var dealt := minf(dmg, maxf(target.hp, 0.0))
 	target.hp -= dmg
-	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan or target is Monarch, "effective": eff > 1.0, "weapon": a.weapon})
+	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan or target is Monarch, "effective": eff > 1.0, "weapon": a.weapon, "by": a.id})
 	target.last_attacker_id = a.id
 	target.last_hit_time = time
 	if a is Hero:
@@ -1479,6 +1482,18 @@ func _on_lair_destroyed(l: Lair) -> void:
 		if building_tiles[t] == l.id:
 			building_tiles.erase(t)
 
+## A hero squaring up to something new shouts about it, now and then.
+func _battle_cry(h: Hero, target: Unit) -> void:
+	if h.fight_target_id == target.id:
+		return
+	h.fight_target_id = target.id
+	if time - h.battle_cry_time < Defs.BATTLE_CRY_COOLDOWN:
+		return
+	h.battle_cry_time = time
+	fx("engage", h)
+	if h.bark_timer <= 0.0 and rng.randf() < Defs.BATTLE_CRY_BARK_CHANCE:
+		h.say(Chronicle.bark("engage", {}, rng), 1.5)
+
 ## Heroes who brought something down together like each other a little more.
 func _bond_over(target: Unit) -> void:
 	var ids: Array = target.damage_by.keys().filter(func(id): return units.has(id) and units[id].alive)
@@ -1493,6 +1508,7 @@ func _on_hero_killed(h: Hero, killer: Unit) -> void:
 		"day": day_number(), "killer": killer.display_name if killer else "misfortune",
 		"kills": h.kills, "history": h.history.duplicate()})
 	chronicle("hero_died", {"hero": h.full_name(), "killer": killer.display_name if killer else "misfortune"})
+	fx("died", h, {"name": h.display_name, "type": h.type_id})
 	_estate_sale(h)
 	_remove_hero_from_flags(h)
 	for o in heroes():
@@ -1605,6 +1621,7 @@ func _update_building(b: Building, dt: float) -> void:
 			b.build_progress = 1.0
 			b.built = true
 			chronicle("built", {"building": b.display_name})
+			fx("built", b)
 		return
 	if time - b.last_hit_time > 10.0:
 		b.hp = minf(b.max_hp, b.hp + dt * 2.0)
