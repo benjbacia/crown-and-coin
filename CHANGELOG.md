@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased: bigger maps, regions and a living wilds
+
+- **Maps are four times the size** (288 by 216 tiles, up from 144 by 108), and they're laid out like a place instead of a scatter. The Fort Commons sit in the middle. Around them lie nine named regions, each one kind of country: heath, deep wood, barrow-downs, fen, crags, and from Act IV the cinder fields. Each act draws its own mix: the Bramble Marches are woods and downs, Greywater is mostly fen with the wide Grey running through it, the Kharrow Road is crags.
+- **The Tithe Road** runs from the kingdom's edge through the fort to the act's stronghold, and cart tracks tie in every village and every region. Roads are 30% quicker to walk, heroes prefer them, and where one meets a river or a ridge it becomes a ford or a pass. Marsh is slow going, worse on a horse.
+- **Landmarks.** Every region's track ends at an old place: an Ancient Grove, an Old Mine, Standing Stones, a Graveyard, a Sunk Barge, a Cinder Vent. Ruined waystations of the Order stand beside the Tithe Road, and a marker stands at each ford. Finding one goes in the Chronicle.
+- **Lairs go where their tenants would live.** Wolves den in deep forest away from the roads. Poachers keep to the forest's edge within a walk of a village. The Order's dead rise beside graveyards, ruins and old stones. Goblins take to mines and foothills. Outlaws hide in cover beside a road, and their cutthroats loiter on the road itself. Each region has its own mix, so the Hedgewood means wolves and the Barrowdowns mean bone.
+- **Danger rises with distance.** The three lairs on the doorstep are still gentle ones at level 1. Lairs further than 65 tiles from the fort start at level 2, and further than 105 at level 3. Every 15 days the far lairs start a level higher. Chests and barrows still get richer the further out they are, and there are more of them (12 chests, 7 barrows, which keep to the downs and the old stones).
+- **The world changes as the act goes on.**
+  - A cleared landmark doesn't stay empty: the kind of tenant it draws moves back in ("The Quiet Acre has tenants again").
+  - A full-grown lair the company knows about and leaves alone founds another of its kind nearby, up to 22 lairs in all.
+  - A region with no lair left for 3 days goes **quiet**: its villages grow half as fast again until something moves back in. The Chronicle reports both.
+  - A lair with nothing of the company's within 48 tiles grows half as fast, the act's stronghold included: it's the ones beside your villages that fatten on neglect.
+  - Lairs only raid what they know of: one the company has never seen keeps to itself, and so does one with nothing of the company's within 48 tiles. Warbands ignore villages the company hasn't found, and pass over anything within 30 tiles of the hold when there's a target further off, so there is time to meet them on the road.
+- **Villages take in the wounded.** A hurt or worn-out hero far from the fort now rests at a village the company has found, when it is much nearer than their own bed. On a map this size the walk home was killing more heroes than the lairs were. Finding villages is worth more than the tax.
+- **Eight villages** instead of six: two by the fort, three a march away and three deep in the wilds.
+- **The map in the corner turns with the camera**, so W, A, S and D move the view box straight up, left, down and right on it (it used to slide along the diagonals). A small N shows where north has got to. It stays the same size however big the world is, shows roads, landmarks and each region's colouring, and names the region under the camera beneath it.
+- **Large map** (F unless you rebind it, or the Map button): the whole map in the middle of the screen, with the regions and landmarks the company has found named on it. Click it to move the camera.
+- **Performance.** The ground and trees are built in chunks so only what's on screen is drawn: a frame at the default zoom now draws about a quarter of the triangles it did on the old, smaller map. The fog no longer costs anything per tile. Monsters share one list of targets a tick, which made their thinking about three times cheaper.
+- Campaigns saved before this keep their old 144 by 108 map and carry on as they were.
+- For developers: the layout is in `src/sim/map_gen.gd`; tuning is in `defs.gd` (`MAP_W`, `MAP_H`, `BIOMES`, `ACT_MAPS`, `LANDMARKS`, `LAIR_LEVEL_DIST`, `RAID_RANGE`, `FAR_LAIR_GROWTH`, `VILLAGE_SHELTER`, `HAUNT_SHARE`, `LAIR_SPREAD_*`, `QUIET_*`, `ROAD_SPEED`). `World.W` and `World.H` are now static variables, since an old save sets them to its own size. New tests: `regions, roads and landmarks` and `the living wilds` in `tests/run_tests.gd`, and map checks in `tests/test_view.gd`. The scripted Captain in `bot.gd` now puts lairs near the fort first and prices their bounties at what the chest can bear, since on the bigger map it was saving for bounties it could never afford.
+
 ## Unreleased: Settings
 
 - **Settings**, from the game menu (Esc or Menu) and the title screen. Every change applies at once and is kept in `user://settings.cfg`, so it carries over between sessions. Each page has a button to restore its defaults.

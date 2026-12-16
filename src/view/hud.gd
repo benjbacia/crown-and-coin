@@ -46,6 +46,10 @@ var game_menu: GameMenu
 var help_grid: GridContainer
 var story_panel: StoryPanel
 var codex: CodexPanel
+var region_label: Label
+var big_map: PanelContainer
+var hud_root: Control
+var region_timer := 0.0
 var _settle_armed := ""
 
 var _roster_sig := ""
@@ -68,6 +72,7 @@ func build() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UITheme.make()
 	add_child(root)
+	hud_root = root
 	_build_top_bar(root)
 	_build_sidebar(root)
 	_build_card(root)
@@ -182,6 +187,21 @@ func _build_sidebar(root: Control) -> void:
 	map_frame.add_theme_stylebox_override("panel", UITheme.iron_frame(0))
 	map_center.add_child(map_frame)
 	map_frame.add_child(Minimap.new(game))
+	# Where the camera is looking, by name, and the way to the large map.
+	var where := HBoxContainer.new()
+	where.alignment = BoxContainer.ALIGNMENT_CENTER
+	where.add_theme_constant_override("separation", 8)
+	col.add_child(where)
+	region_label = Label.new()
+	region_label.add_theme_font_size_override("font_size", 14)
+	region_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	where.add_child(region_label)
+	var map_btn := Button.new()
+	map_btn.text = "Map (%s)" % Hotkeys.name_of(Hotkeys.key("map"))
+	map_btn.tooltip_text = "Open the large map: the regions and landmarks the company has found, by name."
+	map_btn.focus_mode = Control.FOCUS_NONE
+	map_btn.pressed.connect(toggle_big_map)
+	where.add_child(map_btn)
 
 	# The treasury: the sum written out large beside the company's wax seal.
 	var treasury := HBoxContainer.new()
@@ -528,6 +548,36 @@ func show_tab(name: String) -> void:
 		pages[k].visible = k == name
 		tab_buttons[k].button_pressed = k == name
 
+## The large map, in the middle of the screen. It doesn't pause anything or take the keyboard:
+## the camera still pans under it, and a click on it moves the view.
+func toggle_big_map() -> void:
+	if big_map == null:
+		big_map = PanelContainer.new()
+		big_map.add_theme_stylebox_override("panel", UITheme.iron_frame(6))
+		big_map.set_anchors_preset(Control.PRESET_CENTER)
+		big_map.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		big_map.grow_vertical = Control.GROW_DIRECTION_BOTH
+		big_map.offset_left = -SIDEBAR_W * 0.5
+		big_map.offset_right = -SIDEBAR_W * 0.5
+		big_map.add_child(Minimap.new(game, true))
+		big_map.visible = false
+		hud_root.add_child(big_map)
+	big_map.visible = not big_map.visible
+
+## The name of the country under the middle of the screen, and how things stand there.
+func _update_region_label() -> void:
+	var w: World = game.world
+	var at := Vector2(game.cam_target.x, game.cam_target.z)
+	var reg := w.region_data(w.region_at(at))
+	var known: bool = reg["found"] or w.is_explored(Vector2i(at))
+	var text: String = reg["name"] if known else "Uncharted country"
+	text = text.substr(0, 1).to_upper() + text.substr(1)
+	if region_label.text != text:
+		region_label.text = text
+	var lairs := w.lairs_in(reg["id"]).filter(func(l): return w.is_explored(Vector2i(l.pos)))
+	var state := "Quiet: no lair stands here, and its villages grow faster." if reg["quiet"] else ("%d known lair%s." % [lairs.size(), "" if lairs.size() == 1 else "s"])
+	region_label.tooltip_text = "%s. %s" % [text, state] if known else "Nobody from the company has been here yet."
+
 func toggle_help() -> void:
 	help_panel.visible = not help_panel.visible
 
@@ -579,6 +629,10 @@ func press_action(id: String) -> bool:
 # ---------------------------------------------------------------- per-frame refresh
 
 func refresh() -> void:
+	region_timer -= get_process_delta_time()
+	if region_timer <= 0.0:
+		region_timer = 0.3
+		_update_region_label()
 	var tod := world.time_of_day()
 	var clock := "Night" if world.is_night() else ("Morning" if tod < 0.35 else ("Afternoon" if tod < 0.6 else "Evening"))
 	var sd := world.season_data()

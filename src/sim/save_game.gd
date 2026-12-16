@@ -23,7 +23,7 @@ const VERSION := 3
 const OLDEST := 1
 
 ## World variables that are rebuilt rather than saved.
-const SKIP := ["rng", "astar", "units", "flags", "graveyard", "move_grids", "fx_events"]
+const SKIP := ["rng", "astar", "units", "flags", "graveyard", "move_grids", "fx_events", "road_pts", "_laying", "_prey", "_purses", "_prey_time"]
 
 
 static func slot_path(slot: String) -> String:
@@ -161,7 +161,16 @@ static func load_world(path := PATH) -> World:
 	if version < OLDEST or version > VERSION or not data.has("world"):
 		return null
 	var w := World.new()
-	_apply(w, data["world"])
+	var wd: Dictionary = data["world"]
+	# A campaign keeps the map it started on: saves from before the maps grew are 144 by 108.
+	w.map_w = int(wd.get("map_w", 144))
+	w.map_h = int(wd.get("map_h", 108))
+	_apply(w, wd)
+	World.W = w.map_w
+	World.H = w.map_h
+	if w.terrain.size() != World.W * World.H:
+		return null
+	w.explored_count = w.explored.count(1)
 	w.rng.seed = data["rng_seed"]
 	w.rng.state = data["rng_state"]
 	w._build_astar()
