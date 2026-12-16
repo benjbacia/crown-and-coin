@@ -45,6 +45,9 @@ var new_campaign_btn: Button
 var game_menu: GameMenu
 var help_grid: GridContainer
 var story_panel: StoryPanel
+var mission_panel: PanelContainer
+var mission_list: VBoxContainer
+var _mission_sig := ""
 var codex: CodexPanel
 var _settle_armed := ""
 
@@ -71,6 +74,7 @@ func build() -> void:
 	_build_top_bar(root)
 	_build_sidebar(root)
 	_build_card(root)
+	_build_missions(root)
 	_build_chronicle(root)
 	_build_help(root)
 	_build_game_over(root)
@@ -398,6 +402,55 @@ func _build_card(root: Control) -> void:
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hint_label)
 
+## Open side missions, under the top bar: what each asks and how long is left. Click one to read
+## its letter and look at where it is. Hidden when there are none.
+func _build_missions(root: Control) -> void:
+	mission_panel = PanelContainer.new()
+	mission_panel.offset_left = 6
+	mission_panel.offset_top = 92
+	mission_panel.custom_minimum_size = Vector2(330, 0)
+	mission_panel.visible = false
+	root.add_child(mission_panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 3)
+	mission_panel.add_child(col)
+	var title := Label.new()
+	title.text = "Side missions"
+	title.add_theme_color_override("font_color", UITheme.RUBRIC)
+	title.add_theme_font_override("font", UITheme.title_font())
+	title.add_theme_font_size_override("font_size", 18)
+	col.add_child(title)
+	mission_list = VBoxContainer.new()
+	mission_list.add_theme_constant_override("separation", 3)
+	col.add_child(mission_list)
+
+func _update_missions() -> void:
+	var open := Missions.active(world) if not world.game_over else []
+	var sig := ""
+	for m: Dictionary in open:
+		sig += "%s:%d:%d;" % [m["key"], int(m["have"]), Missions.days_left(world, m)]
+	mission_panel.visible = not open.is_empty()
+	if sig == _mission_sig:
+		return
+	_mission_sig = sig
+	for c in mission_list.get_children():
+		c.queue_free()
+	for m: Dictionary in open:
+		var d := Defs.side_mission(String(m["key"]))
+		var left := Missions.days_left(world, m)
+		var goal := Missions.text(world, m, "goal")
+		if Missions.progress(m) != "":
+			goal += " (%s)" % Missions.progress(m)
+		var b := Button.new()
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		b.custom_minimum_size = Vector2(310, 0)
+		b.text = "%s%s\n%s" % [d["title"], "" if left < 0 else ("  ·  last day" if left <= 1 else "  ·  %d days" % left), goal]
+		b.add_theme_font_size_override("font_size", 13)
+		b.tooltip_text = "%s\n\nReward: %s.\n\nClick to read the letter and see where it is." % [Missions.text(world, m, "how"), Missions.reward_text(d)]
+		b.pressed.connect(game.open_mission.bind(String(m["key"])))
+		mission_list.add_child(b)
+
 func _build_chronicle(root: Control) -> void:
 	var logp := PanelContainer.new()
 	logp.anchor_top = 1.0
@@ -447,6 +500,10 @@ func _build_help(root: Control) -> void:
 	mouse.text = "\nDouble-click unexplored land to post an Explore flag, a monster or lair for Attack,\nor your own building or hero for Defend."
 	mouse.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(mouse)
+	var jobs := Label.new()
+	jobs.text = "Side missions come up as an act goes on and are listed under the top bar. They are optional:\nclick one to read its letter, then answer it with bounties like anything else."
+	jobs.add_theme_color_override("font_color", UITheme.INK_DIM)
+	col.add_child(jobs)
 	var saves := Label.new()
 	saves.text = "Your campaign is autosaved when you close the game, and on the schedule in Settings.\nEsc or the Menu button saves to a slot, loads one, changes settings, or starts a new campaign."
 	saves.add_theme_color_override("font_color", UITheme.INK_DIM)
@@ -608,6 +665,7 @@ func refresh() -> void:
 	if pages["fort"].visible:
 		fort_panel.refresh()
 	_update_goal()
+	_update_missions()
 	if world.game_over and not game_over_panel.visible:
 		_show_game_over()
 
@@ -618,6 +676,9 @@ func _show_game_over() -> void:
 	var tally := "%s slain, %s cleared, %s fallen, %s paid." % [
 		_count(st["monster_kills"], "monster"), _count(st["lairs_cleared"], "lair"), _count(st["hero_deaths"], "hero", "heroes"),
 		_count(st["bounties_paid"], "bounty", "bounties")]
+	var jobs := int(st.get("missions_done", 0))
+	if jobs > 0:
+		tally += " %s done." % _count(jobs, "side mission")
 	game_over_label.add_theme_color_override("font_color", UITheme.RUBRIC if world.victory else UITheme.INK)
 	march_btn.visible = world.act_won()
 	game_over_body.visible = false
@@ -642,6 +703,9 @@ func _show_game_over() -> void:
 			int(c.get("days", 0)) + world.day_number(), world.act,
 			_count(int(c.get("monster_kills", 0)) + st["monster_kills"], "monster"), _count(int(c.get("lairs_cleared", 0)) + st["lairs_cleared"], "lair"),
 			_count(int(c.get("hero_deaths", 0)) + st["hero_deaths"], "hero", "heroes"), _count(int(c.get("bounties_paid", 0)) + st["bounties_paid"], "bounty", "bounties")]
+		var all_jobs := int(c.get("missions_done", 0)) + jobs
+		if all_jobs > 0:
+			game_over_stats.text += " %s done along the way." % _count(all_jobs, "side mission")
 		return
 	game_over_label.text = "  %s  " % (world.game_over_reason if world.game_over_reason != "" else "The campaign has ended on day %d." % world.day_number())
 	game_over_stats.text = tally + ("\nThe roads are safe, and the taverns will be busy for a month." if world.victory else "")
@@ -660,9 +724,9 @@ func _update_goal() -> void:
 	var lord := world.boss()
 	var hold := world.hold()
 	if world.dragon_awake and lord != null:
-		t = "Goal: settle %s's account. Slay her, or select her to pay (%dg) or hire her (%dg)" % [lord.display_name.get_slice(",", 0), Defs.DEBT_PAY, Defs.DEBT_HIRE]
+		t = "Goal: settle %s's account. Slay her, or select her to pay (%dg) or hire her (%dg)" % [lord.display_name.get_slice(",", 0), Defs.DEBT_PAY, world.hire_cost()]
 		tip = "%s is awake at the %s. Slay her for the classic ending, pay the debt (%d gold) to let her sleep, or, if Princess Elowen is still with the company, hire her (%d gold).\nSelect her or the fort to pay or hire." % [
-			lord.display_name, world.hold_name(), Defs.DEBT_PAY, Defs.DEBT_HIRE]
+			lord.display_name, world.hold_name(), Defs.DEBT_PAY, world.hire_cost()]
 	elif lord != null:
 		t = "Goal: slay %s at %s" % [lord.display_name, world.hold_name()]
 		if hold == null:
@@ -797,13 +861,21 @@ func _selection_text() -> String:
 			m.atk, m.def, m.acc, m.dodge, m.crit, m.kills, int(Defs.MONARCH_AURA), what, how]
 	if u is Monster and world.is_boss(u):
 		var role := "Dragon, Lv %d, %s" % [u.level, u.weapon] if world.dragon_awake else "%s, Lv %d, %s" % [world.act_data().get("boss_role", "Warlord"), u.level, u.weapon]
-		var what := ("Slay her, or pay the debt (%dg) or hire her (%dg) with the buttons below." % [Defs.DEBT_PAY, Defs.DEBT_HIRE]) if world.dragon_awake else "Slay them to win the act."
+		var what := ("Slay her, or pay the debt (%dg) or hire her (%dg) with the buttons below." % [Defs.DEBT_PAY, world.hire_cost()]) if world.dragon_awake else "Slay them to win the act."
 		return "[b]%s[/b]   [color=#a3160d]%s[/color]\nHP %s %d/%d   Atk %.0f  Def %.0f\n\n[color=#6b5232]%s Heroes below level %d won't take this bounty; the rest gather at a muster point and charge %d at a time. %s[/color]" % [
 			u.display_name, role, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, u.def,
 			what, Defs.BOSS_MIN_LEVEL, Defs.BOSS_MUSTER, "Recovers quickly between fights while the stronghold stands." if world.hold() != null else "With the stronghold razed, they no longer recover."]
 	if u is Lair and world.vault_ids.has(u.id):
 		return "[b]%s[/b]   [color=#a3160d]Level %d[/color]\nHP %s %d/%d\nGarrison: %d of %d\n\n[color=#6b5232]A Sovereign Mark is sinking into the ground inside. Raze it to recover the Mark: %d of %d found so far.[/color]" % [
 			u.display_name, u.level, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.spawned.size(), u.max_monsters(), world.marks_recovered, world.marks_total]
+	if (u is Monster or u is Lair) and u.has_meta("mission") and Missions.is_target(world, u.id):
+		var sm := Missions.mission_of(world, u)
+		var left := Missions.days_left(world, sm)
+		return "[b]%s[/b]   [color=#a3160d]Lv %d[/color]\nHP %s %d/%d   %s\n\n[color=#6b5232]Side mission: %s. %s%s\nReward: %s.[/color]" % [
+			u.display_name, u.level, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp,
+			("Atk %.0f  Def %.0f" % [u.atk, u.def]) if u is Monster else "Garrison: %d of %d" % [u.spawned.size(), u.max_monsters()],
+			Defs.side_mission(String(sm["key"]))["title"], Missions.text(world, sm, "goal"),
+			"" if left < 0 else (", by tomorrow" if left <= 1 else ", within %d days" % left), Missions.reward_text(Defs.side_mission(String(sm["key"])))]
 	if u is Monster and u.elite:
 		return "[b]%s[/b]   [color=#a3160d]Elite, Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f  Def %.0f\n\n[color=#6b5232]One of the %s's best. Much tougher than the rest, worth %d gold, and always carrying something worth having for whoever does the most to bring it down.[/color]" % [
 			u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, u.def,
@@ -1116,7 +1188,7 @@ static func class_blurb(cid: String) -> String:
 func _settle_actions() -> void:
 	var terms := {
 		"pay": ["Pay the debt %dg" % Defs.DEBT_PAY, "Empty %d gold onto the hoard and sign a new contract. Morvaunt goes back to sleep and the campaign ends." % Defs.DEBT_PAY],
-		"hire": ["Hire her %dg" % Defs.DEBT_HIRE, "Princess Elowen tears up the old contract and Morvaunt joins the company for %d gold. The campaign ends." % Defs.DEBT_HIRE],
+		"hire": ["Hire her %dg" % world.hire_cost(), "Princess Elowen tears up the old contract and Morvaunt joins the company for %d gold. The campaign ends." % world.hire_cost()],
 	}
 	for kind: String in ["pay", "hire"]:
 		var why := world.can_settle(kind)
