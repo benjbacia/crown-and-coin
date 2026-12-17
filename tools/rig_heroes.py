@@ -26,6 +26,9 @@ import sys
 
 import numpy as np
 from scipy.sparse import coo_matrix
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hero_extras as extras
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
@@ -306,7 +309,9 @@ def samples(pts, n=80):
 # ---------------------------------------------------------------- one class
 
 
-def rig_class(cls, src_dir, lab):
+def load_sculpt(cls, src_dir, lab):
+    """A class's sculpt at game scale, standing on the ground, reshaped and re-posed as the
+    game wears it. Returns the glTF json, every part, the body, its weights and its joints."""
     gj, parts = read_parts(os.path.join(src_dir, cls + ".glb"))
     for p in parts:
         p["V"] = p["V"] * SCALE
@@ -317,12 +322,21 @@ def rig_class(cls, src_dir, lab):
         sink = min(p["V"][:, 1].min() for p in parts if p["base"] in ("mhbody", "boot", "shoe"))
         for p in parts:
             p["V"] = p["V"] - [0.0, sink, 0.0]
-    bv = body["V"]
+    extras.before(cls, parts, SCALE)
     bw = lab["w"]
-    j = joints({"d": lab["d"], "cuts": lab["cuts"]}, bv / SCALE)
+    j = joints({"d": lab["d"], "cuts": lab["cuts"]}, body["V"] / SCALE)
     j = {k: p * SCALE for k, p in j.items()}
+    extras.repose(cls, parts, body, bw, BI, j, SCALE)
+    return gj, parts, body, bw, j
+
+
+def rig_class(cls, src_dir, lab):
+    gj, parts, body, bw, j = load_sculpt(cls, src_dir, lab)
+    bv = body["V"]
     others = [p for p in parts if p is not body]
     info = {"mount": MOUNT_KIND.get(cls, ""), "main": "l" if cls == "archer" else "r"}
+    # Class gear the sculpt didn't come with: tomes, axes, hats (see hero_extras.py).
+    others, extra_info = extras.dress(cls, gj, others, body, bw, BI, j, smooth_normals, SCALE)
 
     # Which parts are the mount: the ones that also appear in the mount's own file.
     mount_parts = []
@@ -386,7 +400,7 @@ def rig_class(cls, src_dir, lab):
     for p in others:
         ext = np.linalg.norm(p["V"].max(0) - p["V"].min(0))
         key = p["group"] or (p["name"] if ext > 0.6 * SCALE and p["base"] in ("tube", "bow", "crook") else "")
-        if key:
+        if key and not p.get("bone"):
             held.setdefault(key, {"parts": []})["parts"].append(p)
     for key in list(held):
         h = held[key]
@@ -429,7 +443,7 @@ def rig_class(cls, src_dir, lab):
     while grown:
         grown = False
         for p in others:
-            if id(p) in taken or id(p) in drop or p["base"] in SOFT or p["base"] in TO_HEAD or p["base"] in TO_TORSO:
+            if id(p) in taken or id(p) in drop or p.get("bone") or p["base"] in SOFT or p["base"] in TO_HEAD or p["base"] in TO_TORSO:
                 continue
             if tree.query(p["V"])[0].mean() < 0.06 * SCALE:
                 continue
@@ -478,10 +492,25 @@ def rig_class(cls, src_dir, lab):
             edge = edge / (np.linalg.norm(edge) + 1e-9)
         info["w_edge"] = edge.tolist()
 
+    info.update(extra_info)
     out = []     # (material, V, N, F, W)
 
     def add(p, v, n, f, w):
+        if "stripe" in p:
+            # Hoops of a second colour: cut the cloth along level lines and deal the bands out.
+            band, other = p["stripe"]
+            v, n, w, f, which = extras.slice_bands(v, n, w, f, band)
+            for mat, sel in ((p["mat"], which % 2 == 0), (other, which % 2 == 1)):
+                if sel.any():
+                    out.append((mat,) + compact_w(v, n, f[sel], w))
+            return
         out.append((p["mat"], v, n, f, w))
+
+    def compact_w(v, n, f, w):
+        used = np.unique(f)
+        remap = -np.ones(len(v), np.int64)
+        remap[used] = np.arange(len(used))
+        return v[used], n[used], remap[f], w[used]
 
     def one_bone(n_verts, bone):
         w = np.zeros((n_verts, len(BONES)))
@@ -548,10 +577,12 @@ def rig_class(cls, src_dir, lab):
             v, n, f = compact(v, n, f)
         v2, f2, changed = thin(v, f, DENSITY)
         if changed:
-            v2, n2, f2 = smooth_normals(v2, f2, 180.0 if base in SOFT else 55.0)
+            v2, n2, f2 = smooth_normals(v2, f2, 180.0 if base in SOFT or base == "bandana" else 55.0)
         else:
             v2, n2, f2 = v, n, f
-        if id(p) in held_ids:
+        if p.get("bone"):
+            w = one_bone(len(v2), p["bone"])
+        elif id(p) in held_ids:
             w = one_bone(len(v2), held_ids[id(p)]["bone"])
         elif base in TO_HEAD:
             w = one_bone(len(v2), "head")

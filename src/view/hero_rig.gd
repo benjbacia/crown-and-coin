@@ -123,7 +123,7 @@ static func build(root: Node3D, body_root: Node3D, j: Dictionary, layers: Dictio
 	if j.has("bow"):
 		rig["bow"] = _rig_bow(pivots["weapon"], j, s)
 	var half: float = absf((j["shoulder_r"] as Vector3).x - (j["shoulder_l"] as Vector3).x) * 0.5 / s
-	rig["keys"] = _fill(HeroMoves.style(cls, String(rig["attack"]), half))
+	rig["keys"] = _fill(HeroMoves.style(String(j.get("moves", cls)), String(rig["attack"]), half))
 	if mount != "":
 		rig["mount"] = _rig_mount(root, body_root, mount)
 	root.set_meta("rig", rig)

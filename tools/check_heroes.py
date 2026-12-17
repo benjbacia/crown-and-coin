@@ -85,9 +85,8 @@ _BODY = {}
 def solid_body(cls, src, lab, legs):
     """The whole body under the clothes, thinned, with its weights: the solid to test against."""
     if cls not in _BODY:
-        _, parts = R.read_parts(os.path.join(src, cls + ".glb"))
-        body = [p for p in parts if p["base"] == "mhbody"][0]
-        v = body["V"] * R.SCALE
+        body = R.load_sculpt(cls, src, lab)[2]
+        v = body["V"]
         v2, f2 = R.fast_simplification.simplify(v.astype(np.float32), body["F"].astype(np.int32), target_reduction=0.975)
         v2 = v2.astype(np.float64)
         w = lab["w"]

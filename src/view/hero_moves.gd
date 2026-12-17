@@ -86,12 +86,12 @@ static func style(cls: String, kind: String, c: float) -> Array:
 			]
 		"pirate":
 			# One, two, then both: alternating chops and a double finisher.
-			var hi := Vector3(0.07, 0.2, -0.05)
+			var hi := Vector3(0.11, 0.2, -0.04)
 			var lo := Vector3(-0.02, -0.1, 0.2)
 			var back := Vector3(0, 0.75, -0.65)
 			var down := Vector3(0, -0.35, 1)
 			return [
-				{"p": 0.18, "r": hi, "dir": back, "l": Vector3(0.05, -0.08, 0.12), "dir_l": Vector3(0, 0.9, 0.4), "torso": Vector3(-6, 22, 0)},
+				{"p": 0.18, "r": hi, "dir": back, "l": Vector3(0.07, -0.12, 0.2), "dir_l": Vector3(0, 0.75, 0.66), "torso": Vector3(-6, 22, 0)},
 				{"p": 0.3, "r": lo, "dir": down, "l": hi, "dir_l": back, "torso": Vector3(14, -24, 0), "lunge": 0.04, "hit": true},
 				{"p": 0.44, "r": Vector3(0.06, -0.12, 0.06), "dir": Vector3(0.1, 0.3, 1), "l": lo, "dir_l": down, "torso": Vector3(14, 24, 0), "lunge": 0.06, "hit": true},
 				{"p": 0.58, "r": hi, "dir": back, "l": hi, "dir_l": back, "torso": Vector3(-14, 0, 0), "head": Vector3(-8, 0, 0), "lunge": 0.04},
@@ -118,6 +118,34 @@ static func style(cls: String, kind: String, c: float) -> Array:
 				{"p": 0.69, "pull": 0.0, "nock": 0.0, "fly": 0.12},
 				{"p": 0.84, "fly": 1.0, "r": R.call(Vector3(line_x + 0.01, 0.045, -0.09)), "edge": Vector3(0, -0.06, 1)},
 				{"p": 0.88, "arrow": 0.0},
+			]
+		"mage_tome":
+			# Reads from the open tome at his chest, draws the flame back beside the head
+			# with the free hand, and hurls it past the book.
+			var spine := Vector3(0, 0.5, 0.86)
+			return [
+				{"p": 0.2, "r": Vector3(-c * 0.5, -0.07, 0.17), "dir": Vector3(0, 0.8, -0.6), "edge": spine, "l": Vector3(0.04, -0.04, 0.16), "torso": Vector3(4, 0, 0), "head": Vector3(14, 6, 0)},
+				{"p": 0.34, "l": Vector3(0.1, 0.15, -0.08), "torso": Vector3(-6, -28, 0), "head": Vector3(-4, 20, 0)},
+				{"p": 0.47, "r": Vector3(0.05, -0.1, 0.14), "dir": Vector3(0.25, 0.9, -0.35), "l": Vector3(-0.03, 0.03, 0.26), "torso": Vector3(14, 22, 0), "head": Vector3(-6, -12, 0), "lunge": 0.03, "hit": true},
+				{"p": 0.66, "l": Vector3(-0.02, -0.03, 0.23)},
+			]
+		"monk_tome":
+			# Lifts the book to the light and reads, the free hand raised in blessing, then
+			# lowers it to the chest and pushes the open palm out.
+			var spine := Vector3(0, 0.5, 0.86)
+			return [
+				{"p": 0.3, "r": Vector3(-c * 0.35, 0.1, 0.17), "dir": Vector3(0, 0.45, -0.9), "edge": spine, "l": Vector3(0.1, 0.25, 0.08), "torso": Vector3(-8, 0, 0), "head": Vector3(-14, 0, 0)},
+				{"p": 0.46, "r": Vector3(0.02, -0.09, 0.15), "dir": Vector3(0, 0.85, -0.5), "l": Vector3(-c * 0.2, 0.04, 0.3), "torso": Vector3(10, 0, 0), "head": Vector3(4, 0, 0), "lunge": 0.03, "hit": true},
+				{"p": 0.66, "l": Vector3(-c * 0.2, 0.05, 0.29)},
+			]
+		"shaman_tome":
+			# Holds the book low and open, claws the dark down out of the air overhead with
+			# the free hand, and casts it at the ground ahead.
+			var spine := Vector3(0, 0.5, 0.86)
+			return [
+				{"p": 0.36, "r": Vector3(-c * 0.3, -0.08, 0.16), "dir": Vector3(0, 0.8, -0.6), "edge": spine, "l": Vector3(0.09, 0.26, 0.07), "torso": Vector3(-14, 0, 0), "head": Vector3(-18, 0, 0)},
+				{"p": 0.5, "r": Vector3(0.03, -0.1, 0.14), "dir": Vector3(0.15, 0.95, -0.25), "l": Vector3(-c * 0.5, -0.12, 0.22), "torso": Vector3(28, 0, 0), "head": Vector3(-6, 0, 0), "hit": true},
+				{"p": 0.72, "l": Vector3(-c * 0.5, -0.13, 0.21)},
 			]
 		"mage":
 			# Draws the flame back beside the head and hurls it.

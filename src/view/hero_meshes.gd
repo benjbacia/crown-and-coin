@@ -7,7 +7,7 @@ class_name HeroMeshes
 const DIR := "res://assets/heroes/"
 
 ## Bones that follow a HeroRig pivot of the same name.
-const LIMBS := ["torso", "head", "uarm_l", "farm_l", "uarm_r", "farm_r", "weapon", "thigh_l", "shin_l", "thigh_r", "shin_r"]
+const LIMBS := ["torso", "head", "uarm_l", "farm_l", "uarm_r", "farm_r", "weapon", "weapon_l", "thigh_l", "shin_l", "thigh_r", "shin_r"]
 
 ## Gamma applied to the sculpts' colours (below 1 brightens the darks most).
 const LIFT := 0.72
@@ -63,7 +63,15 @@ static func build(cls: String, wtype: String) -> Node3D:
 	if info.has("bow"):
 		var tips: Array = info["bow"]
 		j["bow"] = [_v(tips[0]), _v(tips[1])]
-	HeroRig.build(root, body_root, j, {}, "", wtype, cls)
+	var layers := {}
+	if info.has("w_dir_l"):
+		# A second weapon in the off hand, on a pivot of its own.
+		j["w_dir_l"] = _v(info["w_dir_l"])
+		j["w_edge_l"] = _v(info.get("w_edge_l", [0, 0, 1]))
+		layers["weapon_l"] = [0, 0]
+	if info.has("moves"):
+		j["moves"] = String(info["moves"])
+	HeroRig.build(root, body_root, j, layers, "", wtype, cls)
 	var rig: Dictionary = root.get_meta("rig")
 	var pv: Dictionary = rig["pivots"]
 	var follow := {}     # bone index -> the node it follows
