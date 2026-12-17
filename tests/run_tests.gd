@@ -69,6 +69,8 @@ func _init() -> void:
 	test_settings()
 	test_gear()
 	test_first_level()
+	test_regions_roads_and_landmarks()
+	test_living_wilds()
 	test_campaign()
 	test_keep_out()
 	test_fort_ranks_and_upgrades()
@@ -122,7 +124,9 @@ func test_world_setup() -> void:
 		var w := new_world(seed)
 		check(w.castle() != null, "castle exists (seed %d)" % seed)
 		check(w.buildings_of("village").size() == Defs.START_VILLAGES, "%d villages (seed %d)" % [Defs.START_VILLAGES, seed])
-		check(w.lairs().size() == Defs.START_LAIRS + 1, "%d lairs plus the hold (seed %d)" % [Defs.START_LAIRS, seed])
+		var near := w.lairs().filter(func(l): return l.pos.distance_to(w.castle().pos) < 30.0)
+		check(near.size() == Defs.START_LAIRS and near.all(func(l): return l.level == 1 and Defs.STARTER_LAIRS.has(l.type_id)), "%d gentle lairs on the doorstep (seed %d)" % [Defs.START_LAIRS, seed])
+		check(w.lairs().size() >= Defs.MIN_LAIRS + 1 and w.lairs().size() <= Defs.MAX_LAIRS, "the regions beyond have lairs of their own, plus the hold (seed %d, %d)" % [seed, w.lairs().size()])
 		for l in w.lairs():
 			var path := w.astar.get_id_path(w.nearest_passable(Vector2i(w.castle().pos)), w.nearest_passable(Vector2i(l.pos)))
 			check(not path.is_empty(), "lair %s reachable (seed %d)" % [l.display_name, seed])
@@ -271,7 +275,7 @@ func test_explore_flag_gets_claimed() -> void:
 	var g0 := h.gold
 	w.run_for(60.0)
 	check(not f.active, "explore flag claimed within a minute")
-	check(h.gold >= g0 + 100, "cavalier got paid (%d -> %d)" % [g0, h.gold])
+	check(h.gold_earned >= 100, "cavalier got paid (%d earned, purse %d -> %d)" % [h.gold_earned, g0, h.gold])
 
 func test_attack_flag_pays_heroes() -> void:
 	print("attack flag on a monster")
@@ -619,6 +623,10 @@ func test_temperaments() -> void:
 	HeroAI._update_restless(w, knight, Defs.RESTLESS_TIME * 0.5)
 	check(fighter.restless > 0.3 and knight.restless < fighter.restless, "loitering in town makes a hero restless, a warden more slowly")
 	fighter.restless = 1.2; fighter.fatigue = 0.0; fighter.hp = fighter.max_hp; fighter.gold = 0; fighter.goal = "idle"
+	for v in w.buildings_of("village"):
+		v.visited = true   # and no village left with a welcome gift to fetch
+	for t in w.treasures():
+		t.opened = true    # nor a chest to go and open
 	HeroAI.think(w, fighter)
 	check(fighter.goal == "wander" and fighter.goal_pos.distance_to(c) > Defs.HOME_RANGE, "a restless hero heads out of town even with nothing left to explore (%s)" % fighter.goal)
 	fighter.pos = c + Vector2(Defs.HOME_RANGE + 5.0, 0)
@@ -628,7 +636,10 @@ func test_temperaments() -> void:
 	mage.pos = c + Vector2(3, 0); mage.goal = "idle"; mage.restless = 0.6; mage.fatigue = 0.0; mage.gold = 0
 	var site := HeroAI._field_site(w, mage)
 	check(not site.is_empty() and (site["pos"] as Vector2).distance_to(c) >= Defs.HOME_RANGE, "a scholar finds a field site outside town")
-	HeroAI.think(w, mage)
+	for i in 6:   # the site is a fresh roll each time; a poor one loses to a stroll
+		if mage.goal != "study":
+			mage.goal = "idle"
+			HeroAI.think(w, mage)
 	check(mage.goal == "study", "a scholar with time on their hands goes on a field trip (%s)" % mage.goal)
 	var xp0 := mage.xp + mage.level * 1000
 	mage.pos = mage.goal_pos
@@ -1634,7 +1645,9 @@ func test_first_level() -> void:
 	lord.damage_by[h.id] = 10.0
 	lord.hp = 0.5
 	h.acc = 1000
-	w.strike(h, lord, 50.0)
+	for i in 5:   # even a sure blow misses one time in a hundred
+		if lord.alive:
+			w.strike(h, lord, 50.0)
 	check(not lord.alive and w.victory and w.game_over, "slaying the warlord wins the level")
 	check(w.game_over_reason.begins_with("Victory"), "the ending says victory (%s)" % w.game_over_reason)
 	check(h.gold > gold_before and not f.active, "the bounty on the warlord pays out")
@@ -2031,13 +2044,19 @@ func test_captains_orders() -> void:
 	check(Fort.can_order(w, "bolt_volley", Vector2(w.W - 2, w.H - 2), null).contains("explored"), "orders only reach explored land")
 	check(Fort.give_order(w, "forced_march", spot, null) and a.has_buff("march", w.time), "Forced March hurries heroes nearby")
 	var p0 := a.pos
-	w.move_unit(a, a.pos + Vector2(5, 0), 0.5)
+	for dx in range(-1, 8):   # level ground for a fair race: no road, no trees
+		for dy in range(-1, 2):
+			var tile := Vector2i(p0) + Vector2i(dx, dy)
+			w.terrain[tile.y * World.W + tile.x] = Defs.TERRAIN_GRASS
+	for i in 5:
+		w.move_unit(a, p0 + Vector2(5, 0), 0.1)
 	var marched := a.pos.distance_to(p0)
 	a.buffs.erase("march")
 	a.pos = p0
 	a.path.clear()
 	a.path_goal = Vector2i(-999, -999)
-	w.move_unit(a, a.pos + Vector2(5, 0), 0.5)
+	for i in 5:
+		w.move_unit(a, p0 + Vector2(5, 0), 0.1)
 	check(marched > a.pos.distance_to(p0) * 1.3, "marching heroes move faster (%.2f vs %.2f)" % [marched, a.pos.distance_to(p0)])
 	# Sound the Recall: out of a losing fight and home to rest.
 	var lair: Lair = w.lairs()[0]
@@ -2067,6 +2086,235 @@ func test_captains_orders() -> void:
 			hit += 1
 	check(hit == 3, "every monster under the volley is hit (%d of 3)" % hit)
 	check(w.stats.get("orders", 0) == 5, "orders are counted")
+
+## The map: regions round the fort, the Tithe Road and its tracks, landmarks, and lairs where
+## their tenants would live.
+func test_regions_roads_and_landmarks() -> void:
+	print("regions, roads and landmarks")
+	check(World.W == Defs.MAP_W and World.H == Defs.MAP_H and World.W * World.H >= 4 * 144 * 108, "the map is four times the size it was (%d x %d)" % [World.W, World.H])
+	var crypt_near := 0
+	var crypts := 0
+	var outlaw_road := 0.0
+	var outlaws := 0
+	var wolf_road := 0.0
+	var wolf_forest := 0.0
+	var wolves := 0
+	for act in [1, 2, 4]:
+		for seed in [1, 2, 3, 11]:
+			var w := act_world(act, seed)
+			var c := w.castle().pos
+			var tag := "act %d seed %d" % [act, seed]
+			check(w.regions.size() == 10 and w.region_at(c) == 0 and w.region_name_at(c) == "the Fort Commons", "nine regions round the Fort Commons (%s)" % tag)
+			var names := {}
+			var seen := {}
+			for r: Dictionary in w.regions:
+				names[r["name"]] = true
+			for y in range(0, World.H, 3):
+				for x in range(0, World.W, 3):
+					seen[w.region_at(Vector2(x, y))] = true
+			check(names.size() == w.regions.size() and seen.size() == w.regions.size(), "every region has its own name and its own ground (%s)" % tag)
+			var plan: Dictionary = Defs.ACT_MAPS[act - 1]
+			if w.hold() != null:
+				check(w.region_data(w.region_at(w.hold().pos))["biome"] == plan["hold"] and w.hold().pos.distance_to(c) >= Defs.BOSS_MIN_DIST,
+					"the stronghold stands in its own country, far from the fort (%s: %s, %.0f tiles)" % [tag, w.region_data(w.region_at(w.hold().pos))["biome"], w.hold().pos.distance_to(c)])
+			# Roads: every village and the stronghold is on one, and a road is quick going.
+			var sites: Array = w.buildings_of("village") + ([w.hold()] if w.hold() != null else []) + w.vault_ids.map(func(id): return w.get_unit(id))
+			check(sites.all(func(u): return w.road_distance(u.pos) < 4.0), "a road reaches every village and the act's goal (%s)" % tag)
+			check(sites.all(func(u): return not w.astar.get_id_path(w.nearest_passable(Vector2i(c)), w.nearest_passable(Vector2i(u.pos))).is_empty()), "and all of them can be walked to (%s)" % tag)
+			# Landmarks: one where each region's track ends, plus ruins on the Tithe Road.
+			check(w.landmarks.size() >= w.regions.size() - 1, "every region has a landmark (%s, %d)" % [tag, w.landmarks.size()])
+			check(w.landmarks.all(func(l): return w.passable(Vector2i(l["pos"])) and Defs.LANDMARKS.has(l["kind"]) and String(l["name"]) != "" and bool(l["found"]) == w.is_explored(Vector2i(l["pos"]))), "landmarks stand on open ground, named, and unfound unless in plain sight (%s)" % tag)
+			check(w.landmarks.any(func(l): return l["kind"] == "ruin"), "the Tithe Road has its ruins (%s)" % tag)
+			# Lairs: the kind that lives in that country, tougher the further out.
+			for l in w.lairs():
+				var d: float = l.pos.distance_to(c)
+				if l.def_data().get("boss", false) or l.def_data().get("mark", false) or d < 30.0:
+					continue
+				var table: Array = Defs.BIOMES[w.region_data(w.region_at(l.pos))["biome"]]["lairs"]
+				check(table.any(func(e): return e[0] == l.type_id), "a %s belongs in %s (%s)" % [l.display_name, w.region_name_at(l.pos), tag])
+				check(l.level == (1 if d < float(MapGen.level_steps(w)[0]) else (2 if d < float(MapGen.level_steps(w)[1]) else 3)), "lairs further out start tougher (%s: level %d at %.0f tiles)" % [tag, l.level, d])
+				check(not w.buildings_of("village").any(func(v): return v.pos.distance_to(l.pos) < 13.0), "no lair on a village's doorstep (%s)" % tag)
+				var lm := w.landmark_near(l.pos, 9.5)
+				match l.type_id:
+					"old_crypt":
+						crypts += 1
+						if not lm.is_empty() and (Defs.LANDMARKS[lm["kind"]]["lairs"] as Array).has("old_crypt"):
+							crypt_near += 1
+					"outlaw_hideout":
+						outlaws += 1
+						outlaw_road += w.road_distance(l.pos)
+					"wolf_den":
+						wolves += 1
+						wolf_road += w.road_distance(l.pos)
+						wolf_forest += MapGen._share(w, Vector2i(l.pos) - Vector2i(1, 1), Defs.TERRAIN_FOREST, 4)
+	print("    crypts by a graveyard, ruin, stones or vent: %d of %d; outlaws %.1f tiles from a road on average (%d), wolves %.1f (%d), forest round a wolf den %.0f%%" % [
+		crypt_near, crypts, outlaw_road / maxf(outlaws, 1), outlaws, wolf_road / maxf(wolves, 1), wolves, 100.0 * wolf_forest / maxf(wolves, 1)])
+	check(crypts > 0 and crypt_near * 2 >= crypts, "most crypts stand by a graveyard, a ruin or old stones (%d of %d)" % [crypt_near, crypts])
+	check(outlaws > 0 and wolves > 0 and outlaw_road / outlaws < 9.0 and wolf_road / wolves > outlaw_road / outlaws, "outlaws keep near the roads and wolves away from them")
+	check(wolf_forest / maxf(wolves, 1) > 0.6, "wolves den in deep forest")
+	# Roads are quick, marsh is slow.
+	var w := new_world(4)
+	var h := Hero.new()
+	h.type_id = "fighter"
+	h.speed = 2.0
+	var dist := {}
+	for kind: int in [Defs.TERRAIN_GRASS, Defs.TERRAIN_ROAD, Defs.TERRAIN_MARSH]:
+		var p0 := w.castle().pos + Vector2(6.5, 0.5)
+		for dx in range(-1, 6):
+			w.terrain[int(p0.y) * World.W + int(p0.x) + dx] = kind
+		h.pos = p0
+		h.path.clear()
+		h.path_goal = Vector2i(-999, -999)
+		for i in 5:
+			w.move_unit(h, p0 + Vector2(4, 0), 0.1)
+		dist[kind] = h.pos.distance_to(p0)
+	check(dist[Defs.TERRAIN_ROAD] > dist[Defs.TERRAIN_GRASS] * 1.2 and dist[Defs.TERRAIN_MARSH] < dist[Defs.TERRAIN_GRASS] * 0.9, "roads are quick going and marsh is slow (%s)" % dist)
+	# Outlaws lurk by the road.
+	var w2 := new_world(2)
+	var road := w2.nearest_road(w2.castle().pos + Vector2(40, 0))
+	var den_at := Vector2i(-1, -1)
+	for i in 200:
+		var t := Vector2i(road) + Vector2i(w2.rng.randi_range(-6, 6), w2.rng.randi_range(-6, 6))
+		if w2._footprint_free(t, 2, 1) and Vector2(t).distance_to(road) > 3.0:
+			den_at = t
+			break
+	var den := w2.add_lair("outlaw_hideout", den_at)
+	check(den.haunt.x >= 0.0 and den.haunt.distance_to(den.pos) <= Defs.HAUNT_RANGE and w2.terrain_at(Vector2i(den.haunt)) == Defs.TERRAIN_ROAD, "an outlaw hideout picks a stretch of road to watch")
+	check(w2.add_lair("wolf_den", w2.find_spot(w2.castle().pos, 20.0, 30.0, 2)).haunt.x < 0.0, "wolves have no interest in the road")
+	# Finding things: landmarks and regions go in the Chronicle once.
+	var lm: Dictionary = w2.landmarks.filter(func(l): return not l["found"])[0]
+	var n0 := w2.log_entries.size()
+	w2.reveal(lm["pos"], 2.0)
+	w2._discover()
+	w2._discover()
+	check(lm["found"] and w2.log_entries.size() == n0 + 1 and String(w2.log_entries[-1]["text"]).contains(lm["name"]), "finding a landmark is news, once (%d -> %d: %s)" % [n0, w2.log_entries.size(), w2.log_entries[-1]["text"]])
+	# Saving keeps the lot.
+	var path := "user://test_regions.save"
+	check(SaveGame.save(w2, path), "a world with regions saves")
+	var w3 := SaveGame.load_world(path)
+	var kept: bool = w3 != null and w3.region == w2.region and w3.regions.size() == w2.regions.size() and w3.landmarks.size() == w2.landmarks.size()
+	check(kept and w3.landmarks.any(func(l): return l["name"] == lm["name"] and l["found"]) and w3.explored_count == w2.explored_count and World.W == Defs.MAP_W, "regions, landmarks and the fog survive a save")
+	var den3 := w3.get_unit(den.id) as Lair
+	check(den3 != null and den3.haunt == den.haunt and w3.road_distance(den3.haunt) < 2.0, "a lair remembers its haunt, and the roads are still there")
+	SaveGame.delete(path)
+
+## The wilds change: lairs raid only what they know of, spread when neglected, move back into
+## the old places, and a region left with none goes quiet.
+func test_living_wilds() -> void:
+	print("the living wilds")
+	var w := new_world(9)
+	var c := w.castle().pos
+	# Raids: an unknown lair keeps to itself, and so does one with nothing of the company's in reach.
+	var far: Lair = null
+	for l in w.lairs():
+		if l.level >= 2 and not l.def_data().get("boss", false) and (far == null or l.pos.distance_to(c) > far.pos.distance_to(c)):
+			far = l
+	for i in 3:
+		w.spawn_monster(far)
+	var raiding := func() -> bool: return far.spawned.any(func(id): return w.units[id].raiding)
+	for i in 60:
+		w._start_raids()
+	check(not raiding.call(), "a lair the company has never seen doesn't raid")
+	w.reveal(far.pos, 3.0)
+	for v in w.buildings(false):
+		if v.id != w.castle_id and v.pos.distance_to(far.pos) < Defs.RAID_RANGE + 2.0:
+			w._kill(v, null)
+	for i in 60:
+		w._start_raids()
+	check(not raiding.call(), "nor one with nothing of the company's within reach")
+	var post := w.add_building("guard_tower", w.find_spot(far.pos, 12.0, 20.0, 1), true)
+	for i in 60:
+		w._start_raids()
+	check(raiding.call(), "build within its reach and it comes calling (%.0f tiles)" % post.pos.distance_to(far.pos))
+	# Warbands leave villages the company hasn't found alone.
+	var w4 := new_world(9)
+	var t := w4._warband_target(w4.hold().pos)
+	check(t != null and (t.type_id != "village" or t.visited), "a warband marches on what the company holds, not on villages it has never found")
+	# Shelter: a hurt hero far from home makes for a village the company has found.
+	var wsh := new_world(9)
+	var hero := _hero_for(wsh)
+	var home := wsh.castle()
+	var inn: Building = null
+	for v: Building in wsh.buildings_of("village"):
+		if v.pos.distance_to(home.pos) > 50.0 and (inn == null or v.pos.distance_to(home.pos) < inn.pos.distance_to(home.pos)):
+			inn = v
+	hero.pos = inn.pos + Vector2(4, 0)
+	for v: Building in wsh.buildings_of("village"):
+		v.visited = false
+	check(HeroAI.shelter(wsh, hero, home) == home, "a village nobody has called at is no shelter")
+	inn.visited = true
+	check(HeroAI.shelter(wsh, hero, home) == inn, "a hero far from the fort shelters at a village the company has found")
+	hero.pos = home.pos + Vector2(6, 0)
+	check(HeroAI.shelter(wsh, hero, home) == home, "close to the fort they go home")
+	# Refill: the new lair is one that belongs where it appears.
+	var before := w.lairs().size()
+	for i in 6:
+		w._spawn_new_lair()
+	var fresh: Array = w.lairs().slice(before)
+	check(fresh.size() >= 4, "the wilds refill (%d new lairs)" % fresh.size())
+	var fits := func(l: Lair) -> bool:
+		var table: Array = Defs.BIOMES[w.region_data(w.region_at(l.pos))["biome"]]["lairs"]
+		return l.pos.distance_to(c) >= 30.0 and (table.any(func(e): return e[0] == l.type_id) or not w.landmark_near(l.pos, 9.5).is_empty())
+	check(fresh.all(fits), "each new lair suits its region or the landmark it moved into")
+	# Spread: a full-grown lair the company knows about founds another of its kind nearby.
+	w = new_world(9)
+	c = w.castle().pos
+	var old: Lair = w.lairs()[0]
+	w._set_lair_level(old, Defs.LAIR_MAX_LEVEL)
+	w.reveal(old.pos, 3.0)
+	for l in w.lairs():
+		if l != old and l.level >= Defs.LAIR_MAX_LEVEL:
+			l.level = Defs.LAIR_MAX_LEVEL - 1
+	var count := w.lairs().size()
+	for i in 80:
+		if w.lairs().size() == count:
+			w._spread_lairs()
+	var young: Lair = w.lairs()[-1]
+	var gap := young.pos.distance_to(old.pos)
+	check(w.lairs().size() == count + 1 and young.type_id == old.type_id and young.level == 1 and gap <= Defs.LAIR_SPREAD_DIST[1] + 2.0 and gap >= Defs.LAIR_SPACING,
+		"a neglected lair founds another of its kind a short way off (%.0f tiles)" % young.pos.distance_to(old.pos))
+	check(String(w.log_entries[-1]["text"]).contains(old.display_name), "and the Chronicle says so")
+	while w.lairs().filter(func(l): return not l.is_town()).size() < Defs.MAX_LAIRS:
+		w.add_lair("goblin_camp", w.find_spot(c, 30.0, 90.0, 2))
+	count = w.lairs().size()
+	for i in 40:
+		w._spread_lairs()
+	check(w.lairs().size() == count, "lairs stop spreading once the wilds are full")
+	# Quiet: clear a region and it settles down; its villages do better for it.
+	var w5 := new_world(9)
+	var reg: Dictionary = w5.regions[1]
+	for v in w5.buildings_of("village"):
+		if w5.region_at(v.pos) != 1:
+			continue
+	reg["found"] = true
+	for l in w5.lairs_in(1):
+		w5._kill(l, null)
+	w5._cleanup()
+	for i in Defs.QUIET_DAYS - 1:
+		w5._update_regions()
+	check(not reg["quiet"], "a cleared region isn't quiet on the first morning")
+	w5._update_regions()
+	check(reg["quiet"] and String(w5.log_entries[-1]["text"]).contains(reg["name"]), "after a few days with no lair a region goes quiet, and the Chronicle notes it")
+	var hamlet := w5.add_building("village", w5.find_spot(reg["centre"], 0.0, 10.0, 2), true)
+	var away := w5.buildings_of("village").filter(func(v): return not w5.region_data(w5.region_at(v.pos))["quiet"])[0] as Building
+	for v: Building in [hamlet, away]:
+		v.visited = true
+		v.prosperity = 1.0
+	w5._new_day()
+	check(hamlet.prosperity > away.prosperity, "villages in a quiet region grow faster (%.3f vs %.3f)" % [hamlet.prosperity, away.prosperity])
+	var newcomer := w5._settle(1)
+	w5._lair_news(newcomer, "lair_settled", {"lair": newcomer.display_name, "region": reg["name"]})
+	check(not reg["quiet"] and String(w5.log_entries[-1]["text"]).contains(reg["name"]), "a new lair ends the quiet, and that is news even unseen")
+	# Hold's own region never counts as quiet while the hold stands.
+	var hr := w5.region_at(w5.hold().pos)
+	w5.regions[hr]["found"] = true
+	for l in w5.lairs_in(hr):
+		if l.id != w5.hold_id:
+			w5._kill(l, null)
+	w5._cleanup()
+	for i in Defs.QUIET_DAYS + 1:
+		w5._update_regions()
+	check(not w5.regions[hr]["quiet"], "the stronghold's own region is never quiet while it stands")
 
 ## A world for one act of the campaign, as if the company had just marched in.
 func act_world(act: int, seed := 42, story := {}) -> World:
@@ -2605,7 +2853,7 @@ func test_graves_chests_and_elites() -> void:
 		var c := w.castle().pos
 		check(w.treasures().all(func(t): return t.pos.distance_to(c) >= 14.0 and w.passable(Vector2i(t.pos))), "treasure lies out in the wilds, on open ground (seed %d)" % seed)
 		check(w.treasures().all(func(t): return not w.astar.get_id_path(w.nearest_passable(Vector2i(c)), Vector2i(t.pos)).is_empty()), "every treasure can be reached on foot (seed %d)" % seed)
-		check(chests.all(func(t): return t.level == (1 if t.pos.distance_to(c) < 26.0 else (2 if t.pos.distance_to(c) < 42.0 else 3))), "chests further out are richer (seed %d)" % seed)
+		check(chests.all(func(t): return t.level == (1 if t.pos.distance_to(c) < 40.0 else (2 if t.pos.distance_to(c) < 75.0 else 3))), "chests further out are richer (seed %d)" % seed)
 	# Treasure draws on its own numbers: the map is the same as it would be without it.
 	var a := new_world(8)
 	var b := new_world(8)

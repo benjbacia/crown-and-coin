@@ -97,14 +97,22 @@ func _bounties() -> void:
 			return
 	var lair = w.nearest(w.castle().pos, w.lairs().filter(func(l): return w.is_explored(Vector2i(l.pos)) and l.id != w.hold_id and not w.vault_ids.has(l.id) and not l.is_town()))
 	var r := w.rng.randf()
-	if lair != null and r < 0.4 and not _flagged(lair.id):
-		w.place_flag("attack", lair, Vector2.ZERO, 200 + 100 * lair.level)
+	# A lair on the doorstep comes before most things, and the price is what the chest can bear:
+	# a grown lair nobody can afford to post is how a quiet march turns into a siege.
+	var close: bool = lair != null and lair.pos.distance_to(w.castle().pos) < Defs.HOME_RADIUS + 12.0
+	if lair != null and r < (0.7 if close else 0.4) and not _flagged(lair.id):
+		w.place_flag("attack", lair, Vector2.ZERO, mini(200 + 100 * lair.level, maxi(300, w.gold - 50)))
 	elif r < 0.65:
+		# Close to home first, then further out as the fog rolls back.
 		var p := w.random_frontier(w.castle().pos, 30.0)
+		for reach: float in [55.0, 90.0]:
+			if p.x < 0:
+				p = w.random_frontier(w.castle().pos, reach)
 		if p.x >= 0:
 			w.place_flag("explore", null, p, 100)
 	elif r < 0.8:
-		var villages := w.buildings_of("village")
+		# Caravans for the villages the company has found: nobody signs on to guard a road to nowhere.
+		var villages := w.buildings_of("village").filter(func(v: Building) -> bool: return v.visited or w.is_explored(Vector2i(v.pos)))
 		if not villages.is_empty():
 			w.place_flag("escort", villages[w.rng.randi() % villages.size()], Vector2.ZERO, 120)
 	elif r < 0.9:
