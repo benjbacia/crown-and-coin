@@ -135,7 +135,7 @@ func _draw() -> void:
 		var f: RewardFlag = w.flags.get(sel.flag_id)
 		if f != null:
 			target = f.tile
-		elif w.get_unit(sel.goal_target) != null and sel.goal in ["hunt", "rest", "shop", "repair", "drink", "flee", "follow"]:
+		elif w.get_unit(sel.goal_target) != null and sel.goal in ["hunt", "rest", "shop", "repair", "drink", "brawl", "flee", "follow"]:
 			target = w.get_unit(sel.goal_target).pos
 		elif sel.goal in ["wander", "prowl", "patrol", "study"]:
 			target = sel.goal_pos
