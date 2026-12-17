@@ -60,7 +60,7 @@ static func update(w: World, h: Hero, dt: float) -> void:
 	_execute_goal(w, h, dt)
 
 	# Stuck detection: if we're supposed to be moving but haven't, drop the goal.
-	if h.pos.distance_to(h.last_pos) < 0.01 and h.goal in ["wander", "patrol", "shop", "drink", "rest", "open", "rob"]:
+	if h.pos.distance_to(h.last_pos) < 0.01 and h.goal in ["wander", "patrol", "shop", "repair", "drink", "rest", "open", "rob"]:
 		h.stuck_timer += dt
 		if h.stuck_timer > 6.0:
 			h.stuck_timer = 0.0
@@ -154,7 +154,7 @@ static func think(w: World, h: Hero) -> void:
 	var market := w.nearest(h.pos, w.buildings_of("market"))
 	if market != null:
 		var weapon_buy := _market_weapon(h)
-		if weapon_buy != "" and (h.weapon_item == "" or h.weapon_uses < 8):
+		if weapon_buy != "" and (h.weapon_item == "" or h.weapon_worn()):
 			options.append({"goal": "shop", "target": market.id, "score": 1.4,
 				"why": "Needs a new weapon before the old one gives out." if h.weapon_item != "" else "Fighting with bare hands. Off to buy a weapon."})
 		elif weapon_buy != "" or _market_gear_pick(h, market) != "":
@@ -164,6 +164,12 @@ static func think(w: World, h: Hero) -> void:
 		elif h.potions < 2 and h.gold >= Defs.POTION_PRICE:
 			options.append({"goal": "shop", "target": market.id, "score": 0.55 + (2 - h.potions) * 0.2,
 				"why": "Stocking up on potions."})
+	# Repair: a good weapon that is wearing thin gets mended, if there is gold for it.
+	var smith := w.nearest(h.pos, w.buildings_of("blacksmith"))
+	if smith != null and _repair_budget(h) > 0 and h.needs_repair():
+		var urgent := h.weapon_worn()
+		options.append({"goal": "repair", "target": smith.id, "score": 1.5 if urgent else 0.85,
+			"why": "Weapon is nearly spent. Off to the blacksmith." if urgent else "Taking the %s to the blacksmith before it gives out." % Hero.item_name(h.weapon_item).to_lower()})
 	# A waystation closer than the market sells potions over the counter.
 	var counter := w.nearest(h.pos, Trade.waystations(w), 12.0)
 	if counter != null and h.potions < 2 and h.gold >= Defs.POTION_PRICE and (market == null or h.pos.distance_to(counter.pos) < h.pos.distance_to(market.pos)):
@@ -315,7 +321,7 @@ static func _matching(options: Array, h: Hero) -> Dictionary:
 			continue
 		if h.goal == "flag" and o.get("flag", 0) != h.flag_id:
 			continue
-		if h.goal in ["hunt", "rest", "shop", "drink", "support", "visit", "trade", "follow", "open", "rob"] and o.get("target", 0) != h.goal_target:
+		if h.goal in ["hunt", "rest", "shop", "repair", "drink", "support", "visit", "trade", "follow", "open", "rob"] and o.get("target", 0) != h.goal_target:
 			continue
 		return o
 	return {}
@@ -343,9 +349,16 @@ static func _pick_treasure(w: World, h: Hero, health: float, risk: float, night:
 				continue   # not even a Thief digs up a friend
 			goal = "rob"
 			s = 0.5 + minf(0.5, t.gold / 400.0) + (0.3 if t.item != "" or t.type_id == "barrow" else 0.0) + (0.2 if h.has_trait("greedy") else 0.0)
+			if t.type_id == "foe_grave":
+				s -= Defs.FOE_GRAVE_DULL
 			if night:
 				s *= Defs.ROB_NIGHT
-			why = ("%s won't be needing their things any more." % t.buried_name) if t.type_id == "grave" else "Old barrows hold old gold. Bring a shovel."
+			if t.type_id == "grave":
+				why = "%s won't be needing their things any more." % t.buried_name
+			elif t.type_id == "foe_grave":
+				why = "Somebody buried that lot with their pockets full. It would be a shame to leave it."
+			else:
+				why = "Old barrows hold old gold. Bring a shovel."
 		else:
 			continue
 		# Somebody else already on the way: it'll likely be empty by the time we get there.
@@ -584,6 +597,8 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 				h.say(Chronicle.bark("rest", {}, w.rng))
 		"shop":
 			h.say(Chronicle.bark("shop", {}, w.rng))
+		"repair":
+			h.say(Chronicle.bark("repair", {}, w.rng))
 		"drink":
 			h.say(Chronicle.bark("drink", {}, w.rng))
 		"wander":
@@ -750,7 +765,7 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 			elif w.move_unit(h, t.pos, dt, 0.7):
 				w.open_treasure(h, t)
 				_reset(h)
-		"rest", "shop", "drink", "flee", "trade", "train":
+		"rest", "shop", "repair", "drink", "flee", "trade", "train":
 			var b := w.get_unit(h.goal_target)
 			if b == null or not b.alive:
 				_reset(h)
@@ -981,6 +996,15 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 			w.pay_in(b, spent)
 			w.stats["hero_spending"] += spent
 			h.thought = "Spent %d gold at the %s." % [spent, b.display_name.to_lower()]
+		"repair":
+			h.busy_timer = Defs.REPAIR_TIME
+			var mended := h.repair_weapons(_repair_budget(h))
+			h.gold -= mended
+			w.pay_in(b, mended)
+			w.stats["hero_spending"] += mended
+			w.stats["repairs"] = w.stats.get("repairs", 0) + (1 if mended > 0 else 0)
+			w.stats["repair_spending"] = w.stats.get("repair_spending", 0) + mended
+			h.thought = "Had the %s seen to at the %s for %d gold." % [Hero.item_name(h.weapon_item).to_lower() if h.weapon_item != "" else "kit", b.display_name.to_lower(), mended]
 		"train":
 			h.busy_timer = Defs.TRAIN_TIME
 			h.gold -= Defs.TRAIN_PRICE
@@ -1281,6 +1305,10 @@ static func _refresh(w: World, h: Hero, ally: Hero, strength: float) -> void:
 	feel(w, h, "dance")
 	w._change_relation(h.id, ally.id, 3.0)
 
+## Gold a hero will put toward repairs: everything but a small reserve for potions.
+static func _repair_budget(h: Hero) -> int:
+	return maxi(0, mini(h.repair_bill(), h.gold - Defs.POTION_PRICE))
+
 ## What the market would sell this hero right now: steel if affordable, else iron, or "".
 static func _market_weapon(h: Hero) -> String:
 	if h.role() == "dancer":
@@ -1294,7 +1322,7 @@ static func _market_weapon(h: Hero) -> String:
 	var tier: String = Defs.WEAPONS.get(h.weapon_item, {}).get("tier", "")
 	var steel := "steel_" + t
 	var iron := "iron_" + t
-	var worn := h.weapon_item == "" or h.weapon_uses < 8
+	var worn := h.weapon_item == "" or h.weapon_worn()
 	var steel_price: int = Defs.WEAPONS[steel]["value"]
 	var iron_price: int = Defs.WEAPONS[iron]["value"]
 	if worn:

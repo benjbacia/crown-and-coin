@@ -5,9 +5,12 @@ extends CanvasLayer
 ## card along the bottom; the Chronicle in the corner. Reads the World and changes it
 ## only through the same public calls a player would make.
 
-const SIDEBAR_W := 316
+const SIDEBAR_W := 326
 const CARD_H := 178
-const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
+const LOG_W := 506          # the Chronicle's width where there is room for it
+const LOG_MIN_W := 380
+const INFO_MIN_W := 230     # the least width the selection's description keeps beside its buttons
+const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "repair": "at the smithy", "drink": "drinking",
 	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training", "study": "doing fieldwork",
 	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon", "open": "after a treasure chest", "rob": "digging up a grave"}
 
@@ -33,7 +36,15 @@ var fort_panel: FortPanel
 var card: PanelContainer
 var portrait: TextureRect
 var info: RichTextLabel
-var action_box: VBoxContainer
+var action_box: GridContainer
+var action_scroll: ScrollContainer
+var card_row: HBoxContainer
+var portrait_frame: PanelContainer
+var sidebar: PanelContainer
+var top_bar: PanelContainer
+var chronicle: PanelContainer
+var help_scroll: ScrollContainer
+var help_body: VBoxContainer
 var log_label: RichTextLabel
 var hint_label: Label
 var help_panel: PanelContainer
@@ -51,6 +62,7 @@ var mission_panel: PanelContainer
 var mission_list: VBoxContainer
 var _mission_sig := ""
 var codex: CodexPanel
+var inventory: InventoryPanel
 var region_label: Label
 var big_map: PanelContainer
 var hud_root: Control
@@ -91,11 +103,83 @@ func build() -> void:
 	root.add_child(story_panel)
 	codex = CodexPanel.new(game)
 	root.add_child(codex)
+	inventory = InventoryPanel.new(game)
+	root.add_child(inventory)
 	show_mode_hint("")
 	show_tab("build")
+	root.resized.connect(_fit_layout)
+	top_bar.resized.connect(_fit_layout)
+	sidebar.minimum_size_changed.connect(_fit_layout)
+	card.resized.connect(_fit_actions)
+	_fit_layout()
+
+# ---------------------------------------------------------------- keeping it all on screen
+
+## The window changed shape, or the interface or text size did: share the bottom edge between
+## the Chronicle and the selection card, keep the side missions clear of the top bar, and keep
+## the hotkey sheet inside the window.
+func _fit_layout() -> void:
+	var view := hud_root.size
+	# Large text can make the sidebar's tabs wider than the sidebar: it widens to hold them.
+	var side_w := maxf(SIDEBAR_W, sidebar.get_combined_minimum_size().x + 6.0)
+	sidebar.offset_left = -side_w
+	top_bar.offset_right = -side_w - 6
+	card.offset_right = -side_w - 6
+	hint_label.offset_right = -side_w - 6
+	var log_w := clampf(view.x * 0.32, LOG_MIN_W, LOG_W)
+	chronicle.offset_right = 6 + log_w
+	card.offset_left = 6 + log_w + 8
+	hint_label.offset_left = card.offset_left
+	mission_panel.position.y = top_bar.position.y + top_bar.size.y + 6
+	_fit_help()
+	_fit_actions()
+
+## The hotkey sheet is as big as its list, up to the size of the window. Past that it scrolls.
+func _fit_help() -> void:
+	var view := hud_root.size
+	var want := help_body.get_combined_minimum_size()
+	help_scroll.custom_minimum_size = Vector2(minf(want.x + 16, view.x - 60), minf(want.y, view.y - 110))
+
+## The selection's buttons stand in as many columns as it takes to show them all, so long as
+## the description beside them keeps a readable width. Past that the card stands taller, and
+## past that the buttons scroll.
+func _fit_actions() -> void:
+	var live: Array[Control] = []
+	for c in action_box.get_children():
+		if not c.is_queued_for_deletion():
+			live.append(c as Control)
+	if live.is_empty():
+		action_box.columns = 1
+		portrait_frame.visible = true
+		_set_card_height(CARD_H)
+		return
+	var cell := Vector2(action_box.custom_minimum_size.x, 1.0)
+	for b in live:
+		cell = cell.max(b.get_combined_minimum_size())
+	var v_sep := action_box.get_theme_constant("v_separation")
+	var h_sep := action_box.get_theme_constant("h_separation")
+	var gap := card_row.get_theme_constant("separation")
+	# On a narrow card the picture gives way before the words do.
+	portrait_frame.visible = card_row.size.x >= 140.0 + INFO_MIN_W + cell.x + 2.0 * gap
+	var room := card_row.size.x - 140.0 - INFO_MIN_W - 2.0 * gap
+	var most := maxi(1, int((room + h_sep) / (cell.x + h_sep)))
+	var chrome := card.get_theme_stylebox("panel").get_minimum_size().y
+	var rows := maxi(1, int((CARD_H - chrome + v_sep) / (cell.y + v_sep)))
+	action_box.columns = clampi(ceili(float(live.size()) / rows), 1, most)
+	var need := ceili(float(live.size()) / action_box.columns)
+	_set_card_height(need * (cell.y + v_sep) - v_sep + chrome)
+
+func _set_card_height(want: float) -> void:
+	var h := clampf(want, CARD_H, maxf(CARD_H, hud_root.size.y * 0.4))
+	if is_equal_approx(card.offset_top, -h - 6.0):
+		return
+	card.offset_top = -h - 6.0
+	hint_label.offset_top = -h - 40.0
+	hint_label.offset_bottom = -h - 10.0
 
 func _build_top_bar(root: Control) -> void:
 	var top := PanelContainer.new()
+	top_bar = top
 	top.anchor_right = 1.0
 	top.offset_right = -SIDEBAR_W - 6
 	top.offset_left = 6
@@ -167,6 +251,7 @@ func _build_top_bar(root: Control) -> void:
 
 func _build_sidebar(root: Control) -> void:
 	var side := PanelContainer.new()
+	sidebar = side
 	side.anchor_left = 1.0
 	side.anchor_right = 1.0
 	side.anchor_bottom = 1.0
@@ -249,12 +334,12 @@ func _build_sidebar(root: Control) -> void:
 	# Build page
 	var build_grid := GridContainer.new()
 	build_grid.columns = 3
-	build_grid.add_theme_constant_override("h_separation", 6)
+	build_grid.add_theme_constant_override("h_separation", 5)   # three cameos and a scroll bar fill the sidebar exactly
 	build_grid.add_theme_constant_override("v_separation", 6)
 	for t in Defs.BUILD_ORDER:
 		var d: Dictionary = Defs.BUILDINGS[t]
 		var key := Hotkeys.build_key_name(t)
-		var b := _cameo(icons.get_icon("building:" + t), "%dg" % d["cost"], key, _build_tip(t), Vector2(94, 118), d["name"])
+		var b := _cameo(icons.get_icon("building:" + t), "%dg" % d["cost"], key, _build_tip(t), Vector2(92, 118), d["name"])
 		b.pressed.connect(game.set_mode.bind("build:" + t))
 		build_grid.add_child(b)
 		build_buttons[t] = b
@@ -271,6 +356,7 @@ func _build_sidebar(root: Control) -> void:
 	for t in ["attack", "explore", "defend", "escort", "rescue", "keepout"]:
 		var d: Dictionary = Defs.FLAG_TYPES[t]
 		var b := _cameo(icons.get_icon("flag:" + Settings.flag_hex(t)), d["name"], Hotkeys.name_of(Hotkeys.flag_key(t)), _flag_tip(t), Vector2(68, 78))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # room for the name at large text sizes
 		b.pressed.connect(game.set_mode.bind("flag:" + t))
 		flag_grid.add_child(b)
 		flag_buttons[t] = b
@@ -346,6 +432,8 @@ func _cameo(tex: Texture2D, caption: String, key: String, tip: String, min_size 
 	var cap := Label.new()
 	cap.text = caption
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cap.clip_text = true
+	cap.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	cap.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	cap.offset_top = -22
 	cap.offset_bottom = -3
@@ -381,18 +469,20 @@ func _build_card(root: Control) -> void:
 	card.anchor_top = 1.0
 	card.anchor_bottom = 1.0
 	card.anchor_right = 1.0
-	card.offset_left = 520
+	card.offset_left = LOG_W + 14
 	card.offset_right = -SIDEBAR_W - 6
 	card.offset_top = -CARD_H - 6
 	card.offset_bottom = -6
 	root.add_child(card)
 	var row := HBoxContainer.new()
+	card_row = row
 	row.add_theme_constant_override("separation", 12)
 	card.add_child(row)
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", UITheme.iron_frame(2))
 	frame.custom_minimum_size = Vector2(140, 140)
 	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	portrait_frame = frame
 	row.add_child(frame)
 	portrait = TextureRect.new()
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -404,16 +494,23 @@ func _build_card(root: Control) -> void:
 	info.scroll_active = true   # a long card scrolls rather than spilling past the frame
 	info.add_theme_font_size_override("normal_font_size", 14)
 	row.add_child(info)
-	action_box = VBoxContainer.new()
+	# The buttons: in columns when there are many (see _fit_actions), and scrolling past that
+	# rather than running off the bottom of the window.
+	action_scroll = ScrollContainer.new()
+	action_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	row.add_child(action_scroll)
+	action_box = GridContainer.new()
+	action_box.columns = 1
 	action_box.custom_minimum_size = Vector2(170, 0)
-	action_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_child(action_box)
+	action_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	action_box.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+	action_scroll.add_child(action_box)
 
 	hint_label = Label.new()
 	hint_label.anchor_top = 1.0
 	hint_label.anchor_bottom = 1.0
 	hint_label.anchor_right = 1.0
-	hint_label.offset_left = 520
+	hint_label.offset_left = LOG_W + 14
 	hint_label.offset_right = -SIDEBAR_W - 6
 	hint_label.offset_top = -CARD_H - 40
 	hint_label.offset_bottom = -CARD_H - 10
@@ -475,12 +572,13 @@ func _update_missions() -> void:
 
 func _build_chronicle(root: Control) -> void:
 	var logp := PanelContainer.new()
+	chronicle = logp
 	logp.anchor_top = 1.0
 	logp.anchor_bottom = 1.0
 	logp.offset_top = -CARD_H - 6
 	logp.offset_bottom = -6
 	logp.offset_left = 6
-	logp.offset_right = 512
+	logp.offset_right = 6 + LOG_W
 	root.add_child(logp)
 	var col := VBoxContainer.new()
 	logp.add_child(col)
@@ -513,6 +611,12 @@ func _build_help(root: Control) -> void:
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
+	help_scroll = ScrollContainer.new()
+	col.add_child(help_scroll)
+	col = VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	help_scroll.add_child(col)
+	help_body = col
 	help_grid = GridContainer.new()
 	help_grid.columns = 2
 	help_grid.add_theme_constant_override("h_separation", 24)
@@ -585,6 +689,7 @@ func _build_game_over(root: Control) -> void:
 
 func _fill_help() -> void:
 	for c in help_grid.get_children():
+		help_grid.remove_child(c)
 		c.queue_free()
 	for r in Hotkeys.help_rows():
 		var k := Label.new()
@@ -594,6 +699,8 @@ func _fill_help() -> void:
 		var v := Label.new()
 		v.text = r[1]
 		help_grid.add_child(v)
+	if help_scroll != null and hud_root != null:
+		_fit_help.call_deferred()
 
 ## Keys rebound or flag colours changed in Settings: bring the labels, tips and icons up to date.
 func settings_changed(k: String) -> void:
@@ -649,10 +756,13 @@ func _update_region_label() -> void:
 
 func toggle_help() -> void:
 	help_panel.visible = not help_panel.visible
+	_fit_help()
 
 func toggle_menu() -> void:
 	if codex.visible:
 		codex.close()
+	elif inventory.visible:
+		inventory.close()
 	elif story_panel.visible:
 		story_panel.close()
 	elif game_menu.visible:
@@ -662,7 +772,7 @@ func toggle_menu() -> void:
 		game_menu.open()
 
 func menu_open() -> bool:
-	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible) or (codex != null and codex.visible)
+	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible) or (codex != null and codex.visible) or (inventory != null and inventory.visible)
 
 func show_mode_hint(m: String) -> void:
 	var cancel := "Long-press to cancel" if game.touch_used else "Right-click to cancel"
@@ -1021,7 +1131,15 @@ func _selection_text() -> String:
 				t += "[color=#a3160d]Dug up by %s.[/color]" % tr.opened_by
 			else:
 				t += "Buried with %s%d gold.\n\n[color=#6b5232]%s[/color]" % [("the %s and " % Hero.item_name(tr.item)) if tr.item != "" else "", tr.gold, desc]
-			return t
+			return t + "\n[color=#6b5232]%s[/color]" % _grave_fades(tr)
+		if tr.type_id == "foe_grave":
+			var who := ("A %s" % tr.buried_name) if tr.buried <= 1 else "A %s and %d more" % [tr.buried_name, tr.buried - 1]
+			var t := "[b]%s[/b]\n[i]%s, buried on day %d.[/i]\n" % [tr.display_name, who, tr.day]
+			if tr.opened:
+				t += "[color=#a3160d]Dug up by %s.[/color]" % tr.opened_by
+			else:
+				t += "%d gold in their pockets.\n\n[color=#6b5232]%s[/color]" % [tr.gold, desc]
+			return t + "\n[color=#6b5232]%s[/color]" % _grave_fades(tr)
 		if tr.opened:
 			return "[b]%s[/b]\n[color=#a3160d]Dug up by %s.[/color]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, tr.opened_by, desc]
 		if tr.type_id == "wreck":
@@ -1089,12 +1207,14 @@ func _selection_text() -> String:
 				var pd: Dictionary = world.parties[pid]
 				names.append("%s (%d)" % [pd["name"], (pd["members"] as Array).size()])
 			t += "Parties: %s\n" % (", ".join(names) if not names.is_empty() else "[i]none yet[/i]. Friends who drink here may team up.")
-		if b.type_id != "castle" and (b.coffer > 0 or b.type_id == "village" or b.type_id in ["market", "tavern", "training_yard", "waystation"]):
+		if b.type_id != "castle" and (b.coffer > 0 or b.type_id == "village" or b.type_id in ["market", "blacksmith", "tavern", "training_yard", "waystation"]):
 			t += "Strongbox: %d gold, waiting for a tax collector.\n" % b.coffer
 		if b.type_id == "castle":
 			t += "Tax collectors: %d. Uncollected around the map: %d gold.\n" % [world.collectors().size(), world.uncollected()]
 		if b.type_id == "market":
 			t += ("[color=#8a5a00]Armoury: Silver gear on sale.[/color]\n" if b.armoury else "Sells Steel weapons and gear. No Armoury yet, so Silver only comes from loot and the Wagon.\n")
+		if b.type_id == "blacksmith":
+			t += "Mends worn Steel, Silver, Keen and legendary weapons for %d%% of their price. Iron never wears out.\n" % int(Defs.REPAIR_SHARE * 100.0)
 		if b.type_id == "trading_post" and b.built:
 			t += "[color=#8a5a00]%s[/color]\nA caravan leaves every dawn.\n" % Trade.post_line(world, b)
 		if b.type_id == "trading_wagon":
@@ -1123,7 +1243,12 @@ func _update_actions() -> void:
 		return
 	_actions_sig = sig
 	for c in action_box.get_children():
+		action_box.remove_child(c)
 		c.queue_free()
+	_fill_actions()
+	_fit_actions()
+
+func _fill_actions() -> void:
 	var f: RewardFlag = world.flags.get(game.selected_flag_id)
 	if f != null and f.active and f.type == "keepout":
 		_action("withdraw", "Take it down  (Del)", "Pull up the sign. Heroes go back to treating the ground like anywhere else.", func(): world.cancel_flag(f); game.selected_flag_id = 0, true)
@@ -1208,6 +1333,8 @@ func _update_actions() -> void:
 		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.flag_key("rescue")), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s%s" % [
 			u.display_name, Defs.FLAG_TYPES["rescue"]["default_reward"], _takers_tip("rescue", u), "" if rwhy == "" else "\n\n" + rwhy],
 			func(): game.post_flag("rescue", u, u.pos), rwhy == "")
+		_action("inventory", "Pack  (%s)" % Hotkeys.name_of(Hotkeys.key("inventory")), "Look through %s's pack: what they wield, wear and carry, and what they mean to do with it." % u.display_name,
+			func(): inventory.open(u as Hero), true)
 	var book_key := CodexPanel.key_for(u) if u != null and u.alive else ""
 	if book_key != "":
 		var what := String(Defs.HERO_CLASSES[u.type_id]["name"]) if u is Hero else String(Defs.MONSTERS[u.type_id]["name"])
@@ -1294,7 +1421,10 @@ func _gear_line(h: Hero) -> String:
 	if h.weapon_item != "":
 		var mx := Hero.max_uses(h.weapon_item)
 		var col := "#a3160d" if h.weapon_uses < mx * 0.2 else "#3b2a16"
-		parts.append("Weapon: %s [color=%s]%d/%d[/color]" % [_item_bb(h.weapon_item), col, h.weapon_uses, mx])
+		if Hero.unbreakable(h.weapon_item):
+			parts.append("Weapon: %s" % _item_bb(h.weapon_item))
+		else:
+			parts.append("Weapon: %s [color=%s]%d/%d[/color]" % [_item_bb(h.weapon_item), col, h.weapon_uses, mx])
 	elif h.role() == "fighter":
 		parts.append("[color=#a3160d]Weapon: bare hands![/color]")
 	if not h.bag.is_empty():
@@ -1319,7 +1449,8 @@ func _item_bb(item: String) -> String:
 	if Defs.WEAPONS.has(item):
 		var d: Dictionary = Defs.WEAPONS[item]
 		var stat := "Heal +%d" % d["might"] if d["type"] == "staff" else "Mt +%d" % d["might"]
-		tip = "%s (%s). %s, Hit %+d, Crit +%d. %d uses. Needs Lv %d. Worth %dg." % [d["name"], d["type"], stat, d["hit"], d["crit"], d["uses"], d["min_level"], d["value"]]
+		var lasts := "Never wears out" if Hero.unbreakable(item) else "%d uses" % int(d["uses"])
+		tip = "%s (%s). %s, Hit %+d, Crit +%d. %s. Needs Lv %d. Worth %dg." % [d["name"], d["type"], stat, d["hit"], d["crit"], lasts, d["min_level"], d["value"]]
 	elif Defs.PROMO_ITEMS.has(item):
 		tip = Defs.PROMO_ITEMS[item]["desc"]
 	elif Defs.GEAR.has(item):
@@ -1459,3 +1590,10 @@ func _update_bounties() -> void:
 		b.tooltip_text = "Select this bounty and jump to it."
 		b.pressed.connect(func(): game.select_flag(f.id))
 		bounty_list.add_child(b)
+
+## How long a grave has left before the wilds take it back.
+func _grave_fades(tr: Treasure) -> String:
+	var left := tr.until - world.day()
+	if tr.until <= 0.0 or left > 1.0:
+		return "Gone in a couple of days."
+	return "Gone by this time tomorrow." if left > 0.5 else "Nearly gone."

@@ -46,6 +46,14 @@ func _build() -> void:
 	var have := {}
 	for b in w.buildings(false):
 		have[b.type_id] = true
+	# A smith once there are good weapons about to wear out and gold to spare.
+	if not have.has("blacksmith") and w.day_number() >= 10 and w.gold >= Defs.BUILDINGS["blacksmith"]["cost"] + 1200:
+		var c0 := w.castle().pos
+		for i in 200:
+			var tile0 := Vector2i(c0 + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(3.5, 9.0))
+			if w.can_place_building("blacksmith", tile0) == "":
+				w.place_building("blacksmith", tile0)
+				break
 	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "temple", "archery_range", "trading_wagon", "guard_tower", "tavern", "kindlers_hearth", "lamp_chapel", "training_yard"]:
 		if have.has(t):
 			continue
