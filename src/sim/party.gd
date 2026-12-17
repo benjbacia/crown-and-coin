@@ -10,7 +10,7 @@ class_name Party
 ## Parties live in World.parties: id -> {"id", "name", "leader", "members": Array[int], "formed_day"}.
 ## Each member's Hero.party_id points back at it.
 
-const ADVENTURES := ["flag", "hunt", "wander", "visit", "open"]
+const ADVENTURES := ["flag", "hunt", "wander", "visit", "open", "call"]
 
 const NAME_ADJ := [
 	"Muddy", "Lucky", "Unpaid", "Rusty", "Gallant", "Lantern", "Third", "Patient", "Borrowed",

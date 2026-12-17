@@ -14,6 +14,7 @@ var level: int = 1                   # guilds and Guard Towers upgrade to 2 and 
 var route_id: int = 0                 # trading posts: the village its caravans go to (0: the nearest)
 var standing: bool = false           # trading posts: a standing Escort bounty rides with every caravan
 var upgrade_left: float = 0.0        # days until the upgrade under way finishes, 0 for none
+var power_ready: float = 0.0         # world time when this guild's power can be used again (see Powers)
 
 func def_data() -> Dictionary:
 	return Defs.BUILDINGS[type_id]

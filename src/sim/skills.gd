@@ -167,6 +167,7 @@ static func damage_mult(w: World, a: Unit, t: Unit) -> float:
 		m += (a as Hero).skill_bonus("smite") if (a as Hero).role() == "fighter" else 0.0
 	if a is Hero:
 		m += Shrines.undead_bonus(w, t)
+	m += Powers.consecrated_bonus(w, t)
 	return m
 
 ## After a hit lands: Blood Price heals the attacker.

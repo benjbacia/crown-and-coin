@@ -48,6 +48,13 @@ var battle_cry_time: float = -100.0
 
 ## Guild skills this hero has learned (keys of Defs.SKILLS), and when each active one is ready again.
 var skills: Array[String] = []
+## A guild power that has called this hero (see Powers): the power's key ("" for none), where or
+## whom it sends them to, when it lapses, and when their work there began (-1 until they arrive).
+var call_key: String = ""
+var call_pos: Vector2 = Vector2.ZERO
+var call_target: int = 0
+var call_until: float = 0.0
+var call_began: float = -1.0
 var skill_ready: Dictionary = {}
 
 ## Memory: place key -> fear (0..1). Near-death experiences make a place scarier.

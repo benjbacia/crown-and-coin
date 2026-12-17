@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased: guild special powers
+
+- **One power per guild**, bought from the guild's card once it reaches level 2. A power sends that guild's own heroes to do something, where the Captain's orders are the Fort's own.
+- **Paid up front, never refunded.** Each guild can use its power once a day, or every two thirds of a day at level 3.
+- **Who answers.** Living heroes of that guild's classes drop errands such as shopping, drinking, wandering or hunting. Heroes on a Defend, Rescue or Escort bounty finish that first, and a hero running for their life keeps running. The button's tooltip says how many would answer before you pay. A called party leader brings the party.
+- **Aiming.** Powers that need a target wait for a click on the map, like orders; a ring shows the ground a power covers. Consecrated ground keeps a pale ring while the blessing lasts.
+- Word on the Street shows lairs but not the land around them. A lair the company knows about starts to grow, as always.
+
+| Guild | Power | What happens | Cost |
+| --- | --- | --- | --- |
+| Barracks | Muster at the Gate | Every Knight guards the building you pick for one day | 160 |
+| Fencing Hall | Open Challenge | Every Myrmidon goes after the monster you name; the killer gets 50% more xp | 150 |
+| Cavalry Stable | Ride Out | Every Cavalier rides to the spot and uncovers the fog 10 tiles around it | 120 |
+| Fighters' Guild | Hold the Line | Fighters within 8 tiles of the spot won't flee for 30 seconds and gain +3 defence | 140 |
+| Archery Range | Volley Call | Archers within 10 tiles of the spot each loose three arrows at it | 140 |
+| Temple | Vigil | The healers go to a hero or building and heal everyone there for 30 seconds | 150 |
+| Lamp Chapel | Consecrate | Monks bless a spot for two days: the undead and dark casters there take 30% more damage, and a crypt or Undercroft there stops spawning | 200 |
+| Kindler's Hearth | Wildfire | Mages burn off 20% of a lair's health | 220 |
+| Hollow Grove | Withering Curse | Shamans curse a lair: no spawning and no growth for two days | 200 |
+| Thieves' Den | Word on the Street | Every lair within 25 tiles of the Den shows on the map, for good | 120 |
+| Aerie | Sky Watch | Pegasus Knights circle a spot for a day and attack anything that comes near | 180 |
+| Wyvern Roost | Strafing Run | Wyvern Riders dive on a spot, each hitting for twice their damage | 220 |
+| Mercenary Camp | Press Gang | One Pirate or Brigand at once, even one past the camp's limit | 100 |
+| Training Yard | Open Drill | Every idle hero in town gets a free training session | 150 |
+| Tavern | Free Round | Heroes in or near the Tavern gain 25 morale, and friends among them grow 5 closer | 100 |
+
 ## Unreleased: the Veterans' Roll
 
 - **You choose who marches on.** When an act is won, the victory screen lists every living hero with level, class, skills and friends (gear on hover). Tick up to four to march with the Captain; the four the game used to pick are ticked to start, so pressing March on keeps the old behaviour. Story heroes always come and don't count. The pick is kept if you save on the victory screen.

@@ -107,6 +107,7 @@ func _process(_d: float) -> bool:
 		_monarch_checks(w, c)
 		_treasure_checks(w, c)
 		_codex_checks(w, h)
+		_power_checks(w, c)
 		_map_checks(w, c)
 		_trade_checks(w, c)
 		_roll_checks(w, c)
@@ -448,6 +449,29 @@ func _codex_checks(w: World, h: Hero) -> void:
 	tap.position = Vector2(8, 8)
 	(book.get_child(0) as Control).gui_input.emit(tap)
 	_check(not book.visible, "tapping outside the book closes it")
+
+## Guild powers from the guild's card: one that needs no aim, and one aimed with a click on the map.
+func _power_checks(w: World, c: Building) -> void:
+	main.set_mode("")
+	w.gold += 5000
+	var yard := w.add_building("training_yard", Vector2i(c.pos) + Vector2i(-6, -6), true)
+	yard.level = 2
+	main.select_unit(yard.id)
+	main.hud._actions_sig = ""
+	main.hud.refresh()
+	var btn: Array = main.hud.action_box.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion() and b.get_meta("action", "") == "power")
+	_check(btn.size() == 1 and String(btn[0].text).begins_with("Open Drill"), "a level 2 guild's card offers its power")
+	var stable := w.add_building("cavalry_stable", Vector2i(c.pos) + Vector2i(6, -6), true)
+	stable.level = 2
+	var rider := w.recruit(stable)
+	main.start_power(stable)
+	_check(main.mode == "power:%d" % stable.id, "a power that needs a spot waits for a click on the map")
+	main.focus(c.pos)
+	main._update_camera(0.0)
+	var spot := c.pos + Vector2(5, 6)
+	var g0 := w.gold
+	main._click(main.camera.unproject_position(main.ground_pos(spot)))
+	_check(main.mode == "" and w.gold == g0 - 120 and rider.call_key == "ride_out" and rider.call_pos.distance_to(spot) < 0.6, "clicking the map sends the guild's heroes there")
 
 func _finger(i: int, p: Vector2, down: bool) -> void:
 	var e := InputEventScreenTouch.new()

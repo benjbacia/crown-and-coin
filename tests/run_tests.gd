@@ -77,6 +77,7 @@ func _init() -> void:
 	test_guild_skills()
 	test_captains_orders()
 	test_rival_shrines()
+	test_guild_powers()
 	test_graves_chests_and_elites()
 	test_side_missions()
 	test_field_book()
@@ -2875,6 +2876,257 @@ func test_rival_shrines() -> void:
 	var old2 := {"class": "Building", "props": {"type_id": "hedge_lodge", "display_name": "Hedge Lodge", "kind": "building"}, "meta": {}}
 	check((SaveGame._make_unit(old2) as Building).type_id == "hollow_grove", "an old Hedge Lodge loads as the Hollow Grove")
 
+## A finished guild at the given level, with n heroes of its first class standing at the fort.
+func _power_guild(w: World, type: String, level: int, n: int) -> Array:
+	var g := place_near_castle(w, type) if Shrines.can_place(w, type) == "" else force_building(w, type)
+	g.built = true
+	g.level = level
+	var hs: Array = []
+	for i in n:
+		w.gold += 1000
+		var h := w.recruit(g)
+		h.level = 8
+		h.recompute_stats()
+		h.hp = h.max_hp
+		h.pos = w.castle().pos + Vector2(2.0 + i, 3.0)
+		h.last_pos = h.pos
+		hs.append(h)
+	return [g, hs]
+
+## Guild special powers: one per guild, bought at level 2, carried out by the guild's own heroes.
+func test_guild_powers() -> void:
+	print("guild powers")
+	for t: String in Defs.POWERS:
+		var pd: Dictionary = Defs.POWERS[t]
+		check(Defs.BUILDINGS.has(t) and Defs.BUILDINGS[t].has("recruits") and int(pd["cost"]) > 0 and Chronicle.ENTRIES.has("power_" + String(pd["key"])), "%s has a power with a price and a Chronicle line" % t)
+	for t: String in Defs.BUILDINGS:
+		if Defs.BUILDINGS[t].has("recruits"):
+			check(Defs.POWERS.has(t), "%s, a guild, has a power" % t)
+	check(not Defs.POWERS.has("market") and not Defs.POWERS.has("guard_tower") and not Defs.POWERS.has("trading_wagon"), "the Market, Wagon and Guard Tower have none")
+	var w := new_world(41)
+	w.fort_rank = Fort.max_rank()
+	w.gold = 100000
+	var c := w.castle()
+	w.reveal(c.pos, 20)
+	# Unlock, price, wait.
+	var bar: Array = _power_guild(w, "barracks", 1, 2)
+	var barracks: Building = bar[0]
+	var knights: Array = bar[1]
+	check(Powers.can_use(w, barracks, Vector2.ZERO, c).contains("level 2"), "a power opens at guild level 2")
+	barracks.level = 2
+	check(Powers.answerers(w, barracks).size() == 2, "the card can say how many would answer")
+	var g0 := w.gold
+	check(Powers.use(w, barracks, Vector2(-1, -1), c), "Muster at the Gate is given")
+	check(w.gold == g0 - 160, "it's paid up front")
+	check(Powers.can_use(w, barracks, Vector2.ZERO, c).contains("Ready again"), "once a day per guild")
+	check(is_equal_approx(Powers.wait(w, barracks), Defs.DAY_LENGTH), "a level 2 guild waits a day")
+	barracks.level = 3
+	check(is_equal_approx(Powers.wait_after(barracks), Defs.DAY_LENGTH * Defs.POWER_WAIT_L3), "a level 3 guild waits two thirds of a day")
+	check(knights.all(func(h): return h.call_key == "muster" and h.goal == "call"), "every Knight answers")
+	w.run_for(20.0)
+	check(knights.all(func(h): return h.goal == "call" and h.pos.distance_to(c.pos) < c.radius + 4.0), "the Knights stand guard at the Fort")
+	var raider := w.make_monster("goblin", 1, c.pos + Vector2(3.5, 0))
+	w.run_for(12.0)
+	check(not raider.alive or raider.hp < raider.max_hp, "and go after what comes near")
+	w.run_for(Defs.DAY_LENGTH)
+	check(knights.all(func(h): return h.call_key == ""), "the muster ends after a day")
+	# A hero on a Defend bounty finishes that instead; a hero with nobody free can't be called.
+	var w2 := new_world(42)
+	w2.fort_rank = Fort.max_rank()
+	w2.gold = 100000
+	w2.reveal(w2.castle().pos, 20)
+	var fen: Array = _power_guild(w2, "fencing_hall", 2, 2)
+	var hall: Building = fen[0]
+	var myr: Array = fen[1]
+	var flag := w2.place_flag("defend", w2.castle(), Vector2.ZERO, 200)
+	(myr[0] as Hero).flag_id = flag.id
+	(myr[0] as Hero).goal = "flag"
+	flag.assigned.append(myr[0].id)
+	var prey := w2.make_monster("goblin", 1, w2.castle().pos + Vector2(6, 2))
+	prey.max_hp = 400.0
+	prey.hp = 400.0
+	check(Powers.answerers(w2, hall).size() == 1, "a hero on a Defend bounty doesn't answer")
+	check(Powers.can_use(w2, hall, Vector2.ZERO, null) != "", "Open Challenge needs a monster")
+	check(Powers.use(w2, hall, Vector2(-1, -1), prey), "Open Challenge is given")
+	check(myr[1].call_key == "challenge" and myr[0].call_key == "" and myr[0].flag_id == flag.id, "only the free Myrmidon goes")
+	var xp0: int = (myr[1] as Hero).xp + (myr[1] as Hero).level * 100000
+	prey.hp = 1.0
+	slay(w2, prey, myr[1])
+	w2.run_for(1.0)
+	check(not prey.alive and myr[1].call_key == "", "the challenge ends when the monster dies")
+	check((myr[1] as Hero).xp + (myr[1] as Hero).level * 100000 > xp0 and w2.log_entries.any(func(l): return String(l["text"]).contains("Open Challenge")), "the killer earns the challenge's xp")
+	(myr[1] as Hero).goal = "flee"
+	hall.power_ready = 0.0
+	var prey2 := w2.make_monster("goblin", 1, w2.castle().pos + Vector2(6, 2))
+	check(Powers.can_use(w2, hall, Vector2.ZERO, prey2).contains("free to answer"), "with nobody free, the power can't be bought")
+	# Ride Out: Cavaliers ride into the fog and uncover it.
+	var w3 := new_world(43)
+	w3.fort_rank = Fort.max_rank()
+	w3.gold = 100000
+	var st: Array = _power_guild(w3, "cavalry_stable", 2, 1)
+	var far := Vector2(w3.nearest_passable(Vector2i(w3.castle().pos + Vector2(22, 0)))) + Vector2(0.5, 0.5)
+	var seen0 := w3.is_explored(Vector2i(far + Vector2(6, 0)))
+	check(Powers.use(w3, st[0], far, null), "Ride Out can aim into the fog")
+	w3.run_for(60.0)
+	check(not seen0 and w3.is_explored(Vector2i(far + Vector2(6, 0))) and st[1][0].call_key == "", "the Cavalier uncovers the land around the spot")
+	# Hold the Line and Volley Call reach only heroes near the spot.
+	var fg: Array = _power_guild(w3, "fighters_guild", 2, 2)
+	var f0: Hero = fg[1][0]
+	var f1: Hero = fg[1][1]
+	f1.pos = w3.castle().pos + Vector2(14, 0)
+	check(Powers.use(w3, fg[0], f0.pos, null), "Hold the Line is given")
+	check(f0.has_buff("hold", w3.time) and not f1.has_buff("hold", w3.time), "only Fighters within 8 tiles hold")
+	check(is_equal_approx(Powers.hold_def(w3, f0), Defs.HOLD_DEF), "they gain +3 defence")
+	f0.hp = f0.max_hp * 0.05
+	f0.last_hit_time = w3.time
+	HeroAI.update(w3, f0, World.STEP)
+	check(f0.goal != "flee", "and won't flee")
+	f0.hp = f0.max_hp
+	var ar: Array = _power_guild(w3, "archery_range", 2, 2)
+	var mark := w3.make_monster("goblin", 1, w3.castle().pos + Vector2(7, 3))
+	mark.max_hp = 2000.0
+	mark.hp = 2000.0
+	for a: Hero in ar[1]:
+		a.acc = 1000.0
+	w3.reveal(w3.castle().pos + Vector2(40, 0), 3)
+	check(Powers.can_use(w3, ar[0], w3.castle().pos + Vector2(40, 0), null).contains("within"), "Volley Call needs Archers near the spot")
+	check(Powers.use(w3, ar[0], mark.pos, null) and mark.hp < 2000.0, "Volley Call hits what stands on the spot")
+	# Vigil: the Temple's healers go to a hurt hero and heal them.
+	var tp: Array = _power_guild(w3, "temple", 2, 1)
+	f0.hp = f0.max_hp * 0.3
+	f0.goal = "idle"
+	check(Powers.use(w3, tp[0], Vector2(-1, -1), f0), "Vigil is given")
+	var hp0 := f0.hp
+	for i in int(20.0 / World.STEP):
+		f0.think_timer = 5.0
+		w3.tick(World.STEP)
+	check(f0.hp > hp0 + f0.max_hp * 0.1, "the healers keep vigil and heal (%.0f to %.0f)" % [hp0, f0.hp])
+	w3.run_for(Defs.VIGIL_SECONDS + 5.0)
+	check(tp[1][0].call_key == "", "the vigil ends after 30 seconds")
+	# Consecrate: ground where the undead take more damage and a crypt stops spawning.
+	var w4 := new_world(44)
+	w4.fort_rank = Fort.max_rank()
+	w4.gold = 100000
+	w4.reveal(w4.castle().pos, 24)
+	var lc: Array = _power_guild(w4, "lamp_chapel", 2, 1)
+	var spot := Vector2(w4.nearest_passable(Vector2i(w4.castle().pos + Vector2(8, 4)))) + Vector2(0.5, 0.5)
+	var crypt := w4.add_lair("old_crypt", Vector2i(spot) + Vector2i(1, 1))
+	check(Powers.use(w4, lc[0], spot, null), "Consecrate is given")
+	w4.run_for(40.0)
+	check(Powers.consecrated_at(w4, spot) and lc[1][0].call_key == "", "the Monk blesses the spot")
+	var bones := w4.make_monster("skeleton", 1, spot + Vector2(1, 0))
+	var gob := w4.make_monster("goblin", 1, spot + Vector2(-1, 0))
+	check(is_equal_approx(Powers.consecrated_bonus(w4, bones), Defs.CONSECRATE_DAMAGE) and Powers.consecrated_bonus(w4, gob) == 0.0, "the undead there take 30% more damage")
+	check(Powers.lair_stilled(w4, crypt), "a crypt on consecrated ground stops spawning")
+	var before := crypt.spawned.size()
+	crypt.spawn_timer = 9999.0
+	w4._update_lair(crypt, 0.1)
+	check(crypt.spawned.size() == before, "and it really doesn't spawn")
+	w4.time += Defs.CONSECRATE_DAYS * Defs.DAY_LENGTH + 1.0
+	Powers.update(w4)
+	check(not Powers.consecrated_at(w4, spot), "the blessing fades after two days")
+	# Wildfire and the Withering Curse.
+	var kh: Array = _power_guild(w4, "kindlers_hearth", 2, 1)
+	var camp := w4.add_lair("goblin_camp", Vector2i(w4.nearest_passable(Vector2i(w4.castle().pos + Vector2(-9, 5)))))
+	var camp_hp := camp.hp
+	check(Powers.use(w4, kh[0], Vector2(-1, -1), camp), "Wildfire is given")
+	for i in int(60.0 / World.STEP):
+		w4.tick(World.STEP)
+		if kh[1][0].call_key == "":
+			break
+	check(camp.hp <= camp_hp - camp.max_hp * Defs.WILDFIRE_BURN + 1.0 and kh[1][0].call_key == "", "the Mage burns a fifth of the lair (%.0f of %.0f)" % [camp.hp, camp_hp])
+	var hg: Array = _power_guild(w4, "hollow_grove", 2, 1)
+	check(Powers.use(w4, hg[0], Vector2(-1, -1), camp), "the Withering Curse is given")
+	w4.run_for(40.0)
+	check(Powers.withered(w4, camp) and Powers.lair_stilled(w4, camp), "the cursed lair stops spawning")
+	var age := camp.age_days
+	w4.time = ceilf(w4.time / Defs.DAY_LENGTH) * Defs.DAY_LENGTH - 0.5
+	w4.last_day = w4.day_number()
+	w4.run_for(1.5)
+	check(is_equal_approx(camp.age_days, age), "and stops growing")
+	# Word on the Street.
+	var w5 := new_world(45)
+	w5.fort_rank = Fort.max_rank()
+	w5.gold = 100000
+	var td: Array = _power_guild(w5, "thieves_den", 2, 1)
+	var den: Building = td[0]
+	var unseen := Powers.word_lairs(w5, den)
+	check(not unseen.is_empty(), "there are lairs the company hasn't found (%d)" % unseen.size())
+	check(Powers.use(w5, den, Vector2(-1, -1), null) and unseen.all(func(l): return w5.is_explored(Vector2i(l.pos))), "Word on the Street marks them on the map")
+	den.power_ready = 0.0
+	check(Powers.can_use(w5, den, Vector2.ZERO, null) != "", "with nothing new to tell, it can't be bought")
+	# Sky Watch and Strafing Run.
+	var ae: Array = _power_guild(w5, "aerie", 2, 1)
+	var post := w5.castle().pos + Vector2(9, -6)
+	check(Powers.use(w5, ae[0], post, null), "Sky Watch is given")
+	w5.run_for(30.0)
+	check(ae[1][0].call_key == "sky_watch" and ae[1][0].pos.distance_to(post) < 5.0, "the Pegasus Knight circles the spot")
+	var wr: Array = _power_guild(w5, "wyvern_roost", 2, 1)
+	w5.reveal(post, 6)
+	var ogre := w5.make_monster("goblin", 1, post + Vector2(12, 0))
+	ogre.max_hp = 3000.0
+	ogre.hp = 3000.0
+	ogre.def = 0.0
+	ogre.dodge = -1000.0
+	w5.reveal(ogre.pos, 4)
+	var rider: Hero = wr[1][0]
+	check(Powers.use(w5, wr[0], ogre.pos, null), "a Strafing Run is given")
+	for i in int(40.0 / World.STEP):
+		ogre.pos = post + Vector2(12, 0)
+		w5.tick(World.STEP)
+		if rider.call_key == "":
+			break
+	check(rider.call_key == "" and ogre.hp < 3000.0, "the Wyvern Rider dives on the spot (%s, goal %s, %.1f away, ogre %.0f, alive %s)" % [rider.call_key, rider.goal, rider.pos.distance_to(rider.call_pos), ogre.hp, rider.alive])
+	# Press Gang, Open Drill, Free Round.
+	var mc: Array = _power_guild(w5, "mercenary_camp", 2, Defs.MAX_HEROES_PER_GUILD)
+	var camp5: Building = mc[0]
+	var gold5 := w5.gold
+	var n5 := w5.heroes().size()
+	check(w5.can_recruit(camp5) != "", "the camp is full")
+	check(Powers.use(w5, camp5, Vector2(-1, -1), null) and w5.heroes().size() == n5 + 1 and w5.gold == gold5 - 100, "Press Gang hires one more for 100 gold")
+	camp5.power_ready = 0.0
+	check(Powers.can_use(w5, camp5, Vector2.ZERO, null).contains("over its limit"), "but only one past the limit")
+	var ty: Array = _power_guild(w5, "training_yard", 2, 0)
+	var idlers := Powers.drill_heroes(w5)
+	check(not idlers.is_empty(), "idle heroes in town can be drilled (%d)" % idlers.size())
+	var purse: int = (idlers[0] as Hero).gold
+	check(Powers.use(w5, ty[0], Vector2(-1, -1), null) and idlers.all(func(h): return h.trained_day == w5.day_number()) and (idlers[0] as Hero).gold == purse, "Open Drill trains them for free")
+	var tv: Array = _power_guild(w5, "tavern", 2, 0)
+	var tavern: Building = tv[0]
+	var a5: Hero = mc[1][0]
+	var b5: Hero = mc[1][1]
+	a5.pos = tavern.pos + Vector2(2, 2)
+	b5.pos = tavern.pos + Vector2(-2, 2)
+	a5.morale = 40.0
+	w5._change_relation(a5.id, b5.id, 50.0 - a5.relation(b5.id))
+	var rel5 := a5.relation(b5.id)
+	check(Powers.use(w5, tavern, Vector2(-1, -1), null), "a Free Round is stood")
+	check(is_equal_approx(a5.morale, 65.0) and is_equal_approx(a5.relation(b5.id), rel5 + Defs.FREE_ROUND_BOND), "morale rises and friends grow closer")
+	# A called party leader brings the party along.
+	var w6 := new_world(46)
+	w6.fort_rank = Fort.max_rank()
+	w6.gold = 100000
+	w6.reveal(w6.castle().pos, 20)
+	var kb: Array = _power_guild(w6, "barracks", 2, 1)
+	var fb: Array = _power_guild(w6, "fighters_guild", 2, 1)
+	var lead: Hero = kb[1][0]
+	var mate: Hero = fb[1][0]
+	w6._change_relation(lead.id, mate.id, 60.0)
+	Party.form(w6, [lead, mate], "tavern")
+	var pl := Party.of(w6, lead)
+	pl["leader"] = lead.id
+	var village: Building = w6.buildings_of("village")[0]
+	check(Powers.use(w6, kb[0], Vector2(-1, -1), village), "a party leader is mustered")
+	w6.run_for(8.0)
+	check(mate.goal == "follow" and mate.goal_target == lead.id, "the party follows the called leader (%s)" % mate.goal)
+	# Saves keep a call under way.
+	var spath := "user://test_powers.save"
+	check(SaveGame.save(w6, spath), "a world with a call under way saves")
+	var back := SaveGame.load_world(spath)
+	var lead2: Hero = back.get_unit(lead.id)
+	check(lead2 != null and lead2.call_key == "muster" and lead2.call_target == village.id and (back.get_unit(kb[0].id) as Building).power_ready > back.time, "the call and the guild's wait survive a save")
+	SaveGame.delete(spath)
+
 ## A level 10 fighter at the fort, for tests that need a hero's blow.
 func _hero_for(w: World) -> Hero:
 	var hall := place_near_castle(w, "fighters_guild")
@@ -2926,6 +3178,7 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 			for h in w.heroes():
 				if h.type_id in ["monk", "mage", "shaman"]:
 					casters[h.type_id] = int(casters.get(h.type_id, 0)) + 1
+			print("    guild powers used: %d" % int(s.get("powers", 0)))
 			print("    shrines: %s, sole devotion %s, casters %s" % [str(Shrines.standing(w).map(func(b): return b.display_name)), w.shrine_devoted, str(casters)])
 			check(Shrines.standing(w).size() <= Defs.SHRINE_MAX, "no more than %d shrines stand (seed %d, act %d)" % [Defs.SHRINE_MAX, seed, w.act])
 			print("    trade: posts %d, waystations %d (stops %d), caravans sent %d, arrived %d, lost %d, trade %dg, wrecks salvaged %d (%dg)" % [
