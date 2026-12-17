@@ -8,11 +8,14 @@ class_name GothicForms
 const TORSO := [
 	[-0.04, 0.04, 0.034, 0.0],
 	[0.0, 0.064, 0.046, -0.002],
-	[0.05, 0.057, 0.041, 0.0],
-	[0.085, 0.06, 0.043, 0.0],
-	[0.13, 0.07, 0.049, 0.002],
-	[0.185, 0.082, 0.054, 0.004],
-	[0.228, 0.088, 0.047, 0.0],
+	[0.03, 0.061, 0.043, -0.001],
+	[0.055, 0.055, 0.039, 0.0],
+	[0.085, 0.058, 0.041, 0.001],
+	[0.115, 0.066, 0.045, 0.002],
+	[0.15, 0.076, 0.052, 0.005],
+	[0.185, 0.083, 0.056, 0.007],
+	[0.212, 0.087, 0.052, 0.003],
+	[0.232, 0.088, 0.045, 0.0],
 	[0.252, 0.055, 0.038, -0.002],
 	[0.268, 0.03, 0.03, 0.0],
 ]
@@ -24,6 +27,9 @@ const TORSO := [
 static func loft(parent: Node3D, xf: Transform3D, rings: Array, look: Material, sides := 14, pf := 2.0, pb := -1.0, flat := false) -> MeshInstance3D:
 	if pb <= 0.0:
 		pb = pf
+	# Every shape is cut in planes: fewer, larger faces with hard edges between them.
+	flat = true
+	sides = mini(sides, 10)
 	var rows: Array = []
 	for ring: Array in rings:
 		var y: float = ring[0]
@@ -99,6 +105,72 @@ static func taper(parent: Node3D, a: Vector3, b: Vector3, ra: float, rb: float, 
 		var ang := deg_to_rad(t)
 		rings.append([h + rb * sin(ang), rb * cos(ang), rb * cos(ang)])
 	return loft(parent, Transform3D(HeroModels._basis_y(d), (a + b) * 0.5), rings, look, sides, power, -1.0, flat)
+
+## A stretch of limb with anatomy to it: prof rows are [how far along 0..1, half width,
+## half depth, forward shift], the last three in units of `r`. `hint` is the way the limb's
+## front faces, so a bicep or kneecap sits forward and a calf or tricep behind. Both ends
+## are closed with a blunt cap so joints stay shut when they bend.
+static func muscle(parent: Node3D, a: Vector3, b: Vector3, hint: Vector3, prof: Array, r: float, look: Material, sides := 8) -> MeshInstance3D:
+	var d := b - a
+	var len := maxf(d.length(), 0.001)
+	var y := d / len
+	var z := hint - y * hint.dot(y)
+	if z.length() < 0.01:
+		z = Vector3.RIGHT.cross(y)
+	z = z.normalized()
+	var x := y.cross(z)
+	var rings: Array = []
+	var p0: Array = prof[0]
+	var p1: Array = prof[prof.size() - 1]
+	rings.append([-float(p0[1]) * r * 0.8, float(p0[1]) * r * 0.45, float(p0[2]) * r * 0.45, 0.0, float(p0[3]) * r])
+	rings.append([-float(p0[1]) * r * 0.45, float(p0[1]) * r * 0.85, float(p0[2]) * r * 0.85, 0.0, float(p0[3]) * r])
+	for row: Array in prof:
+		rings.append([float(row[0]) * len, float(row[1]) * r, float(row[2]) * r, 0.0, float(row[3]) * r])
+	rings.append([len + float(p1[1]) * r * 0.45, float(p1[1]) * r * 0.85, float(p1[2]) * r * 0.85, 0.0, float(p1[3]) * r])
+	rings.append([len + float(p1[1]) * r * 0.8, float(p1[1]) * r * 0.45, float(p1[2]) * r * 0.45, 0.0, float(p1[3]) * r])
+	return loft(parent, Transform3D(Basis(x, y, z), a), rings, look, sides, 2.0, -1.0, true)
+
+## An arm from shoulder to wrist: a capped shoulder, a bicep and tricep, the point of the
+## elbow, a forearm that flattens toward the wrist. `brawn` 0..1 swells the muscle.
+static func arm(parent: Node3D, sh: Vector3, el: Vector3, hand: Vector3, fwd: Vector3, r: float, look: Material, brawn: float, side: String) -> void:
+	var k := brawn
+	var first := parent.get_child_count()
+	muscle(parent, sh, el, fwd, [[0.0, 1.12 + k * 0.4, 1.1 + k * 0.3, 0.0], [0.16, 1.22 + k * 0.5, 1.16 + k * 0.4, 0.0], [0.34, 0.98 + k * 0.2, 1.0 + k * 0.2, 0.02],
+		[0.55, 1.0 + k * 0.45, 1.08 + k * 0.6, 0.1 + k * 0.15], [0.82, 0.8, 0.84, 0.0], [1.0, 0.76, 0.78, 0.0]], r, look)
+	var back := ((el - sh).normalized() + (el - hand).normalized()).normalized()
+	muscle(parent, el, hand, fwd, [[0.0, 0.76, 0.78, 0.0], [0.2, 0.92 + k * 0.4, 0.84 + k * 0.3, 0.0], [0.45, 0.8 + k * 0.2, 0.72 + k * 0.15, 0.0],
+		[0.8, 0.6, 0.48, 0.0], [1.0, 0.56, 0.42, 0.0]], r, look)
+	cop(parent, el + back * r * 0.35, back, r * 0.62, r * 0.7, look)
+	# Each piece names its bone: they are placed by their joint, not their middle.
+	parent.get_child(first).set_meta("bone", "uarm_" + side)
+	parent.get_child(first + 1).set_meta("bone", "farm_" + side)
+	parent.get_child(first + 2).set_meta("bone", "farm_" + side)
+
+## A leg from hip to ankle: a thigh with the quadriceps forward, a kneecap, a calf that
+## swells behind the shin and a narrow ankle.
+static func leg(parent: Node3D, hip: Vector3, knee: Vector3, ank: Vector3, r: float, look: Material, side: String) -> void:
+	var fwd := Vector3(0, 0, 1)
+	var first := parent.get_child_count()
+	muscle(parent, hip, knee, fwd, [[0.0, 1.0, 1.02, 0.0], [0.22, 1.06, 1.12, 0.1], [0.55, 0.9, 0.98, 0.12], [0.85, 0.7, 0.74, 0.04], [1.0, 0.68, 0.7, 0.0]], r, look)
+	muscle(parent, knee, ank, fwd, [[0.0, 0.68, 0.7, 0.0], [0.22, 0.78, 0.9, -0.16], [0.5, 0.64, 0.7, -0.1], [0.82, 0.46, 0.48, 0.0], [1.0, 0.46, 0.48, 0.0]], r, look)
+	var out := ((knee - hip).normalized() + (knee - ank).normalized()).normalized()
+	cop(parent, knee + out * r * 0.42, out, r * 0.56, r * 0.5, look)
+	parent.get_child(first).set_meta("bone", "thigh_" + side)
+	parent.get_child(first + 1).set_meta("bone", "shin_" + side)
+	parent.get_child(first + 2).set_meta("bone", "shin_" + side)
+
+## A hand closed on a grip: a squared palm, a knuckle ridge and a thumb across the front.
+static func hand(parent: Node3D, at: Vector3, elbow: Vector3, r: float, look: Material, arm_side: String) -> void:
+	var first := parent.get_child_count()
+	var d := (at - elbow).normalized()
+	var side := d.cross(Vector3.UP)
+	if side.length() < 0.05:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	muscle(parent, at - d * r * 0.75, at + d * r * 0.9, side, [[0.0, 0.62, 0.5, 0.0], [0.3, 0.95, 0.72, 0.0], [0.7, 1.02, 0.78, 0.06], [1.0, 0.8, 0.62, 0.1]], r, look, 6)
+	muscle(parent, at - d * r * 0.2 + side * r * 0.6, at + d * r * 0.75 + side * r * 0.95, d, [[0.0, 0.34, 0.34, 0.0], [1.0, 0.24, 0.24, 0.0]], r, look, 5)
+	parent.get_child(first).set_meta("bone", "farm_" + arm_side)
+	parent.get_child(first + 1).set_meta("bone", "farm_" + arm_side)
 
 ## A closed fist or gauntlet: a squared block along the forearm's line.
 static func fist(parent: Node3D, hand: Vector3, elbow: Vector3, r: float, look: Material) -> MeshInstance3D:

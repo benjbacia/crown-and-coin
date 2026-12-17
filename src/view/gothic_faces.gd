@@ -24,6 +24,14 @@ const LOOKS := {
 	"cleric": {"hair": "long", "soft": true},
 	"troubadour": {"hair": "curls", "soft": true},
 	"monarch": {"hair": "shoulder", "beard": "full", "jaw": 1.08},
+	# Foes (see GothicFoes).
+	"goblin": {"hair": "none", "stern": true, "jaw": 1.2},
+	"ghoul": {"hair": "none", "stern": true, "jaw": 1.22},
+	"bandit": {"hair": "crop", "beard": "stubble", "stern": true, "scar": true},
+	"raider": {"hair": "wild", "beard": "full", "stern": true, "jaw": 1.15, "scar": true},
+	"captain": {"hair": "fringe", "stern": true},
+	"marshal": {"hair": "wild", "beard": "braided", "stern": true, "jaw": 1.2, "scar": true},
+	"steward": {"hair": "tonsure", "beard": "goatee", "stern": true},
 }
 
 static func head(root: Node3D, j: Dictionary, b: Dictionary, skin: Material, cls: String) -> void:

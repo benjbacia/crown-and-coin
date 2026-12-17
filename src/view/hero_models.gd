@@ -107,8 +107,8 @@ static func blob(parent: Node3D, at: Vector3, r: Vector3, look: Material, rot :=
 	var m := SphereMesh.new()
 	m.radius = 1.0
 	m.height = 2.0
-	m.radial_segments = 18
-	m.rings = 10
+	m.radial_segments = 18 if not gothic else 10
+	m.rings = 10 if not gothic else 6
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
 	mi.material_override = look
@@ -126,8 +126,8 @@ static func limb(parent: Node3D, a: Vector3, b: Vector3, r: float, look: Materia
 	var m := CapsuleMesh.new()
 	m.radius = r
 	m.height = d.length() + r * 2.0
-	m.radial_segments = 14
-	m.rings = 3
+	m.radial_segments = 14 if not gothic else 8
+	m.rings = 3 if not gothic else 2
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
 	mi.material_override = look
@@ -142,7 +142,7 @@ static func tube(parent: Node3D, a: Vector3, b: Vector3, ra: float, rb: float, l
 	m.bottom_radius = ra
 	m.top_radius = rb
 	m.height = maxf(d.length(), 0.001)
-	m.radial_segments = segs
+	m.radial_segments = segs if not gothic else mini(segs, 8)
 	m.rings = 1
 	var mi := MeshInstance3D.new()
 	mi.mesh = m
@@ -187,11 +187,15 @@ static func body(root: Node3D, b: Dictionary, seed_v: int, pose: String) -> Dict
 	rng.seed = seed_v
 	var skin_c: Color = SKINS[rng.randi() % SKINS.size()]
 	var hair_c: Color = HAIRS[rng.randi() % HAIRS.size()]
+	if b.has("skin"):
+		skin_c = Color(String(b["skin"]))
+	if b.has("hair"):
+		hair_c = Color(String(b["hair"]))
 	var skin := cloth(skin_c, 0.6)
 	var shirt := cloth(Color(String(b.get("shirt", "777777"))))
 	var legs := cloth(Color(String(b.get("legs", "444444"))))
 	var boots := cloth(LEATHER_DARK, 0.55)
-	var wf := sqrt(w)       # limbs thicken more slowly than the torso widens
+	var wf := sqrt(w) * float(b.get("limb", 1.0))       # limbs thicken more slowly than the torso widens
 	var j := {"s": s, "w": w, "skin": skin_c, "hair": hair_c, "rng_beard": rng.randf(), "rng_style": rng.randi() % 3}
 
 	# Hips and legs.
@@ -336,10 +340,9 @@ static func body(root: Node3D, b: Dictionary, seed_v: int, pose: String) -> Dict
 		# Arms that narrow from shoulder to wrist, with muscle on bare-armed bruisers, and
 		# squared fists in place of ball hands.
 		var brawn := 0.14 if bare else 0.05
-		for arm: Array in [[sh_l, elbow_l, hand_l], [sh_r, elbow_r, hand_r]]:
-			GothicForms.taper(root, arm[0], arm[1], 0.0255 * s * wf, 0.019 * s * wf, sleeve, brawn)
-			GothicForms.taper(root, arm[1], arm[2], 0.019 * s * wf, 0.0135 * s * wf, sleeve, brawn * 0.8)
-			GothicForms.fist(root, arm[2], arm[1], 0.017 * s, skin)
+		for arm: Array in [[sh_l, elbow_l, hand_l, "l"], [sh_r, elbow_r, hand_r, "r"]]:
+			GothicForms.arm(root, arm[0], arm[1], arm[2], fwd, 0.0235 * s * wf, sleeve, brawn * 4.0, String(arm[3]))
+			GothicForms.hand(root, arm[2], arm[1], 0.0175 * s, skin, String(arm[3]))
 	else:
 		limb(root, sh_l, elbow_l, 0.026 * s * wf, sleeve)
 		limb(root, sh_r, elbow_r, 0.026 * s * wf, sleeve)
@@ -359,8 +362,7 @@ static func _leg(root: Node3D, hip: Vector3, knee: Vector3, foot: Vector3, s: fl
 	if gothic:
 		# A thigh that narrows to the knee, a calf, and a boot with a cuff and a flat sole.
 		var ank := foot + Vector3(0, 0.03 * s, 0)
-		GothicForms.taper(root, hip, knee, 0.034 * s * wf, 0.024 * s * wf, legs, 0.04)
-		GothicForms.taper(root, knee, ank, 0.024 * s * wf, 0.017 * s * wf, legs, 0.12)
+		GothicForms.leg(root, hip, knee, ank, 0.035 * s * wf, legs, "l" if hip.x < 0.0 else "r")
 		var cuff := knee.lerp(ank, 0.38)
 		tube(root, ank + Vector3(0, -0.012 * s, 0), cuff, 0.021 * s * wf, 0.027 * s * wf, boots, 12)
 		tube(root, cuff, cuff + (knee - ank).normalized() * 0.014 * s, 0.03 * s * wf, 0.03 * s * wf, boots, 12)
@@ -373,8 +375,15 @@ static func _leg(root: Node3D, hip: Vector3, knee: Vector3, foot: Vector3, s: fl
 	blob(root, foot + Vector3(0, 0.0, 0.03 * s), Vector3(0.03 * wf, 0.025, 0.06) * s, boots)
 
 static func _head(root: Node3D, j: Dictionary, b: Dictionary, skin: Material, rng: RandomNumberGenerator) -> void:
+	if gothic and b.has("head_fn"):
+		# A foe with a head of its own (a bare skull, say).
+		var first := root.get_child_count()
+		(b["head_fn"] as Callable).call(root, j)
+		for i in range(first, root.get_child_count()):
+			root.get_child(i).set_meta("bone", "head")
+		return
 	if gothic:
-		GothicFaces.head(root, j, b, skin, String(b.get("cls", "")))
+		GothicFaces.head(root, j, b, skin, String(b.get("face", b.get("cls", ""))))
 		return
 	var s: float = j["s"]
 	var head: Vector3 = j["head"]
@@ -403,7 +412,17 @@ static func _head(root: Node3D, j: Dictionary, b: Dictionary, skin: Material, rn
 # ---------------------------------------------------------------- assembling a hero
 
 ## A full hero. gear: slot -> gear key (as Hero.gear_slots). weapon: a weapon key or "".
-static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon := "", seed_v := 1) -> Node3D:
+## spec is for GothicFoes, which builds monsters on a hero class's frame: "build" (changes to
+## the class's BUILD entry), "head" and "deco" (callables that add a hat or other pieces),
+## "arm" (pieces that ride the weapon), "unarmed", "wtype" and "moves" (whose attack to use).
+static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon := "", seed_v := 1, spec: Dictionary = {}) -> Node3D:
+	if spec.is_empty() and HeroMeshes.has(cls):
+		# A sculpted model stands in for the assembled one.
+		var wt: String = Defs.WEAPONS.get(weapon, {}).get("type", "")
+		if wt == "":
+			var wl: Array = Defs.HERO_CLASSES.get(cls, {}).get("weapons", [])
+			wt = String(wl[0]) if not wl.is_empty() else ""
+		return HeroMeshes.build(cls, wt)
 	var root := Node3D.new()
 	var base_cls: String = cls
 	var trainee := ""
@@ -422,11 +441,15 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 		b["w"] = float(b["w"]) * 1.22
 		b["beard"] = 1.0
 	b["cls"] = base_cls
+	b.merge(spec.get("build", {}) as Dictionary, true)
 	var pose: String = b["pose"]
 	var fams := Defs.class_gear(cls) if cls != "monarch" else {}
 	var g := {}
 	for slot: String in fams:
 		g[slot] = gear.get(slot, "iron_" + String(fams[slot]))
+	if not spec.is_empty():
+		for slot: String in gear:
+			g[slot] = gear[slot]
 	var body_root := Node3D.new()
 	root.add_child(body_root)
 	var mount: String = b.get("mount", "")
@@ -441,18 +464,21 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 	var ctx := {"cls": base_cls, "promoted": promoted, "trainee": trainee != "", "pose": pose}
 	if cls == "monarch":
 		_royal(body_root, j)
-	if g.has("body"):
+	if String(g.get("body", "")) != "":
 		_body_piece(body_root, j, String(g["body"]), ctx)
 	var layers := {}
-	if g.has("head"):
+	if g.has("head") or spec.has("head"):
 		var h0 := body_root.get_child_count()
-		_head_piece(body_root, j, String(g["head"]), ctx)
-		if gothic:
-			GothicGarb.head_after(body_root, j, String(g["head"]), base_cls)
+		if spec.has("head"):
+			(spec["head"] as Callable).call(body_root, j)
+		elif String(g["head"]) != "":
+			_head_piece(body_root, j, String(g["head"]), ctx)
+			if gothic:
+				GothicGarb.head_after(body_root, j, String(g["head"]), base_cls)
 		layers["head"] = [h0, body_root.get_child_count()]
 		if gothic:
 			GothicFaces.tuck(body_root, layers["head"], float(j["s"]))
-	if g.has("extra") and mount == "":
+	if String(g.get("extra", "")) != "" and mount == "":
 		var e0 := body_root.get_child_count()
 		_extra_piece(body_root, j, String(g["extra"]), ctx)
 		if gothic:
@@ -461,8 +487,13 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 		layers["extra_fam"] = String(Defs.GEAR.get(String(g["extra"]), {}).get("family", ""))
 	if gothic:
 		GothicForms.flatten_trunk(body_root, j, [[0, body_root.get_child_count()]])
+	if spec.has("deco"):
+		(spec["deco"] as Callable).call(body_root, j)
 	var w0 := body_root.get_child_count()
-	_weapon(body_root, j, cls, weapon, ctx)
+	if not spec.get("unarmed", false):
+		_weapon(body_root, j, cls, weapon, ctx)
+	if spec.has("arm"):
+		(spec["arm"] as Callable).call(body_root, j)
 	layers["weapon"] = [w0, body_root.get_child_count()]
 	if gothic and base_cls == "pirate":
 		# A second axe in the off hand.
@@ -482,8 +513,9 @@ static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon :
 	elif wtype == "":
 		var ws: Array = Defs.HERO_CLASSES.get(cls, {}).get("weapons", [])
 		wtype = String(ws[0]) if not ws.is_empty() else ""
+	wtype = String(spec.get("wtype", wtype))
 	_shape = false
-	HeroRig.build(root, body_root, j, layers, mount, wtype, base_cls)
+	HeroRig.build(root, body_root, j, layers, mount, wtype, String(spec.get("moves", base_cls)))
 	bake_scales(root)
 	return root
 
@@ -497,14 +529,16 @@ static func bake_scales(n: Node) -> void:
 		var mi := n as MeshInstance3D
 		var b := mi.transform.basis
 		var sc := b.get_scale()
-		if not mi.has_meta("no_bake") and mi.mesh is PrimitiveMesh and (absf(sc.x - 1.0) > 0.001 or absf(sc.y - 1.0) > 0.001 or absf(sc.z - 1.0) > 0.001):
-			mi.mesh = _baked_mesh(mi.mesh as PrimitiveMesh, b)
+		# In the gothic look everything but faces and lights is cut in flat planes.
+		var cut := gothic and not mi.has_meta("face") and not (mi.material_override is StandardMaterial3D and (mi.material_override as StandardMaterial3D).emission_enabled)
+		if not mi.has_meta("no_bake") and mi.mesh is PrimitiveMesh and (cut or absf(sc.x - 1.0) > 0.001 or absf(sc.y - 1.0) > 0.001 or absf(sc.z - 1.0) > 0.001):
+			mi.mesh = _baked_mesh(mi.mesh as PrimitiveMesh, b, cut)
 			mi.transform = Transform3D(Basis(), mi.transform.origin)
 	for c in n.get_children():
 		bake_scales(c)
 
-static func _baked_mesh(pm: PrimitiveMesh, b: Basis) -> ArrayMesh:
-	var key := "%s|%s|%s" % [pm.get_class(), _mesh_params(pm), b]
+static func _baked_mesh(pm: PrimitiveMesh, b: Basis, flat := false) -> ArrayMesh:
+	var key := "%s|%s|%s|%s" % [pm.get_class(), _mesh_params(pm), b, flat]
 	if _baked.has(key):
 		return _baked[key]
 	var arr: Array = pm.get_mesh_arrays()
@@ -528,8 +562,37 @@ static func _baked_mesh(pm: PrimitiveMesh, b: Basis) -> ArrayMesh:
 		arr[Mesh.ARRAY_INDEX] = idx
 	var am := ArrayMesh.new()
 	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	if flat:
+		am = _faceted(am)
 	_baked[key] = am
 	return am
+
+## The same mesh with every triangle its own flat plane.
+static func _faceted(src: ArrayMesh) -> ArrayMesh:
+	var arr := src.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var uvs := PackedVector2Array()
+	if arr[Mesh.ARRAY_TEX_UV] != null:
+		uvs = arr[Mesh.ARRAY_TEX_UV]
+	var idx := PackedInt32Array()
+	if arr[Mesh.ARRAY_INDEX] != null:
+		idx = arr[Mesh.ARRAY_INDEX]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var n := idx.size() if not idx.is_empty() else verts.size()
+	for i in range(0, n - 2, 3):
+		var tri: Array[int] = []
+		for k in 3:
+			tri.append(idx[i + k] if not idx.is_empty() else i + k)
+		if (verts[tri[1]] - verts[tri[0]]).cross(verts[tri[2]] - verts[tri[0]]).length_squared() < 1e-16:
+			continue
+		for v: int in tri:
+			if not uvs.is_empty():
+				st.set_uv(uvs[v])
+			st.add_vertex(verts[v])
+	st.generate_normals()
+	return st.commit()
 
 static func _mesh_params(pm: PrimitiveMesh) -> String:
 	if pm is SphereMesh:
@@ -1516,7 +1579,7 @@ static func _wings(root: Node3D, at: Vector3, c: Color, size: float, armoured: b
 			sheet.transform = Transform3D(Basis(span * 0.5 * f, nrm * 0.012 * size, back * (0.17 - i * 0.03) * size), sh + span * 0.5 * f + back * (0.13 - i * 0.04) * size + nrm * 0.006 * i * side)
 		limb(root, sh, tip, 0.018 * size, cloth(c, 0.6) if not armoured else metal(SILVER, 0.9))
 
-static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted: bool) -> Vector3:
+static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted: bool, wild := false) -> Vector3:
 	var big := 1.15 if promoted else 1.0
 	var scale_c := cloth(Color("4f7a3a") if not gothic else Color("2a7a72"), 0.5)
 	var belly := cloth(Color("c9b27a") if not gothic else Color("d8b070"), 0.6)
@@ -1611,7 +1674,8 @@ static func _wyvern(root: Node3D, ti: int, legend: bool, house: Color, promoted:
 			else:
 				blob(root, p + Vector3(0, 0.05, 0) * big, Vector3(0.06, 0.025, 0.06) * big, tier_metal("silver"))
 			tube(root, p + Vector3(0, 0.03, 0) * big, p + Vector3(0, 0.036, 0) * big, 0.058 * big, 0.058 * big, gold())
-	blob(root, S.call(Vector3(0, 0.665, -0.02)), Vector3(0.11, 0.03, 0.13) * big, cloth(LEATHER, 0.55))
+	if not wild:
+		blob(root, S.call(Vector3(0, 0.665, -0.02)), Vector3(0.11, 0.03, 0.13) * big, cloth(LEATHER, 0.55))
 	if ti >= 1:
 		for side: float in [-1.0, 1.0]:
 			panel(root, S.call(Vector3(side * 0.16, 0.56, -0.02)), Vector3(0.012, 0.16, 0.24) * big, cloth(house))

@@ -518,6 +518,14 @@ static func hero_classic(cls: String, promoted := false) -> Node3D:
 	return root
 
 static func monster(type_id: String) -> Node3D:
+	if HeroModels.gothic:
+		var foe := GothicFoes.monster(type_id)
+		if foe != null:
+			if type_id in GothicFoes.BOSSES:
+				_base_ring(foe, GOLD, 0.9 if type_id == "dragon" else 0.42)
+			else:
+				_base_ring(foe, ENEMY, 0.22)
+			return foe
 	var root := Node3D.new()
 	match type_id:
 		"goblin":

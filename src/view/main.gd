@@ -584,7 +584,7 @@ func _make_node(u: Unit) -> Node3D:
 	var n := _make_model(u)
 	# Ink outlines: thin on people and monsters, a little heavier on buildings.
 	# Gothic heroes are shaded and textured instead; a line round every rivet muddies them.
-	if not (HeroModels.gothic and (u is Hero or u is Monarch)):
+	if not (HeroModels.gothic and (u is Hero or u is Monarch or u is Monster)):
 		Models.outline(n, 0.026 if (u is Building or u is Lair) else (0.008 if (u is Hero or u is Monarch) else 0.016))
 	return n
 
@@ -648,14 +648,17 @@ func _sync_units(delta: float) -> void:
 		if moving:
 			var face := atan2(moved.x, moved.y)
 			n.rotation.y = lerp_angle(n.rotation.y, face, minf(1.0, delta * 12.0))
-		if n.has_meta("rig"):
-			# Heroes and the monarch are jointed: walk, idle and swing their weapons.
+		if n.has_meta("rig") or n.has_meta("beast"):
+			# Heroes, the monarch and the monsters are jointed: walk, idle and strike.
 			var swing := -1.0
 			var span := minf(ATTACK_ANIM, u.cooldown * 0.9)
 			if not moving and u.cooldown > 0.0 and u.cd_timer > u.cooldown - span:
 				swing = clampf((u.cd_timer - (u.cooldown - span)) / span, 0.0, 1.0)
 				swing = 1.0 - swing   # cd_timer counts down from the moment of the attack
-			target.y += HeroRig.animate(n, moving, swing, anim_time, float(u.id) * 0.37)
+			if n.has_meta("rig"):
+				target.y += HeroRig.animate(n, moving, swing, anim_time, float(u.id) * 0.37)
+			else:
+				target.y += GothicFoes.animate(n, moving, swing, anim_time, float(u.id) * 0.37)
 		elif moving:
 			target.y += absf(sin(anim_time * 14.0 + u.id)) * 0.05
 		elif u.cd_timer > u.cooldown - 0.25:
