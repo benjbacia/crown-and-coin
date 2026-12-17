@@ -21,7 +21,7 @@ static func update(w: World, h: Hero, dt: float) -> void:
 	if h.hp_ratio() < Defs.SKILL_LOW_HP and w.time - h.last_hit_time < 3.0 and not h.skills.is_empty():
 		Skills.on_low_hp(w, h)
 	# Panic check: drink a potion or run.
-	if h.goal != "flee" and h.hp_ratio() < h.flee_threshold() and w.time - h.last_hit_time < 3.0 and not h.has_buff("hold", w.time):
+	if h.goal != "flee" and h.hp_ratio() < _flee_line(w, h) and w.time - h.last_hit_time < 3.0 and not h.has_buff("hold", w.time):
 		if h.potions > 0:
 			h.potions -= 1
 			h.hp = minf(h.max_hp, h.hp + h.max_hp * 0.4)
@@ -102,6 +102,15 @@ static func _update_restless(w: World, h: Hero, dt: float) -> void:
 			rate *= 0.7
 		h.restless = minf(Defs.RESTLESS_MAX, h.restless + dt * rate / Defs.RESTLESS_TIME)
 
+## The hp fraction at which this hero runs. Sooner than usual when whatever is hitting them
+## holds the weapon triangle over them: that fight only gets worse.
+static func _flee_line(w: World, h: Hero) -> float:
+	var line := h.flee_threshold()
+	var attacker := w.get_unit(h.last_attacker_id)
+	if attacker != null and attacker.alive and Defs.triangle(h.weapon, attacker.weapon) < 0:
+		line += Defs.TRIANGLE_FLEE
+	return line
+
 static func _immediate_threat(w: World, h: Hero) -> Unit:
 	var attacker := w.get_unit(h.last_attacker_id)
 	if attacker != null and attacker.alive and w.time - h.last_hit_time < 3.0 and attacker.pos.distance_to(h.pos) < 6.0:
@@ -141,7 +150,11 @@ static func think(w: World, h: Hero) -> void:
 		var danger := w.estimate_danger(prey.pos, h)
 		var s := 0.3 + float(hunt["bonus"]) + (0.6 if h.has_trait("glory_hound") else 0.0) + (0.15 if h.has_trait("brave") else 0.0)
 		s = s * health - danger * risk * 0.4 - h.pos.distance_to(prey.pos) / 60.0
-		options.append({"goal": "hunt", "target": prey.id, "score": s, "why": hunt["why"]})
+		var why: String = hunt["why"]
+		if Defs.triangle(h.weapon, prey.weapon) < 0:
+			s -= Defs.TRIANGLE_WARY * risk
+			why += " Not keen on fighting %s with %s, mind." % [_weapons(prey.weapon), _a_weapon(h.weapon)]
+		options.append({"goal": "hunt", "target": prey.id, "score": s, "why": why})
 
 	# Rest.
 	var fat := h.fatigue / 100.0
@@ -387,6 +400,7 @@ static func _pick_prey(w: World, h: Hero) -> Dictionary:
 	var reach := h.sight * 2.0
 	var best: Monster = null
 	var best_v := -INF
+	var shy := _risk_weight(h)
 	for u in w.monsters():
 		var m := u as Monster
 		if m == null or w.is_boss(m) or not w.is_explored(Vector2i(m.pos)) or Fort.in_keep_out(w, m.pos):
@@ -396,6 +410,8 @@ static func _pick_prey(w: World, h: Hero) -> Dictionary:
 		if d > reach and not (style == "home" and home):
 			continue
 		var v := -d / 10.0
+		if Defs.triangle(h.weapon, m.weapon) < 0:
+			v -= Defs.TRIANGLE_SHY * shy   # a foe with the edge on them is nobody's first choice
 		match style:
 			"strongest":
 				# The toughest thing about, short of the obviously suicidal.
@@ -447,6 +463,16 @@ static func _effectiveness(h: Hero, m: Monster) -> int:
 		e += 2
 	return e
 
+## "swords", "axes", "dark magic".
+static func _weapons(weapon: String) -> String:
+	return weapon + (" magic" if Defs.is_magic(weapon) else "s")
+
+## "a sword", "an axe", "anima magic".
+static func _a_weapon(weapon: String) -> String:
+	if Defs.is_magic(weapon):
+		return weapon + " magic"
+	return ("an " if weapon.left(1) in ["a", "e", "i", "o", "u"] else "a ") + weapon
+
 static func _unholy(m: Monster) -> bool:
 	return Defs.is_undead(m.type_id) or m.weapon == "dark"
 
@@ -493,20 +519,6 @@ static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 		danger /= 1.0 + Defs.BOSS_PARTY * others.size()   # nobody storms a fortress alone
 	var dist := h.pos.distance_to(target_pos)
 	var s := share * pref * greed * wealth * loyal * health - danger * _risk_weight(h) * 0.6 - dist / 50.0
-	if f.type == "escort":
-		var c := w.get_unit(f.caravan_id)
-		if c == null:
-			return {}
-		target_pos = c.pos
-	var name := f.label(w)
-	var why_not := ""
-	if danger * _risk_weight(h) * 0.6 > share * pref * greed:
-		why_not = "'%s' isn't worth dying for." % name
-	elif fear > 0.3:
-		why_not = "Still has nightmares about that place."
-	else:
-		why_not = "'%s' doesn't pay enough." % name
-	var why := "Going after '%s'." % name
 	var foe := w.get_unit(f.target_id)
 	var foe_weapon := ""
 	if foe is Monster:
@@ -514,10 +526,29 @@ static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 	elif foe is Lair:
 		foe_weapon = Defs.MONSTERS[foe.def_data()["monster"]]["weapon"]
 	var tri := Defs.triangle(h.weapon, foe_weapon)
+	# The bounty is on a foe whose weapon beats theirs: it takes more than the usual money.
+	var wary := Defs.TRIANGLE_WARY * _risk_weight(h) if tri < 0 and f.type == "attack" else 0.0
+	s -= wary
+	if f.type == "escort":
+		var c := w.get_unit(f.caravan_id)
+		if c == null:
+			return {}
+		target_pos = c.pos
+	var name := f.label(w)
+	var why_not := ""
+	if wary > 0.0 and s < 0.3 and s + wary >= 0.3:
+		why_not = "'%s' means fighting %s with %s. No thank you." % [name, _weapons(foe_weapon), _a_weapon(h.weapon)]
+	elif danger * _risk_weight(h) * 0.6 > share * pref * greed:
+		why_not = "'%s' isn't worth dying for." % name
+	elif fear > 0.3:
+		why_not = "Still has nightmares about that place."
+	else:
+		why_not = "'%s' doesn't pay enough." % name
+	var why := "Going after '%s'." % name
 	if tri > 0:
 		why += " %ss make short work of %ss." % [h.weapon.capitalize(), foe_weapon]
 	elif tri < 0:
-		why += " Not keen on fighting %ss with a %s." % [foe_weapon, h.weapon]
+		why += " Not keen on fighting %s with %s." % [_weapons(foe_weapon), _a_weapon(h.weapon)]
 	if danger > 0.8:
 		why += " Looks dangerous, but the money is good."
 	return {"goal": "flag", "flag": f.id, "target": f.target_id, "score": s, "why": why, "why_not": why_not}

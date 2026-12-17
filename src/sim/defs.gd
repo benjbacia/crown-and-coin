@@ -209,6 +209,13 @@ const MAGIC := ["anima", "light", "dark"]
 const MAGIC_DEF_FACTOR := 0.15    # magic mostly ignores armour (physical uses 0.5)
 const TRIANGLE_DAMAGE := 0.2      # +/-20% damage
 const TRIANGLE_HIT := 15          # +/-15 hit chance
+## How heroes weigh the triangle when sizing up a fight. A foe holding the edge looms larger than
+## one they hold the edge over looks small: losing a fight costs more than winning one pays.
+const TRIANGLE_EDGE := 0.3        # a foe the hero's weapon beats counts as this much less of a threat
+const TRIANGLE_DREAD := 0.3       # and one whose weapon beats theirs as this much more
+const TRIANGLE_WARY := 0.35       # score off a hunt or bounty against such a foe (times the hero's risk weight)
+const TRIANGLE_SHY := 2.5         # how far down a hunter's list such a foe drops
+const TRIANGLE_FLEE := 0.05        # added to the hp fraction at which they run from one
 const CRIT_MULT := 3.0
 const PROMOTION_LEVEL := 10       # level a hero must reach before a promotion item works
 const GRADUATION_LEVEL := 10      # trainees become a full class at this level
@@ -1197,6 +1204,15 @@ static func triangle(a: String, b: String) -> int:
 	if WEAPON_BEATS.get(b, "") == a:
 		return -1
 	return 0
+
+## How big a foe's weapon makes it look to someone carrying `mine`: 1.0 with no edge either way.
+static func triangle_threat(mine: String, theirs: String) -> float:
+	var tri := triangle(mine, theirs)
+	if tri > 0:
+		return 1.0 - TRIANGLE_EDGE
+	if tri < 0:
+		return 1.0 + TRIANGLE_DREAD
+	return 1.0
 
 static func xp_for_level(level: int) -> int:
 	return 60 * level

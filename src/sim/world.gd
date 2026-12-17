@@ -589,7 +589,7 @@ func estimate_danger(p: Vector2, hero: Hero, keep_out := true) -> float:
 			continue
 		var d: float = m.pos.distance_to(p)
 		if d < 7.0:
-			var t: float = (m.atk / m.cooldown) * m.max_hp / 100.0 * (1.0 - 0.3 * Defs.triangle(hero.weapon, m.weapon)) \
+			var t: float = (m.atk / m.cooldown) * m.max_hp / 100.0 * Defs.triangle_threat(hero.weapon, m.weapon) \
 				* (m.acc / 80.0) * (1.0 + m.dodge / 100.0)
 			threat += t * (Defs.BOSS_DREAD if m.id == boss_id else 1.0)
 	for l in lairs():
