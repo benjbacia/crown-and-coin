@@ -1026,7 +1026,15 @@ func _selection_text() -> String:
 				t += "[color=#a3160d]Dug up by %s.[/color]" % tr.opened_by
 			else:
 				t += "Buried with %s%d gold.\n\n[color=#6b5232]%s[/color]" % [("the %s and " % Hero.item_name(tr.item)) if tr.item != "" else "", tr.gold, desc]
-			return t
+			return t + "\n[color=#6b5232]%s[/color]" % _grave_fades(tr)
+		if tr.type_id == "foe_grave":
+			var who := ("A %s" % tr.buried_name) if tr.buried <= 1 else "A %s and %d more" % [tr.buried_name, tr.buried - 1]
+			var t := "[b]%s[/b]\n[i]%s, buried on day %d.[/i]\n" % [tr.display_name, who, tr.day]
+			if tr.opened:
+				t += "[color=#a3160d]Dug up by %s.[/color]" % tr.opened_by
+			else:
+				t += "%d gold in their pockets.\n\n[color=#6b5232]%s[/color]" % [tr.gold, desc]
+			return t + "\n[color=#6b5232]%s[/color]" % _grave_fades(tr)
 		if tr.opened:
 			return "[b]%s[/b]\n[color=#a3160d]Dug up by %s.[/color]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, tr.opened_by, desc]
 		if tr.type_id == "wreck":
@@ -1470,3 +1478,10 @@ func _update_bounties() -> void:
 		b.tooltip_text = "Select this bounty and jump to it."
 		b.pressed.connect(func(): game.select_flag(f.id))
 		bounty_list.add_child(b)
+
+## How long a grave has left before the wilds take it back.
+func _grave_fades(tr: Treasure) -> String:
+	var left := tr.until - world.day()
+	if tr.until <= 0.0 or left > 1.0:
+		return "Gone in a couple of days."
+	return "Gone by this time tomorrow." if left > 0.5 else "Nearly gone."

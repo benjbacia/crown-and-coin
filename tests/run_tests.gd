@@ -1825,9 +1825,10 @@ func test_soak(seeds: Array, days: int) -> void:
 		print("    taxes: collected %dg of %dg paid in, uncollected %dg, collectors %d (lost %d), purses stolen %dg (recovered %dg), coffers razed %dg; undercrofts opened %d, open now %d, town size %d" % [
 			s.get("taxes_collected", 0), s.get("coffers_in", 0), w.uncollected(), w.collectors().size(), s.get("collectors_lost", 0),
 			s.get("purses_stolen", 0), s.get("purses_recovered", 0), s.get("coffers_lost", 0), s.get("undercrofts", 0), w.undercrofts().size(), w.town_size()])
-		print("    treasure: chests opened %d of %d rumoured+%d (%dg, traps sprung %d), graves dug %d, robbed %d (%dg, grudges %d), barrows woken %d; elites %d, slain %d, alive %d" % [
+		print("    treasure: chests opened %d of %d rumoured+%d (%dg, traps sprung %d), graves dug %d, robbed %d (%dg), foes' graves %d holding %dg, robbed %d, faded %d, standing now %d, barrows woken %d; elites %d, slain %d, alive %d" % [
 			s.get("chests_opened", 0), s.get("chests_rumoured", 0), Defs.START_CHESTS, s.get("chest_gold", 0), s.get("traps_sprung", 0),
-			s.get("graves", 0), s.get("graves_robbed", 0), s.get("grave_gold", 0), s.get("grave_grudges", 0), s.get("barrows_woken", 0),
+			s.get("graves", 0), s.get("graves_robbed", 0), s.get("grave_gold", 0), s.get("foe_graves", 0), s.get("foe_graves_gold", 0), s.get("foe_graves_robbed", 0), s.get("graves_faded", 0),
+			w.treasures().filter(func(t): return t.fades()).size(), s.get("barrows_woken", 0),
 			s.get("elites", 0), s.get("elites_slain", 0), w.elites().size()])
 		print("    trade: posts %d, waystations %d (stops %d), caravans sent %d, arrived %d, lost %d, trade %dg, wrecks salvaged %d (%dg)" % [
 			Trade.posts(w).size(), Trade.waystations(w).size(), s.get("waystation_stops", 0), s.get("caravans_sent", 0), s.get("caravans_arrived", 0), s.get("caravans_lost", 0),
@@ -3350,15 +3351,60 @@ func test_graves_chests_and_elites() -> void:
 	thief.goal = "rob"
 	thief.goal_target = grave.id
 	g0 = thief.gold
+	var friend_before := friend.relation(thief.id)
 	for i in 200:
 		HeroAI._execute_goal(w, thief, World.STEP)
 		if grave.opened:
 			break
 	check(grave.opened and grave.alive, "the Thief digs it up, and the grave stays as a marker")
 	check(thief.gold - g0 == 100 and (thief.bag.has("steel_sword") or thief.weapon_item == "steel_sword"), "the Thief takes the gold and the weapon")
-	check(friend.relation(thief.id) < 0.0 or friend.relation(thief.id) <= Defs.GRAVE_ROB_GRUDGE + 1.0, "the dead hero's friend holds a grudge (%.0f)" % friend.relation(thief.id))
+	check(is_equal_approx(friend.relation(thief.id), friend_before), "the dead hero's friend holds no grudge over it (%.0f)" % friend.relation(thief.id))
 	check(w.log_entries.any(func(e): return String(e["text"]).contains(doomed.full_name()) and String(e["text"]).contains(thief.display_name)), "the Chronicle tells on the grave robber")
 	check(HeroAI._pick_treasure(w, thief, 1.0, 1.0, true).is_empty(), "a robbed grave is not robbed twice")
+	# Graves don't last: a hero's is gone after two days, robbed or not.
+	check(is_equal_approx(grave.until - w.day(), Defs.GRAVE_DAYS), "a hero's grave has two days")
+	w.time += Defs.DAY_LENGTH * (Defs.GRAVE_DAYS - 0.1)
+	w._weather_graves()
+	check(grave.alive, "the grave is still there late on its last day")
+	w.time += Defs.DAY_LENGTH * 0.2
+	w._weather_graves()
+	check(not grave.alive, "and gone once its two days are up")
+	w._cleanup()
+
+	# Foes get a shallow grave with a little gold and nothing else, and it lasts a day.
+	var foe_lair: Lair = w.lairs()[0]
+	var foe := w.make_monster(foe_lair.def_data()["monster"], 1, w.castle().pos + Vector2(14, 6))
+	foe.gold_value = 40
+	w._kill(foe, null)
+	var fgs := w.unopened("foe_grave")
+	check(fgs.size() == 1, "a slain foe gets a grave")
+	var fg: Treasure = fgs[0]
+	check(fg.gold == int(40 * Defs.FOE_GRAVE_GOLD) and fg.item == "" and fg.gold < 100, "with less in it than a hero's (%d gold, no weapon)" % fg.gold)
+	check(is_equal_approx(fg.until - w.day(), Defs.FOE_GRAVE_DAYS) and Defs.FOE_GRAVE_DAYS < Defs.GRAVE_DAYS, "and less time than a hero's")
+	var foe2 := w.make_monster(foe_lair.def_data()["monster"], 1, foe.pos + Vector2(1, 0))
+	foe2.gold_value = 40
+	w._kill(foe2, null)
+	check(w.unopened("foe_grave").size() == 1 and fg.buried == 2 and fg.gold == 2 * int(40 * Defs.FOE_GRAVE_GOLD), "foes that fall together share a grave")
+	w.reveal(fg.pos, 3.0)
+	var fg_fighter := HeroAI._pick_treasure(w, fighter, 1.0, 1.0, false)
+	check(fg_fighter.is_empty() or fg_fighter["target"] != fg.id, "a fighter leaves a foe's grave alone")
+	var fg_thief := HeroAI._pick_treasure(w, thief, 1.0, 1.0, false)
+	check(fg_thief.get("goal", "") == "rob" and fg_thief.get("target", 0) == fg.id, "a Thief will go through a foe's grave")
+	check(float(fg_thief.get("score", 0.0)) < float(day_opt.get("score", 0.0)), "but thinks less of it than a hero's")
+	g0 = thief.gold
+	w.open_treasure(thief, fg)
+	check(fg.opened and thief.gold - g0 == 2 * int(40 * Defs.FOE_GRAVE_GOLD), "and pockets what's in it")
+	var foe3 := w.make_monster(foe_lair.def_data()["monster"], 1, foe.pos)
+	foe3.gold_value = 40
+	w._kill(foe3, null)
+	check(w.unopened("foe_grave").size() == 1 and fg.buried == 2, "a dug-up grave takes no more foes")
+	var old_barrow := w._add_treasure("barrow", fg.pos + Vector2(3, 0))
+	w.time += Defs.DAY_LENGTH * (Defs.FOE_GRAVE_DAYS + 0.1)
+	w._weather_graves()
+	check(w.treasures().filter(func(t): return t.type_id == "foe_grave").is_empty(), "foes' graves are gone after a day")
+	check(old_barrow.alive, "old barrows stay put")
+	old_barrow.alive = false
+	w._cleanup()
 
 	# Barrows: old gold, and sometimes an old guardian.
 	var woke := 0

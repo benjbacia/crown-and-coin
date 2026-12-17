@@ -1080,6 +1080,7 @@ func tick(dt: float) -> void:
 	Shrines.update(self)
 	Powers.update(self)
 	Trade.update(self)
+	_weather_graves()
 	fog_timer -= dt
 	if fog_timer <= 0.0:
 		fog_timer = 0.5
@@ -1569,6 +1570,7 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 	if lair != null:
 		lair.spawned.erase(m.id)
 	var takers := _share_spoils(m, m.gold_value, int(round(m.xp_value * Defs.KILL_XP_SHARE)))
+	_bury_foe(m)
 	Powers.on_monster_killed(self, m, killer)
 	var purse: int = m.get_meta("purse", 0)
 	if purse > 0:
@@ -3396,12 +3398,45 @@ func _bury(h: Hero) -> void:
 	g.buried_id = h.id
 	g.buried_name = h.full_name()
 	g.day = day_number()
+	g.until = day() + Defs.GRAVE_DAYS
 	g.gold = int(h.gold * Defs.GRAVE_GOLD_SHARE)
 	h.gold -= g.gold
 	if h.weapon_item != "":
 		g.item = h.weapon_item
 		g.item_uses = h.weapon_uses
 	stats["graves"] = int(stats.get("graves", 0)) + 1
+
+## A slain foe gets a shallow grave where they fell, with a few coins in it and nothing else.
+## Foes that fall close together share one, so a battlefield leaves a few graves and not a field of them.
+func _bury_foe(m: Monster) -> void:
+	var g := int(m.gold_value * Defs.FOE_GRAVE_GOLD)
+	if g <= 0:
+		return
+	stats["foe_graves_gold"] = int(stats.get("foe_graves_gold", 0)) + g
+	for u in unopened("foe_grave"):
+		var o: Treasure = u
+		if o.pos.distance_to(m.pos) < Defs.FOE_GRAVE_SHARE:
+			o.gold += g
+			o.buried += 1
+			return
+	var t := _add_treasure("foe_grave", Vector2(nearest_passable(Vector2i(m.pos))) + Vector2(0.5, 0.5))
+	t.buried_name = m.display_name
+	t.day = day_number()
+	t.until = day() + Defs.FOE_GRAVE_DAYS
+	t.gold = g
+	stats["foe_graves"] = int(stats.get("foe_graves", 0)) + 1
+
+## Graves don't last. A hero's is gone in a couple of days and a foe's in one, dug up or not.
+func _weather_graves() -> void:
+	for u in treasures():
+		var t: Treasure = u
+		if not t.fades():
+			continue
+		if t.until <= 0.0:
+			t.until = day() + Defs.GRAVE_DAYS   # a grave from an older save: it gets its two days from now
+		elif day() >= t.until:
+			t.alive = false
+			stats["graves_faded"] = int(stats.get("graves_faded", 0)) + 1
 
 ## A hero reaches a chest or a grave and helps themselves.
 func open_treasure(h: Hero, t: Treasure) -> void:
@@ -3462,19 +3497,15 @@ func _rob_grave(h: Hero, t: Treasure) -> void:
 		chronicle("grave_robbed", {"hero": h.display_name, "dead": t.buried_name, "loot": what})
 		note(h, "Dug up the grave of %s." % t.buried_name)
 		h.say(Chronicle.bark("grave_rob", {}, rng), 2.5)
-		# The dead hero's friends take it personally.
-		var angry: Array[String] = []
-		for u in heroes():
-			var o: Hero = u
-			if o != h and o.relation(t.buried_id) > Defs.GRAVE_FRIEND:
-				_change_relation(o.id, h.id, Defs.GRAVE_ROB_GRUDGE)
-				angry.append(o.display_name)
-		if not angry.is_empty():
-			stats["grave_grudges"] = int(stats.get("grave_grudges", 0)) + angry.size()
-			chronicle("grave_grudge", {"hero": h.display_name, "friends": _join(angry), "dead": t.buried_name})
 		if t.item != "":
 			give_item(h, t.item, "the grave of %s" % t.buried_name, t.item_uses)
 			t.item = ""
+		return
+	if t.type_id == "foe_grave":
+		# Pocket change, and nobody in the company minds.
+		stats["foe_graves_robbed"] = int(stats.get("foe_graves_robbed", 0)) + 1
+		note(h, "Went through a shallow grave.")
+		h.say(Chronicle.bark("foe_grave_rob", {}, rng), 2.5)
 		return
 	# An old barrow: older gold, maybe something better, and maybe someone still guarding it.
 	var item := ""

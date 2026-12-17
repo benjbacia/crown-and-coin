@@ -402,10 +402,6 @@ const ENTRIES := {
 		"{hero} dug up the grave of {dead} and came away with {loot}. 'They'd have wanted it used,' says {hero}. Nobody asked {dead}.",
 		"The grave of {dead} has been disturbed. {hero} has {loot} and an alibi that changes every time they tell it.",
 	],
-	"grave_grudge": [
-		"{friends} haven't forgiven {hero} for what was done at the grave of {dead}. The tavern is a frosty place tonight.",
-		"{friends} found out who dug up {dead}. {hero} is eating alone for a while.",
-	],
 	"barrow_robbed": [
 		"{hero} opened an old barrow in the wilds and found {loot}. Whoever was buried there had excellent taste and no further use for it.",
 		"{hero} spent a night digging at an old barrow and came back with {loot} and a great deal of mud.",
@@ -466,6 +462,7 @@ const BARKS := {
 	"legend_gear": ["The {item}. They wrote songs about this.", "I'll take good care of it. Promise.", "The {item} fits like it was waiting for me."],
 	"trap_spotted": ["Needle in the lock. Cute.", "Nice try, chest.", "Who traps a chest? Amateurs.", "And a false bottom, too!"],
 	"trap_sprung": ["OW!", "It BIT me!", "Who traps a chest?!", "Note to self: bring a Thief."],
+	"foe_grave_rob": ["They owed the company anyway.", "Call it back taxes.", "Hardly worth the shovel.", "Finders, keepers."],
 	"grave_rob": ["Sorry, old friend.", "You won't miss it.", "Waste not.", "Quietly, quietly..."],
 	"open_chest": ["Treasure!", "Ooh, a chest!", "Finders keepers!"],
 	"grieve": ["Not them...", "Rest easy, friend.", "This march eats heroes."],

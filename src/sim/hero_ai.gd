@@ -343,9 +343,16 @@ static func _pick_treasure(w: World, h: Hero, health: float, risk: float, night:
 				continue   # not even a Thief digs up a friend
 			goal = "rob"
 			s = 0.5 + minf(0.5, t.gold / 400.0) + (0.3 if t.item != "" or t.type_id == "barrow" else 0.0) + (0.2 if h.has_trait("greedy") else 0.0)
+			if t.type_id == "foe_grave":
+				s -= Defs.FOE_GRAVE_DULL
 			if night:
 				s *= Defs.ROB_NIGHT
-			why = ("%s won't be needing their things any more." % t.buried_name) if t.type_id == "grave" else "Old barrows hold old gold. Bring a shovel."
+			if t.type_id == "grave":
+				why = "%s won't be needing their things any more." % t.buried_name
+			elif t.type_id == "foe_grave":
+				why = "Somebody buried that lot with their pockets full. It would be a shame to leave it."
+			else:
+				why = "Old barrows hold old gold. Bring a shovel."
 		else:
 			continue
 		# Somebody else already on the way: it'll likely be empty by the time we get there.
