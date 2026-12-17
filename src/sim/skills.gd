@@ -45,6 +45,13 @@ static func on_swing(w: World, h: Hero, target: Unit) -> bool:
 						m.last_hit_time = w.time
 			"mend":
 				_mend(w, h, key, d)
+			"dim":
+				var r: float = d["radius"]
+				var foes := w.monsters().filter(func(m): return m.alive and m.pos.distance_to(h.pos) <= r)
+				if not foes.is_empty():
+					_use(w, h, key)
+					for m in foes:
+						m.add_buff("dim", w.time + float(d["seconds"]))
 	return false
 
 static func _skill_strike(w: World, h: Hero, target: Unit, d: Dictionary) -> void:
@@ -127,8 +134,9 @@ static func on_low_hp(w: World, h: Hero) -> bool:
 # ---------------------------------------------------------------- hooks for World.strike
 
 ## Extra hit chance for an attacker (Rallying Horn).
+## Less for a foe dazzled by Dawn Litany.
 static func hit_bonus(w: World, a: Unit) -> float:
-	return Defs.RALLY_HIT if a.has_buff("rally", w.time) else 0.0
+	return (Defs.RALLY_HIT if a.has_buff("rally", w.time) else 0.0) - (Defs.DIM_HIT if a.has_buff("dim", w.time) else 0.0)
 
 ## Extra dodge for a defender (Rallying Horn, Smoke Bomb).
 static func dodge_bonus(w: World, t: Unit) -> float:
@@ -157,6 +165,9 @@ static func damage_mult(w: World, a: Unit, t: Unit) -> float:
 		m += Defs.HEX_DAMAGE
 	if a is Hero and t is Monster and HeroAI._unholy(t):
 		m += (a as Hero).skill_bonus("smite") if (a as Hero).role() == "fighter" else 0.0
+	if a is Hero:
+		m += Shrines.undead_bonus(w, t)
+	m += Powers.consecrated_bonus(w, t)
 	return m
 
 ## After a hit lands: Blood Price heals the attacker.

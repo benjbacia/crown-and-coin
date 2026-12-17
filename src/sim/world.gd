@@ -5,8 +5,10 @@ extends RefCounted
 
 signal logged(text: String)
 
-const W := 144
-const H := 108
+## The map's size in tiles. New campaigns use Defs.MAP_W by MAP_H; a save from before the maps
+## grew keeps the size it was made at (see SaveGame), which is why these aren't constants.
+static var W: int = Defs.MAP_W
+static var H: int = Defs.MAP_H
 const STEP := 0.1
 
 var rng := RandomNumberGenerator.new()
@@ -16,6 +18,14 @@ var gold: int = Defs.START_GOLD
 var tax_rate: float = Defs.DEFAULT_TAX
 var terrain := PackedByteArray()
 var explored := PackedByteArray()
+var explored_count: int = 0             # tiles explored so far, kept up by reveal()
+var map_w: int = Defs.MAP_W             # this world's own size; W and H follow it
+var map_h: int = Defs.MAP_H
+var region := PackedByteArray()         # per tile: index into regions (see MapGen)
+var regions: Array = []                 # [{id, biome, name, centre, found, quiet_days, quiet}]
+var landmarks: Array = []               # [{kind, name, pos, region, found}] (Defs.LANDMARKS)
+var road_pts := PackedVector2Array()    # every few road tiles, for "how far is the road"; rebuilt on demand
+var _laying: bool = false               # setup only: the roads aren't down yet
 var astar := AStarGrid2D.new()
 var units: Dictionary = {}       # id -> Unit
 var flags: Dictionary = {}       # id -> RewardFlag
@@ -38,6 +48,13 @@ var fort_rank: int = 1                   # Defs.FORT_RANKS: 1 Stockade, 2 Stone 
 var rank_left: float = 0.0               # days until the next rank is built, 0 for none under way
 var order_ready: Dictionary = {}         # Captain's order key -> world time it can be given again
 var takers_timer: float = 0.0
+## Rival shrines (see Shrines): the shrine standing alone and since when, whether its doubled
+## blessing has been announced, and shrines that burned and haven't been replaced.
+var shrine_alone_type: String = ""
+var shrine_alone_since: float = 0.0
+var shrine_devoted: bool = false
+var shrines_burned: Array[String] = []
+var consecrated: Array = []              # ground blessed by the Lamp Chapel's power: [{pos, until}] (see Powers)
 var hold_id: int = 0                     # the act's stronghold (Blackspire Hold in the first act)
 var boss_id: int = 0                     # the boss who holds it; slay them to win the act
 var victory: bool = false                # the act is won (see campaign_won for the whole campaign)
@@ -60,6 +77,16 @@ var next_undercroft_day: int = Defs.UNDERCROFT_FIRST_DAY
 var parties: Dictionary = {}             # adventuring parties: id -> party dict (see Party)
 var next_party_id: int = 1
 var muster_tile: Vector2i = Vector2i(-1, -1)  # where heroes gather before charging the warlord
+## The Veterans' Roll: heroes left behind at the end of an earlier act, waiting to be rehired.
+## Each entry: {uid, name, class, level, promoted, left_act, coming, bonds: {uid: relation}, data: saved hero}.
+var roll: Array = []
+var next_uid: int = 1                    # the next stable hero id (Hero.uid), carried from act to act
+## The Captain's pick of who marches on once the act is won (hero ids). Until the Captain changes
+## it, march_picked is false and the default pick (veterans_of) stands.
+var march_pick: Array[int] = []
+var march_picked: bool = false
+## Legendary pieces from heroes released from the Roll, waiting for this act's Trading Wagon.
+var wagon_pending: Array[String] = []
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
@@ -73,33 +100,66 @@ func setup(p_seed: int, p_act := 1) -> void:
 	seed_value = p_seed
 	rng.seed = p_seed
 	act = clampi(p_act, 1, Defs.ACTS.size())
-	_generate_terrain()
-	_build_astar()
+	W = Defs.MAP_W
+	H = Defs.MAP_H
+	map_w = W
+	map_h = H
+	MapGen.build(self)
+	# Until the roads are down nothing is cut off for good: they go through water and rock to
+	# reach every village and the stronghold, so those can stand wherever the ground is fit.
+	_laying = true
 	explored.resize(W * H)
 	explored.fill(0)
+	explored_count = 0
 	var c := Vector2i(W / 2 - 1, H / 2 - 1)
 	var castle := add_building("castle", c, true)
 	castle_id = castle.id
 	_make_monarch()
 	var names := Names.VILLAGES.duplicate()
-	# Two villages close to home, the rest out in the wilds waiting to be found.
+	# Two villages close to home, three a march away, the rest deep in the wilds waiting to be found.
 	for i in Defs.START_VILLAGES:
-		var far := i >= 2
-		var spot := find_spot(castle.pos, 22.0 if far else 9.0, 48.0 if far else 14.0, 2)
+		var band := [9.0, 14.0] if i < 2 else ([26.0, 48.0] if i < 5 else [58.0, 104.0])
+		var spot := find_spot(castle.pos, band[0], band[1], 2)
+		for attempt in 12:
+			if i < 2 or not buildings_of("village").any(func(o): return o.pos.distance_to(Vector2(spot)) < 24.0):
+				break
+			spot = find_spot(castle.pos, band[0], band[1], 2)
 		var v := add_building("village", spot, true)
 		v.display_name = names.pop_at(rng.randi() % names.size()) if not names.is_empty() else "Hamlet %d" % (i + 1)
-	var lair_types: Array = Defs.common_lairs()
-	var base_angle := rng.randf() * TAU
-	for i in Defs.START_LAIRS:
-		var near := i < 3
-		var lt: String = lair_types[rng.randi() % lair_types.size()] if not near else Defs.STARTER_LAIRS[(i + rng.randi()) % Defs.STARTER_LAIRS.size()]
-		var ang := base_angle + i * TAU / 3.0 if near else -1.0
-		var spot := find_spot(castle.pos, 18.0 if near else 32.0, 27.0 if near else 56.0, 2, ang)
-		add_lair(lt, spot)
 	if act_data()["goal"] == "marks":
 		_place_vaults()
 	else:
 		_place_hold()
+	MapGen.carve_roads(self)
+	_laying = false
+	_build_astar()
+	# Three lairs on the doorstep, each whichever of the gentler kinds suits its ground.
+	var base_angle := rng.randf() * TAU
+	var starters: Array = Defs.STARTER_LAIRS.duplicate()
+	for i in Defs.START_LAIRS:
+		var spot := find_spot(castle.pos, 18.0, 27.0, 2, base_angle + i * TAU / 3.0)
+		var lt: String = starters[0]
+		var best := -INF
+		for k: String in starters:
+			var fit := MapGen.habitat(self, k, spot) + rng.randf() * 1.5
+			if fit > best:
+				best = fit
+				lt = k
+		starters.erase(lt)
+		add_lair(lt, spot)
+	# Beyond the commons every region has its own trouble: one lair in each of the near regions, two in the far ones.
+	for reg: Dictionary in regions:
+		var rid: int = reg["id"]
+		if rid == 0:
+			continue
+		for k in (1 if rid <= MapGen.INNER else 2):
+			_settle(rid)
+	# The stronghold and the vaults had to stand before the roads; list them after the ordinary lairs.
+	for id: int in [hold_id] + vault_ids:
+		if units.has(id):
+			var goal: Unit = units[id]
+			units.erase(id)
+			units[id] = goal
 	_place_treasures()
 	reveal(castle.pos, 10.0)
 	for i in Defs.COLLECTORS_START:
@@ -111,13 +171,96 @@ func setup(p_seed: int, p_act := 1) -> void:
 		chronicle("act_begins", {"act": act, "title": act_data()["title"], "place": act_data()["place"]})
 	var hold := get_unit(hold_id)
 	if hold != null:
+		reveal(hold.pos, 5.0)
 		chronicle("hold_sighted", {"lair": hold.display_name, "boss": boss().display_name if boss() != null else "the warlord"})
+	for vid in vault_ids:
+		reveal(get_unit(vid).pos, 5.0)
+	# Whatever old place stands in plain sight of the act's goal is on the map already; no news in that.
+	for l: Dictionary in landmarks:
+		l["found"] = is_explored(Vector2i(l["pos"]))
 	if not vault_ids.is_empty():
 		chronicle("vaults_sighted", {"count": vault_ids.size()})
 	for j: Dictionary in act_data().get("joins", []):
 		if j.has("needs") and not bool(story.get(j["needs"], false)):
 			continue
 		add_story_hero(j)
+
+# ---------------------------------------------------------------- regions, roads and landmarks
+
+func region_at(p: Vector2) -> int:
+	var x := int(p.x)
+	var y := int(p.y)
+	if x < 0 or y < 0 or x >= W or y >= H or region.size() != W * H:
+		return 0
+	return region[y * W + x]
+
+## A region's record. Saves from before regions get the commons for everything.
+func region_data(id: int) -> Dictionary:
+	if id >= 0 and id < regions.size():
+		return regions[id]
+	return {"id": 0, "biome": "commons", "name": "the Marches", "centre": Vector2(W / 2.0, H / 2.0), "found": true, "quiet_days": 0, "quiet": false}
+
+func region_name_at(p: Vector2) -> String:
+	return String(region_data(region_at(p))["name"])
+
+## Lairs that stand in a region (never the town's Undercrofts).
+func lairs_in(rid: int) -> Array:
+	return lairs().filter(func(l): return not l.is_town() and region_at(l.pos) == rid)
+
+## The landmark nearest a spot within max_dist, or {} if there's none.
+func landmark_near(p: Vector2, max_dist: float) -> Dictionary:
+	var best := {}
+	var best_d := max_dist
+	for l: Dictionary in landmarks:
+		var d: float = (l["pos"] as Vector2).distance_to(p)
+		if d <= best_d:
+			best_d = d
+			best = l
+	return best
+
+func _road_points() -> PackedVector2Array:
+	if road_pts.is_empty():
+		for y in H:
+			for x in W:
+				if terrain[y * W + x] == Defs.TERRAIN_ROAD and (x + y) % 3 == 0:
+					road_pts.append(Vector2(x + 0.5, y + 0.5))
+		if road_pts.is_empty():
+			road_pts.append(Vector2(-999, -999))   # a map with no roads: don't scan it again
+	return road_pts
+
+## The nearest bit of road to a spot (give or take a tile), (-999, -999) on a map with none.
+func nearest_road(p: Vector2) -> Vector2:
+	var best := Vector2(-999, -999)
+	var best_d := INF
+	for q in _road_points():
+		var d := q.distance_squared_to(p)
+		if d < best_d:
+			best_d = d
+			best = q
+	return best
+
+func road_distance(p: Vector2) -> float:
+	return nearest_road(p).distance_to(p)
+
+## A new lair for a region: the kind that lives in that sort of country, at the spot that suits
+## it best, at the level its distance from the fort calls for. Null if nowhere fits.
+func _settle(rid: int, type_id := "") -> Lair:
+	var lt := type_id if type_id != "" else MapGen.lair_type_for(self, rid)
+	if lt == "":
+		return null
+	var spot := MapGen.lair_spot(self, lt, rid, 30.0)
+	if spot.x < 0:
+		return null
+	var l := add_lair(lt, spot)
+	_set_lair_level(l, MapGen.lair_level(self, l.pos))
+	return l
+
+func _set_lair_level(l: Lair, level: int) -> void:
+	l.level = clampi(level, 1, Defs.LAIR_MAX_LEVEL)
+	l.max_hp = l.def_data()["hp"] * (1.0 + 0.4 * (l.level - 1))
+	l.hp = l.max_hp
+	# As old as a lair that grew to this level, so it keeps growing at the usual pace.
+	l.age_days = float(l.def_data().get("growth_days", Defs.LAIR_GROWTH_DAYS)) * (l.level - 1)
 
 func act_data() -> Dictionary:
 	return Defs.act(act)
@@ -140,12 +283,12 @@ func hold_name() -> String:
 
 ## A spot as far from the castle as the map allows, still reachable on foot, and at least
 ## min_apart tiles from every spot in avoid.
-func _far_spot(min_d: float, avoid: Array = [], min_apart := 0.0) -> Vector2i:
+func _far_spot(min_d: float, avoid: Array = [], min_apart := 0.0, max_d := 0.0) -> Vector2i:
 	var c := castle().pos
 	var best := Vector2i(-1, -1)
 	var best_d := 0.0
 	for attempt in 300:
-		var p := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(min_d, 80.0)
+		var p := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(min_d, max_d if max_d > 0.0 else maxf(W, H) * 0.5)
 		var t := Vector2i(p) - Vector2i(1, 1)
 		if t.x < 6 or t.y < 6 or t.x > W - 8 or t.y > H - 8:
 			continue
@@ -166,9 +309,9 @@ func _place_vaults() -> void:
 	var spots: Array = []
 	var n: int = act_data().get("vaults", 3)
 	for i in n:
-		var t := _far_spot(30.0, spots, 22.0)
+		var t := _far_spot(Defs.VAULT_DIST[0], spots, 40.0, Defs.VAULT_DIST[1])
 		if t.x < 0:
-			t = _far_spot(24.0, spots, 12.0)
+			t = _far_spot(40.0, spots, 22.0, 105.0)
 		if t.x < 0:
 			t = find_spot(castle().pos, 24.0, 56.0, 2)
 		spots.append(t)
@@ -176,16 +319,30 @@ func _place_vaults() -> void:
 		vault_ids.append(v.id)
 		for k in 2:
 			spawn_monster(v)
-		reveal(v.pos, 5.0)
 	marks_total = vault_ids.size()
 
 ## The boss's stronghold goes as far from the castle as the map allows, still reachable on foot,
 ## and its surroundings start revealed so the goal is on the map from day one.
 func _place_hold() -> void:
 	var c := castle().pos
-	var best := _far_spot(Defs.BOSS_MIN_DIST)
+	var best := Vector2i(-1, -1)
+	# The stronghold stands in its own sort of country when the map has some far enough out.
+	var want: String = Defs.ACT_MAPS[act - 1]["hold"]
+	var homes := regions.filter(func(r): return r["biome"] == want and (r["centre"] as Vector2).distance_to(c) >= Defs.BOSS_MIN_DIST)
+	homes.sort_custom(func(a, b): return (a["centre"] as Vector2).distance_to(c) > (b["centre"] as Vector2).distance_to(c))
+	for home: Dictionary in homes:
+		for attempt in 40:
+			var p: Vector2 = home["centre"] + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 16.0)
+			var t := Vector2i(p) - Vector2i(1, 1)
+			if p.distance_to(c) >= Defs.BOSS_MIN_DIST and t.x >= 8 and t.y >= 8 and t.x < W - 9 and t.y < H - 9 and _footprint_free(t, 2, 2):
+				best = t
+				break
+		if best.x >= 0:
+			break
 	if best.x < 0:
-		best = find_spot(c, 34.0, 56.0, 2)
+		best = _far_spot(Defs.BOSS_MIN_DIST, [], 0.0, Defs.BOSS_MIN_DIST + 30.0)
+	if best.x < 0:
+		best = find_spot(c, 50.0, 80.0, 2)
 	var hold := add_lair(String(act_data()["boss_lair"]), best)
 	hold_id = hold.id
 	var lord := spawn_monster(hold, String(act_data()["boss"]))
@@ -198,7 +355,6 @@ func _place_hold() -> void:
 	gate_pos = lord.pos
 	for i in 2:
 		spawn_monster(hold)
-	reveal(hold.pos, 5.0)
 
 func hold() -> Lair:
 	var u := get_unit(hold_id)
@@ -227,32 +383,6 @@ func muster_point() -> Vector2:
 func is_boss(u: Unit) -> bool:
 	return u != null and u.id == boss_id and boss_id != 0
 
-func _generate_terrain() -> void:
-	terrain.resize(W * H)
-	var height := FastNoiseLite.new()
-	height.seed = seed_value
-	height.frequency = 0.055
-	var woods := FastNoiseLite.new()
-	woods.seed = seed_value + 7
-	woods.frequency = 0.09
-	var centre := Vector2(W / 2.0, H / 2.0)
-	for y in H:
-		for x in W:
-			var h := height.get_noise_2d(x, y)
-			var edge := minf(minf(x, W - 1 - x), minf(y, H - 1 - y))
-			if edge < 3:
-				h += (3 - edge) * 0.25
-			var t := Defs.TERRAIN_GRASS
-			if Vector2(x, y).distance_to(centre) < 8.0:
-				t = Defs.TERRAIN_GRASS
-			elif h < -0.38:
-				t = Defs.TERRAIN_WATER
-			elif h > 0.42:
-				t = Defs.TERRAIN_MOUNTAIN
-			elif woods.get_noise_2d(x, y) > 0.18:
-				t = Defs.TERRAIN_FOREST
-			terrain[y * W + x] = t
-
 func _build_astar() -> void:
 	astar.region = Rect2i(0, 0, W, H)
 	astar.cell_size = Vector2(1, 1)
@@ -263,8 +393,16 @@ func _build_astar() -> void:
 			var t := terrain_at(Vector2i(x, y))
 			if t == Defs.TERRAIN_WATER or t == Defs.TERRAIN_MOUNTAIN:
 				astar.set_point_solid(Vector2i(x, y), true)
-			elif t == Defs.TERRAIN_FOREST:
-				astar.set_point_weight_scale(Vector2i(x, y), 1.6)
+			elif t != Defs.TERRAIN_GRASS and t != Defs.TERRAIN_SCORCH:
+				astar.set_point_weight_scale(Vector2i(x, y), _path_cost(t))
+
+## What a tile costs to path through on the ground: roads draw travellers, forest and marsh put them off.
+func _path_cost(t: int) -> float:
+	match t:
+		Defs.TERRAIN_FOREST: return 1.6
+		Defs.TERRAIN_MARSH: return 1.5
+		Defs.TERRAIN_ROAD: return 0.7
+	return 1.0
 
 ## The path grid for a way of moving: foot (default), fly, wade or climb.
 func grid_for(move_type: String) -> AStarGrid2D:
@@ -315,8 +453,8 @@ func _make_grid(move_type: String) -> AStarGrid2D:
 					g.set_point_weight_scale(c, 1.4)
 				elif move_type == "climb" and t == Defs.TERRAIN_MOUNTAIN:
 					g.set_point_weight_scale(c, 1.8)
-				elif move_type != "fly" and t == Defs.TERRAIN_FOREST:
-					g.set_point_weight_scale(c, 1.6)
+				elif move_type != "fly" and _path_cost(t) != 1.0:
+					g.set_point_weight_scale(c, _path_cost(t))
 	return g
 
 func passable_for(t: Vector2i, move_type: String) -> bool:
@@ -330,7 +468,7 @@ func passable_for(t: Vector2i, move_type: String) -> bool:
 			return k != Defs.TERRAIN_MOUNTAIN
 		"climb":
 			return k != Defs.TERRAIN_WATER
-	return k == Defs.TERRAIN_GRASS or k == Defs.TERRAIN_FOREST
+	return k != Defs.TERRAIN_WATER and k != Defs.TERRAIN_MOUNTAIN
 
 # ---------------------------------------------------------------- queries
 
@@ -341,7 +479,7 @@ func terrain_at(t: Vector2i) -> int:
 
 func passable(t: Vector2i) -> bool:
 	var k := terrain_at(t)
-	return k == Defs.TERRAIN_GRASS or k == Defs.TERRAIN_FOREST
+	return k != Defs.TERRAIN_WATER and k != Defs.TERRAIN_MOUNTAIN
 
 func is_explored(t: Vector2i) -> bool:
 	if t.x < 0 or t.y < 0 or t.x >= W or t.y >= H:
@@ -349,10 +487,7 @@ func is_explored(t: Vector2i) -> bool:
 	return explored[t.y * W + t.x] == 1
 
 func explored_fraction() -> float:
-	var n := 0
-	for v in explored:
-		n += v
-	return float(n) / float(W * H)
+	return float(explored_count) / float(W * H)
 
 func day() -> float:
 	return time / Defs.DAY_LENGTH + 1.0
@@ -486,6 +621,8 @@ func _footprint_free(t: Vector2i, size: int, margin: int) -> bool:
 	return true
 
 func _reachable(a: Vector2i, b: Vector2i) -> bool:
+	if _laying:
+		return true
 	var from := nearest_passable(a)
 	var to := nearest_passable(b)
 	return not astar.get_id_path(from, to).is_empty()
@@ -561,6 +698,10 @@ func add_lair(type_id: String, tile: Vector2i) -> Lair:
 	l.hp = l.max_hp
 	l.def = d["def"]
 	l.spawn_timer = d["spawn_every"] * 0.5
+	if d.get("haunt", "") == "road" and not _laying:
+		var road := nearest_road(l.pos)
+		if road.distance_to(l.pos) <= Defs.HAUNT_RANGE:
+			l.haunt = road
 	units[l.id] = l
 	for y in 2:
 		for x in 2:
@@ -652,6 +793,9 @@ func can_place_building(type_id: String, tile: Vector2i) -> String:
 	var d: Dictionary = Defs.BUILDINGS[type_id]
 	if fort_rank < Fort.building_rank(type_id):
 		return "Needs the Fort to be a %s first." % Fort.rank_name(self, Fort.building_rank(type_id))
+	var rival := Shrines.can_place(self, type_id)
+	if rival != "":
+		return rival
 	if gold < d["cost"]:
 		return "Not enough gold."
 	var size: int = d["size"]
@@ -666,15 +810,17 @@ func can_place_building(type_id: String, tile: Vector2i) -> String:
 	if treasures().any(func(t): return foot.has_point(t.pos)):
 		return "Something is in the way."
 	var centre := Vector2(tile) + Vector2(size, size) / 2.0
-	if centre.distance_to(castle().pos) > 15.0:
+	if centre.distance_to(castle().pos) > 15.0 and not Trade.far_from_fort_ok(type_id):
 		return "Too far from the fort."
-	return ""
+	return Trade.can_place(self, type_id, centre)
 
 func place_building(type_id: String, tile: Vector2i) -> Building:
 	if can_place_building(type_id, tile) != "":
 		return null
 	spend("buildings", Defs.BUILDINGS[type_id]["cost"])
-	return add_building(type_id, tile, false)
+	var b := add_building(type_id, tile, false)
+	Shrines.on_placed(self, b)
+	return b
 
 func can_recruit(guild: Building, cls := "") -> String:
 	if not guild.alive or not guild.built or not guild.is_guild():
@@ -719,6 +865,7 @@ func recruit(guild: Building, cls := "") -> Hero:
 	h.loyalty = 70.0 if h.has_trait("loyal") else 60.0
 	h.think_timer = rng.randf() * 0.5
 	units[h.id] = h
+	Shrines.on_recruit(self, h, guild)
 	guild.recruits.append(h.id)
 	stats["recruits"] += 1
 	chronicle("recruit", {"hero": h.display_name, "class": h.class_data()["name"]})
@@ -790,7 +937,8 @@ func explored_around(p: Vector2, r: int) -> float:
 				n += 1
 	return float(n) / total
 
-func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1) -> RewardFlag:
+## `post`: the Trading Post an Escort's caravan leaves from (the Fort's gate if null).
+func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1, post: Building = null) -> RewardFlag:
 	if reward < 0:
 		reward = Defs.FLAG_TYPES[type]["default_reward"]
 	if can_place_flag(type, target, at, reward) != "":
@@ -809,20 +957,8 @@ func place_flag(type: String, target: Unit, at: Vector2, reward: int = -1) -> Re
 	if type == "defend" or type == "rescue":
 		f.expires_day = day() + Defs.FLAG_TYPES[type]["days"]
 	if type == "escort":
-		var c := Caravan.new()
-		c.id = _new_id()
-		c.kind = "caravan"
-		c.display_name = "Caravan"
-		c.max_hp = 140
-		c.hp = c.max_hp
-		c.def = 2
-		c.speed = 1.6
-		c.radius = 0.45
-		c.pos = castle().pos + Vector2(0, 2.2)
-		c.flag_id = f.id
-		c.dest_id = target.id
-		units[c.id] = c
-		f.caravan_id = c.id
+		var gate := castle().pos + Vector2(0, 2.2) if post == null else post.pos + Vector2(0, post.radius + 0.6)
+		Trade.send(self, gate, target as Building, f, post)
 	flags[f.id] = f
 	stats["flags_placed"] += 1
 	if type == "keepout":
@@ -840,8 +976,9 @@ func raise_flag(f: RewardFlag, amount: int) -> bool:
 ## Cancelling never refunds: the crown's word is its bond.
 func cancel_flag(f: RewardFlag) -> void:
 	_close_flag(f)
-	if f.caravan_id != 0 and units.has(f.caravan_id):
-		units.erase(f.caravan_id)
+	var c := units.get(f.caravan_id) as Caravan
+	if c != null and c.post_id == 0:
+		units.erase(f.caravan_id)   # a post's caravan rolls on without the bounty
 
 func _close_flag(f: RewardFlag) -> void:
 	f.active = false
@@ -932,7 +1069,7 @@ func tick(dt: float) -> void:
 		elif u is Lair:
 			_update_lair(u, dt)
 		elif u is Caravan:
-			_update_caravan(u, dt)
+			Trade.update_caravan(self, u, dt)
 		elif u is TaxCollector:
 			_update_collector(u, dt)
 		elif u is Monarch:
@@ -940,6 +1077,9 @@ func tick(dt: float) -> void:
 	_update_flags(dt)
 	_update_research(dt)
 	Fort.update(self, dt)
+	Shrines.update(self)
+	Powers.update(self)
+	Trade.update(self)
 	fog_timer -= dt
 	if fog_timer <= 0.0:
 		fog_timer = 0.5
@@ -967,7 +1107,8 @@ func _new_day() -> void:
 		var tier := settlement_tier(b)
 		# Villages grow when left in peace, and high taxes slow them down.
 		if not b.has_meta("raided_day"):
-			b.prosperity = minf(Defs.PROSPERITY_MAX, b.prosperity + float(sd["growth"]) * (1.25 - tax_rate))
+			var peace := Defs.QUIET_GROWTH if region_data(region_at(b.pos))["quiet"] else 1.0
+			b.prosperity = minf(Defs.PROSPERITY_MAX, b.prosperity + float(sd["growth"]) * (1.25 - tax_rate) * peace)
 		b.remove_meta("raided_day")
 		var new_tier := settlement_tier(b)
 		if new_tier == "town" and tier != "town":
@@ -976,6 +1117,7 @@ func _new_day() -> void:
 			chronicle("became_town", {"village": b.display_name})
 		pay_in(b, int(Defs.VILLAGE_INCOME * Defs.village_wealth(b.prosperity) * (tax_rate / 0.25) * float(sd["tax"])), "taxes")
 	earn("stipend", income)
+	Trade.dawn(self)
 	for h in heroes():
 		var hero: Hero = h
 		var tax_pain := maxf(0.0, tax_rate - 0.2) * 15.0
@@ -993,8 +1135,9 @@ func _new_day() -> void:
 	for l in lairs():
 		var lair: Lair = l
 		# Lairs only grow once the kingdom knows about them: it's ignoring them that's the sin.
-		if is_explored(Vector2i(lair.pos)):
-			lair.age_days += 1.0
+		# One with nothing of the company's in reach has less to grow fat on.
+		if is_explored(Vector2i(lair.pos)) and not Powers.withered(self, lair):
+			lair.age_days += 1.0 if lair.is_town() or nearest(lair.pos, buildings(false), Defs.RAID_RANGE) != null else Defs.FAR_LAIR_GROWTH
 		var growth: float = lair.def_data().get("growth_days", Defs.LAIR_GROWTH_DAYS)
 		if lair.level < Defs.LAIR_MAX_LEVEL and lair.age_days >= growth * lair.level:
 			lair.level += 1
@@ -1010,10 +1153,13 @@ func _new_day() -> void:
 	# The wilds refill: a cleared region doesn't stay empty for long.
 	if lairs().filter(func(l): return not l.is_town()).size() < Defs.MIN_LAIRS and day_number() % 3 == 0:
 		_spawn_new_lair()
+	_spread_lairs()
+	_update_regions()
 	_open_undercroft()
 	if unopened("chest").size() < Defs.CHEST_MAX and rng.randf() < Defs.CHEST_DAILY:
 		_hide_chest(true)
 	_share_items()
+	_roll_dawn()
 	Party.daily(self)
 	Missions.daily(self)
 	if act_data().get("rule", "") == "lances":
@@ -1071,15 +1217,87 @@ func _charge_interest() -> void:
 	chronicle("interest", {"gold": taken})
 	fx("alert", castle(), {"text": "%d gold in the war chest has turned to cinders." % taken})
 
+## The wilds refill, but not at random. An empty landmark draws the tenant it always draws;
+## failing that, the region with the least trouble for its size gets the kind that lives there.
 func _spawn_new_lair() -> void:
-	var types := Defs.common_lairs()
-	var type_id: String = types[rng.randi() % types.size()]
-	var spot := find_spot(castle().pos, 16.0, 50.0, 2)
-	if Vector2(spot).distance_to(castle().pos) < 12.0:
+	var c := castle().pos
+	var empty := landmarks.filter(func(l): return MapGen.landmark_tenant(self, l) == null and (l["pos"] as Vector2).distance_to(c) > 30.0)
+	if not empty.is_empty() and rng.randf() < 0.6:
+		var lm: Dictionary = empty[rng.randi() % empty.size()]
+		var kinds: Array = Defs.LANDMARKS[lm["kind"]]["lairs"]
+		var lt: String = kinds[rng.randi() % kinds.size()]
+		var spot := MapGen.lair_spot(self, lt, -1, 30.0, lm["pos"], 8.5, 3.0)
+		if spot.x >= 0:
+			var l := add_lair(lt, spot)
+			_set_lair_level(l, MapGen.lair_level(self, l.pos))
+			_lair_news(l, "lair_moved_in", {"lair": l.display_name, "landmark": lm["name"]})
+			return
+	var outer := regions.filter(func(r): return int(r["id"]) != 0)
+	if outer.is_empty():
+		# A campaign from before the maps had regions: anywhere in the wilds will do, as it did then.
+		var types := Defs.common_lairs()
+		var spot := find_spot(c, 16.0, 50.0, 2)
+		if Vector2(spot).distance_to(c) >= 12.0:
+			var old := add_lair(types[rng.randi() % types.size()], spot)
+			if is_explored(spot):
+				chronicle("lair_appeared", {"lair": old.display_name})
 		return
-	var l := add_lair(type_id, spot)
-	if is_explored(spot):
-		chronicle("lair_appeared", {"lair": l.display_name})
+	outer.sort_custom(func(a, b): return lairs_in(a["id"]).size() < lairs_in(b["id"]).size())
+	var few: int = lairs_in(outer[0]["id"]).size()
+	outer = outer.filter(func(r): return lairs_in(r["id"]).size() == few)
+	var reg: Dictionary = outer[rng.randi() % outer.size()]
+	var l := _settle(reg["id"])
+	if l != null:
+		_lair_news(l, "lair_settled", {"lair": l.display_name, "region": reg["name"]})
+
+## Tells the Chronicle about a new lair if the company can see it, and wakes a quiet region.
+func _lair_news(l: Lair, key: String, data: Dictionary, known := false) -> void:
+	var reg := region_data(region_at(l.pos))
+	if reg["quiet"]:
+		reg["quiet"] = false
+		reg["quiet_days"] = 0
+		chronicle("region_stirs", {"region": reg["name"], "lair": l.display_name})
+	elif known or is_explored(Vector2i(l.pos)):
+		chronicle(key, data)
+
+## A lair nobody has dealt with outgrows itself: once it's full-grown and known to the company,
+## it may found another of its kind a short way off. A goblin camp ignored becomes a goblin town.
+func _spread_lairs() -> void:
+	var wild := lairs().filter(func(l): return not l.is_town())
+	if wild.size() >= Defs.MAX_LAIRS:
+		return
+	for u in wild:
+		var l: Lair = u
+		var d := l.def_data()
+		if l.level < Defs.LAIR_MAX_LEVEL or d.get("boss", false) or d.get("mark", false) or l.has_meta("mission") or not is_explored(Vector2i(l.pos)):
+			continue
+		if rng.randf() >= Defs.LAIR_SPREAD_CHANCE:
+			continue
+		var spot := MapGen.lair_spot(self, l.type_id, -1, 26.0, l.pos, Defs.LAIR_SPREAD_DIST[1], Defs.LAIR_SPREAD_DIST[0])
+		if spot.x < 0:
+			continue
+		var young := add_lair(l.type_id, spot)
+		stats["lairs_spread"] = int(stats.get("lairs_spread", 0)) + 1
+		# The company knows the parent, so it hears of the offspring even out in the fog.
+		_lair_news(young, "lair_spread", {"lair": l.display_name, "region": region_name_at(young.pos)}, true)
+		return   # one a day is plenty
+
+## A region with no lairs left settles down after a few days: the Chronicle says so, and its
+## villages grow faster for as long as it lasts.
+func _update_regions() -> void:
+	for reg: Dictionary in regions:
+		var rid: int = reg["id"]
+		if rid == 0 or not reg["found"]:
+			continue
+		if not lairs_in(rid).is_empty() or hold_id != 0 and hold() != null and region_at(hold().pos) == rid:
+			reg["quiet_days"] = 0
+			reg["quiet"] = false
+			continue
+		reg["quiet_days"] = int(reg["quiet_days"]) + 1
+		if not reg["quiet"] and int(reg["quiet_days"]) >= Defs.QUIET_DAYS:
+			reg["quiet"] = true
+			stats["regions_quieted"] = int(stats.get("regions_quieted", 0)) + 1
+			chronicle("region_quiet", {"region": reg["name"]})
 
 func _desert(h: Hero) -> void:
 	chronicle("deserted", {"hero": h.full_name()})
@@ -1132,17 +1350,30 @@ func _send_warband() -> void:
 	chronicle("warband", {"lair": h.display_name, "count": n, "target": target.display_name})
 	fx("alert", target, {"text": "A warband of %d marches from %s on %s!" % [n, h.display_name, target.display_name], "tag": "warband"})
 
-## Warbands go for the nearest village or building to where they stand; the castle is the last stop.
+## Warbands go for the village or building nearest to where they stand, the castle last of all.
+## Villages the company has never found are left alone, and when a warband musters at the hold
+## it passes over anything closer than WARBAND_MIN_MARCH: those pay the warlord already, and a
+## raid the company has no time to answer is no fun for anyone.
 func _warband_target(from: Vector2) -> Building:
+	var mustering := hold() != null and from.distance_to(hold().pos) < 3.0
 	var best: Building = null
 	var best_d := INF
+	var near: Building = null
+	var near_d := INF
 	for b in buildings(false):
-		if b.id == castle_id:
+		if b.id == castle_id or (b.type_id == "village" and not b.visited):
 			continue
 		var d := from.distance_to(b.pos)
+		if mustering and d < Defs.WARBAND_MIN_MARCH:
+			if d < near_d:
+				near_d = d
+				near = b
+			continue
 		if d < best_d:
 			best_d = d
 			best = b
+	if best == null:
+		best = near
 	return best if best != null else castle()
 
 func _start_raids() -> void:
@@ -1153,6 +1384,10 @@ func _start_raids() -> void:
 		var lair: Lair = l
 		# Undercrofts only raid once they've grown: until then their vermin keep to the cellars' mouth.
 		if lair.level < (Defs.UNDERCROFT_RAID_LEVEL if lair.is_town() else 2) or rng.randf() > 0.15 + 0.1 * lair.level:
+			continue
+		# Nobody marches half a map for a raid, and a lair the company has never laid eyes on
+		# hasn't noticed the company either: both keep to themselves.
+		if not lair.is_town() and (not is_explored(Vector2i(lair.pos)) or nearest(lair.pos, buildings(false), Defs.RAID_RANGE) == null):
 			continue
 		var raiders := 0
 		for mid in lair.spawned:
@@ -1182,8 +1417,14 @@ func move_unit(u: Unit, dest: Vector2, dt: float, arrive_dist := 0.35) -> bool:
 	var step := u.speed * dt * float(season_data()["speed"])
 	if u.has_buff("march", time):
 		step *= Defs.MARCH_SPEED
-	if terrain_at(Vector2i(u.pos)) == Defs.TERRAIN_FOREST and not u.is_flying():
-		step *= Defs.FOREST_SLOW_MOUNTED if (u is Hero and u.is_mounted()) else Defs.FOREST_SLOW
+	if not u.is_flying():
+		match terrain_at(Vector2i(u.pos)):
+			Defs.TERRAIN_FOREST:
+				step *= Defs.FOREST_SLOW_MOUNTED if (u is Hero and u.is_mounted()) else Defs.FOREST_SLOW
+			Defs.TERRAIN_MARSH:
+				step *= Defs.MARSH_SLOW_MOUNTED if (u is Hero and u.is_mounted()) else Defs.MARSH_SLOW
+			Defs.TERRAIN_ROAD:
+				step *= Defs.ROAD_SPEED
 	var next := dest
 	if u.path.size() > 1:
 		next = Vector2(u.path[0]) + Vector2(0.5, 0.5)
@@ -1236,7 +1477,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 			Skills.on_miss(self, a, target)
 			return
 	var armour := Defs.MAGIC_DEF_FACTOR if Defs.is_magic(a.weapon) else 0.5
-	var tdef := target.def + Skills.ward(self, target)
+	var tdef := target.def + Skills.ward(self, target) + Powers.hold_def(self, target)
 	var dmg := maxf(1.0, amount * (1.0 + tri * Defs.TRIANGLE_DAMAGE) - tdef * armour) * rng.randf_range(0.85, 1.15)
 	dmg *= Skills.damage_mult(self, a, target)
 	# Effective damage: bows against fliers, light against the undead.
@@ -1286,12 +1527,7 @@ func _kill(target: Unit, killer: Unit) -> void:
 	elif target is TaxCollector:
 		_on_collector_killed(target, killer)
 	elif target is Caravan:
-		var f: RewardFlag = flags.get(target.flag_id)
-		if f != null and f.active:
-			refund("bounties", f.reward)
-			var v := get_unit(target.dest_id)
-			chronicle("escort_failed", {"village": v.display_name if v else "the village"})
-			_close_flag(f)
+		Trade.on_lost(self, target, killer)
 	for f in active_flags():
 		if f.target_id == target.id and f.type == "attack":
 			_pay_flag(f, target.damage_by)
@@ -1333,6 +1569,7 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 	if lair != null:
 		lair.spawned.erase(m.id)
 	var takers := _share_spoils(m, m.gold_value, int(round(m.xp_value * Defs.KILL_XP_SHARE)))
+	Powers.on_monster_killed(self, m, killer)
 	var purse: int = m.get_meta("purse", 0)
 	if purse > 0:
 		var names: Array[String] = []
@@ -1520,7 +1757,12 @@ static func next_act(prev: World) -> World:
 		totals[k] = int(totals.get(k, 0)) + int(prev.stats.get(k, 0))
 	w.campaign = totals
 	w.setup(prev.seed_value + 7919 * (prev.act + 1), prev.act + 1)
-	w.gold = maxi(prev.gold, Defs.ACT_START_GOLD)
+	# A rehire still on the road when the act ended is called off, and the fee comes back.
+	var refund := 0
+	for e: Dictionary in prev.roll:
+		if bool(e.get("coming", false)):
+			refund += World.rehire_cost(e)
+	w.gold = maxi(prev.gold + refund, Defs.ACT_START_GOLD)
 	w.tax_rate = prev.tax_rate
 	w.research_done.assign(prev.research_done)
 	w.fallen = prev.fallen.duplicate(true)
@@ -1532,18 +1774,70 @@ static func next_act(prev: World) -> World:
 		mon.kills = (pm as Monarch).kills
 		mon.recompute_stats()
 		mon.hp = mon.max_hp
+	prev.ensure_uids()
+	w.next_uid = prev.next_uid
+	w.wagon_pending.assign(prev.wagon_pending)
 	w._carry_heroes(prev)
+	w._fill_roll(prev)
 	return w
 
-## Which heroes march on: every story hero, and the Defs.VETERANS best of the rest.
+## Which heroes march on by default: every story hero, and the best of the rest, as many as
+## march_limit() allows.
 static func veterans_of(prev: World) -> Array:
-	var story_ones: Array = prev.heroes().filter(func(h): return h.has_meta("story"))
-	var rest: Array = prev.heroes().filter(func(h): return not h.has_meta("story"))
+	return prev.story_heroes() + prev.muster_candidates().slice(0, prev.march_limit())
+
+## Which heroes march on: the default pick, or the Captain's own from the muster screen.
+static func marchers_of(prev: World) -> Array:
+	if not prev.march_picked:
+		return World.veterans_of(prev)
+	var picked: Array = prev.muster_candidates().filter(func(h): return prev.march_pick.has(h.id))
+	return prev.story_heroes() + picked.slice(0, prev.march_limit())
+
+## Story heroes always march on, and don't count toward the limit.
+func story_heroes() -> Array:
+	return heroes().filter(func(h): return h.has_meta("story"))
+
+## Everyone else who could march on, best first: level, with promotion worth ten.
+func muster_candidates() -> Array:
+	var rest: Array = heroes().filter(func(h): return not h.has_meta("story"))
 	rest.sort_custom(func(a, b): return (a.level + (10 if a.promoted else 0)) > (b.level + (10 if b.promoted else 0)))
-	return story_ones + rest.slice(0, Defs.VETERANS)
+	return rest
+
+## How many heroes, story heroes aside, may march on at the end of an act.
+func march_limit() -> int:
+	return Defs.VETERANS + (1 if has_research("long_march") else 0)
+
+## The ids the muster screen shows as ticked.
+func march_pick_ids() -> Array[int]:
+	var out: Array[int] = []
+	for h in (World.marchers_of(self) if act_won() else World.veterans_of(self)):
+		if not h.has_meta("story"):
+			out.append(h.id)
+	return out
+
+## Ticks or unticks a hero on the muster screen. Returns false if the limit is reached.
+func toggle_march(hero_id: int) -> bool:
+	var ids := march_pick_ids()
+	if ids.has(hero_id):
+		ids.erase(hero_id)
+	else:
+		var h := get_unit(hero_id)
+		if not (h is Hero) or not h.alive or h.has_meta("story") or ids.size() >= march_limit():
+			return false
+		ids.append(hero_id)
+	march_pick = ids
+	march_picked = true
+	return true
+
+## Gives every hero a stable id, so the Roll can remember who is friends with whom.
+func ensure_uids() -> void:
+	for h: Hero in heroes():
+		if h.uid == 0:
+			h.uid = next_uid
+			next_uid += 1
 
 func _carry_heroes(prev: World) -> void:
-	var picked := World.veterans_of(prev)
+	var picked := World.marchers_of(prev)
 	var new_ids := {}
 	var made: Array[Hero] = []
 	for old: Hero in picked:
@@ -1551,41 +1845,16 @@ func _carry_heroes(prev: World) -> void:
 		h.id = _new_id()
 		new_ids[old.id] = h.id
 		made.append(h)
-	var c := castle().pos
 	for i in made.size():
 		var h := made[i]
 		var rel := {}
 		for oid in h.relations:
 			if new_ids.has(oid):
 				rel[new_ids[oid]] = h.relations[oid]
+		_far_bonds_from(prev, h, new_ids)
 		h.relations = rel
-		h.guild_id = 0
-		h.party_id = 0
-		h.flag_id = 0
-		h.goal = "idle"
-		h.goal_target = 0
-		h.goal_score = 0.0
-		h.inside_id = 0
-		h.busy_timer = 0.0
-		h.think_timer = rng.randf() * 0.5
-		h.path.clear()
-		h.path_goal = Vector2i(-999, -999)
-		h.fears = {}
-		h.damage_by = {}
-		h.last_attacker_id = 0
-		h.last_hit_time = -100.0
-		h.fatigue = 0.0
-		h.trouble_day = -1
-		h.trained_day = -1
-		h.recruited_day = 0.0
-		h.cd_timer = 0.0
-		h.buffs = {}
-		h.skill_ready = {}
-		h.remove_meta("stuck_for")
-		h.recompute_stats()
-		h.hp = h.max_hp
-		h.pos = Vector2(nearest_passable(Vector2i(c + Vector2.from_angle(TAU * i / maxf(1.0, made.size())) * 2.6))) + Vector2(0.5, 0.5)
-		h.last_pos = h.pos
+		_arrive(h, i, made.size())
+		h.loyalty = minf(100.0, h.loyalty + Defs.MARCH_LOYALTY)
 		h.thought = "Marched on to %s." % act_data()["place"]
 		units[h.id] = h
 		note(h, "Marched on to %s." % act_data()["place"])
@@ -1596,6 +1865,199 @@ func _carry_heroes(prev: World) -> void:
 			h.morale = maxf(0.0, h.morale - 20.0)
 	if not made.is_empty():
 		chronicle("veterans", {"heroes": _join(made.map(func(h): return h.display_name))})
+
+## A hero joining this act from elsewhere (marching on, or off the Roll) starts fresh at the fort:
+## no guild, party, bounty or errand, full health, and a spot in a ring around the Fort.
+func _arrive(h: Hero, i: int, n: int) -> void:
+	var c := castle().pos
+	h.guild_id = 0
+	h.party_id = 0
+	h.flag_id = 0
+	h.goal = "idle"
+	h.goal_target = 0
+	h.goal_score = 0.0
+	h.inside_id = 0
+	h.busy_timer = 0.0
+	h.think_timer = rng.randf() * 0.5
+	h.path.clear()
+	h.path_goal = Vector2i(-999, -999)
+	h.fears = {}
+	h.damage_by = {}
+	h.last_attacker_id = 0
+	h.last_hit_time = -100.0
+	h.fatigue = 0.0
+	h.trouble_day = -1
+	h.trained_day = -1
+	h.recruited_day = 0.0
+	h.cd_timer = 0.0
+	h.buffs = {}
+	h.skill_ready = {}
+	h.remove_meta("stuck_for")
+	h.recompute_stats()
+	h.hp = h.max_hp
+	h.pos = Vector2(nearest_passable(Vector2i(c + Vector2.from_angle(TAU * i / maxf(1.0, n)) * 2.6))) + Vector2(0.5, 0.5)
+	h.last_pos = h.pos
+
+# ---------------------------------------------------------------- the Veterans' Roll
+
+## Bonds a hero has with heroes who aren't in this act (stable id -> relation), kept so that a
+## friend rehired later still knows them. Adds the hero's bonds with anyone in prev who didn't
+## come along.
+func _far_bonds_from(prev: World, h: Hero, new_ids: Dictionary) -> void:
+	var far: Dictionary = (h.get_meta("far_bonds", {}) as Dictionary).duplicate()
+	for oid in h.relations:
+		if new_ids.has(oid):
+			continue
+		var other := prev.get_unit(int(oid))
+		if other is Hero and (other as Hero).uid != 0:
+			far[(other as Hero).uid] = h.relations[oid]
+	if far.is_empty():
+		h.remove_meta("far_bonds")
+	else:
+		h.set_meta("far_bonds", far)
+
+## After the march: the heroes left behind join the Roll, which keeps its cap.
+func _fill_roll(prev: World) -> void:
+	for e: Dictionary in prev.roll:
+		var ne := e.duplicate(true)
+		ne["coming"] = false
+		roll.append(ne)
+	var marched := {}
+	for h in World.marchers_of(prev):
+		marched[(h as Hero).uid] = true
+	var left: Array[String] = []
+	for h: Hero in prev.muster_candidates():
+		if marched.has(h.uid):
+			continue
+		roll.append(World.roll_entry(prev, h, marched))
+		left.append(h.display_name)
+	if not left.is_empty():
+		chronicle("roll_left", {"heroes": _join(left), "count": left.size()})
+	while roll.size() > Defs.ROLL_MAX:
+		var low := 0
+		for i in roll.size():
+			if int(roll[i]["level"]) < int(roll[low]["level"]):
+				low = i
+		var gone: Dictionary = roll[low]
+		roll.remove_at(low)
+		_send_legendaries(gone)
+		chronicle("roll_full", {"hero": gone["name"]})
+
+## A Roll entry for a hero left behind. marched: the stable ids of the heroes who march on.
+static func roll_entry(prev: World, h: Hero, marched: Dictionary) -> Dictionary:
+	var bonds: Dictionary = (h.get_meta("far_bonds", {}) as Dictionary).duplicate()
+	for oid in h.relations:
+		var other := prev.get_unit(int(oid))
+		if other is Hero and (other as Hero).uid != 0:
+			bonds[(other as Hero).uid] = h.relations[oid]
+	for ouid in bonds:
+		# A friend left behind thinks a little less of each friend who marched without them.
+		if marched.has(ouid) and Defs.support_rank(float(bonds[ouid])) >= 1:
+			bonds[ouid] = float(bonds[ouid]) - Defs.LEFT_BEHIND_COOL
+	var data := SaveGame._unit_data(h).duplicate(true)
+	return {"uid": h.uid, "name": h.display_name, "class": h.type_id, "level": h.level, "promoted": h.promoted,
+		"left_act": prev.act, "coming": false, "bonds": bonds, "data": data}
+
+static func rehire_cost(e: Dictionary) -> int:
+	return int(e["level"]) * Defs.ROLL_FEE_PER_LEVEL + (Defs.ROLL_FEE_PROMOTED if bool(e["promoted"]) else 0)
+
+func roll_find(uid: int) -> Dictionary:
+	for e: Dictionary in roll:
+		if int(e["uid"]) == uid:
+			return e
+	return {}
+
+## Why this veteran can't be rehired right now, or "" if they can.
+func can_rehire(uid: int) -> String:
+	var e := roll_find(uid)
+	if e.is_empty():
+		return "Nobody by that name is on the Roll."
+	if game_over:
+		return "The act is over."
+	if bool(e["coming"]):
+		return "%s is already on the road and arrives at dawn." % e["name"]
+	var cost := World.rehire_cost(e)
+	if gold < cost:
+		return "Needs %d gold." % cost
+	return ""
+
+## Pays a veteran's fee. They set out at once and reach the Fort at the next dawn.
+func rehire(uid: int) -> bool:
+	if can_rehire(uid) != "":
+		return false
+	var e := roll_find(uid)
+	gold -= World.rehire_cost(e)
+	e["coming"] = true
+	return true
+
+## Lets a veteran go for good. Their legendary pieces go to the Trading Wagon.
+func release(uid: int) -> bool:
+	var e := roll_find(uid)
+	if e.is_empty() or bool(e["coming"]):
+		return false
+	roll.erase(e)
+	_send_legendaries(e)
+	chronicle("roll_released", {"hero": e["name"]})
+	return true
+
+## The legendary pieces a Roll entry holds, worn or carried.
+static func roll_legendaries(e: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var props: Dictionary = e["data"]["props"]
+	var gear: Dictionary = props.get("gear_slots", {})
+	var items: Array = gear.values() + Array(props.get("bag", []))
+	var wpn: String = props.get("weapon_item", "")
+	if wpn != "":
+		items.append(wpn)
+	for it: String in items:
+		if World.item_rarity(it) == "legendary":
+			out.append(it)
+	return out
+
+func _send_legendaries(e: Dictionary) -> void:
+	wagon_pending.append_array(World.roll_legendaries(e))
+
+## Dawn: rehired veterans reach the Fort, and released legendaries reach the Wagon.
+func _roll_dawn() -> void:
+	var arriving: Array = roll.filter(func(e): return bool(e["coming"]))
+	for i in arriving.size():
+		var e: Dictionary = arriving[i]
+		roll.erase(e)
+		var h := SaveGame._make_unit(e["data"]) as Hero
+		h.id = _new_id()
+		h.relations = {}
+		var far := {}
+		var bonds: Dictionary = e["bonds"]
+		for ouid in bonds:
+			var other := _hero_by_uid(int(ouid))
+			if other == null:
+				far[ouid] = bonds[ouid]
+				continue
+			h.relations[other.id] = bonds[ouid]
+			other.relations[h.id] = bonds[ouid]
+			if other.has_meta("far_bonds"):
+				(other.get_meta("far_bonds") as Dictionary).erase(e["uid"])
+		if far.is_empty():
+			h.remove_meta("far_bonds")
+		else:
+			h.set_meta("far_bonds", far)
+		_arrive(h, i, arriving.size())
+		h.loyalty = Defs.REHIRE_LOYALTY
+		h.thought = "Back from the Veterans' Roll."
+		units[h.id] = h
+		note(h, "Rejoined the company in %s, off the Veterans' Roll." % act_data()["place"])
+		chronicle("roll_rejoins", {"hero": h.display_name})
+	if has_wagon():
+		for it in wagon_pending:
+			wagon.append({"item": it, "seller_id": -1, "price": int(Hero.item_value(it) * 0.8), "uses": -1})
+		wagon_pending.clear()
+
+func _hero_by_uid(uid: int) -> Hero:
+	for h: Hero in heroes():
+		if h.uid == uid:
+			return h
+	return null
+
 
 func _on_lair_destroyed(l: Lair) -> void:
 	stats["lairs_cleared"] += 1
@@ -1614,7 +2076,7 @@ func _on_lair_destroyed(l: Lair) -> void:
 		if vault_ids.is_empty():
 			_win_act("Victory on day %d! All %d Sovereign Marks are recovered." % [day_number(), marks_total])
 	var spoils: int = l.def_data().get("spoils", 120)
-	var heroes_in := _share_spoils(l, spoils * l.level, 60 * l.level)
+	var heroes_in := _share_spoils(l, int(round(spoils * l.level * Shrines.lair_gold_mult(self))), 60 * l.level)
 	var names: Array[String] = []
 	for h in heroes_in:
 		h.lairs_cleared += 1
@@ -1716,6 +2178,7 @@ func _on_building_destroyed(b: Building, killer: Unit) -> void:
 		var l := add_lair("outlaw_hideout", b.tile)
 		l.display_name = "Ruins of %s" % b.display_name
 		return
+	Shrines.on_destroyed(self, b)
 	chronicle("building_lost", {"building": b.display_name})
 	for hid in units:
 		var u: Unit = units[hid]
@@ -1823,7 +2286,7 @@ func _update_lair(l: Lair, dt: float) -> void:
 	var every: float = l.def_data()["spawn_every"] / (1.0 + 0.15 * (l.level - 1))
 	if l.spawn_timer >= every:
 		l.spawn_timer = 0.0
-		if l.spawned.size() < l.max_monsters():
+		if l.spawned.size() < l.max_monsters() and not Powers.lair_stilled(self, l):
 			spawn_monster(l)
 	if time - l.last_hit_time > 15.0:
 		l.hp = minf(l.max_hp, l.hp + dt * 1.0)
@@ -1831,6 +2294,21 @@ func _update_lair(l: Lair, dt: float) -> void:
 func _kingdom_targets() -> Array:
 	return units.values().filter(func(u): return u.alive and (
 		(u is Hero and u.inside_id == 0) or u is Caravan or (u is TaxCollector and not u.inside) or (u is Building and u.type_id != "")))
+
+## Everyone a monster might go for, worked out once a tick however many monsters are looking.
+## On a big map with a lair in every region, each monster sifting every unit for itself was
+## most of what the simulation did.
+var _prey: Array = []
+var _purses: Array = []
+var _prey_time: float = -1.0
+
+func _prey_now() -> Array:
+	if _prey_time != time:
+		_prey_time = time
+		_prey = units.values().filter(func(u): return u.alive and not u.has_buff("vanish", time) and (
+			(u is Hero and u.inside_id == 0) or u is Caravan or (u is Monarch and not u.inside) or (u is TaxCollector and not u.inside)))
+		_purses = _prey.filter(func(u): return u is TaxCollector and u.carrying > 0)
+	return _prey
 
 func _update_monster(m: Monster, dt: float) -> void:
 	var home := get_unit(m.lair_id)
@@ -1854,13 +2332,10 @@ func _update_monster(m: Monster, dt: float) -> void:
 		if attacker != null and attacker.alive and time - m.last_hit_time < 4.0 and not (attacker is Hero and attacker.inside_id != 0) and not (attacker is Monarch and attacker.inside):
 			target = attacker
 		if target == null:
-			var candidates := units.values().filter(func(u): return u.alive and not u.has_buff("vanish", time) and (
-				(u is Hero and u.inside_id == 0) or u is Caravan or (u is Monarch and not u.inside) or (u is TaxCollector and not u.inside)))
-			target = nearest(m.pos, candidates, aggro)
+			target = nearest(m.pos, _prey_now(), aggro)
 			if target == null and not lord:
 				# A heavy purse carries: monsters notice a laden collector from further off.
-				var purses := units.values().filter(func(u): return u is TaxCollector and u.alive and not u.inside and u.carrying > 0)
-				target = nearest(m.pos, purses, aggro + Defs.COLLECTOR_LURE)
+				target = nearest(m.pos, _purses, aggro + Defs.COLLECTOR_LURE)
 		if target == null and m.warband:
 			var goal := get_unit(m.march_id)
 			if goal == null or not goal.alive:
@@ -1869,7 +2344,7 @@ func _update_monster(m: Monster, dt: float) -> void:
 			target = goal
 		elif target == null and m.raiding:
 			var bs := buildings(false)
-			var villages := bs.filter(func(b): return b.type_id == "village")
+			var villages := bs.filter(func(b): return b.type_id == "village" or b.type_id == "waystation")
 			# Things from under the town go for whatever is upstairs; the rest go for the villages.
 			var town := home is Lair and (home as Lair).is_town()
 			if town:
@@ -1889,7 +2364,12 @@ func _update_monster(m: Monster, dt: float) -> void:
 		if lord and target == null:
 			m.wander_to = home_pos   # the warlord holds the gate
 		elif target == null and m.pos.distance_to(m.wander_to) < 0.5 and rng.randf() < 0.3:
-			m.wander_to = Vector2(nearest_passable(Vector2i(home_pos + Vector2(rng.randf_range(-5, 5), rng.randf_range(-5, 5))))) + Vector2(0.5, 0.5)
+			# Some lairs have somewhere better to lurk than their own doorstep (outlaws watch the road).
+			var lurk := home_pos
+			if home is Lair and (home as Lair).haunt.x >= 0.0 and rng.randf() < Defs.HAUNT_SHARE:
+				lurk = (home as Lair).haunt
+			var reach := 2.5 if lurk != home_pos else 5.0
+			m.wander_to = Vector2(nearest_passable(Vector2i(lurk + Vector2(rng.randf_range(-reach, reach), rng.randf_range(-reach, reach))))) + Vector2(0.5, 0.5)
 	var t := get_unit(m.target_id)
 	if t != null and t.alive and not (t is Hero and t.inside_id != 0) and not (t is Monarch and t.inside) and not (t is TaxCollector and t.inside):
 		var was_hp := t.hp
@@ -1903,35 +2383,6 @@ func _update_monster(m: Monster, dt: float) -> void:
 		m.speed = sp * 0.5
 		move_unit(m, m.wander_to, dt)
 		m.speed = sp
-
-func _update_caravan(c: Caravan, dt: float) -> void:
-	var f: RewardFlag = flags.get(c.flag_id)
-	var dest := get_unit(c.dest_id)
-	if f == null or not f.active or dest == null or not dest.alive:
-		c.alive = false
-		if f != null and f.active:
-			refund("bounties", f.reward)
-			_close_flag(f)
-		return
-	var escorts := f.assigned.filter(func(id): return units.has(id) and units[id].alive and units[id].pos.distance_to(c.pos) < 4.0)
-	c.waiting += dt
-	if escorts.is_empty() and c.waiting < 25.0:
-		return  # wait for an escort, but not forever
-	if not escorts.is_empty():
-		c.waiting = 0.0
-	if move_unit(c, dest.pos, dt, dest.radius + 0.6):
-		var near := f.assigned.filter(func(id): return units.has(id) and units[id].alive and units[id].pos.distance_to(c.pos) < 7.0)
-		var weights := {}
-		var names: Array[String] = []
-		for id in near:
-			weights[id] = 1.0
-			names.append(units[id].display_name)
-		var trade := Defs.CARAVAN_TRADE
-		earn("caravans", trade)
-		chronicle("escort_done", {"village": dest.display_name, "heroes": _join(names) if names.size() > 0 else "nobody in particular", "trade": trade})
-		c.alive = false
-		_pay_flag(f, weights)
-		Missions.on_escort(self, dest)
 
 func _update_flags(dt: float) -> void:
 	for f in active_flags():
@@ -2002,7 +2453,7 @@ func uncollected() -> int:
 
 ## Built buildings in town, the fort included and villages not: what makes the cellars stir.
 func town_size() -> int:
-	return buildings().filter(func(b): return b.type_id != "village").size()
+	return buildings().filter(func(b): return b.type_id != "village" and b.type_id != "waystation").size()
 
 func collectors_wanted() -> int:
 	return mini(Defs.COLLECTORS_MAX, Defs.COLLECTORS_START + town_size() / Defs.COLLECTOR_PER_BUILDINGS)
@@ -2186,7 +2637,7 @@ func _open_undercroft() -> void:
 	if spot.x < 0:
 		return
 	var l := add_lair("undercroft", spot)
-	var near := nearest(l.pos, buildings().filter(func(b): return b.type_id != "village" and b.id != castle_id))
+	var near := nearest(l.pos, buildings().filter(func(b): return b.type_id != "village" and b.type_id != "waystation" and b.id != castle_id))
 	if near != null:
 		l.display_name = "Undercroft by the %s" % near.display_name
 	next_undercroft_day = day_number() + 1
@@ -2201,7 +2652,7 @@ func _town_spot() -> Vector2i:
 	var c := castle().pos
 	var reach := 5.0
 	for b in buildings():
-		if b.type_id != "village":
+		if b.type_id != "village" and b.type_id != "waystation":
 			reach = maxf(reach, c.distance_to(b.pos) + 1.5)
 	for attempt in 200:
 		var p := c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(4.0, reach)
@@ -2432,21 +2883,42 @@ func reveal(p: Vector2, r: float) -> void:
 		for x in range(c.x - ri, c.x + ri + 1):
 			if x < 0 or y < 0 or x >= W or y >= H:
 				continue
-			if Vector2(x, y).distance_to(Vector2(c)) <= r:
+			if explored[y * W + x] == 0 and Vector2(x, y).distance_to(Vector2(c)) <= r:
 				explored[y * W + x] = 1
+				explored_count += 1
 
 func _update_fog() -> void:
 	for u in units.values():
 		if not u.alive:
 			continue
 		if u is Hero:
-			reveal(u.pos, u.sight)
+			reveal(u.pos, u.sight + Shrines.night_sight(self))
 		elif u is Building and u.built:
 			reveal(u.pos, float(u.def_data().get("sight", 4)))
 		elif u is Caravan or (u is TaxCollector and not u.inside):
 			reveal(u.pos, 3.0)
 		elif u is Monarch and not u.inside:
 			reveal(u.pos, u.sight)
+	_discover()
+
+## Notes the landmarks the fog has lifted from and the regions a hero has first set foot in.
+func _discover() -> void:
+	for l: Dictionary in landmarks:
+		if not l["found"] and is_explored(Vector2i(l["pos"])):
+			l["found"] = true
+			stats["landmarks_found"] = int(stats.get("landmarks_found", 0)) + 1
+			var tenant := MapGen.landmark_tenant(self, l)
+			if tenant != null:
+				chronicle("landmark_found_held", {"landmark": l["name"], "region": region_data(l["region"])["name"], "lair": tenant.display_name})
+			else:
+				chronicle("landmark_found", {"landmark": l["name"], "region": region_data(l["region"])["name"]})
+	for h in heroes():
+		if h.inside_id != 0:
+			continue
+		var reg := region_data(region_at(h.pos))
+		if not reg["found"]:
+			reg["found"] = true
+			chronicle("region_entered", {"hero": h.display_name, "region": reg["name"]})
 
 func _cleanup() -> void:
 	for id in units.keys():
@@ -2567,6 +3039,12 @@ func legendary_gear_out() -> Dictionary:
 	for l: Dictionary in wagon:
 		if Defs.LEGENDARY_GEAR.has(l["item"]):
 			out[l["item"]] = true
+	# Veterans on the Roll keep theirs, and released ones are on their way to the Wagon.
+	for e: Dictionary in roll:
+		for it in World.roll_legendaries(e):
+			out[it] = true
+	for it in wagon_pending:
+		out[it] = true
 	return out
 
 ## The Lionmane Helm: +5 hit for heroes near whoever wears it (the wearer included).
@@ -2762,7 +3240,7 @@ func start_research(key: String) -> bool:
 func _update_research(dt: float) -> void:
 	if research_current == "":
 		return
-	research_left -= dt / Defs.DAY_LENGTH
+	research_left -= dt / Defs.DAY_LENGTH * Shrines.work_speed(self)
 	if research_left > 0.0:
 		return
 	var key := research_current
@@ -2843,12 +3321,20 @@ func _place_treasures() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash([seed_value, act, "treasure"])
 	for i in Defs.START_BARROWS:
-		var spot := _treasure_spot(20.0, 60.0, r)
+		# Barrows keep to the downs and to the old stones and graveyards, when the map has any.
+		var spot := _treasure_spot(20.0, 110.0, r)
+		for attempt in 14:
+			if spot.x < 0.0 or region_data(region_at(spot))["biome"] == "downs":
+				break
+			var lm := landmark_near(spot, 12.0)
+			if not lm.is_empty() and (lm["kind"] == "stones" or lm["kind"] == "graveyard"):
+				break
+			spot = _treasure_spot(20.0, 110.0, r)
 		if spot.x >= 0.0:
 			var b := _add_treasure("barrow", spot)
 			var far := spot.distance_to(castle().pos)
-			b.gold = int(r.randi_range(Defs.BARROW_GOLD[0], Defs.BARROW_GOLD[1]) * (1.0 + far / 60.0))
-			b.level = 1 + int(far / 25.0)
+			b.gold = int(r.randi_range(Defs.BARROW_GOLD[0], Defs.BARROW_GOLD[1]) * (1.0 + far / 100.0))
+			b.level = 1 + int(far / 40.0)
 	for i in Defs.START_CHESTS:
 		_hide_chest(false, r)
 
@@ -2888,12 +3374,12 @@ func _add_treasure(type_id: String, at: Vector2) -> Treasure:
 func _hide_chest(rumour: bool, r: RandomNumberGenerator = null) -> Treasure:
 	if r == null:
 		r = rng
-	var spot := _treasure_spot(14.0, 62.0, r)
+	var spot := _treasure_spot(14.0, 115.0, r)
 	if spot.x < 0.0:
 		return null
 	var t := _add_treasure("chest", spot)
 	var far := spot.distance_to(castle().pos)
-	t.level = 1 if far < 26.0 else (2 if far < 42.0 else 3)
+	t.level = 1 if far < 40.0 else (2 if far < 75.0 else 3)
 	t.display_name = ["Treasure Chest", "Iron-bound Chest", "Gilded Chest"][t.level - 1]
 	t.gold = r.randi_range(Defs.CHEST_GOLD[0], Defs.CHEST_GOLD[1]) * t.level
 	t.trapped = r.randf() < Defs.CHEST_TRAP
@@ -2925,6 +3411,8 @@ func open_treasure(h: Hero, t: Treasure) -> void:
 	t.opened_by = h.display_name
 	if t.type_id == "chest":
 		_open_chest(h, t)
+	elif t.type_id == "wreck":
+		Trade.salvage(self, h, t)
 	else:
 		_rob_grave(h, t)
 

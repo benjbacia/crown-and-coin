@@ -7,6 +7,8 @@ var think_timer := 0.0
 var settle_debts := true   # pay or hire the dragon when the war chest allows, instead of fighting her
 var boss_from_day := 0     # a cautious Captain: no price on the act's boss before this day
 var bounty_rate := 1.0     # a thrifty Captain posts everyday bounties only this share of the time
+var caravans_lost := 0     # as of the last look, to notice a new loss
+var escort_until := 0      # the standing escort rides until this day
 
 func _init(world: World) -> void:
 	w = world
@@ -25,6 +27,7 @@ func tick(dt: float) -> void:
 		_settle()
 	_missions()
 	_fort()
+	_trade()
 	_bounties()
 
 func _build() -> void:
@@ -43,7 +46,7 @@ func _build() -> void:
 	var have := {}
 	for b in w.buildings(false):
 		have[b.type_id] = true
-	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "temple", "archery_range", "trading_wagon", "guard_tower", "tavern", "mage_tower", "training_yard"]:
+	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "temple", "archery_range", "trading_wagon", "guard_tower", "tavern", "kindlers_hearth", "lamp_chapel", "training_yard"]:
 		if have.has(t):
 			continue
 		if w.gold < Defs.BUILDINGS[t]["cost"] + 250 or (have.size() > 2 and w.heroes().size() < 2):
@@ -94,14 +97,22 @@ func _bounties() -> void:
 			return
 	var lair = w.nearest(w.castle().pos, w.lairs().filter(func(l): return w.is_explored(Vector2i(l.pos)) and l.id != w.hold_id and not w.vault_ids.has(l.id) and not l.is_town()))
 	var r := w.rng.randf()
-	if lair != null and r < 0.4 and not _flagged(lair.id):
-		w.place_flag("attack", lair, Vector2.ZERO, 200 + 100 * lair.level)
+	# A lair on the doorstep comes before most things, and the price is what the chest can bear:
+	# a grown lair nobody can afford to post is how a quiet march turns into a siege.
+	var close: bool = lair != null and lair.pos.distance_to(w.castle().pos) < Defs.HOME_RADIUS + 12.0
+	if lair != null and r < (0.7 if close else 0.4) and not _flagged(lair.id):
+		w.place_flag("attack", lair, Vector2.ZERO, mini(200 + 100 * lair.level, maxi(300, w.gold - 50)))
 	elif r < 0.65:
+		# Close to home first, then further out as the fog rolls back.
 		var p := w.random_frontier(w.castle().pos, 30.0)
+		for reach: float in [55.0, 90.0]:
+			if p.x < 0:
+				p = w.random_frontier(w.castle().pos, reach)
 		if p.x >= 0:
 			w.place_flag("explore", null, p, 100)
 	elif r < 0.8:
-		var villages := w.buildings_of("village")
+		# Caravans for the villages the company has found: nobody signs on to guard a road to nowhere.
+		var villages := w.buildings_of("village").filter(func(v: Building) -> bool: return v.visited or w.is_explored(Vector2i(v.pos)))
 		if not villages.is_empty():
 			w.place_flag("escort", villages[w.rng.randi() % villages.size()], Vector2.ZERO, 120)
 	elif r < 0.9:
@@ -215,6 +226,7 @@ func _fort() -> void:
 	if w.dragon_awake and settle_debts:
 		return   # every coin goes to Morvaunt's debt now
 	_orders()
+	_powers()
 	if w.fort_rank < Fort.max_rank() and w.day_number() >= 7 and Fort.can_rank_up(w) == "" \
 			and w.gold >= int(Defs.FORT_RANKS[w.fort_rank]["cost"]) + 600:
 		Fort.rank_up(w)
@@ -232,6 +244,57 @@ func _fort() -> void:
 			best = b
 	if best != null:
 		Fort.upgrade(w, best)
+
+## Guild powers, one at a time and only with gold to spare: the ones that need no aim when they'd
+## reach someone, fire and curses on a lair with a price on it, a vigil for a hero in a bad way,
+## and a muster for a building under attack.
+func _powers() -> void:
+	if w.gold < 1500:
+		return
+	for b: Building in w.buildings():
+		var d := Powers.power_of(b)
+		if d.is_empty() or Powers.can_use(w, b, Vector2(-1, -1), null, false) != "":
+			continue
+		var at := Vector2(-1, -1)
+		var target: Unit = null
+		match String(d["key"]):
+			"free_round":
+				if Powers.round_heroes(w, b).size() < 3:
+					continue
+			"open_drill":
+				if Powers.drill_heroes(w).size() < 3:
+					continue
+			"word", "press_gang":
+				pass
+			"wildfire", "wither":
+				for f in w.bounty_flags():
+					var l := w.get_unit(f.target_id)
+					if f.type == "attack" and l is Lair and l.id != w.hold_id:
+						target = l
+				if target == null:
+					continue
+			"vigil":
+				for h in w.heroes():
+					if h.inside_id == 0 and h.hp_ratio() < 0.4 and h.pos.distance_to(w.castle().pos) < 20.0:
+						target = h
+				if target == null:
+					continue
+			"muster":
+				for o in w.buildings():
+					if o.hp < o.max_hp * 0.8 and w.time - o.last_hit_time < 3.0:
+						target = o
+				if target == null:
+					continue
+			"hold_line", "volley":
+				for h in w.heroes():
+					if h.inside_id == 0 and w.time - h.last_hit_time < 2.0 and Powers.answerers(w, b, h.pos).size() >= 2:
+						at = h.pos
+				if at.x < 0.0:
+					continue
+			_:
+				continue
+		if Powers.use(w, b, at, target):
+			return
 
 func _keep_out() -> void:
 	var hold := w.hold()
@@ -280,4 +343,44 @@ func _orders() -> void:
 			var pack := w.monsters().filter(func(o): return o.pos.distance_to(m.pos) <= 3.0)
 			if pack.size() >= 3:
 				Fort.give_order(w, "bolt_volley", m.pos, null)
+				return
+
+## Trade: a Trading Post once the Fort is a Stone Keep, on the second-nearest village, and a
+## Waystation out by a far village once there is gold to spare. The standing escort stays off
+## until a caravan is lost, and then rides for three days: the heroes have better things to do
+## than walk beside a wagon that was going to arrive anyway.
+func _trade() -> void:
+	if w.dragon_awake and settle_debts:
+		return
+	var c := w.castle().pos
+	var lost := int(w.stats.get("caravans_lost", 0))
+	if lost > caravans_lost:
+		caravans_lost = lost
+		escort_until = w.day_number() + 3
+	for p in Trade.posts(w):
+		var post: Building = p
+		var all := Trade.routes(w, post)
+		if post.route_id == 0 and all.size() >= 2:
+			Trade.set_route(w, post, all[1])
+		Trade.set_standing(post, w.day_number() < escort_until and w.gold >= 500)
+	var post_cost := int(Defs.BUILDINGS["trading_post"]["cost"])
+	if w.fort_rank >= Fort.building_rank("trading_post") and w.gold >= post_cost + 600 \
+			and w.buildings(false).filter(func(b): return b.type_id == "trading_post").size() < Defs.POST_MAX:
+		for i in 60:
+			var tile := Vector2i(c + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(3.5, 9.0))
+			if w.can_place_building("trading_post", tile) == "":
+				w.place_building("trading_post", tile)
+				return
+	if w.day_number() < 8 or w.gold < int(Defs.BUILDINGS["waystation"]["cost"]) + 1000 \
+			or w.buildings(false).filter(func(b): return b.type_id == "waystation").size() >= Defs.WAYSTATION_MAX:
+		return
+	var far := w.buildings_of("village").filter(func(v): return v.visited and v.pos.distance_to(c) > 15.0)
+	for v in far:
+		if w.nearest(v.pos, w.buildings(false).filter(func(b): return b.type_id == "waystation"), Defs.WAYSTATION_VILLAGE) != null:
+			continue   # this village has its waystation
+		for i in 40:
+			# On the Fort's side of the village, where the road runs.
+			var at: Vector2 = v.pos + (c - v.pos).normalized().rotated(w.rng.randf_range(-0.6, 0.6)) * w.rng.randf_range(2.5, 4.0)
+			if w.can_place_building("waystation", Vector2i(at)) == "":
+				w.place_building("waystation", Vector2i(at))
 				return

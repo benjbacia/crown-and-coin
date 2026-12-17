@@ -13,13 +13,30 @@ const PROSPERITY_TAX := 0.5
 ## What heroes spend at the Market, Tavern and Training Yard is the company's turnover, not its
 ## profit: this share reaches the building's strongbox, and the rest pays for stock, ale and staff.
 const TRADE_CROWN_SHARE := 0.85
-const CARAVAN_TRADE := 100        # gold of trade the company earns when a caravan arrives
+## Trade. A caravan pays on arrival: CARAVAN_BASE plus CARAVAN_PER_TILE for each tile between where
+## it set out and the village, more for a town and less for a hamlet (Trade.pay).
+const CARAVAN_BASE := 20
+const CARAVAN_PER_TILE := 3
+const CARAVAN_TOWN := 1.25        # a town buys a quarter more
+const CARAVAN_HAMLET := 0.75      # a struggling hamlet a quarter less
+const CARAVAN_WAIT := 25.0        # seconds a caravan waits at the gate for an escort before it rolls
+const CARAVAN_HP := 140
+const POST_MAX := 2               # Trading Posts the company can run
+const POST_ESCORT_REWARD := 60    # the standing Escort bounty on each of a post's caravans, when switched on
+const WAYSTATION_MAX := 2
+const WAYSTATION_RANGE := 4.0     # a caravan passing this close stops in
+const WAYSTATION_BONUS := 0.2     # and pays this much more at the end of the road
+const WAYSTATION_MEND := 0.5      # share of its health the waystation's wheelwright puts back
+const WAYSTATION_VILLAGE := 12.0  # a waystation is built within this many tiles of a village the company knows
+const WRECK_SHARE := 0.5          # share of a lost caravan's trade left in the wreck
+const WRECK_DAYS := 1.0           # days before the wreck is picked clean by somebody else
 const MAX_HEROES_PER_GUILD := 2
 const LAIR_GROWTH_DAYS := 4.0     # an uncleared lair levels up this often
 const LAIR_MAX_LEVEL := 5
-const START_VILLAGES := 6       # two near the castle, the rest out in the wilds
-const START_LAIRS := 7
-const MIN_LAIRS := 5            # the wilds refill up to this many lairs
+const START_VILLAGES := 8       # two near the castle, three a march away, the rest deep in the wilds
+const START_LAIRS := 3          # on the fort's doorstep; every region beyond adds its own (see MapGen)
+const MIN_LAIRS := 10           # the wilds refill up to this many lairs
+const MAX_LAIRS := 22           # and neglected lairs stop founding new ones at this many
 
 ## Tax collectors. Village taxes and what heroes spend at your buildings go into each building's
 ## strongbox; it only reaches the war chest once a collector walks over and carries it home.
@@ -53,7 +70,7 @@ const UNDERCROFT_FIRST_DAY := 4      # the cellars stay quiet for the first few 
 ## Every fallen hero gets a grave where they fell, with their weapon and part of their purse in it.
 ## Old barrows from before the company dot the wilds too. Only Thieves rob graves.
 const GRAVE_GOLD_SHARE := 0.5      # of a fallen hero's purse that goes in the ground with them
-const START_BARROWS := 4
+const START_BARROWS := 7
 const BARROW_GOLD := [50, 140]     # before the distance bonus
 const BARROW_ITEM_CHANCE := 0.45
 const BARROW_LOOT := [["steel", 40], ["keen", 22], ["silver", 26], ["promo", 6], ["legendary", 6]]
@@ -63,8 +80,8 @@ const GRAVE_FRIEND := 30.0         # a Thief won't rob the grave of someone they
 const ROB_NIGHT := 1.5             # Thieves prefer to do it after dark
 ## Treasure chests: hidden in the wilds at the start, and a few more turn up as the act goes on.
 ## Any hero can open one. Some are trapped; a Thief spots the trap and finds the false bottom.
-const START_CHESTS := 7
-const CHEST_MAX := 9               # never more than this many waiting on the map
+const START_CHESTS := 12
+const CHEST_MAX := 14              # never more than this many waiting on the map
 const CHEST_DAILY := 0.35          # chance each dawn that word comes of another
 const CHEST_GOLD := [30, 90]       # times the chest's level (1 to 3, further out is richer)
 const CHEST_ITEM_CHANCE := 0.25    # plus CHEST_ITEM_LEVEL per level
@@ -77,6 +94,7 @@ const TREASURES := {
 	"chest": {"name": "Treasure Chest", "desc": "Somebody hid this out here and never came back for it. Any hero can open it; some are trapped."},
 	"barrow": {"name": "Old Barrow", "desc": "A grave from before the company came. Thieves will dig it up. Something may not like that."},
 	"grave": {"name": "Grave", "desc": "A fallen hero, buried with their weapon and some of their gold. Only a Thief would dig it up."},
+	"wreck": {"name": "Caravan Wreck", "desc": "A wagon on its side and half its goods still under the canvas. The first hero to reach it keeps what they can carry. By tomorrow there will be nothing left."},
 }
 ## Elite spawns: now and then a lair sends out one of its best. Tougher, richer, and they always
 ## carry something worth having. One per lair at a time, and never more than ELITE_MAX on the map.
@@ -102,6 +120,85 @@ const TERRAIN_GRASS := 0
 const TERRAIN_FOREST := 1
 const TERRAIN_WATER := 2
 const TERRAIN_MOUNTAIN := 3
+const TERRAIN_ROAD := 4           # the Tithe Road and the cart tracks off it: quick going, fords and passes included
+const TERRAIN_MARSH := 5          # soft ground: slow on foot, slower on a horse
+const TERRAIN_SCORCH := 6         # cinder-black earth; walks like grass
+const ROAD_SPEED := 1.3           # speed on a road (fliers don't care)
+const MARSH_SLOW := 0.75
+const MARSH_SLOW_MOUNTED := 0.55
+
+## The map. Each act's map is laid out by MapGen: the Fort Commons in the middle, a ring of
+## regions around it and a second ring beyond, each with its own ground, its own landmark and
+## its own sort of trouble. The Tithe Road runs from the kingdom's edge through the fort to the
+## act's stronghold, and cart tracks tie in every village and every region's landmark.
+const MAP_W := 288
+const MAP_H := 216
+const HOME_RADIUS := 24.0         # roughly how far the Fort Commons reach
+const FAR_LAIR_GROWTH := 0.5      # a lair with nothing of the company's within RAID_RANGE grows this much slower: nothing to feed on
+const HAUNT_SHARE := 0.15         # how often an idle outlaw picks the road over the hideout's doorstep
+const VILLAGE_SHELTER := 0.6      # a hurt or tired hero rests at a found village when it is this much nearer than home
+const LAIR_LEVEL_DIST := [65.0, 105.0]   # a lair this far from the fort starts at level 2, then 3
+const LAIR_SPACING := 10.0        # lairs keep this far from each other
+const RAID_RANGE := 48.0          # a lair only raids when there's something of the company's this close
+const LAIR_SPREAD_CHANCE := 0.2   # each dawn, a full-grown lair the company knows about may found another nearby
+const LAIR_SPREAD_DIST := [9.0, 18.0]
+const LAIR_LEVEL_ACT1 := 20.0      # in the first act those distances are this much further out: the company is green
+const WILDS_BOLDER_DAYS := 15     # new lairs start a level higher for every this many days of the act (up to 3)
+const QUIET_DAYS := 3             # a region with no lairs for this long is quiet: its villages grow faster
+const QUIET_GROWTH := 1.5
+const HAUNT_RANGE := 10.0         # how far a lair's monsters will go to lurk somewhere better (outlaws by a road)
+
+## What each kind of country is made of. water/mountain/forest are noise thresholds (lower water =
+## less of it, lower mountain or forest = more of it); ground is what the open land turns into.
+## "lairs" is what settles there, by weight, and "landmark" is what the region's cart track leads to.
+const BIOMES := {
+	"commons": {"names": ["the Fort Commons"], "water": -0.5, "mountain": 0.54, "forest": 0.33, "ground": TERRAIN_GRASS,
+		"lairs": [], "landmark": ""},
+	"heath": {"names": ["Bramble Heath", "Dimsby Heath", "Gorse Common", "the Long Furlong"], "water": -0.4, "mountain": 0.47, "forest": 0.24, "ground": TERRAIN_GRASS,
+		"lairs": [["goblin_camp", 4], ["outlaw_hideout", 2], ["poachers_lodge", 2], ["wolf_den", 1], ["old_crypt", 1]], "landmark": "stones"},
+	"wood": {"names": ["the Hedgewood", "Thornholt", "Sallow Wood", "the Old Dark"], "water": -0.46, "mountain": 0.54, "forest": -0.2, "ground": TERRAIN_GRASS,
+		"lairs": [["wolf_den", 5], ["poachers_lodge", 4], ["outlaw_hideout", 1]], "landmark": "grove"},
+	"downs": {"names": ["the Barrowdowns", "Tithe Downs", "Lantern Downs", "Reeve's Downs"], "water": -0.5, "mountain": 0.43, "forest": 0.42, "ground": TERRAIN_GRASS,
+		"lairs": [["old_crypt", 6], ["goblin_camp", 1], ["outlaw_hideout", 1]], "landmark": "graveyard"},
+	"fen": {"names": ["the Reedmarsh", "Sallow Fen", "Muckle Mire", "the Soft Ground"], "water": -0.2, "mountain": 0.62, "forest": 0.3, "ground": TERRAIN_MARSH,
+		"lairs": [["outlaw_hideout", 2], ["goblin_camp", 4], ["old_crypt", 2], ["wolf_den", 1]], "landmark": "wreck"},
+	"crags": {"names": ["the Blackspire Crags", "the Kharrow Foothills", "Tinker's Teeth", "the Stony Reach"], "water": -0.47, "mountain": 0.14, "forest": 0.12, "ground": TERRAIN_GRASS,
+		"lairs": [["goblin_camp", 5], ["wolf_den", 3], ["outlaw_hideout", 1]], "landmark": "mine"},
+	"cinder": {"names": ["the Cinder Fields", "the Smoking Furlongs", "Ashfall", "the Brown Rings"], "water": -0.7, "mountain": 0.32, "forest": 0.44, "ground": TERRAIN_SCORCH,
+		"lairs": [["old_crypt", 4], ["goblin_camp", 3], ["outlaw_hideout", 1]], "landmark": "vent"},
+}
+
+## Each act's country: the regions around the fort (shuffled per map; the first four form the near
+## ring), what the stronghold's own region is, and how wide a river crosses it (0 for none).
+const ACT_MAPS := [
+	{"biomes": ["wood", "downs", "heath", "crags", "wood", "downs", "fen", "heath", "crags"], "hold": "crags", "river": 1.6},
+	{"biomes": ["fen", "heath", "fen", "wood", "fen", "heath", "downs", "wood", "fen"], "hold": "fen", "river": 2.8},
+	{"biomes": ["crags", "wood", "crags", "heath", "crags", "downs", "wood", "crags", "heath"], "hold": "crags", "river": 0.0},
+	{"biomes": ["cinder", "downs", "cinder", "heath", "cinder", "downs", "crags", "cinder", "wood"], "hold": "cinder", "river": 0.0},
+	{"biomes": ["cinder", "crags", "cinder", "crags", "downs", "cinder", "crags", "cinder", "crags"], "hold": "cinder", "river": 0.0},
+]
+
+## Landmarks: old places out in the wilds. Each is where a cart track ends or a ruin beside the
+## Tithe Road, and each draws a certain sort of tenant: lairs of the kinds in "lairs" settle beside
+## it first, and move back in after they're cleared out.
+const LANDMARKS := {
+	"ruin": {"name": "Ruin", "names": ["the Old Tithe Station", "Reeve's Rest", "the Broken Counting House", "the Last Waystation", "Sevenpenny Tower"],
+		"lairs": ["old_crypt", "outlaw_hideout"], "desc": "A waystation of the Order of the Tithe, three hundred years unroofed. The dead of the Order lie close by, and the living who'd rather not be found like the walls."},
+	"graveyard": {"name": "Graveyard", "names": ["Tithe-men's Rest", "the Quiet Acre", "Sexton's Field", "the Long Sleep"],
+		"lairs": ["old_crypt"], "desc": "Knights of the Order, buried facing south. Their duty was never discharged, and some of them have noticed."},
+	"stones": {"name": "Standing Stones", "names": ["the Nine Creditors", "the Counting Stones", "the Leaning Sisters", "Shepherd's Tally"],
+		"lairs": ["old_crypt", "goblin_camp"], "desc": "Barrow-folk stones, older than the crown. Barrows gather round them the way sheep gather round a gate."},
+	"mine": {"name": "Old Mine", "names": ["Old Tinwork", "the Deep Delve", "Pennyweight Mine", "the Short Shaft"],
+		"lairs": ["goblin_camp"], "desc": "Mine-workings that run down further than anyone dug them. Goblins find these the way moths find lamps."},
+	"grove": {"name": "Ancient Grove", "names": ["the Listening Oak", "Mother Thorn", "the Greenhall", "Old Mossback"],
+		"lairs": ["wolf_den", "poachers_lodge"], "desc": "The oldest trees in the wood. Wolves den in the roots, and poachers know it."},
+	"wreck": {"name": "Sunk Barge", "names": ["the Sunk Barge", "the Drowned Ferry", "Toll-chain Post", "the Mudlark"],
+		"lairs": ["outlaw_hideout", "goblin_camp"], "desc": "A tax barge that never reached Greywater. Its cargo went ashore with whoever lives in the reeds now."},
+	"vent": {"name": "Cinder Vent", "names": ["the Brown Ring", "Smoker's Crack", "the Warm Stair", "Kettle Hollow"],
+		"lairs": ["old_crypt", "goblin_camp"], "desc": "A crack in the ground that breathes warm air. Things near it grow bold."},
+	"ford": {"name": "Ford", "names": ["Wet Boots Crossing", "the Grey Ford", "Muckle Shallows", "Stepping Stones"],
+		"lairs": ["outlaw_hideout"], "desc": "Where the road wades the river. Everyone has to cross here, which is exactly what outlaws like about it."},
+}
 
 ## Weapon triangle: sword beats axe, axe beats lance, lance beats sword.
 ## Magic has its own triangle: light beats dark, dark beats anima, anima beats light.
@@ -179,7 +276,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Sniper", "hp": 10, "atk": 3, "def": 2, "acc": 10, "dodge": 3, "crit": 10, "range": 1.0},
 	},
 	"mage": {
-		"temperament": "scholar", "name": "Mage", "weapons": ["anima"], "guild": "mage_tower", "weapon": "anima",
+		"temperament": "scholar", "name": "Mage", "weapons": ["anima"], "guild": "kindlers_hearth", "weapon": "anima",
 		"hp": 42, "atk": 12, "def": 1, "speed": 2.3, "range": 3.5, "cooldown": 1.4, "sight": 6,
 		"acc": 90, "dodge": 8, "crit": 3, "cost": 260,
 		"prefs": {"attack": 1.3, "explore": 0.7, "defend": 1.0, "escort": 0.8},
@@ -187,7 +284,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Sage", "weapons": ["anima", "staff"], "hp": 10, "atk": 4, "def": 2, "acc": 5, "dodge": 3, "crit": 5},
 	},
 	"monk": {
-		"temperament": "zealot", "name": "Monk", "weapons": ["light"], "guild": "temple", "weapon": "light",
+		"temperament": "zealot", "name": "Monk", "weapons": ["light"], "guild": "lamp_chapel", "weapon": "light",
 		"hp": 46, "atk": 10, "def": 2, "speed": 2.4, "range": 3.0, "cooldown": 1.2, "sight": 5,
 		"acc": 95, "dodge": 10, "crit": 2, "cost": 240,
 		"prefs": {"attack": 1.2, "explore": 0.6, "defend": 1.2, "escort": 0.9},
@@ -195,7 +292,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Lightbringer", "weapons": ["light", "staff"], "hp": 12, "atk": 3, "def": 2, "acc": 5, "dodge": 3, "crit": 3},
 	},
 	"shaman": {
-		"temperament": "nightstalker", "name": "Shaman", "weapons": ["dark"], "guild": "hedge_lodge", "weapon": "dark",
+		"temperament": "nightstalker", "name": "Shaman", "weapons": ["dark"], "guild": "hollow_grove", "weapon": "dark",
 		"hp": 48, "atk": 15, "def": 2, "speed": 2.0, "range": 3.0, "cooldown": 1.8, "sight": 5,
 		"acc": 80, "dodge": 3, "crit": 6, "cost": 250,
 		"prefs": {"attack": 1.4, "explore": 0.5, "defend": 0.9, "escort": 0.7},
@@ -409,7 +506,7 @@ const LAIRS := {
 	"goblin_camp": {"name": "Goblin Camp", "monster": "goblin", "hp": 220, "def": 2, "spawn_every": 14.0},
 	"wolf_den": {"name": "Wolf Den", "monster": "wolf", "hp": 180, "def": 1, "spawn_every": 11.0},
 	"old_crypt": {"name": "Old Crypt", "monster": "skeleton", "hp": 260, "def": 3, "spawn_every": 16.0},
-	"outlaw_hideout": {"name": "Outlaw Hideout", "monster": "cutthroat", "hp": 200, "def": 2, "spawn_every": 13.0},
+	"outlaw_hideout": {"name": "Outlaw Hideout", "monster": "cutthroat", "hp": 200, "def": 2, "spawn_every": 13.0, "haunt": "road"},
 	"poachers_lodge": {"name": "Poachers' Lodge", "monster": "poacher", "hp": 190, "def": 2, "spawn_every": 14.0},
 	# Opens under the town as it grows (see UNDERCROFT_AT). "town" lairs never count toward MIN_LAIRS,
 	# raid the nearest building rather than a village, and from level "big_from" sometimes send up a "big" one.
@@ -440,7 +537,8 @@ static func common_lairs() -> Array:
 ## From WARBAND_START_DAY the hold sends a warband against the nearest settlement every few nights.
 const BOSS_LAIR := "blackspire_hold"
 const BOSS := "warlord"
-const BOSS_MIN_DIST := 44.0       # tiles from the castle
+const BOSS_MIN_DIST := 78.0       # tiles from the castle
+const VAULT_DIST := [45.0, 78.0]   # the vaults of the marks act stand this far from the fort: three treks, none of them the whole map
 const BOSS_LEASH := 7.0           # the warlord never strays further than this from the hold
 const BOSS_AGGRO := 6.0
 const BOSS_MIN_LEVEL := 4         # heroes below this level won't take a bounty on the warlord or the hold
@@ -455,6 +553,7 @@ const WARBAND_EVERY := 4          # days between warbands
 const WARBAND_BASE := 2           # raiders in the first warband
 const WARBAND_GROWTH_DAYS := 6    # one more raider for every this many days after the first
 const WARBAND_MAX := 6
+const WARBAND_MIN_MARCH := 30.0  # a warband mustering at the hold passes over settlements closer than this, if there are others
 const WARBAND_LEVEL_EVERY := 3    # warband raiders gain a level every this many warbands (up to 3)
 
 ## The campaign, "The Debt of the First Crown": five acts, one map each. Win an act and the
@@ -469,16 +568,16 @@ const WARBAND_LEVEL_EVERY := 3    # warband raiders gain a level every this many
 const ACTS := [
 	{"title": "Blackspire Hold", "place": "the Bramble Marches", "goal": "boss", "boss": "warlord", "boss_lair": "blackspire_hold",
 		"boss_role": "Warlord of Blackspire Hold", "bane": "the Warlord's Bane", "warbands": true,
-		"intro": "The High Kingdom has hired the Tin Crown Company to hold the Bramble Marches. The pay is the march's taxes, the fort is borrowed, and a warlord called Varga Blackspire has made the far edge of the map his own. Old Hask Tinwright, who founded the company and now runs its stores, says the job is simple: grow the company, then put a price on Varga's head. He has said this about every job, including the ones that went badly.",
+		"intro": "The High Kingdom has hired the Broken Bell Company to hold the Bramble Marches. The pay is the march's taxes, the fort is borrowed, and a warlord called Varga Blackspire has made the far edge of the map his own. Old Hask Tinwright, who founded the company and now runs its stores, says the job is simple: grow the company, then put a price on Varga's head. He has said this about every job, including the ones that went badly.",
 		"outro": "In the ruins of Blackspire Hold the heroes find a strongbox of brand-new High Kingdom coin and a pay letter for Varga, with no name on it. Someone broke the wax seal off before he could read it. Old Hask turns the coins over in his hands for a long time, then packs them up. \"Fresh from the mint,\" he says. \"Somebody at court is paying for our trouble. Let's go and find out who.\""},
 	{"title": "The Paymaster's Ledger", "place": "Greywater", "goal": "boss", "boss": "raider_captain", "boss_lair": "reedmarsh_camp",
 		"boss_role": "Captain of the Reedmarsh raiders", "bane": "the Ledger-Breaker", "warbands": true, "rule": "lances",
 		"intro": "The coin leads to Greywater, a river town where the Gilded Lances have been hired to keep order. Their captain, Ysolde Marr, was Hask's squire long ago and the Captain's friend for years after. She greets the company warmly and then bids for every contract on the river. Meanwhile raiders from Reedmarsh Camp keep hitting the villages, always on the days the Lances are somewhere else.\n\nThe Gilded Lances poach any Attack bounty that no hero has taken within {poach_days} days. They clear the target and keep the reward.",
-		"outro": "Sable Merrow dies laughing, which nobody enjoys. That night Hask works through Greywater's tax ledgers by candlelight and finds it: payments from the Lord-Steward's own office, to Varga, to Merrow, to every raider on the river. Before dawn a masked knife finds Hask. He lives long enough to press the company's battered tin crown into the Captain's hands. \"Don't sell it,\" he says. \"Whatever they offer.\" The Chronicler records that Old Hask Tinwright died owed eleven gold by half the company, and forgave all of it."},
+		"outro": "Sable Merrow dies laughing, which nobody enjoys. That night Hask works through Greywater's tax ledgers by candlelight and finds it: payments from the Lord-Steward's own office, to Varga, to Merrow, to every raider on the river. Before dawn a masked knife finds Hask. He lives long enough to press his battered tin crown into the Captain's hands. \"Don't sell it,\" he says. \"Whatever they offer.\" The Chronicler records that Old Hask Tinwright died owed eleven gold by half the company, and forgave all of it."},
 	{"title": "The Crown Defaults", "place": "the Kharrow Road", "goal": "boss", "boss": "warmarshal", "boss_lair": "kharrow_camp",
 		"boss_role": "Warmarshal of Kharrow", "bane": "the Thane's Bane", "warbands": true, "outlawed": true,
 		"joins": [{"key": "elowen", "class": "cleric", "name": "Princess Elowen", "level": 5}],
-		"intro": "The High King is dead. Lord-Steward Corvane Dell has made himself regent, declared the Tin Crown Company outlaws for Hask's \"embezzlement\", and stopped paying the contract. The same week, the mountain realm of Kharrow invades, its army led by Warmarshal Hrodna Kell. Then Princess Elowen, the late king's youngest daughter, reaches the fort with two guards and a cleric's staff, and asks for help.\n\nThe company is outlawed: the fort earns nothing, and only the villages you find and keep will fill the war chest. Ysolde Marr has been ordered to hunt the Captain. Keep every village standing and she may think twice about it.",
+		"intro": "The High King is dead. Lord-Steward Corvane Dell has made himself regent, declared the Broken Bell Company outlaws for Hask's \"embezzlement\", and stopped paying the contract. The same week, the mountain realm of Kharrow invades, its army led by Warmarshal Hrodna Kell. Then Princess Elowen, the late king's youngest daughter, reaches the fort with two guards and a cleric's staff, and asks for help.\n\nThe company is outlawed: the fort earns nothing, and only the villages you find and keep will fill the war chest. Ysolde Marr has been ordered to hunt the Captain. Keep every village standing and she may think twice about it.",
 		"outro": "Hrodna Kell yields her axe and, with it, a prisoner: Thane Brask of Kharrow, barely twenty, who swears the High Kingdom murdered his father. He has letters to prove it, every one sealed by the Steward. \"He made you a war,\" Elowen tells him, \"and he made us one too.\" Brask goes very quiet. In the distance, for the first time, the ground begins to smoke."},
 	{"title": "Interest Comes Due", "place": "the Cinder Fields", "goal": "marks", "vault": "cinder_vault", "vaults": 3, "outlawed": true,
 		"interest": 0.15, "joins": [{"key": "ysolde", "class": "cavalier", "name": "Ysolde Marr", "level": 10, "promoted": true, "needs": "ysolde"}],
@@ -490,6 +589,13 @@ const ACTS := [
 		"outro": ""},
 ]
 const VETERANS := 4               # heroes who march on with the Captain to the next act (story heroes come too)
+## The Veterans' Roll: heroes left behind at the end of an act wait here, and can be rehired in a later act.
+const ROLL_MAX := 12              # past this, the lowest-level hero on the Roll leaves for good
+const ROLL_FEE_PER_LEVEL := 50    # rehiring costs this much gold per level
+const ROLL_FEE_PROMOTED := 150    # and this much more for a promoted hero
+const MARCH_LOYALTY := 10.0       # loyalty gained by heroes the Captain picks to march on
+const REHIRE_LOYALTY := 50.0      # a rehired hero's loyalty: they noticed being left behind
+const LEFT_BEHIND_COOL := 5.0     # a friend left behind cools this much toward each friend who marched
 const LANCES_POACH_DAYS := 3      # an Attack bounty nobody has taken for this many days goes to the Gilded Lances
 const LANCES_POACH_CHANCE := 0.5  # each morning, once it's that old
 const INTEREST_EVERY := 2         # days between Morvaunt's interest payments
@@ -502,11 +608,11 @@ const ACT_START_GOLD := 1500      # the war chest never starts an act with less 
 ## How the campaign ends, once the Steward has fallen and Morvaunt is awake.
 const ENDINGS := {
 	"slay": {"title": "The Dragon Slain",
-		"text": "Morvaunt falls, and her hoard crumbles to cinders with her. The Marches are free, and poorer than anyone expected. The Chronicler calls it the greatest victory in history and starts writing the ballad before the smoke clears. Princess Elowen is crowned in a hall with a draught, and the Tin Crown Company is paid, in full, in promises."},
+		"text": "Morvaunt falls, and her hoard crumbles to cinders with her. The Marches are free, and poorer than anyone expected. The Chronicler calls it the greatest victory in history and starts writing the ballad before the smoke clears. Princess Elowen is crowned in a hall with a draught, and the Broken Bell Company is paid, in full, in promises."},
 	"pay": {"title": "The Debt Paid",
-		"text": "The Captain empties the war chest onto the hoard, coin by coin, and sets the seven Marks on top. Morvaunt counts every piece, twice. Then she signs a new contract in a hand like a furnace door, and goes back to sleep. The tithe will be paid every year from now on, and the Tin Crown Company stands guarantor. The heroes agree this is the first job that ever paid in the other direction."},
+		"text": "The Captain empties the war chest onto the hoard, coin by coin, and sets the seven Marks on top. Morvaunt counts every piece, twice. Then she signs a new contract in a hand like a furnace door, and goes back to sleep. The tithe will be paid every year from now on, and the Broken Bell Company stands guarantor. The heroes agree this is the first job that ever paid in the other direction."},
 	"hire": {"title": "The Dragon Hired",
-		"text": "\"You want to hire me,\" says Morvaunt, \"with my own gold.\" The Captain points out that it's been in circulation for three hundred years and is now technically the kingdom's. Elowen tears up the old contract and lays down the company's standard terms: board, a share of the spoils, and no eating the recruits. Morvaunt signs. Elowen gives up the crown, the realm is governed by charter, and the Tin Crown Company becomes the most expensive mercenary outfit in history. Nobody ever raids the Marches again."},
+		"text": "\"You want to hire me,\" says Morvaunt, \"with my own gold.\" The Captain points out that it's been in circulation for three hundred years and is now technically the kingdom's. Elowen tears up the old contract and lays down the company's standard terms: board, a share of the spoils, and no eating the recruits. Morvaunt signs. Elowen gives up the crown, the realm is governed by charter, and the Broken Bell Company becomes the most expensive mercenary outfit in history. Nobody ever raids the Marches again."},
 }
 const CAMPAIGN_EPILOGUE := "Three hundred years later, the Company Chronicle sits on a library shelf. Its title has been changed to The Captain Who Slew the Dragon, whatever actually happened."
 
@@ -677,12 +783,14 @@ const BUILDINGS := {
 		"recruits": ["knight"], "sight": 4},
 	"archery_range": {"name": "Archery Range", "desc": "Recruits Archers: they shoot from long range and are deadly to anything that flies. Weak up close.", "cost": 300, "hp": 240, "size": 2, "build_time": 8.0, "buildable": true,
 		"recruits": ["archer"], "sight": 6},
-	"mage_tower": {"name": "Mage Tower", "desc": "Recruits Mages: anima magic from range that shrugs off armour. Anima beats light.", "cost": 380, "hp": 240, "size": 2, "build_time": 10.0, "buildable": true,
-		"recruits": ["mage"], "sight": 6},
-	"temple": {"name": "Temple", "desc": "Recruits Clerics and Troubadours, who heal other heroes, and Monks, whose light magic burns the undead. Light beats dark.", "cost": 400, "hp": 300, "size": 2, "build_time": 10.0, "buildable": true,
-		"recruits": ["cleric", "troubadour", "monk"], "sight": 4},
-	"hedge_lodge": {"name": "Hedge Lodge", "desc": "Recruits Shamans: slow, accurate-ish dark magic that hits very hard. Dark beats anima.", "cost": 340, "hp": 240, "size": 2, "build_time": 9.0, "buildable": true,
-		"recruits": ["shaman"], "sight": 4},
+	"temple": {"name": "Temple", "desc": "Recruits Clerics and Troubadours, who heal other heroes. Heroes rest and pray here. Rivals nobody.", "cost": 400, "hp": 300, "size": 2, "build_time": 10.0, "buildable": true,
+		"recruits": ["cleric", "troubadour"], "sight": 4},
+	"lamp_chapel": {"name": "Lamp Chapel", "desc": "A shrine to Saint Aubrel of the Lamp. Recruits Monks, whose light magic burns the undead. Light beats dark. Only two shrines may stand at once.", "cost": 400, "hp": 280, "size": 2, "build_time": 10.0, "buildable": true,
+		"recruits": ["monk"], "sight": 5, "shrine": "light"},
+	"kindlers_hearth": {"name": "Kindler's Hearth", "desc": "A shrine to Oriel the Kindler. Recruits Mages: anima magic from range that shrugs off armour. Anima beats light. Only two shrines may stand at once.", "cost": 380, "hp": 240, "size": 2, "build_time": 10.0, "buildable": true,
+		"recruits": ["mage"], "sight": 6, "shrine": "anima"},
+	"hollow_grove": {"name": "Hollow Grove", "desc": "A shrine to the Hollow Mother. Recruits Shamans: slow, accurate-ish dark magic that hits very hard. Dark beats anima. Only two shrines may stand at once.", "cost": 340, "hp": 240, "size": 2, "build_time": 9.0, "buildable": true,
+		"recruits": ["shaman"], "sight": 4, "shrine": "dark"},
 	"thieves_den": {"name": "Thieves' Den", "desc": "Recruits Thieves: fast, sharp-eyed scouts who pocket extra loot from lairs and find rare items more often.", "cost": 260, "hp": 200, "size": 2, "build_time": 7.0, "buildable": true,
 		"recruits": ["thief"], "sight": 6},
 	"aerie": {"name": "Aerie", "desc": "Recruits Pegasus Knights: fliers who cross water and mountains. Keep them away from bows.", "cost": 450, "hp": 260, "size": 2, "build_time": 11.0, "buildable": true,
@@ -699,16 +807,18 @@ const BUILDINGS := {
 		"recruits": ["dancer"]},
 	"guard_tower": {"name": "Guard Tower", "desc": "Shoots monsters in range without needing heroes. Good near villages.", "cost": 200, "hp": 300, "size": 1, "build_time": 6.0, "buildable": true,
 		"atk": 9, "range": 5.0, "cooldown": 1.5, "sight": 7, "weapon": "bolt", "acc": 85},
+	"trading_post": {"name": "Trading Post", "desc": "Sends a caravan to a village of your choosing every dawn. The longer the road, the better it pays, and the more there is along it that would like the goods. Needs a Stone Keep. The company can run two.", "cost": 400, "hp": 260, "size": 2, "build_time": 9.0, "buildable": true, "sight": 4},
+	"waystation": {"name": "Waystation", "desc": "A roadside house out by the villages, far from the Fort. Heroes rest here as they would at a Tavern and buy potions at the Market's price. Caravans that pass close by are patched up and fetch a better price. Lairs raid it by night.", "cost": 220, "hp": 200, "size": 1, "build_time": 6.0, "buildable": true, "sight": 5},
 }
 const BUILD_ORDER := ["fencing_hall", "cavalry_stable", "fighters_guild", "market", "tavern", "guard_tower",
-	"barracks", "archery_range", "mage_tower", "temple", "hedge_lodge", "thieves_den",
-	"mercenary_camp", "training_yard", "aerie", "wyvern_roost", "trading_wagon"]
+	"barracks", "archery_range", "temple", "lamp_chapel", "kindlers_hearth", "hollow_grove", "thieves_den",
+	"mercenary_camp", "training_yard", "aerie", "wyvern_roost", "trading_wagon", "trading_post", "waystation"]
 
 const FLAG_TYPES := {
 	"attack": {"name": "Attack", "default_reward": 100, "desc": "Pay for a monster or lair to die. The reward is split by damage dealt."},
 	"explore": {"name": "Explore", "default_reward": 80, "desc": "Pay the first hero to reach a spot in the fog. Cavaliers love these."},
 	"defend": {"name": "Defend", "default_reward": 150, "days": 2.0, "desc": "Pay heroes to guard a building, hero or caravan for 2 days, split by time on guard."},
-	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan to a village. Escorts share the reward, and the company gets %d gold of trade." % CARAVAN_TRADE},
+	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan from the Fort to a village. Escorts share the reward, and the company gets %d gold of trade plus %d for every tile of road." % [CARAVAN_BASE, CARAVAN_PER_TILE]},
 	"rescue": {"name": "Rescue", "default_reward": 120, "days": 1.5, "desc": "Pay heroes to reach a wounded hero, patch them up and see them safely home. Lasts a day and a half."},
 	"keepout": {"name": "Keep Out", "default_reward": 25, "desc": "Not a bounty: a sign, 25 gold for the post and the paint. Heroes won't hunt, wander, visit or loiter within 5 tiles of it, and walk around that ground when they can. A bounty you post inside still counts. Stays until you take it down."},
 }
@@ -929,6 +1039,8 @@ const RESEARCH := {
 		"desc": "The company clerk starts keeping proper records. Shows every hero's growth grades, A to E."},
 	"royal_ledger": {"name": "Paymaster's Ledger", "cost": 700, "days": 4.0, "needs": "muster_rolls",
 		"desc": "Double-entry bookkeeping for heroes. Shows the exact growth numbers behind the grades."},
+	"long_march": {"name": "Long March", "cost": 800, "days": 3.0, "needs": "",
+		"desc": "More wagons, stouter boots and stores for one more sword. One more hero marches on at the end of each act."},
 }
 
 ## Per-class growth: multipliers on the shared per-level gains (hp and atk LEVEL_GROWTH of base,
@@ -1114,7 +1226,91 @@ const FORT_RANKS := [
 		"desc": "Curtain walls, a bell tower and a war room with a very large table. Guilds and towers can upgrade to level 3."},
 ]
 ## Buildings that wait for a Fort rank. Anything not listed can be built from the start.
-const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3}
+## Rival shrines: one per school of magic. Each recruits its caster class and blesses the whole
+## company while it stands. No more than SHRINE_MAX may stand at once; one standing alone for a
+## full day blesses twice as strongly.
+const SHRINES := {
+	"lamp_chapel": {"patron": "Saint Aubrel of the Lamp", "school": "light", "blessing": "Lamplight",
+		"desc": "Every hero sees 1 tile further at night and deals 15% more damage to the undead."},
+	"kindlers_hearth": {"patron": "Oriel the Kindler", "school": "anima", "blessing": "Kindled Hearths",
+		"desc": "Fort research, Fort ranks and building upgrades finish 25% faster."},
+	"hollow_grove": {"patron": "the Hollow Mother", "school": "dark", "blessing": "Hollow Bargain",
+		"desc": "Lairs pay 15% more gold to the heroes who clear them."},
+}
+const SHRINE_MAX := 2
+const SOLE_DEVOTION_DAYS := 1.0     # a shrine standing alone this long doubles its blessing
+const LAMPLIGHT_SIGHT := 1.0
+const LAMPLIGHT_UNDEAD := 0.15
+const KINDLED_SPEED := 0.25
+const HOLLOW_BARGAIN := 0.15
+const SHRINE_SWITCH_LOYALTY := 15.0 # lost by a burned shrine's heroes when the company raises another
+const SHRINE_RIVAL_COOL := 10.0     # heroes of two standing shrines start this much cooler toward each other
+## Old saves: the caster guilds the shrines replaced.
+const OLD_SHRINES := {"mage_tower": "kindlers_hearth", "hedge_lodge": "hollow_grove"}
+
+## Guild powers: one per guild, bought from the guild's card once it reaches POWER_LEVEL. A power
+## sends that guild's own heroes to do something; the Captain's orders stay the Fort's own.
+## "target": none, point, building, monster, lair or friend (a hero or building). "heroes": the
+## classes that answer ([] for powers that need nobody). Paid up front, never refunded.
+const POWERS := {
+	"barracks": {"key": "muster", "name": "Muster at the Gate", "cost": 160, "target": "building", "heroes": ["knight"],
+		"desc": "Every Knight goes to guard the building you pick for one day."},
+	"fencing_hall": {"key": "challenge", "name": "Open Challenge", "cost": 150, "target": "monster", "heroes": ["myrmidon"],
+		"desc": "Every Myrmidon goes after the monster you name. Whoever kills it gets half as much xp again."},
+	"cavalry_stable": {"key": "ride_out", "name": "Ride Out", "cost": 120, "target": "point", "anywhere": true, "heroes": ["cavalier"],
+		"desc": "Every Cavalier rides to the spot you pick and uncovers the fog 10 tiles around it."},
+	"fighters_guild": {"key": "hold_line", "name": "Hold the Line", "cost": 140, "target": "point", "radius": 8.0, "heroes": ["fighter"],
+		"desc": "Fighters within 8 tiles of the spot won't flee for 30 seconds and gain +3 defence."},
+	"archery_range": {"key": "volley", "name": "Volley Call", "cost": 140, "target": "point", "radius": 10.0, "heroes": ["archer"],
+		"desc": "Archers within 10 tiles of the spot turn on it and each loose three arrows."},
+	"temple": {"key": "vigil", "name": "Vigil", "cost": 150, "target": "friend", "heroes": ["cleric", "troubadour"],
+		"desc": "The Temple's healers go to the hero or building you pick and heal everyone there for 30 seconds."},
+	"lamp_chapel": {"key": "consecrate", "name": "Consecrate", "cost": 200, "target": "point", "radius": 4.0, "heroes": ["monk"],
+		"desc": "Monks bless the spot for two days: the undead and dark casters there take 30% more damage, and a crypt or Undercroft there stops spawning."},
+	"kindlers_hearth": {"key": "wildfire", "name": "Wildfire", "cost": 220, "target": "lair", "heroes": ["mage"],
+		"desc": "Mages set a lair they can see alight, burning off 20% of its health."},
+	"hollow_grove": {"key": "wither", "name": "Withering Curse", "cost": 200, "target": "lair", "heroes": ["shaman"],
+		"desc": "Shamans curse a lair: it stops spawning and stops growing for two days."},
+	"thieves_den": {"key": "word", "name": "Word on the Street", "cost": 120, "target": "none", "heroes": ["thief"],
+		"desc": "Every lair within 25 tiles of the Den shows on the map with its level, for good."},
+	"aerie": {"key": "sky_watch", "name": "Sky Watch", "cost": 180, "target": "point", "anywhere": true, "radius": 5.0, "heroes": ["pegasus_knight"],
+		"desc": "Pegasus Knights circle the spot you pick for a day, uncovering it and attacking anything that comes near."},
+	"wyvern_roost": {"key": "strafe", "name": "Strafing Run", "cost": 220, "target": "point", "radius": 3.0, "heroes": ["wyvern_rider"],
+		"desc": "Wyvern Riders dive on the spot, each hitting for twice their damage."},
+	"mercenary_camp": {"key": "press_gang", "name": "Press Gang", "cost": 100, "target": "none", "heroes": [],
+		"desc": "Hire one Pirate or Brigand at once for about half price, even one past the camp's limit."},
+	"training_yard": {"key": "open_drill", "name": "Open Drill", "cost": 150, "target": "none", "heroes": [],
+		"desc": "Every idle hero in town gets a free training session."},
+	"tavern": {"key": "free_round", "name": "Free Round", "cost": 100, "target": "none", "heroes": [],
+		"desc": "Heroes in or near the Tavern gain 25 morale, and friends among them grow 5 points closer."},
+}
+const POWER_LEVEL := 2             # guild level that opens its power
+const POWER_WAIT_DAYS := 1.0       # days before a guild can use its power again
+const POWER_WAIT_L3 := 0.667       # a level 3 guild waits two thirds as long
+const POWER_GUARD_DAYS := 1.0      # Muster at the Gate and Sky Watch last this long
+const POWER_GUARD_RANGE := 5.0     # how far from their post called guards go after monsters
+const POWER_CALL_MAX := 150.0      # seconds a hero keeps walking to a call before giving up
+const CHALLENGE_XP := 0.5
+const RIDE_OUT_REVEAL := 10.0
+const HOLD_SECONDS := 30.0
+const HOLD_DEF := 3.0
+const VOLLEY_ARROWS := 3
+const VIGIL_SECONDS := 30.0
+const VIGIL_RANGE := 4.0
+const VIGIL_HEAL := 0.02           # share of max health healed each second, per healer
+const CONSECRATE_DAYS := 2.0
+const CONSECRATE_DAMAGE := 0.3
+const WILDFIRE_BURN := 0.2
+const WITHER_DAYS := 2.0
+const WORD_RANGE := 25.0
+const STRAFE_MULT := 2.0
+const FREE_ROUND_RANGE := 6.0
+const FREE_ROUND_MORALE := 25.0
+const FREE_ROUND_BOND := 5.0
+## Bounties a called hero finishes first: someone is counting on them.
+const POWER_KEEPS := ["defend", "rescue", "escort"]
+
+const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3, "trading_post": 2}
 
 ## Guild and Guard Tower upgrades, by level. Cost is a share of the building's own price; the level
 ## needs the Fort at the same rank. A guild upgrade teaches its heroes that level's skill (GUILD_SKILLS).
@@ -1157,7 +1353,10 @@ const SKILLS := {
 	"kindling": {"name": "Kindling", "desc": "+10% attack and +5 crit.", "atk_pct": 0.1, "crit": 5.0},
 	"ember_burst": {"name": "Ember Burst", "active": true, "cd": 12.0, "effect": "strike", "mult": 1.2, "splash": 2.2, "splash_mult": 0.9,
 		"desc": "Every 12 seconds, a blast that burns everything within 2 tiles of the target."},
-	"devotion": {"name": "Devotion", "desc": "Healers heal 25% more; fighters hit the undead and dark casters 30% harder.", "heal_pct": 0.25, "smite": 0.3},
+	"devotion": {"name": "Devotion", "desc": "Healers heal 25% more.", "heal_pct": 0.25},
+	"lamp_oath": {"name": "Lamp-Oath", "desc": "Hits the undead and dark casters 30% harder.", "smite": 0.3},
+	"dawn_litany": {"name": "Dawn Litany", "active": true, "cd": 14.0, "effect": "dim", "radius": 3.0, "seconds": 6.0,
+		"desc": "Every 14 seconds in a fight, a chant like sunrise: foes within 3 tiles lose 20 hit for 6 seconds."},
 	"sanctuary": {"name": "Sanctuary", "active": true, "cd": 18.0, "effect": "mend", "radius": 4.0, "amount": 0.15,
 		"desc": "Every 18 seconds, when friends nearby are hurt, heals every hero within 4 tiles for 15% of their health."},
 	"blood_price": {"name": "Blood Price", "desc": "Heals for a fifth of the damage they deal.", "lifesteal": 0.2},
@@ -1189,9 +1388,10 @@ const GUILD_SKILLS := {
 	"fighters_guild": ["thick_skin", "cleave"],
 	"barracks": ["shield_wall", "challenge"],
 	"archery_range": ["steady_aim", "split_shot"],
-	"mage_tower": ["kindling", "ember_burst"],
 	"temple": ["devotion", "sanctuary"],
-	"hedge_lodge": ["blood_price", "hex"],
+	"lamp_chapel": ["lamp_oath", "dawn_litany"],
+	"kindlers_hearth": ["kindling", "ember_burst"],
+	"hollow_grove": ["blood_price", "hex"],
 	"thieves_den": ["light_fingers", "smoke_bomb"],
 	"aerie": ["tailwind", "diving_strike"],
 	"wyvern_roost": ["scaled_hide", "tail_sweep"],
@@ -1199,6 +1399,7 @@ const GUILD_SKILLS := {
 	"training_yard": ["drilled", "second_wind"],
 	"tavern": ["encore", "rousing_reel"],
 }
+const DIM_HIT := 20.0            # hit lost by foes under Dawn Litany
 const RIPOSTE_MULT := 0.6
 const WARD_RANGE := 3.0
 const HEX_DAMAGE := 0.3

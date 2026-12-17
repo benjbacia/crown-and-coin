@@ -41,6 +41,8 @@ var game_over_panel: PanelContainer
 var game_over_label: Label
 var game_over_body: Label
 var march_btn: Button
+var muster_scroll: ScrollContainer
+var muster_box: VBoxContainer
 var new_campaign_btn: Button
 var game_menu: GameMenu
 var help_grid: GridContainer
@@ -49,6 +51,10 @@ var mission_panel: PanelContainer
 var mission_list: VBoxContainer
 var _mission_sig := ""
 var codex: CodexPanel
+var region_label: Label
+var big_map: PanelContainer
+var hud_root: Control
+var region_timer := 0.0
 var _settle_armed := ""
 
 var _roster_sig := ""
@@ -71,6 +77,7 @@ func build() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.theme = UITheme.make()
 	add_child(root)
+	hud_root = root
 	_build_top_bar(root)
 	_build_sidebar(root)
 	_build_card(root)
@@ -186,6 +193,21 @@ func _build_sidebar(root: Control) -> void:
 	map_frame.add_theme_stylebox_override("panel", UITheme.iron_frame(0))
 	map_center.add_child(map_frame)
 	map_frame.add_child(Minimap.new(game))
+	# Where the camera is looking, by name, and the way to the large map.
+	var where := HBoxContainer.new()
+	where.alignment = BoxContainer.ALIGNMENT_CENTER
+	where.add_theme_constant_override("separation", 8)
+	col.add_child(where)
+	region_label = Label.new()
+	region_label.add_theme_font_size_override("font_size", 14)
+	region_label.mouse_filter = Control.MOUSE_FILTER_STOP
+	where.add_child(region_label)
+	var map_btn := Button.new()
+	map_btn.text = "Map (%s)" % Hotkeys.name_of(Hotkeys.key("map"))
+	map_btn.tooltip_text = "Open the large map: the regions and landmarks the company has found, by name."
+	map_btn.focus_mode = Control.FOCUS_NONE
+	map_btn.pressed.connect(toggle_big_map)
+	where.add_child(map_btn)
 
 	# The treasury: the sum written out large beside the company's wax seal.
 	var treasury := HBoxContainer.new()
@@ -534,6 +556,16 @@ func _build_game_over(root: Control) -> void:
 	game_over_stats = Label.new()
 	game_over_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(game_over_stats)
+	# The muster: tick who marches on with the Captain.
+	muster_scroll = ScrollContainer.new()
+	muster_scroll.custom_minimum_size = Vector2(580, 230)
+	muster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	muster_scroll.visible = false
+	col.add_child(muster_scroll)
+	muster_box = VBoxContainer.new()
+	muster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	muster_box.add_theme_constant_override("separation", 2)
+	muster_scroll.add_child(muster_box)
 	march_btn = Button.new()
 	march_btn.custom_minimum_size = Vector2(0, 44)
 	march_btn.add_theme_font_size_override("font_size", 17)
@@ -585,6 +617,36 @@ func show_tab(name: String) -> void:
 		pages[k].visible = k == name
 		tab_buttons[k].button_pressed = k == name
 
+## The large map, in the middle of the screen. It doesn't pause anything or take the keyboard:
+## the camera still pans under it, and a click on it moves the view.
+func toggle_big_map() -> void:
+	if big_map == null:
+		big_map = PanelContainer.new()
+		big_map.add_theme_stylebox_override("panel", UITheme.iron_frame(6))
+		big_map.set_anchors_preset(Control.PRESET_CENTER)
+		big_map.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		big_map.grow_vertical = Control.GROW_DIRECTION_BOTH
+		big_map.offset_left = -SIDEBAR_W * 0.5
+		big_map.offset_right = -SIDEBAR_W * 0.5
+		big_map.add_child(Minimap.new(game, true))
+		big_map.visible = false
+		hud_root.add_child(big_map)
+	big_map.visible = not big_map.visible
+
+## The name of the country under the middle of the screen, and how things stand there.
+func _update_region_label() -> void:
+	var w: World = game.world
+	var at := Vector2(game.cam_target.x, game.cam_target.z)
+	var reg := w.region_data(w.region_at(at))
+	var known: bool = reg["found"] or w.is_explored(Vector2i(at))
+	var text: String = reg["name"] if known else "Uncharted country"
+	text = text.substr(0, 1).to_upper() + text.substr(1)
+	if region_label.text != text:
+		region_label.text = text
+	var lairs := w.lairs_in(reg["id"]).filter(func(l): return w.is_explored(Vector2i(l.pos)))
+	var state := "Quiet: no lair stands here, and its villages grow faster." if reg["quiet"] else ("%d known lair%s." % [lairs.size(), "" if lairs.size() == 1 else "s"])
+	region_label.tooltip_text = "%s. %s" % [text, state] if known else "Nobody from the company has been here yet."
+
 func toggle_help() -> void:
 	help_panel.visible = not help_panel.visible
 
@@ -608,6 +670,13 @@ func show_mode_hint(m: String) -> void:
 		hint_label.text = ""
 	elif m.begins_with("build:"):
 		hint_label.text = ("Place the %s near the fort. %s." % [Defs.BUILDINGS[m.substr(6)]["name"], cancel]) + ("" if game.touch_used else " Hold Shift to place several.")
+	elif m.begins_with("power:"):
+		var pd := Powers.power_of(world.get_unit(int(m.substr(6))) as Building)
+		var ptips := {"point": "Click the spot.", "building": "Click one of your buildings.", "monster": "Click a monster.", "lair": "Click a lair the company has found.", "friend": "Click one of your heroes or buildings."}
+		var ptip: String = ptips.get(String(pd.get("target", "point")), "Click the spot.")
+		if game.touch_used:
+			ptip = ptip.replace("Click", "Tap")
+		hint_label.text = "%s (%dg): %s %s." % [pd.get("name", ""), int(pd.get("cost", 0)), ptip, cancel]
 	elif m.begins_with("order:"):
 		var od: Dictionary = Defs.ORDERS[m.substr(6)]
 		var otip := "Click one of your heroes." if od["target"] == "hero" else "Click where it should land."
@@ -615,7 +684,7 @@ func show_mode_hint(m: String) -> void:
 			otip = otip.replace("Click", "Tap")
 		hint_label.text = "%s (%dg): %s %s." % [od["name"], int(od["cost"]), otip, cancel]
 	else:
-		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the fort for it.", "rescue": "Click a wounded hero.", "keepout": "Click the ground heroes should stay away from."}
+		var tips := {"attack": "Click a monster or lair.", "explore": "Click somewhere in the fog.", "defend": "Click one of your buildings or heroes.", "escort": "Click a village. A caravan will leave the fort for it, and pays more the farther it goes.", "rescue": "Click a wounded hero.", "keepout": "Click the ground heroes should stay away from."}
 		var tip: String = tips[m.substr(5)]
 		if game.touch_used:
 			tip = tip.replace("Click", "Tap")
@@ -636,6 +705,10 @@ func press_action(id: String) -> bool:
 # ---------------------------------------------------------------- per-frame refresh
 
 func refresh() -> void:
+	region_timer -= get_process_delta_time()
+	if region_timer <= 0.0:
+		region_timer = 0.3
+		_update_region_label()
 	var tod := world.time_of_day()
 	var clock := "Night" if world.is_night() else ("Morning" if tod < 0.35 else ("Afternoon" if tod < 0.6 else "Evening"))
 	var sd := world.season_data()
@@ -687,11 +760,12 @@ func _show_game_over() -> void:
 		game_over_label.text = "  Act %s won: %s  " % [StoryPanel.roman(world.act), world.act_data()["title"]]
 		game_over_body.text = "%s\n\n%s" % [world.game_over_reason, Defs.act_text(world.act, "outro")]
 		game_over_body.visible = true
-		var going: Array = World.veterans_of(world).map(func(h): return h.display_name)
-		game_over_stats.text = "%s\n%s" % [tally, ("Marching on with the Captain: %s." % ", ".join(going)) if not going.is_empty() else "Nobody is left to march on but the Captain."]
+		game_over_stats.text = tally
+		_fill_muster()
 		march_btn.text = "March on to Act %s: %s" % [StoryPanel.roman(world.act + 1), nxt["title"]]
 		new_campaign_btn.text = "Abandon this campaign and begin a new one"
 		return
+	muster_scroll.visible = false
 	new_campaign_btn.text = "Begin a new campaign"
 	if world.victory and world.ending != "":
 		var e: Dictionary = Defs.ENDINGS[world.ending]
@@ -709,6 +783,64 @@ func _show_game_over() -> void:
 		return
 	game_over_label.text = "  %s  " % (world.game_over_reason if world.game_over_reason != "" else "The campaign has ended on day %d." % world.day_number())
 	game_over_stats.text = tally + ("\nThe roads are safe, and the taverns will be busy for a month." if world.victory else "")
+
+## The muster screen: every hero who could march on, with the Captain's pick ticked.
+func _fill_muster() -> void:
+	for c in muster_box.get_children():
+		muster_box.remove_child(c)
+		c.queue_free()
+	var cands := world.muster_candidates()
+	var picked := world.march_pick_ids()
+	var limit := world.march_limit()
+	muster_scroll.visible = not cands.is_empty()
+	var story: Array = world.story_heroes().map(func(h): return h.display_name)
+	var head := Label.new()
+	head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.custom_minimum_size = Vector2(560, 0)
+	head.add_theme_color_override("font_color", UITheme.INK)
+	if cands.is_empty():
+		head.text = ("Marching on with the Captain: %s." % ", ".join(story)) if not story.is_empty() else "Nobody is left to march on but the Captain."
+		game_over_stats.text += "\n" + head.text
+		head.free()
+		return
+	head.text = "Pick up to %d heroes to march on (%d picked).%s The rest wait on the Veterans' Roll, to be rehired in a later act." % [
+		limit, picked.size(), (" %s always come%s." % [", ".join(story), "s" if story.size() == 1 else ""]) if not story.is_empty() else ""]
+	muster_box.add_child(head)
+	for h: Hero in cands:
+		var cb := CheckBox.new()
+		cb.button_pressed = picked.has(h.id)
+		cb.disabled = not cb.button_pressed and picked.size() >= limit
+		cb.text = muster_line(h)
+		cb.tooltip_text = _gear_plain(h)
+		cb.add_theme_font_size_override("font_size", 13)
+		cb.set_meta("hero_id", h.id)
+		cb.toggled.connect(func(_on: bool):
+			world.toggle_march(h.id)
+			_fill_muster.call_deferred())
+		muster_box.add_child(cb)
+
+## One hero on the muster screen: level, class, skills and friends.
+func muster_line(h: Hero) -> String:
+	var t := "%s, Lv %d %s" % [h.display_name, h.level, h.class_title()]
+	if not h.skills.is_empty():
+		t += "  ·  " + ", ".join(h.skills.map(func(k): return String(Defs.SKILLS[k]["name"]) if Defs.SKILLS.has(k) else String(k)))
+	var friends: Array[String] = []
+	for oid in h.relations:
+		var o := world.get_unit(int(oid))
+		if o is Hero and o.alive and Defs.support_rank(float(h.relations[oid])) >= 1:
+			friends.append(o.display_name)
+	if not friends.is_empty():
+		t += "  ·  friends: " + ", ".join(friends)
+	return t
+
+## A hero's weapon and armour, as plain text for a tooltip.
+func _gear_plain(h: Hero) -> String:
+	var kit: Array[String] = []
+	if h.weapon_item != "":
+		kit.append(Hero.item_name(h.weapon_item))
+	for slot in h.gear_slots:
+		kit.append(Hero.item_name(String(h.gear_slots[slot])))
+	return "Gear: " + (", ".join(kit) if not kit.is_empty() else "nothing to speak of")
 
 static func _count(n: int, one: String, many := "") -> String:
 	return "%d %s" % [n, one if n == 1 else (many if many != "" else one + "s")]
@@ -892,6 +1024,8 @@ func _selection_text() -> String:
 			return t
 		if tr.opened:
 			return "[b]%s[/b]\n[color=#a3160d]Dug up by %s.[/color]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, tr.opened_by, desc]
+		if tr.type_id == "wreck":
+			return "[b]%s[/b]\n%d gold of goods still in it.\n\n[color=#6b5232]%s[/color]" % [tr.display_name, tr.gold, desc]
 		return "[b]%s[/b]\n\n[color=#6b5232]%s[/color]" % [tr.display_name, desc]
 	if u is Monster:
 		return "[b]%s[/b]   [color=#a3160d]Lv %d, %s[/color]\nHP %s %d/%d   Atk %.0f\n%s" % [u.display_name, u.level, u.weapon, _bar(u.hp, u.max_hp, "#a3160d"), u.hp, u.max_hp, u.atk, ("Marching on %s!" % world.get_unit(u.march_id).display_name if world.get_unit(u.march_id) != null else "On the warpath!") if u.warband else ("Raiding!" if u.raiding else "")]
@@ -912,7 +1046,12 @@ func _selection_text() -> String:
 			c.display_name, _bar(c.hp, c.max_hp, "#3d7a2a"), c.hp, c.max_hp, c.carrying, c.collected, doing.get(c.state, ""),
 			(" Next stop: the %s." % stop.display_name) if stop != null and c.state == "rounds" else ""]
 	if u is Caravan:
-		return "[b]Caravan[/b]\nHP %s %d/%d\nWaiting for an escort, or rolling on regardless." % [_bar(u.hp, u.max_hp, "#3d7a2a"), u.hp, u.max_hp]
+		var cv: Caravan = u
+		var to := world.get_unit(cv.dest_id)
+		var state := "Waiting at the gate for an escort. It leaves without one soon enough." if cv.waiting < Defs.CARAVAN_WAIT and cv.pos.distance_to(cv.from) < 0.1 else "On the road."
+		return "[b]%s[/b]\nHP %s %d/%d\nBound for %s with %d gold of trade%s.\n%s\n\n[color=#6b5232]It pays the war chest when it arrives. If it is lost, half the goods lie in the wreck for the first hero to reach it.[/color]" % [
+			cv.display_name, _bar(cv.hp, cv.max_hp, "#3d7a2a"), cv.hp, cv.max_hp, to.display_name if to != null else "nowhere", Trade.worth(cv),
+			", a fifth more for the stop at the waystation" if not cv.stops.is_empty() else "", state]
 	if u is Building:
 		var b: Building = u
 		var t := "[b]%s[/b]\nHP %s %d/%d\n" % [b.display_name, _bar(b.hp, b.max_hp, "#3d7a2a"), b.hp, b.max_hp]
@@ -932,6 +1071,8 @@ func _selection_text() -> String:
 			t += "Heroes from here: %d of %d\n" % [living.size(), Defs.MAX_HEROES_PER_GUILD]
 		if b.can_upgrade_kind():
 			t += FortPanel.building_line(world, b)
+		if Shrines.is_shrine(b.type_id):
+			t += Shrines.card_line(world, b)
 		if b.type_id == "castle":
 			t += "[color=#8a5a00]%s[/color] (rank %d of %d)%s\n" % [Fort.rank_name(world), world.fort_rank, Fort.max_rank(),
 				"  building the %s: %.1f days left" % [Fort.rank_name(world, world.fort_rank + 1), world.rank_left] if world.rank_left > 0.0 else ("" if world.fort_rank >= Fort.max_rank() else "  Raise it from the Fort tab.")]
@@ -948,12 +1089,14 @@ func _selection_text() -> String:
 				var pd: Dictionary = world.parties[pid]
 				names.append("%s (%d)" % [pd["name"], (pd["members"] as Array).size()])
 			t += "Parties: %s\n" % (", ".join(names) if not names.is_empty() else "[i]none yet[/i]. Friends who drink here may team up.")
-		if b.type_id != "castle" and (b.coffer > 0 or b.type_id == "village" or b.type_id in ["market", "tavern", "training_yard"]):
+		if b.type_id != "castle" and (b.coffer > 0 or b.type_id == "village" or b.type_id in ["market", "tavern", "training_yard", "waystation"]):
 			t += "Strongbox: %d gold, waiting for a tax collector.\n" % b.coffer
 		if b.type_id == "castle":
 			t += "Tax collectors: %d. Uncollected around the map: %d gold.\n" % [world.collectors().size(), world.uncollected()]
 		if b.type_id == "market":
 			t += ("[color=#8a5a00]Armoury: Silver gear on sale.[/color]\n" if b.armoury else "Sells Steel weapons and gear. No Armoury yet, so Silver only comes from loot and the Wagon.\n")
+		if b.type_id == "trading_post" and b.built:
+			t += "[color=#8a5a00]%s[/color]\nA caravan leaves every dawn.\n" % Trade.post_line(world, b)
 		if b.type_id == "trading_wagon":
 			if world.wagon.is_empty():
 				t += "Nothing for sale yet.\n"
@@ -970,10 +1113,12 @@ func _update_actions() -> void:
 	var mon0 := world.monarch()
 	var sel_b := world.get_unit(game.selected_id) as Building
 	var sig := "%d-%d-%d-%s-%d-%s%d-%s%s-%d%s-%s" % [game.selected_id, game.selected_flag_id, world.gold / 50, mon0.inside if mon0 else false, int(mon0.hp_ratio() * 2) if mon0 else 0, world.research_current, world.research_done.size(), _settle_armed, world.dragon_awake,
-		world.fort_rank, world.rank_left > 0.0, "%d%s" % [sel_b.level, sel_b.upgrade_left > 0.0] if sel_b != null else ""]
+		world.fort_rank, world.rank_left > 0.0, "%d%s%d%d" % [sel_b.level, sel_b.upgrade_left > 0.0, int(Powers.wait(world, sel_b) > 0.0), Powers.answerers(world, sel_b).size()] if sel_b != null else ""]
 	var sel_u := world.get_unit(game.selected_id)
 	if sel_u is Building and sel_u.type_id == "tavern":
 		sig += "-%d-%s" % [world.parties.size(), str(Party.charter_pick(world, sel_u).map(func(h): return h.id))]
+	if sel_u is Building and sel_u.type_id == "trading_post":
+		sig += "-%d-%s-%d" % [sel_u.route_id, sel_u.standing, Trade.routes(world, sel_u).size()]
 	if sig == _actions_sig:
 		return
 	_actions_sig = sig
@@ -1005,6 +1150,16 @@ func _update_actions() -> void:
 		var awhy := world.can_buy_armoury(u)
 		_action("armoury", "Build Armoury %dg" % Defs.ARMOURY_COST, "Stock Silver gear at this Market. Heroes level %d and up buy it with their own gold, and every coin comes back to the war chest.%s" % [
 			int(Defs.GEAR_MIN_LEVEL["silver"]), "" if awhy == "" else "\n\n" + awhy], func(): world.buy_armoury(u); _actions_sig = "", awhy == "")
+	if u is Building and u.type_id == "trading_post" and u.built:
+		var all := Trade.routes(world, u)
+		var now := Trade.route(world, u)
+		var nxt: Building = all[(all.find(now) + 1) % all.size()] if all.size() > 1 else null
+		var door: Vector2 = u.pos + Vector2(0, u.radius + 0.6)
+		_action("route", "Change route", "Send tomorrow's caravan somewhere else. It costs nothing to change.%s\n\nA caravan pays %d gold and %d more for every tile of road, a quarter more in a town and a quarter less in a hamlet. Villages appear here once a hero has found them." % [
+			("\n\nNext: %s, %d tiles, %d gold a caravan." % [nxt.display_name, int(round(u.pos.distance_to(nxt.pos))), Trade.pay(door, nxt)]) if nxt != null else "\n\nThere is no other village to choose yet.",
+			Defs.CARAVAN_BASE, Defs.CARAVAN_PER_TILE], func(): Trade.next_route(world, u); _actions_sig = "", nxt != null)
+		_action("standing", "Standing escort: %s" % ("on" if u.standing else "off"), "Put a %d gold Escort bounty on every caravan this post sends, paid at dawn and shared by the heroes who see it in. If nobody earns it, the gold comes back. Without it the caravan waits a short while at the gate and then goes alone." % Defs.POST_ESCORT_REWARD,
+			func(): Trade.set_standing(u, not u.standing); _actions_sig = "", true)
 	if u is Building and u.type_id == "tavern" and u.built:
 		var cwhy := Party.can_charter(world, u)
 		var pick := Party.charter_pick(world, u)
@@ -1012,6 +1167,15 @@ func _update_actions() -> void:
 		_action("charter", "Charter a party %dg" % Defs.PARTY_CHARTER_COST, "Buy the round and the banner: the best fighter in town leads up to %d heroes who get on with them (one healer or dancer at most, no rivals). They follow their leader, take heart from each other and split loot evenly.%s%s" % [
 			Defs.PARTY_MAX, "" if who == "" else "\n\nWould band together: " + who, "" if cwhy == "" else "\n\n" + cwhy],
 			func(): Party.charter(world, u); _actions_sig = "", cwhy == "")
+	if u is Building and u.built and not Powers.power_of(u).is_empty():
+		var pd := Powers.power_of(u)
+		var pwhy := Powers.can_use(world, u, Vector2(-1, -1), null, false)
+		var classes: Array = pd["heroes"]
+		var would := "" if classes.is_empty() else "\n\nWould answer now: %d." % Powers.answerers(world, u).size()
+		var wait_days := Powers.wait_after(u) / Defs.DAY_LENGTH
+		_action("power", "%s  %dg" % [pd["name"], int(pd["cost"])], "%s%s\n\nPaid up front and never refunded. Can be used again after %s.%s" % [
+			pd["desc"], would, "a day" if wait_days >= 0.99 else "two thirds of a day", "" if pwhy == "" else "\n\n" + pwhy],
+			func(): game.start_power(u); _actions_sig = "", pwhy == "")
 	if u is Building and u.can_upgrade_kind() and u.built and u.level < Defs.MAX_BUILDING_LEVEL and u.upgrade_left <= 0.0:
 		var uwhy := Fort.can_upgrade(world, u)
 		_action("upgrade", "Upgrade to level %d  %dg" % [u.level + 1, Fort.upgrade_cost(u)], "%s Takes %d day%s.%s" % [

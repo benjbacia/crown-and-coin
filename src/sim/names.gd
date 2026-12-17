@@ -12,7 +12,8 @@ const LAST := [
 	"Ironside", "Juniper", "Kettle", "Longstride", "Mudd", "Nettlebed", "Oakheart", "Pennywhistle",
 	"Quarrel", "Rookwood", "Saltmarsh", "Thistle", "Underhill", "Vexley", "Whitlock", "Yarrow",
 ]
-const VILLAGES := ["Muckle Ford", "Little Dimsby", "Hogsbottom", "Brindle Cross", "Puddlewick", "Sallow End"]
+const VILLAGES := ["Muckle Ford", "Little Dimsby", "Hogsbottom", "Brindle Cross", "Puddlewick", "Sallow End",
+	"Thistlewick", "Nether Poke", "Crabtree Halt", "Old Wimple", "Gander's Green", "Far Dimsby"]
 
 ## Per-class name pools. A hero's name should sound like their trade: a wyvern rider shouldn't
 ## share a name with the temple's gentlest cleric. Unknown classes fall back to FIRST/LAST.

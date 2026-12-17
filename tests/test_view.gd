@@ -107,9 +107,104 @@ func _process(_d: float) -> bool:
 		_monarch_checks(w, c)
 		_treasure_checks(w, c)
 		_codex_checks(w, h)
+		_power_checks(w, c)
+		_map_checks(w, c)
+		_trade_checks(w, c)
+		_roll_checks(w, c)
 		print("view checks: %d failures" % failures)
 		quit(1 if failures > 0 else 0)
 	return false
+
+## The map in the corner turns with the camera: W, A, S and D move the view box straight up,
+## left, down and right on it, at any yaw. Clicking it still lands where it points.
+func _map_checks(w: World, c: Building) -> void:
+	var mm: Minimap = null
+	for n in main.hud.find_children("*", "Control", true, false):
+		if n is Minimap:
+			mm = n
+	_check(mm != null, "the HUD has a map")
+	if mm == null:
+		return
+	_check(mm.size.x <= 260.0 and is_equal_approx(mm.size.x, mm.size.y), "the map stays a fixed size however big the world is (%s)" % mm.size)
+	for yaw: float in [45.0, 135.0, 0.0, 270.0]:
+		main.cam_yaw = yaw
+		main.cam_yaw_goal = yaw
+		main.focus(c.pos)
+		var ax: Array = main._cam_axes()
+		var here := Vector2(main.cam_target.x, main.cam_target.z)
+		var fwd := Vector2((ax[1] as Vector3).x, (ax[1] as Vector3).z)
+		var right := Vector2((ax[0] as Vector3).x, (ax[0] as Vector3).z)
+		var xf := mm.xform()
+		var up: Vector2 = xf * (here + fwd * 10.0) - xf * here
+		var side: Vector2 = xf * (here + right * 10.0) - xf * here
+		_check(absf(up.x) < 0.01 and up.y < -1.0, "W moves the view straight up the map at yaw %d (%s)" % [int(yaw), up])
+		_check(absf(side.y) < 0.01 and side.x > 1.0, "D moves the view straight right on the map at yaw %d (%s)" % [int(yaw), side])
+		for corner: Vector2 in [Vector2(0, 0), Vector2(World.W, 0), Vector2(World.W, World.H), Vector2(0, World.H)]:
+			var px: Vector2 = xf * corner
+			_check(px.x >= -0.5 and px.y >= -0.5 and px.x <= mm.size.x + 0.5 and px.y <= mm.size.y + 0.5, "the whole world fits on the map at yaw %d" % int(yaw))
+	main.cam_yaw = 45.0
+	main.cam_yaw_goal = 45.0
+	var target := c.pos + Vector2(40, -25)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = mm.xform() * target
+	mm._gui_input(click)
+	_check(Vector2(main.cam_target.x, main.cam_target.z).distance_to(target) < 0.5, "clicking the map moves the camera to that spot")
+	# The large map opens and closes on its key, and names the country under the camera.
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = Hotkeys.key("map")
+	main._input(key)
+	_check(main.hud.big_map != null and main.hud.big_map.visible, "%s opens the large map" % Hotkeys.name_of(Hotkeys.key("map")))
+	key.keycode = KEY_ESCAPE
+	main._input(key)
+	_check(not main.hud.big_map.visible, "Esc closes the large map")
+	main.focus(c.pos)
+	main.hud._update_region_label()
+	_check(main.hud.region_label.text == "The Fort Commons", "the HUD names the region under the camera (%s)" % main.hud.region_label.text)
+	_check(main.terrain.grounds.size() > 60 and main.terrain.landmark_nodes.size() == w.landmarks.size(), "the ground is built in chunks and every landmark has a model (%d chunks)" % main.terrain.grounds.size())
+## Trading Posts, Waystations, caravans and wrecks: models, cards and the post's two buttons.
+func _trade_checks(w: World, c: Building) -> void:
+	w.fort_rank = 2
+	w.gold += 3000
+	for v in w.buildings_of("village"):
+		v.visited = true
+	var post := w.add_building("trading_post", w.find_spot(c.pos, 4.0, 8.0, 2), true)
+	var far: Building = Trade.routes(w, post).back()
+	w.reveal(far.pos, 8.0)
+	var ws := w.add_building("waystation", w.find_spot(far.pos, 2.0, 4.0, 1), true)
+	Trade.dawn(w)
+	var cv: Caravan = w.units.values().filter(func(u): return u is Caravan and u.alive and u.post_id == post.id)[0]
+	var wreck := w._add_treasure("wreck", Vector2(w.nearest_passable(Vector2i(c.pos + Vector2(-4, 5)))) + Vector2(0.5, 0.5))
+	wreck.gold = 55
+	wreck.until = w.day() + 1.0
+	w.reveal(wreck.pos, 3.0)
+	main._sync_units(0.1)
+	_check(main.unit_nodes.has(post.id) and main.unit_nodes.has(ws.id) and main.unit_nodes.has(cv.id) and main.unit_nodes.has(wreck.id), "the post, the waystation, its caravan and a wreck get models")
+	main.select_unit(post.id)
+	main.hud.refresh()
+	var near: Building = Trade.route(w, post)
+	_check(main.hud._selection_text().contains(near.display_name) and main.hud._selection_text().contains("Standing escort off"), "the post's card names its village and its escort")
+	var btns: Array = main.hud.action_box.get_children().filter(func(b): return not b.is_queued_for_deletion())
+	var route_btn: Button = btns.filter(func(b): return b.get_meta("action", "") == "route")[0]
+	var stand_btn: Button = btns.filter(func(b): return b.get_meta("action", "") == "standing")[0]
+	_check(not route_btn.disabled and stand_btn.text.ends_with("off"), "it offers Change route and the standing escort")
+	route_btn.emit_signal("pressed")
+	stand_btn.emit_signal("pressed")
+	_check(Trade.route(w, post) != near and post.standing, "the buttons change the route and switch the escort on")
+	main.hud.refresh()
+	_check(main.hud._selection_text().contains(Trade.route(w, post).display_name) and main.hud._selection_text().contains("Standing escort on"), "and the card follows")
+	main.select_unit(cv.id)
+	_check(main.hud._selection_text().contains("Bound for %s" % near.display_name) and main.hud._selection_text().contains("%d gold" % cv.carrying), "a caravan's card says where it is going and what it carries")
+	main.select_unit(wreck.id)
+	_check(main.hud._selection_text().contains("55 gold"), "a wreck says what is left in it")
+	main.select_unit(ws.id)
+	_check(main.hud._selection_text().contains("Strongbox") and main.hud._selection_text().contains("potions"), "a Waystation's card explains itself")
+	cv.alive = false
+	wreck.alive = false
+	post.standing = false
+	main.select_unit(0)
 
 ## Chests, graves and elites: they get models, can be clicked, and explain themselves.
 func _treasure_checks(w: World, c: Building) -> void:
@@ -287,6 +382,39 @@ func _side_missions() -> void:
 	main._sync_missions()
 	_check(not main.hud.mission_panel.visible and main.mission_nodes.is_empty(), "a finished job leaves the tracker and the map")
 
+## The muster screen at the end of an act, and the Veterans' Roll on the Fort tab.
+func _roll_checks(w: World, c: Building) -> void:
+	w.gold += 20000
+	for t in ["fencing_hall", "archery_range"]:
+		var g := w.add_building(t, Vector2i(c.pos) + (Vector2i(-5, 3) if t == "fencing_hall" else Vector2i(4, -5)), true)
+		for i in 2:
+			w.recruit(g)
+	var n := w.muster_candidates().size()
+	w._win_act("test")
+	main.hud.refresh()
+	var boxes: Array = main.hud.muster_box.get_children().filter(func(x): return x is CheckBox)
+	_check(main.hud.game_over_panel.visible and main.hud.muster_scroll.visible and boxes.size() == n, "the muster lists every hero who could march (%d of %d)" % [boxes.size(), n])
+	var ticked: Array = boxes.filter(func(b): return b.button_pressed)
+	_check(ticked.size() == mini(n, Defs.VETERANS), "the default four are ticked")
+	var spare: Array = boxes.filter(func(b): return not b.button_pressed)
+	_check(not spare.is_empty() and spare[0].disabled, "a fifth can't be ticked")
+	(ticked[0] as CheckBox).button_pressed = false
+	_check(w.march_pick_ids().size() == Defs.VETERANS - 1 and not w.march_pick_ids().has(int(ticked[0].get_meta("hero_id"))), "unticking a hero leaves them off the march")
+	w.toggle_march(int(spare[0].get_meta("hero_id")))
+	var keep: int = int(spare[0].get_meta("hero_id"))
+	var left_name: String = w.get_unit(int(ticked[0].get_meta("hero_id"))).display_name
+	var n2 := World.next_act(w)
+	_check(n2.heroes().any(func(x): return x.display_name == w.get_unit(keep).display_name) and n2.roll.any(func(e): return e["name"] == left_name), "the muster decides who marches and who waits")
+	var panel := FortPanel.new({"world": n2, "mode": ""})
+	root.add_child(panel)
+	n2.gold = 5000
+	panel.refresh()
+	var hire: Array = panel.roll_box.find_children("*", "Button", true, false).filter(func(b): return String(b.get_meta("action", "")).begins_with("rehire:"))
+	_check(hire.size() == n2.roll.size() and not hire[0].disabled, "the Fort tab lists the Roll with Rehire buttons (%d)" % hire.size())
+	hire[0].emit_signal("pressed")
+	_check(n2.roll.any(func(e): return bool(e["coming"])), "pressing Rehire sends for the veteran")
+	panel.queue_free()
+
 ## The field book: a page per class and monster, opened from a hero's card, the K key or the top bar.
 func _codex_checks(w: World, h: Hero) -> void:
 	var book: CodexPanel = main.hud.codex
@@ -321,6 +449,29 @@ func _codex_checks(w: World, h: Hero) -> void:
 	tap.position = Vector2(8, 8)
 	(book.get_child(0) as Control).gui_input.emit(tap)
 	_check(not book.visible, "tapping outside the book closes it")
+
+## Guild powers from the guild's card: one that needs no aim, and one aimed with a click on the map.
+func _power_checks(w: World, c: Building) -> void:
+	main.set_mode("")
+	w.gold += 5000
+	var yard := w.add_building("training_yard", Vector2i(c.pos) + Vector2i(-6, -6), true)
+	yard.level = 2
+	main.select_unit(yard.id)
+	main.hud._actions_sig = ""
+	main.hud.refresh()
+	var btn: Array = main.hud.action_box.get_children().filter(func(b): return b is Button and not b.is_queued_for_deletion() and b.get_meta("action", "") == "power")
+	_check(btn.size() == 1 and String(btn[0].text).begins_with("Open Drill"), "a level 2 guild's card offers its power")
+	var stable := w.add_building("cavalry_stable", Vector2i(c.pos) + Vector2i(6, -6), true)
+	stable.level = 2
+	var rider := w.recruit(stable)
+	main.start_power(stable)
+	_check(main.mode == "power:%d" % stable.id, "a power that needs a spot waits for a click on the map")
+	main.focus(c.pos)
+	main._update_camera(0.0)
+	var spot := c.pos + Vector2(5, 6)
+	var g0 := w.gold
+	main._click(main.camera.unproject_position(main.ground_pos(spot)))
+	_check(main.mode == "" and w.gold == g0 - 120 and rider.call_key == "ride_out" and rider.call_pos.distance_to(spot) < 0.6, "clicking the map sends the guild's heroes there")
 
 func _finger(i: int, p: Vector2, down: bool) -> void:
 	var e := InputEventScreenTouch.new()

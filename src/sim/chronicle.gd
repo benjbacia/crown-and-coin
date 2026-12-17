@@ -4,7 +4,7 @@ class_name Chronicle
 
 const ENTRIES := {
 	"reign_begins": [
-		"The Captain takes command of the Tin Crown Company: a fort, a contract and a war chest best described as 'aspirational'.",
+		"The Captain takes command of the Broken Bell Company: a fort, a contract and a war chest best described as 'aspirational'.",
 		"A new campaign begins. The war chest has been counted twice, in the hope it would grow.",
 	],
 	"built": [
@@ -23,6 +23,39 @@ const ENTRIES := {
 	"lair_grew": [
 		"The {lair} has grown bolder. Ignoring it has not worked, against all expectation.",
 		"Scouts report the {lair} is expanding. Its residents seem to like the neighbourhood.",
+	],
+	"lair_settled": [
+		"Scouts report a new {lair} in {region}. It's the sort of country for it, they say, as if that helped.",
+		"Word arrives of a {lair} setting up in {region}. Somebody should probably do something.",
+	],
+	"lair_moved_in": [
+		"Somebody has moved into {landmark}: scouts count one {lair}, freshly furnished.",
+		"{landmark} has tenants again. A {lair}, by the look of the washing.",
+	],
+	"lair_spread": [
+		"The {lair} has grown too big for itself and founded another in {region}. The Chronicler did mention this might happen.",
+		"There are now two where there was one: the {lair} has sent settlers into {region}.",
+	],
+	"landmark_found": [
+		"Scouts have found {landmark} in {region}. Nobody is home, for the moment.",
+		"{landmark}, in {region}, is on the company's map at last. It was on older maps too.",
+	],
+	"landmark_found_held": [
+		"Scouts have found {landmark} in {region}, and the {lair} beside it. The two are presumably connected.",
+		"{landmark} turns up in {region}, with a {lair} for a neighbour.",
+	],
+	"region_entered": [
+		"{hero} is the first of the company to set foot in {region}, and reports that it is mostly made of ground.",
+		"{hero} has crossed into {region}. The map-maker has asked them to walk slower.",
+		"The company's map now reaches {region}, thanks to {hero}'s boots.",
+	],
+	"region_quiet": [
+		"{region} is quiet for the first time in living memory. Its villages are planting things on purpose.",
+		"No lair stands in {region}. The farmers there have started sleeping with both eyes shut.",
+	],
+	"region_stirs": [
+		"The peace in {region} is over: a {lair} has turned up. It was nice while it lasted.",
+		"{region} was quiet. Then came a {lair}.",
 	],
 	"lair_appeared": [
 		"Scouts report a new lair, the {lair}. Nature abhors a vacuum, and so do monsters.",
@@ -130,7 +163,20 @@ const ENTRIES := {
 		"The caravan reached {village}, escorted by {heroes}. Trade brings {trade} gold to the company.",
 	],
 	"escort_failed": [
-		"The caravan to {village} was lost. The goods are now enjoyed by monsters.",
+		"The caravan to {village} was lost on the road. Some {gold} gold of goods lie in the wreck for whoever gets there first.",
+		"The caravan bound for {village} will not be arriving. What the monsters could not carry, about {gold} gold of it, is still under the canvas.",
+	],
+	"trade_done": [
+		"The morning caravan came into {village} with no guard but the driver's temper. {trade} gold to the company.",
+		"The caravan for {village} arrived unescorted and unrobbed, which the drivers call a good day. {trade} gold in trade.",
+	],
+	"trade_escorted": [
+		"The caravan reached {village} under the eye of {heroes}. {trade} gold in trade for the company.",
+		"{heroes} saw the day's caravan safe to {village}. The post counts {trade} gold for it.",
+	],
+	"wreck_salvaged": [
+		"{hero} reached the wrecked caravan first and came away {gold} gold the richer. The post's clerk has entered it as 'recovered'.",
+		"{hero} went through what was left of the caravan and kept {gold} gold of it. The drivers' guild has a word for that, and it is not 'salvage'.",
 	],
 	"defend_done": [
 		"The watch on the {building} is over. {heroes} split {reward} gold for standing about heroically.",
@@ -248,13 +294,56 @@ const ENTRIES := {
 	],
 	# The campaign's later acts.
 	"act_begins": [
-		"Act {act}: {title}. The Tin Crown Company makes camp in {place}. The quartermaster counts the tents twice and gets a different answer each time.",
-		"Act {act}: {title}. The company arrives in {place}, sets up its fort, and hangs the battered tin crown over the gate for luck.",
+		"Act {act}: {title}. The Broken Bell Company makes camp in {place}. The quartermaster counts the tents twice and gets a different answer each time.",
+		"Act {act}: {title}. The company arrives in {place}, sets up its fort, and hangs the cracked bell over the gate for luck.",
 	],
 	"veterans": [
 		"{heroes} marched with the Captain from the last campaign. They have opinions about how things were done there.",
 		"The veterans of the last campaign, {heroes}, have arrived. They are already telling the new recruits how much worse it used to be.",
 	],
+	"roll_left": [
+		"Not every blade could follow the company's banner. {heroes} remain behind, their names entered upon the Veterans' Roll, to wait for word that they are needed again.",
+		"The quartermaster has written {heroes} into the Veterans' Roll. They keep their arms and their oaths, and they will answer if the company sends for them.",
+	],
+	"roll_rejoins": [
+		"At first light {hero} rides through the gate, called back from the Veterans' Roll. Old comrades rise from their fires to greet them.",
+		"{hero} has answered the summons and returned to the company's service. The road was long, and they say little of it.",
+	],
+	"roll_released": [
+		"The Captain has struck {hero} from the Veterans' Roll and released them from their oath, with thanks. Their tale goes on elsewhere.",
+		"{hero} is released from the company's service. The clerk closes their page in the Roll, and the ink is left to dry.",
+	],
+	"roll_full": [
+		"The Veterans' Roll can hold no more names. {hero} has grown tired of waiting and gone to seek service under another banner.",
+		"{hero} would wait no longer for the company's call, and their name has been struck from the Veterans' Roll.",
+	],
+	"research_long_march": [
+		"The Long March is planned and provisioned: more wagons, stouter boots, and stores for one more sword. Five heroes may now follow the Captain to each new field.",
+	],
+	"shrine_devoted": [
+		"For a full day the {shrine} has stood alone, and {patron} turns a fuller gaze upon the company. {blessing} burns doubly bright for as long as no rival shrine is raised.",
+		"No other patron shares the company's devotion, and {patron} rewards the faithful. The blessing of {blessing} is doubled.",
+	],
+	"shrine_switched": [
+		"The {shrine} rises where the {old} once stood. {heroes} do not forget that the company turned from {patron} so quickly.",
+		"{heroes} watched the {shrine} raised in place of the fallen {old}, and their prayers to {patron} go unanswered. Their faith in the Captain has cooled.",
+	],
+	"power_muster": ["The horn sounds at the {guild}, and {heroes} take up their shields to stand watch over the {target} until tomorrow's dawn."],
+	"power_challenge": ["The {guild} has posted an open challenge: {target} is to die. {heroes} have taken up the wager."],
+	"power_ride_out": ["{heroes} ride out from the {guild} at the Captain's word, to see what lies beyond the edge of the map."],
+	"power_hold_line": ["Word comes down from the {guild}: hold the line. {heroes} plant their feet and will not be moved."],
+	"power_volley": ["The {guild} calls a volley, and {heroes} loose as one. The sky goes dark for a moment."],
+	"power_vigil": ["The Temple bells ring for a vigil. {heroes} go out to keep watch over {target}, with bandages and prayers."],
+	"power_consecrate": ["{heroes} set out from the {guild} with oil and lamp, to consecrate ground the dead have walked too freely."],
+	"power_wildfire": ["The fire-bowl of the {guild} flares. {heroes} go to carry Oriel's flame to {target}."],
+	"power_wither": ["A bargain is struck in the {guild}. {heroes} go to lay the Hollow Mother's curse upon {target}."],
+	"power_word": ["Coin changes hands at the {guild}, and the thieves come back with word of {count} lairs the company had not found. The map is marked."],
+	"power_sky_watch": ["{heroes} take wing from the {guild}, to circle on watch until tomorrow."],
+	"power_strafe": ["The wyverns of the {guild} are loosed. {heroes} climb high, and then come down."],
+	"power_press_gang": ["The {guild} sent a press gang round the docks tonight. One more sword has joined the company, not entirely by choice."],
+	"power_open_drill": ["The {guild} opens its lists to all comers at the Captain's expense. {count} heroes put in a morning's hard practice."],
+	"power_free_round": ["The Captain stands a round at the {guild}. {count} heroes raise their cups, and old friends grow closer."],
+	"challenge_won": ["{hero} has answered the Open Challenge: {monster} lies dead, and the Fencing Hall will hear of little else for a week."],
 	"lances_poach": [
 		"The Gilded Lances got to {target} first and kept the {reward} gold. Ysolde Marr sends her compliments, and no refund.",
 		"While the company's bounty on {target} sat untaken, the Gilded Lances cleared it and pocketed {reward} gold. Ysolde has left a polite note. It's worse than a rude one.",
@@ -334,7 +423,7 @@ const ENTRIES := {
 		"{hero} has seen off {elite}. The {loot} it was carrying now belongs to someone with better manners.",
 	],
 	"debt_hire": [
-		"{boss} has signed on with the Tin Crown Company. Her first request is a larger door at the fort.",
+		"{boss} has signed on with the Broken Bell Company. Her first request is a larger door at the fort.",
 	],
 }
 
