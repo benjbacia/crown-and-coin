@@ -415,14 +415,30 @@ static func _head(root: Node3D, j: Dictionary, b: Dictionary, skin: Material, rn
 ## spec is for GothicFoes, which builds monsters on a hero class's frame: "build" (changes to
 ## the class's BUILD entry), "head" and "deco" (callables that add a hat or other pieces),
 ## "arm" (pieces that ride the weapon), "unarmed", "wtype" and "moves" (whose attack to use).
+## Every figure is modelled with its weapon on +X. The game faces them down +Z, where +X is
+## the left hand, so the finished figure is mirrored to put the weapon in the right one.
 static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon := "", seed_v := 1, spec: Dictionary = {}) -> Node3D:
+	var inner := _hero(cls, promoted, gear, weapon, seed_v, spec)
+	var outer := Node3D.new()
+	outer.add_child(inner)
+	# The rigs carry the weapon on the left, so the figure is shown mirrored: sword, lance and
+	# bow in the right hand. A tome stays in the left, which leaves the right free to cast.
+	var made: Dictionary = inner.get_meta("rig", {})
+	if not made.get("tome", false):
+		inner.scale = Vector3(-1, 1, 1)
+	for k: StringName in inner.get_meta_list():
+		outer.set_meta(k, inner.get_meta(k))
+	outer.set_meta("inner", inner)
+	return outer
+
+static func _hero(cls: String, promoted: bool, gear: Dictionary, weapon: String, seed_v: int, spec: Dictionary) -> Node3D:
 	if spec.is_empty() and HeroMeshes.has(cls):
 		# A sculpted model stands in for the assembled one.
 		var wt: String = Defs.WEAPONS.get(weapon, {}).get("type", "")
 		if wt == "":
 			var wl: Array = Defs.HERO_CLASSES.get(cls, {}).get("weapons", [])
 			wt = String(wl[0]) if not wl.is_empty() else ""
-		return HeroMeshes.build(cls, wt)
+		return HeroMeshes.build(cls, weapon, wt)
 	var root := Node3D.new()
 	var base_cls: String = cls
 	var trainee := ""

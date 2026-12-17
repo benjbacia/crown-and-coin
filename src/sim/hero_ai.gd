@@ -156,7 +156,7 @@ static func think(w: World, h: Hero) -> void:
 	var market := w.nearest(h.pos, w.buildings_of("market"))
 	if market != null:
 		var weapon_buy := _market_weapon(h)
-		if weapon_buy != "" and (h.weapon_item == "" or h.weapon_uses < 8):
+		if weapon_buy != "" and (h.weapon_item == "" or h.weapon_worn()):
 			options.append({"goal": "shop", "target": market.id, "score": 1.4,
 				"why": "Needs a new weapon before the old one gives out." if h.weapon_item != "" else "Fighting with bare hands. Off to buy a weapon."})
 		elif weapon_buy != "" or _market_gear_pick(h, market) != "":
@@ -1381,7 +1381,7 @@ static func _market_weapon(h: Hero) -> String:
 	var tier: String = Defs.WEAPONS.get(h.weapon_item, {}).get("tier", "")
 	var steel := "steel_" + t
 	var iron := "iron_" + t
-	var worn := h.weapon_item == "" or h.weapon_uses < 8
+	var worn := h.weapon_item == "" or h.weapon_worn()
 	var steel_price: int = Defs.WEAPONS[steel]["value"]
 	var iron_price: int = Defs.WEAPONS[iron]["value"]
 	if worn:

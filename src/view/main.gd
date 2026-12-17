@@ -982,8 +982,11 @@ func _input(event: InputEvent) -> void:
 	var handled := true
 	if hud.menu_open():
 		# The game menu takes the keyboard while it's up; only Esc (close) gets through.
-		if k == KEY_ESCAPE or (k == Hotkeys.key("codex") and hud.codex.visible):
+		if k == KEY_ESCAPE or (k == Hotkeys.key("codex") and hud.codex.visible) or (k == Hotkeys.key("inventory") and hud.inventory.visible):
 			hud.toggle_menu()
+			get_viewport().set_input_as_handled()
+		elif k == Hotkeys.key("next_hero") and hud.inventory.visible:
+			hud.inventory.turn(-1 if shift else 1)
 			get_viewport().set_input_as_handled()
 		return
 	if k == KEY_ESCAPE:
@@ -1030,6 +1033,14 @@ func _hotkey(action: String, shift: bool) -> bool:
 		"codex":
 			var sel := world.get_unit(selected_id)
 			hud.codex.open(CodexPanel.key_for(sel) if sel != null and sel.alive else "")
+		"inventory":
+			# The selected hero's pack, or the first hero's if nobody is selected.
+			var who := world.get_unit(selected_id) as Hero
+			if who == null or not who.alive:
+				_cycle_hero(1)
+				who = world.get_unit(selected_id) as Hero
+			if who == null or not hud.inventory.open(who):
+				show_toast("No hero to look at yet.")
 		"pause":
 			set_speed(0.0 if speed > 0.0 else 1.0)
 		"faster", "slower":

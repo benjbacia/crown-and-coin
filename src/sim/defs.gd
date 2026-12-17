@@ -398,13 +398,15 @@ const TOME_NAMES := {
 }
 ## tier: [prefix, might, hit, crit, value, min_level, uses]
 ## Uses: each attack (or heal, for staves) wears a weapon down; at zero it breaks.
+## 0 uses means the weapon never wears out: Iron is plain, and lasts for ever.
 const WEAPON_TIERS := {
-	"iron": ["Iron", 0, 0, 0, 50, 1, 46],
+	"iron": ["Iron", 0, 0, 0, 50, 1, 0],
 	"steel": ["Steel", 3, -5, 0, 160, 1, 30],
 	"silver": ["Silver", 6, 0, 0, 450, 5, 20],
 	"keen": ["Keen", 2, 5, 25, 380, 3, 20],
 }
 const LEGENDARY_USES := 40
+const WORN_USES := 8          # a weapon with fewer uses left than this is "nearly worn out"
 const BARE_HANDED := 0.6     # attack multiplier with no weapon at all
 const LEGENDARY := {
 	"dawnsplitter": {"name": "Dawnsplitter", "type": "sword", "might": 9, "hit": 10, "crit": 10, "value": 1500, "min_level": 8},
@@ -443,7 +445,7 @@ static func _build_weapons() -> Dictionary:
 const VILLAGE_LOOT := [["steel", 34], ["keen", 16], ["gold", 16], ["potion", 12], ["silver", 13], ["promo", 5], ["legendary", 4]]
 const LAIR_LOOT := [["steel", 40], ["keen", 22], ["silver", 26], ["legendary", 12]]
 const LAIR_LOOT_CHANCE := 0.35    # chance a cleared lair also gives a weapon
-const MAX_BAG := 4                # items a hero can carry besides their equipped weapon
+const MAX_BAG := 8                # items a hero can carry besides their equipped weapon
 const MARKET_WEAPON_TIER := "steel"
 const WAGON_TAX := 0.1            # crown's cut of hero-to-hero trades
 

@@ -11,6 +11,15 @@
 - **Thieves hang about the market.** Cavaliers, Clerics and Dancers keep their old habits: the wide ride, the temple, the crowd.
 - Mages are as willing to hunt as anyone now (they used to hang back), and still go on field trips.
 - For developers: a temperament's `"prowl"` and `"prowl_ground"` in `src/sim/defs.gd` turn the behaviour on, tuned by the `PROWL_*` constants. `"patrol"` can now name any building type to loiter outside.
+## Unreleased: every hero has a pack you can open
+
+- **A classic inventory screen for every hero.** Select a hero and press **I**, or the Pack button on their card. The hero stands in the middle with their weapon, head piece, body piece and any shield, quiver, barding or scarves in slots around them. Beside them are the eight squares of their pack, their potion belt and their purse.
+- **Every item has a picture**, drawn by weapon type or gear family and tinted by tier, with a rarity-coloured edge. Weapons show how worn they are.
+- **Point at a square to read it**: what the item does, what it's worth, and what the hero means to do with it (in hand, kept for level 5, kept for promotion, or bound for the Trading Wagon).
+- **Look, don't touch.** Heroes still choose, wear and sell their own kit. The screen pauses the campaign; the arrows or Tab flip to the next hero, and Esc, I or Close puts it away. The key can be rebound in Settings > Controls.
+- **Packs hold eight things**, up from four, so heroes hang on to more of what they find before the cheapest gets dropped.
+- **Iron weapons never wear out.** Steel, Silver, Keen and legendary weapons still break. A hero who moves up from Iron keeps the Iron one in the pack and falls back on it when the better weapon breaks, instead of fighting bare-handed until the next trip to the Market.
+- For developers: `src/view/inventory_panel.gd` and `src/view/item_slot.gd`; `tools/pack_shot.gd` takes a staged screenshot. A weapon with 0 uses in `Defs.WEAPON_TIERS` is unbreakable (`Hero.unbreakable`).
 
 ## Unreleased: the Broken Bell Company, and a proper welcome
 
