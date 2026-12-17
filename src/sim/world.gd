@@ -302,7 +302,7 @@ func _place_vaults() -> void:
 	var spots: Array = []
 	var n: int = act_data().get("vaults", 3)
 	for i in n:
-		var t := _far_spot(60.0, spots, 45.0, 105.0)
+		var t := _far_spot(Defs.VAULT_DIST[0], spots, 40.0, Defs.VAULT_DIST[1])
 		if t.x < 0:
 			t = _far_spot(40.0, spots, 22.0, 105.0)
 		if t.x < 0:
