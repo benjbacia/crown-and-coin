@@ -471,13 +471,21 @@ func _inventory_checks(w: World, h: Hero) -> void:
 	_check(main.speed == 0.0 and main.hud.menu_open(), "the pack pauses the campaign and takes the keyboard")
 	_check(pack.title.text.contains(h.display_name) and pack.figure.texture != null, "the pack names the hero and shows them")
 	var ws: ItemSlot = pack.equip["weapon"]
-	_check(ws.item == h.weapon_item and ws.wear > 0.0, "the weapon slot holds their weapon, with its wear (%s)" % ws.item)
+	_check(ws.item == h.weapon_item and ws.wear < 0.0, "the weapon slot holds their Iron weapon, with no wear bar (%s)" % ws.item)
+	var steel := "steel_" + String(h.weapons_allowed()[0])
+	var iron := h.weapon_item
+	h.weapon_item = steel
+	h.weapon_uses = 6
+	h.bag.append(iron)
+	pack.show_hero(h)
+	pack.pick(pack.pack_slots[3])
+	_check(ws.wear > 0.0 and pack.detail.text.contains("Never wears out") and pack.detail.text.contains("breaks"), "a Steel weapon shows its wear, and the Iron spare is kept for when it breaks")
 	var worn := true
 	for slot: String in Defs.GEAR_SLOTS:
 		var s: ItemSlot = pack.equip[slot]
 		worn = worn and s.visible == h.gear_families().has(slot) and s.item == String(h.gear_slots.get(slot, ""))
 	_check(worn, "each gear slot the class has shows what's worn there")
-	_check(pack.pack_slots.size() == Defs.MAX_BAG and pack.pack_slots[0].item == silver and pack.pack_slots[2].item == "crown_seal" and pack.pack_slots[3].item == "", "the pack has a square per item and empty squares for the room left")
+	_check(pack.pack_slots.size() == Defs.MAX_BAG and pack.pack_slots[0].item == silver and pack.pack_slots[2].item == "crown_seal" and pack.pack_slots[3].item == iron and pack.pack_slots[Defs.MAX_BAG - 1].item == "", "the pack has a square per item and empty squares for the room left")
 	var belt := pack.belt_slots.filter(func(s: ItemSlot): return s.item == "potion").size()
 	_check(pack.belt_slots.size() == Defs.MAX_POTIONS and belt == 2, "the belt shows their potions (%d of %d loops)" % [belt, pack.belt_slots.size()])
 	_check(pack.purse_label.text == "%d gold" % h.gold, "the purse shows their gold")

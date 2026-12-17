@@ -40,7 +40,7 @@ func _process(_d: float) -> bool:
 			h.gear_slots[slot] = "%s_%s" % [tiers[slot], fams[slot]]
 		h.weapon_item = "silver_" + String(h.weapons_allowed()[0])
 		h.weapon_uses = 13
-		var pack: Array[String] = ["dawnsplitter", "steel_" + String(h.weapons_allowed()[0]), "owlsight_hood", "knight_seal"]
+		var pack: Array[String] = ["iron_" + String(h.weapons_allowed()[0]), "dawnsplitter", "steel_" + String(h.weapons_allowed()[0]), "owlsight_hood", "knight_seal"]
 		h.bag = pack
 		h.bag_uses["steel_" + String(h.weapons_allowed()[0])] = 9
 		h.recompute_stats()

@@ -561,15 +561,34 @@ func test_weapon_durability() -> void:
 	var hall := place_near_castle(w, "fighters_guild")
 	w.run_for(15.0)
 	var f := w.recruit(hall)
-	check(f.weapon_item == "iron_axe" and f.weapon_uses == Hero.max_uses("iron_axe"), "recruits start with a fresh iron weapon")
+	check(f.weapon_item == "iron_axe" and Hero.unbreakable("iron_axe") and not f.weapon_worn(), "recruits start with an iron weapon that never wears out")
+	for i in 200:
+		w._wear(f)
+	check(f.weapon_item == "iron_axe", "two hundred swings don't break an iron axe")
+	f.gold = 150
+	check(HeroAI._market_weapon(f) == "", "a fighter with an iron axe and little gold isn't in a hurry to replace it")
 	var atk0: float = f.atk
+	f.bag = ["steel_axe"]
+	f.equip_best()
+	check(f.weapon_item == "steel_axe" and f.bag == ["iron_axe"], "a steel axe goes in hand and the iron one in the pack")
+	check(f.fallback_weapon() == "iron_axe" and not f.spare_items().has("iron_axe"), "the iron axe is kept as a fallback, not sold")
+	f.bag.append("iron_axe")
+	check(f.spare_items() == ["iron_axe"], "a second iron axe is spare")
+	f.bag = ["iron_axe"]
 	w._wear(f)
-	check(f.weapon_uses == Hero.max_uses("iron_axe") - 1, "each swing wears the weapon")
-	f.bag = ["steel_bow"]
+	check(f.weapon_uses == Hero.max_uses("steel_axe") - 1, "each swing wears a steel weapon")
+	f.weapon_uses = Defs.WORN_USES - 1
+	check(f.weapon_worn(), "a steel weapon near its last use counts as worn")
 	f.weapon_uses = 1
 	var broken0: int = w.stats.get("weapons_broken", 0)
 	w._wear(f)
-	check(f.weapon_item == "" and int(w.stats["weapons_broken"]) == broken0 + 1, "a weapon at its last use breaks")
+	check(f.weapon_item == "iron_axe" and int(w.stats["weapons_broken"]) == broken0 + 1, "a weapon at its last use breaks, and the hero falls back on iron")
+	f.weapon_item = "steel_axe"
+	f.weapon_uses = 1
+	f.bag = ["steel_bow"]
+	f.recompute_stats()
+	w._wear(f)
+	check(f.weapon_item == "", "with no spare, a broken weapon leaves bare hands")
 	check(f.atk < atk0, "bare hands hit softer (%s < %s)" % [f.atk, atk0])
 	check(f.bag.has("steel_bow"), "a broken axe doesn't make a fighter pick up a bow")
 	f.gold = 0
@@ -577,10 +596,15 @@ func test_weapon_durability() -> void:
 	f.gold = 1000
 	var buy := HeroAI._market_weapon(f)
 	check(buy == "steel_axe" or buy == "iron_axe", "an unarmed fighter shops for an axe (%s)" % buy)
-	f.bag = ["iron_axe", "steel_bow"]
-	f.bag_uses = {"iron_axe": 5}
+	f.bag = ["steel_axe", "steel_bow"]
+	f.bag_uses = {"steel_axe": 5}
 	f.equip_best()
-	check(f.weapon_item == "iron_axe" and f.weapon_uses == 5, "a worn spare keeps its wear when equipped")
+	check(f.weapon_item == "steel_axe" and f.weapon_uses == 5, "a worn spare keeps its wear when equipped")
+	check(Defs.MAX_BAG == 8, "a hero's pack holds eight things")
+	f.bag.clear()
+	for i in Defs.MAX_BAG + 2:
+		w.give_item(f, "steel_bow", "test")
+	check(f.bag.size() == Defs.MAX_BAG, "an overfull pack drops down to eight (%d)" % f.bag.size())
 
 func test_temperaments() -> void:
 	print("temperaments")

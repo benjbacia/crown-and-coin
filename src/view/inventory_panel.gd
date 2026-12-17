@@ -7,7 +7,8 @@ extends Control
 ## open; Esc, the pack key, Close or a tap outside puts it away.
 
 const SLOT := 76
-const PACK_SLOT := 84
+const PACK_SLOT := 76
+const PACK_COLS := 4
 
 var game   # main.gd
 var hero_id := 0
@@ -23,8 +24,8 @@ var purse: ItemSlot
 var pack_head: Label
 var belt_head: Label
 var purse_label: Label
-var pack_row: HBoxContainer
-var belt_row: HBoxContainer
+var pack_row: GridContainer
+var belt_row: GridContainer
 var detail: RichTextLabel
 var current: ItemSlot
 var _speed_before := 1.0
@@ -94,12 +95,12 @@ func _ready() -> void:
 	left.add_theme_constant_override("separation", 8)
 	row.add_child(left)
 	var doll := Control.new()
-	doll.custom_minimum_size = Vector2(SLOT * 2 + 212, 300)
+	doll.custom_minimum_size = Vector2(SLOT * 2 + 212, 340)
 	left.add_child(doll)
 	var frame := PanelContainer.new()
 	frame.add_theme_stylebox_override("panel", UITheme.iron_frame(2))
 	frame.position = Vector2(SLOT + 16, 0)
-	frame.size = Vector2(180, 300)
+	frame.size = Vector2(180, 340)
 	doll.add_child(frame)
 	figure = TextureRect.new()
 	figure.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -107,10 +108,10 @@ func _ready() -> void:
 	figure.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	frame.add_child(figure)
 	var right_x := SLOT + 212
-	_equip_slot(doll, "weapon", Vector2(0, 24))
-	_equip_slot(doll, "extra", Vector2(0, 160))
-	_equip_slot(doll, "head", Vector2(right_x, 24))
-	_equip_slot(doll, "body", Vector2(right_x, 160))
+	_equip_slot(doll, "weapon", Vector2(0, 40))
+	_equip_slot(doll, "extra", Vector2(0, 190))
+	_equip_slot(doll, "head", Vector2(right_x, 40))
+	_equip_slot(doll, "body", Vector2(right_x, 190))
 	stats = Label.new()
 	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stats.add_theme_color_override("font_color", UITheme.INK)
@@ -122,8 +123,10 @@ func _ready() -> void:
 	right.add_theme_constant_override("separation", 6)
 	row.add_child(right)
 	pack_head = _heading(right)
-	pack_row = HBoxContainer.new()
-	pack_row.add_theme_constant_override("separation", 8)
+	pack_row = GridContainer.new()
+	pack_row.columns = PACK_COLS
+	pack_row.add_theme_constant_override("h_separation", 8)
+	pack_row.add_theme_constant_override("v_separation", 8)
 	right.add_child(pack_row)
 	var lower := HBoxContainer.new()
 	lower.add_theme_constant_override("separation", 28)
@@ -131,8 +134,9 @@ func _ready() -> void:
 	var belt_col := VBoxContainer.new()
 	lower.add_child(belt_col)
 	belt_head = _heading(belt_col)
-	belt_row = HBoxContainer.new()
-	belt_row.add_theme_constant_override("separation", 6)
+	belt_row = GridContainer.new()
+	belt_row.columns = 8
+	belt_row.add_theme_constant_override("h_separation", 6)
 	belt_col.add_child(belt_row)
 	var purse_col := VBoxContainer.new()
 	lower.add_child(purse_col)
@@ -149,7 +153,7 @@ func _ready() -> void:
 	var note := PanelContainer.new()
 	note.add_theme_stylebox_override("panel", UITheme.box(Color(0.17, 0.11, 0.06, 0.1), Color(0.17, 0.11, 0.06, 0.35), 1, 3, 0, 10))
 	note.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	note.custom_minimum_size = Vector2(0, 132)
+	note.custom_minimum_size = Vector2(0, 118)
 	right.add_child(note)
 	detail = RichTextLabel.new()
 	detail.bbcode_enabled = true
@@ -258,7 +262,7 @@ func show_hero(h: Hero) -> void:
 		var s := pack_slots[i]
 		var it: String = h.bag[i] if i < h.bag.size() else ""
 		var wear := -1.0
-		if Defs.WEAPONS.has(it):
+		if Defs.WEAPONS.has(it) and not Hero.unbreakable(it):
 			# Only one of a pair can be part-worn: the pack keeps a single wear count per kind.
 			wear = float(h.uses_of(it) if not seen.has(it) else Hero.max_uses(it)) / maxf(1.0, Hero.max_uses(it))
 			seen[it] = true
@@ -276,7 +280,7 @@ func show_hero(h: Hero) -> void:
 	purse_label.text = "%d gold" % h.gold
 	pick(wslot)
 
-func _resize(list: Array[ItemSlot], row: HBoxContainer, n: int, px: int, ghost: String) -> void:
+func _resize(list: Array[ItemSlot], row: GridContainer, n: int, px: int, ghost: String) -> void:
 	while list.size() < n:
 		var s := _slot(px)
 		s.ghost = ghost
@@ -323,7 +327,8 @@ static func note_for(h: Hero, item: String, where: String) -> String:
 		var might := ("Heal +%d" if d["type"] == "staff" else "Might +%d") % int(d["might"])
 		t += "%s %s.  %s,  Hit %+d,  Crit +%d\n" % [String(d["tier"]).capitalize(), String(Defs.WEAPON_NOUNS.get(d["type"], "tome" if d["type"] != "staff" else "staff")).to_lower(), might, int(d["hit"]), int(d["crit"])]
 		var left := h.weapon_uses if where == "weapon" else h.uses_of(item)
-		t += "[color=%s]%d of %d uses left.  Needs level %d.  Worth %d gold.[/color]\n" % [UITheme.BB_MUTED, left, int(d["uses"]), int(d["min_level"]), int(d["value"])]
+		var lasts := "Never wears out." if Hero.unbreakable(item) else "%d of %d uses left." % [left, int(d["uses"])]
+		t += "[color=%s]%s  Needs level %d.  Worth %d gold.[/color]\n" % [UITheme.BB_MUTED, lasts, int(d["min_level"]), int(d["value"])]
 	elif Defs.GEAR.has(item):
 		var d: Dictionary = Defs.GEAR[item]
 		var bits := _gear_bits(d["stats"], h.role())
@@ -339,9 +344,11 @@ static func note_for(h: Hero, item: String, where: String) -> String:
 ## One line on what the hero means to do with an item.
 static func plan_for(h: Hero, item: String, where: String) -> String:
 	if where == "weapon":
-		return "In hand." if h.weapon_uses >= 8 else "In hand, and nearly worn through. They're looking for a replacement."
+		return "In hand." if not h.weapon_worn() else "In hand, and nearly worn through. They're looking for a replacement."
 	if where != "pack":
 		return "Worn."
+	if item == h.fallback_weapon():
+		return "Kept for the day the %s breaks." % Hero.item_name(h.weapon_item)
 	if h.spare_items().has(item):
 		var fits := (Defs.WEAPONS.has(item) and h.could_wield(item)) or (Defs.GEAR.has(item) and h.fits_gear(item))
 		return "No better than what they have. Bound for the Trading Wagon." if fits else "No use to a %s. Bound for the Trading Wagon, or a friend who can use it." % h.class_title()

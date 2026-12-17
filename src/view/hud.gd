@@ -1301,7 +1301,10 @@ func _gear_line(h: Hero) -> String:
 	if h.weapon_item != "":
 		var mx := Hero.max_uses(h.weapon_item)
 		var col := "#a3160d" if h.weapon_uses < mx * 0.2 else "#3b2a16"
-		parts.append("Weapon: %s [color=%s]%d/%d[/color]" % [_item_bb(h.weapon_item), col, h.weapon_uses, mx])
+		if Hero.unbreakable(h.weapon_item):
+			parts.append("Weapon: %s" % _item_bb(h.weapon_item))
+		else:
+			parts.append("Weapon: %s [color=%s]%d/%d[/color]" % [_item_bb(h.weapon_item), col, h.weapon_uses, mx])
 	elif h.role() == "fighter":
 		parts.append("[color=#a3160d]Weapon: bare hands![/color]")
 	if not h.bag.is_empty():
@@ -1326,7 +1329,8 @@ func _item_bb(item: String) -> String:
 	if Defs.WEAPONS.has(item):
 		var d: Dictionary = Defs.WEAPONS[item]
 		var stat := "Heal +%d" % d["might"] if d["type"] == "staff" else "Mt +%d" % d["might"]
-		tip = "%s (%s). %s, Hit %+d, Crit +%d. %d uses. Needs Lv %d. Worth %dg." % [d["name"], d["type"], stat, d["hit"], d["crit"], d["uses"], d["min_level"], d["value"]]
+		var lasts := "Never wears out" if Hero.unbreakable(item) else "%d uses" % int(d["uses"])
+		tip = "%s (%s). %s, Hit %+d, Crit +%d. %s. Needs Lv %d. Worth %dg." % [d["name"], d["type"], stat, d["hit"], d["crit"], lasts, d["min_level"], d["value"]]
 	elif Defs.PROMO_ITEMS.has(item):
 		tip = Defs.PROMO_ITEMS[item]["desc"]
 	elif Defs.GEAR.has(item):
