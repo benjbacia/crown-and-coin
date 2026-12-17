@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: graves that fade, and foes who leave them
+
+- **Slain foes leave a shallow grave** where they fell, with a quarter of their bounty in it and nothing else. Foes that fall close together share one grave. Only Thieves dig them up, and they think a little less of them than of a hero's.
+- **Graves don't last.** A foe's grave is gone after a day and a hero's after two, robbed or not. Old barrows are unchanged and stay put. The grave's card says roughly how long it has left. Older saves give their graves two days from loading.
+- **Robbing a grave no longer costs the Thief anything.** The dead hero's friends used to hold a grudge against whoever dug them up. They don't now (`GRAVE_ROB_GRUDGE` and the grudge Chronicle entry are gone). A Thief still won't rob the grave of a close friend.
+- For developers: new treasure type `foe_grave`; tuning is `GRAVE_DAYS`, `FOE_GRAVE_DAYS`, `FOE_GRAVE_GOLD` and friends in `src/sim/defs.gd`; fading lives in `World._weather_graves`.
+
 ## Unreleased: an interface that stays on the screen
 
 - **The selection card holds all its buttons.** A building with many actions, such as the Fort, used to run its last buttons off the bottom of the window. The buttons now stand in two columns where there is room, the card stands taller where there is not, and past that they scroll.

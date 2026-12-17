@@ -69,13 +69,19 @@ const UNDERCROFT_FIRST_DAY := 4      # the cellars stay quiet for the first few 
 # Graves, chests and elite spawns: things worth finding out in the wilds.
 ## Every fallen hero gets a grave where they fell, with their weapon and part of their purse in it.
 ## Old barrows from before the company dot the wilds too. Only Thieves rob graves.
+## Slain foes get a shallow grave with a few coins in it. Graves don't last: the weather and the
+## wilds take a foe's in a day and a hero's in two. Barrows have lasted this long and will go on doing so.
 const GRAVE_GOLD_SHARE := 0.5      # of a fallen hero's purse that goes in the ground with them
+const GRAVE_DAYS := 2.0            # days a hero's grave lasts, robbed or not
+const FOE_GRAVE_DAYS := 1.0        # days a foe's grave lasts
+const FOE_GRAVE_GOLD := 0.25       # of a foe's bounty that is buried with them (on top of the spoils)
+const FOE_GRAVE_DULL := 0.2        # how much less a Thief thinks of a foe's grave than a hero's
+const FOE_GRAVE_SHARE := 2.5       # a foe that falls this close to a fresh foe's grave goes in the same hole
 const START_BARROWS := 7
 const BARROW_GOLD := [50, 140]     # before the distance bonus
 const BARROW_ITEM_CHANCE := 0.45
 const BARROW_LOOT := [["steel", 40], ["keen", 22], ["silver", 26], ["promo", 6], ["legendary", 6]]
 const BARROW_RESTLESS := 0.35      # chance something old climbs out when a barrow is disturbed
-const GRAVE_ROB_GRUDGE := -25.0    # how a dead hero's friends feel about whoever robbed them
 const GRAVE_FRIEND := 30.0         # a Thief won't rob the grave of someone they liked this much
 const ROB_NIGHT := 1.5             # Thieves prefer to do it after dark
 ## Treasure chests: hidden in the wilds at the start, and a few more turn up as the act goes on.
@@ -93,7 +99,8 @@ const THIEF_CHEST_BONUS := 0.5     # extra gold a Thief finds in a chest
 const TREASURES := {
 	"chest": {"name": "Treasure Chest", "desc": "Somebody hid this out here and never came back for it. Any hero can open it; some are trapped."},
 	"barrow": {"name": "Old Barrow", "desc": "A grave from before the company came. Thieves will dig it up. Something may not like that."},
-	"grave": {"name": "Grave", "desc": "A fallen hero, buried with their weapon and some of their gold. Only a Thief would dig it up."},
+	"grave": {"name": "Grave", "desc": "A fallen hero, buried with their weapon and some of their gold. Only a Thief would dig it up. In a couple of days the wilds will have it back."},
+	"foe_grave": {"name": "Shallow Grave", "desc": "A foe of the company, buried in a hurry with whatever was in their pockets. Only a Thief would dig it up. It will be gone by tomorrow."},
 	"wreck": {"name": "Caravan Wreck", "desc": "A wagon on its side and half its goods still under the canvas. The first hero to reach it keeps what they can carry. By tomorrow there will be nothing left."},
 }
 ## Elite spawns: now and then a lair sends out one of its best. Tougher, richer, and they always
