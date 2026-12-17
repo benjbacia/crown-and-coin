@@ -51,6 +51,7 @@ var mission_panel: PanelContainer
 var mission_list: VBoxContainer
 var _mission_sig := ""
 var codex: CodexPanel
+var inventory: InventoryPanel
 var region_label: Label
 var big_map: PanelContainer
 var hud_root: Control
@@ -91,6 +92,8 @@ func build() -> void:
 	root.add_child(story_panel)
 	codex = CodexPanel.new(game)
 	root.add_child(codex)
+	inventory = InventoryPanel.new(game)
+	root.add_child(inventory)
 	show_mode_hint("")
 	show_tab("build")
 
@@ -653,6 +656,8 @@ func toggle_help() -> void:
 func toggle_menu() -> void:
 	if codex.visible:
 		codex.close()
+	elif inventory.visible:
+		inventory.close()
 	elif story_panel.visible:
 		story_panel.close()
 	elif game_menu.visible:
@@ -662,7 +667,7 @@ func toggle_menu() -> void:
 		game_menu.open()
 
 func menu_open() -> bool:
-	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible) or (codex != null and codex.visible)
+	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible) or (codex != null and codex.visible) or (inventory != null and inventory.visible)
 
 func show_mode_hint(m: String) -> void:
 	var cancel := "Long-press to cancel" if game.touch_used else "Right-click to cancel"
@@ -1208,6 +1213,8 @@ func _update_actions() -> void:
 		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.flag_key("rescue")), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s%s" % [
 			u.display_name, Defs.FLAG_TYPES["rescue"]["default_reward"], _takers_tip("rescue", u), "" if rwhy == "" else "\n\n" + rwhy],
 			func(): game.post_flag("rescue", u, u.pos), rwhy == "")
+		_action("inventory", "Pack  (%s)" % Hotkeys.name_of(Hotkeys.key("inventory")), "Look through %s's pack: what they wield, wear and carry, and what they mean to do with it." % u.display_name,
+			func(): inventory.open(u as Hero), true)
 	var book_key := CodexPanel.key_for(u) if u != null and u.alive else ""
 	if book_key != "":
 		var what := String(Defs.HERO_CLASSES[u.type_id]["name"]) if u is Hero else String(Defs.MONSTERS[u.type_id]["name"])
@@ -1294,7 +1301,10 @@ func _gear_line(h: Hero) -> String:
 	if h.weapon_item != "":
 		var mx := Hero.max_uses(h.weapon_item)
 		var col := "#a3160d" if h.weapon_uses < mx * 0.2 else "#3b2a16"
-		parts.append("Weapon: %s [color=%s]%d/%d[/color]" % [_item_bb(h.weapon_item), col, h.weapon_uses, mx])
+		if Hero.unbreakable(h.weapon_item):
+			parts.append("Weapon: %s" % _item_bb(h.weapon_item))
+		else:
+			parts.append("Weapon: %s [color=%s]%d/%d[/color]" % [_item_bb(h.weapon_item), col, h.weapon_uses, mx])
 	elif h.role() == "fighter":
 		parts.append("[color=#a3160d]Weapon: bare hands![/color]")
 	if not h.bag.is_empty():
@@ -1319,7 +1329,8 @@ func _item_bb(item: String) -> String:
 	if Defs.WEAPONS.has(item):
 		var d: Dictionary = Defs.WEAPONS[item]
 		var stat := "Heal +%d" % d["might"] if d["type"] == "staff" else "Mt +%d" % d["might"]
-		tip = "%s (%s). %s, Hit %+d, Crit +%d. %d uses. Needs Lv %d. Worth %dg." % [d["name"], d["type"], stat, d["hit"], d["crit"], d["uses"], d["min_level"], d["value"]]
+		var lasts := "Never wears out" if Hero.unbreakable(item) else "%d uses" % int(d["uses"])
+		tip = "%s (%s). %s, Hit %+d, Crit +%d. %s. Needs Lv %d. Worth %dg." % [d["name"], d["type"], stat, d["hit"], d["crit"], lasts, d["min_level"], d["value"]]
 	elif Defs.PROMO_ITEMS.has(item):
 		tip = Defs.PROMO_ITEMS[item]["desc"]
 	elif Defs.GEAR.has(item):

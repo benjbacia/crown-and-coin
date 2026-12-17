@@ -3166,7 +3166,7 @@ func wagon_pick(h: Hero) -> Dictionary:
 		var gain := 0.0
 		if Defs.WEAPONS.has(it) and h.could_wield(it) and h.level + 3 >= int(Defs.WEAPONS[it]["min_level"]):
 			gain = Hero.weapon_score(it) - (Hero.weapon_score(h.weapon_item) if h.weapon_item != "" else -4.0)
-			if h.weapon_uses < 8 and h.weapon_item != "":
+			if h.weapon_worn():
 				gain += 2.0   # current weapon is nearly worn out
 		elif Defs.PROMO_ITEMS.has(it) and h.item_fits(it) and not h.bag.has(it):
 			gain = 6.0 + h.level * 0.5
