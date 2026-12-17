@@ -8,6 +8,44 @@
 - **They give up sooner in the fight.** A hero being beaten by the foe with the edge runs a little earlier than usual.
 - Tuning is in `src/sim/defs.gd` (`TRIANGLE_WARY`, `TRIANGLE_SHY`, `TRIANGLE_FLEE`).
 
+## Unreleased: a quiet hour, class by class
+
+- **Idle heroes no longer all loiter by the castle.** With nothing posted and nothing in sight, each class now fills the time its own way.
+- **Knights and Recruits patrol the town.** They walk a proper circuit, one building after the next, and never get bored of it. Their card reads "on patrol".
+- **Archers, Mages, Fighters, Pirates, Myrmidons, Wyvern Riders, Brigands, Monks and Shamans go out looking for a fight.** They walk out past the fields, stop to look about, and move on to another spot until something turns up, they tire, or a better offer comes along. Their card reads "looking for a fight".
+  - Archers, Mages, Fighters, Pirates and Shamans work the open country round the town. Shamans mostly do it after dark.
+  - Myrmidons, Wyvern Riders and Brigands would rather watch the doorstep of a lair they know about. Monks do the same, crypts first.
+  - Nobody goes out with monsters at the gates, when worn out, onto ground that looks too dangerous, or under a Keep Out sign. A hero who went out for a fight takes on what they find rather than walking home again, unless it's more than they bargained for.
+- **Thieves hang about the market.** Cavaliers, Clerics and Dancers keep their old habits: the wide ride, the temple, the crowd.
+- Mages are as willing to hunt as anyone now (they used to hang back), and still go on field trips.
+- For developers: a temperament's `"prowl"` and `"prowl_ground"` in `src/sim/defs.gd` turn the behaviour on, tuned by the `PROWL_*` constants. `"patrol"` can now name any building type to loiter outside.
+
+## Unreleased: graves that fade, and foes who leave them
+
+- **Slain foes leave a shallow grave** where they fell, with a quarter of their bounty in it and nothing else. Foes that fall close together share one grave. Only Thieves dig them up, and they think a little less of them than of a hero's.
+- **Graves don't last.** A foe's grave is gone after a day and a hero's after two, robbed or not. Old barrows are unchanged and stay put. The grave's card says roughly how long it has left. Older saves give their graves two days from loading.
+- **Robbing a grave no longer costs the Thief anything.** The dead hero's friends used to hold a grudge against whoever dug them up. They don't now (`GRAVE_ROB_GRUDGE` and the grudge Chronicle entry are gone). A Thief still won't rob the grave of a close friend.
+- For developers: new treasure type `foe_grave`; tuning is `GRAVE_DAYS`, `FOE_GRAVE_DAYS`, `FOE_GRAVE_GOLD` and friends in `src/sim/defs.gd`; fading lives in `World._weather_graves`.
+
+## Unreleased: an interface that stays on the screen
+
+- **The selection card holds all its buttons.** A building with many actions, such as the Fort, used to run its last buttons off the bottom of the window. The buttons now stand in two columns where there is room, the card stands taller where there is not, and past that they scroll.
+- **The hotkey sheet (F1) fits the window** and scrolls, where it used to run off the top and bottom.
+- **Scroll bars can be seen.** They had no width, so a list that scrolled looked like a list that had been cut off.
+- **The build list sits inside the sidebar's frame** instead of poking through its right edge.
+- **Large text and the 115% interface size** no longer push the sidebar off the right edge or the top bar over the side missions. The sidebar widens for its tabs, the Chronicle gives up some width on narrow windows, and the selection's portrait steps aside before its description does.
+- For developers: `tools/ui_fit.gd` walks the busiest screens and fails if any control leaves the window, pokes out of its panel or overlaps a neighbour. CI runs it at 1600x900; pass `--scale=` and `--text=` and another `--resolution` to try other setups.
+
+## Unreleased: every hero has a pack you can open
+
+- **A classic inventory screen for every hero.** Select a hero and press **I**, or the Pack button on their card. The hero stands in the middle with their weapon, head piece, body piece and any shield, quiver, barding or scarves in slots around them. Beside them are the eight squares of their pack, their potion belt and their purse.
+- **Every item has a picture**, drawn by weapon type or gear family and tinted by tier, with a rarity-coloured edge. Weapons show how worn they are.
+- **Point at a square to read it**: what the item does, what it's worth, and what the hero means to do with it (in hand, kept for level 5, kept for promotion, or bound for the Trading Wagon).
+- **Look, don't touch.** Heroes still choose, wear and sell their own kit. The screen pauses the campaign; the arrows or Tab flip to the next hero, and Esc, I or Close puts it away. The key can be rebound in Settings > Controls.
+- **Packs hold eight things**, up from four, so heroes hang on to more of what they find before the cheapest gets dropped.
+- **Iron weapons never wear out.** Steel, Silver, Keen and legendary weapons still break. A hero who moves up from Iron keeps the Iron one in the pack and falls back on it when the better weapon breaks, instead of fighting bare-handed until the next trip to the Market.
+- For developers: `src/view/inventory_panel.gd` and `src/view/item_slot.gd`; `tools/pack_shot.gd` takes a staged screenshot. A weapon with 0 uses in `Defs.WEAPON_TIERS` is unbreakable (`Hero.unbreakable`).
+
 ## Unreleased: the Broken Bell Company, and a proper welcome
 
 - The company has a new name: **the Broken Bell Company**. It replaces the Tin Crown Company in the act briefings, the Chronicle, the endings and the main menu. Old Hask still keeps his battered tin crown; that one is his.

@@ -48,7 +48,7 @@ Hover anything for a tooltip. Press F1 in game for the full list.
 | Raise the Fort, upgrade a guild | Select the Fort or a finished guild or Guard Tower and use the button on its card, or the Fort tab |
 | Captain's orders | Fort tab: pick an order, then click the map (or a hero, for the recall) |
 | Recruit | Select a finished guild, press R, or pick a class button on its card |
-| Hero gear | Select a hero: the card shows their weapon and uses left, their bag, and what promotes them |
+| Hero gear | Select a hero: the card shows their weapon and its wear, their eight-slot pack (press I), and what promotes them |
 | Pause / speed | Space, [ and ] |
 | Menu | Esc (with nothing selected) or the Menu button: save to one of three slots, load a campaign, start a new one, or go back to the title screen |
 | Save | Automatic too: the autosave is written every in-game day, when you go back to the title screen, and when you close the game |

@@ -66,6 +66,9 @@ var relations: Dictionary = {}
 var goal: String = "idle"     # idle, flag, hunt, rest, shop, drink, wander, flee, patrol
 var goal_target: int = 0      # unit or flag id
 var goal_pos: Vector2 = Vector2.ZERO
+var rounds_stop: int = 0       # the building a warden last walked to on their rounds (not saved: they start from the nearest)
+var on_prowl := false          # out looking for a fight, or in the one they found (not saved)
+var watch_timer: float = 0.0   # a prowler standing at their spot, looking about (not saved: they just look again)
 var goal_score: float = 0.0
 var goal_time: float = 0.0
 var flag_id: int = 0
@@ -424,6 +427,70 @@ func equip_best() -> bool:
 static func max_uses(item: String) -> int:
 	return int(Defs.WEAPONS.get(item, {}).get("uses", 0))
 
+## True for a weapon that never wears out (Iron).
+static func unbreakable(item: String) -> bool:
+	return Defs.WEAPONS.has(item) and max_uses(item) <= 0
+
+## The weapon in hand is close to breaking.
+func weapon_worn() -> bool:
+	return weapon_item != "" and not unbreakable(weapon_item) and weapon_uses < Defs.WORN_USES
+
+## Gold it would take to mend every worn weapon this hero carries.
+func repair_bill() -> int:
+	var total := 0
+	if weapon_item != "":
+		total += Defs.repair_cost(weapon_item, max_uses(weapon_item) - weapon_uses)
+	for it in bag:
+		total += Defs.repair_cost(it, max_uses(it) - uses_of(it))
+	return total
+
+## The weapon in hand is a good one that has seen enough use to be worth a trip to the smith.
+func needs_repair() -> bool:
+	if weapon_item == "" or unbreakable(weapon_item):
+		return false
+	return float(weapon_uses) < float(max_uses(weapon_item)) * Defs.REPAIR_BELOW
+
+## Mends the weapon in hand first, then the pack, as far as `budget` gold goes (a use at a time).
+## Returns the gold spent.
+func repair_weapons(budget: int) -> int:
+	var spent := 0
+	if weapon_item != "":
+		var missing := max_uses(weapon_item) - weapon_uses
+		var n := _affordable_uses(weapon_item, missing, budget - spent)
+		if n > 0:
+			spent += Defs.repair_cost(weapon_item, n)
+			weapon_uses += n
+	for it in bag:
+		if unbreakable(it) or uses_of(it) >= max_uses(it):
+			continue
+		var n := _affordable_uses(it, max_uses(it) - uses_of(it), budget - spent)
+		if n <= 0:
+			continue
+		spent += Defs.repair_cost(it, n)
+		var now := uses_of(it) + n
+		if now >= max_uses(it):
+			bag_uses.erase(it)
+		else:
+			bag_uses[it] = now
+	return spent
+
+static func _affordable_uses(item: String, missing: int, budget: int) -> int:
+	var n := missing
+	while n > 0 and Defs.repair_cost(item, n) > budget:
+		n -= 1
+	return n
+
+## The weapon this hero keeps in the pack for the day the one in hand breaks: the best
+## unbreakable one they can wield. "" if the weapon in hand never breaks, or they have none.
+func fallback_weapon() -> String:
+	if weapon_item == "" or unbreakable(weapon_item):
+		return ""
+	var best := ""
+	for it in bag:
+		if unbreakable(it) and can_wield(it) and weapon_score(it) > weapon_score(best):
+			best = it
+	return best
+
 ## Uses left on a bag item (full unless it was worn before going in the bag).
 func uses_of(item: String) -> int:
 	if item == weapon_item and not bag.has(item):
@@ -432,7 +499,7 @@ func uses_of(item: String) -> int:
 
 ## Wears the equipped weapon by one use. Returns the broken weapon's key if it broke, else "".
 func wear_weapon() -> String:
-	if weapon_item == "":
+	if weapon_item == "" or unbreakable(weapon_item):
 		return ""
 	weapon_uses -= 1
 	if weapon_uses > 0:
@@ -447,8 +514,11 @@ func wear_weapon() -> String:
 ## Items in the bag this hero has no use for, now or later: candidates for selling.
 func spare_items() -> Array[String]:
 	var out: Array[String] = []
+	var keep := fallback_weapon()
 	for it in bag:
-		if Defs.WEAPONS.has(it):
+		if it == keep:
+			keep = "-"   # one is enough; a second of the same goes to the wagon
+		elif Defs.WEAPONS.has(it):
 			if not could_wield(it) or weapon_score(it) <= weapon_score(weapon_item):
 				out.append(it)
 		elif Defs.PROMO_ITEMS.has(it) and not item_fits(it):

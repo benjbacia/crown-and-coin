@@ -59,6 +59,7 @@ func _init() -> void:
 	test_weapon_durability()
 	test_hero_care()
 	test_temperaments()
+	test_idle_habits()
 	test_parties()
 	test_monarch()
 	test_seasons_and_villages()
@@ -623,15 +624,34 @@ func test_weapon_durability() -> void:
 	var hall := place_near_castle(w, "fighters_guild")
 	w.run_for(15.0)
 	var f := w.recruit(hall)
-	check(f.weapon_item == "iron_axe" and f.weapon_uses == Hero.max_uses("iron_axe"), "recruits start with a fresh iron weapon")
+	check(f.weapon_item == "iron_axe" and Hero.unbreakable("iron_axe") and not f.weapon_worn(), "recruits start with an iron weapon that never wears out")
+	for i in 200:
+		w._wear(f)
+	check(f.weapon_item == "iron_axe", "two hundred swings don't break an iron axe")
+	f.gold = 150
+	check(HeroAI._market_weapon(f) == "", "a fighter with an iron axe and little gold isn't in a hurry to replace it")
 	var atk0: float = f.atk
+	f.bag = ["steel_axe"]
+	f.equip_best()
+	check(f.weapon_item == "steel_axe" and f.bag == ["iron_axe"], "a steel axe goes in hand and the iron one in the pack")
+	check(f.fallback_weapon() == "iron_axe" and not f.spare_items().has("iron_axe"), "the iron axe is kept as a fallback, not sold")
+	f.bag.append("iron_axe")
+	check(f.spare_items() == ["iron_axe"], "a second iron axe is spare")
+	f.bag = ["iron_axe"]
 	w._wear(f)
-	check(f.weapon_uses == Hero.max_uses("iron_axe") - 1, "each swing wears the weapon")
-	f.bag = ["steel_bow"]
+	check(f.weapon_uses == Hero.max_uses("steel_axe") - 1, "each swing wears a steel weapon")
+	f.weapon_uses = Defs.WORN_USES - 1
+	check(f.weapon_worn(), "a steel weapon near its last use counts as worn")
 	f.weapon_uses = 1
 	var broken0: int = w.stats.get("weapons_broken", 0)
 	w._wear(f)
-	check(f.weapon_item == "" and int(w.stats["weapons_broken"]) == broken0 + 1, "a weapon at its last use breaks")
+	check(f.weapon_item == "iron_axe" and int(w.stats["weapons_broken"]) == broken0 + 1, "a weapon at its last use breaks, and the hero falls back on iron")
+	f.weapon_item = "steel_axe"
+	f.weapon_uses = 1
+	f.bag = ["steel_bow"]
+	f.recompute_stats()
+	w._wear(f)
+	check(f.weapon_item == "", "with no spare, a broken weapon leaves bare hands")
 	check(f.atk < atk0, "bare hands hit softer (%s < %s)" % [f.atk, atk0])
 	check(f.bag.has("steel_bow"), "a broken axe doesn't make a fighter pick up a bow")
 	f.gold = 0
@@ -639,10 +659,46 @@ func test_weapon_durability() -> void:
 	f.gold = 1000
 	var buy := HeroAI._market_weapon(f)
 	check(buy == "steel_axe" or buy == "iron_axe", "an unarmed fighter shops for an axe (%s)" % buy)
-	f.bag = ["iron_axe", "steel_bow"]
-	f.bag_uses = {"iron_axe": 5}
+	f.bag = ["steel_axe", "steel_bow"]
+	f.bag_uses = {"steel_axe": 5}
 	f.equip_best()
-	check(f.weapon_item == "iron_axe" and f.weapon_uses == 5, "a worn spare keeps its wear when equipped")
+	check(f.weapon_item == "steel_axe" and f.weapon_uses == 5, "a worn spare keeps its wear when equipped")
+	check(Defs.MAX_BAG == 8, "a hero's pack holds eight things")
+	# Blacksmith
+	check(Defs.repair_cost("iron_axe", 5) == 0 and Defs.repair_cost("steel_axe", 0) == 0, "iron and whole weapons cost nothing to mend")
+	check(Defs.repair_cost("steel_axe", 30) == 80, "mending a Steel axe from nothing costs half its price (%d)" % Defs.repair_cost("steel_axe", 30))
+	var sm := new_world(33)
+	sm.gold = 5000
+	var smith := place_near_castle(sm, "blacksmith")
+	smith.built = true
+	var sg := place_near_castle(sm, "fighters_guild")
+	sg.built = true
+	var sf := sm.recruit(sg)
+	sf.bag = ["steel_axe"]
+	sf.equip_best()
+	sf.gold = 500
+	check(not sf.needs_repair(), "a fresh weapon needs no mending")
+	sf.weapon_uses = 10
+	check(sf.needs_repair() and sf.repair_bill() == Defs.repair_cost("steel_axe", 20), "a weapon under %d%% uses wants the smith" % int(Defs.REPAIR_BELOW * 100.0))
+	var gold0 := sf.gold
+	var paid := sf.repair_weapons(HeroAI._repair_budget(sf))
+	check(sf.weapon_uses == 30 and sf.gold == gold0 and paid == Defs.repair_cost("steel_axe", 20), "the smith restores every use (paid %d)" % paid)
+	sf.weapon_uses = 10
+	sf.bag = ["iron_axe"]
+	var half := sf.repair_weapons(Defs.repair_cost("steel_axe", 8))
+	check(sf.weapon_uses == 18 and half == Defs.repair_cost("steel_axe", 8), "a thin purse buys a partial mend")
+	sf.weapon_uses = 5
+	sf.gold = 20
+	check(HeroAI._repair_budget(sf) == 0, "a hero without gold beyond the potion reserve skips the smith")
+	sf.gold = 500
+	sf.weapon_uses = 5
+	sf.goal = "idle"
+	sm.run_for(60.0)
+	check(int(sm.stats.get("repairs", 0)) > 0 or sf.weapon_uses > 5, "a hero with a worn weapon and gold actually visits the Blacksmith")
+	f.bag.clear()
+	for i in Defs.MAX_BAG + 2:
+		w.give_item(f, "steel_bow", "test")
+	check(f.bag.size() == Defs.MAX_BAG, "an overfull pack drops down to eight (%d)" % f.bag.size())
 
 func test_temperaments() -> void:
 	print("temperaments")
@@ -734,6 +790,121 @@ func test_temperaments() -> void:
 		HeroAI._do_study(w, mage, World.STEP)
 	check(mage.xp + mage.level * 1000 > xp0 and w.stats.get("fieldwork", 0) == 1 and mage.restless == 0.0, "the experiment teaches them something")
 	check(mage.motive_fed_day == w.day_number(), "fieldwork feeds a scholar's motive")
+
+## A quiet hour: nothing posted, nothing in sight, no money to spend. Each class fills it its own way.
+func test_idle_habits() -> void:
+	print("idle habits")
+	var w := new_world(11)
+	w.gold = 100000
+	var barracks := place_near_castle(w, "barracks")
+	var range_ := place_near_castle(w, "archery_range")
+	var tower := place_near_castle(w, "kindlers_hearth")
+	var hall := place_near_castle(w, "fighters_guild")
+	place_near_castle(w, "tavern")
+	var market := place_near_castle(w, "market")
+	var den_ := place_near_castle(w, "thieves_den")
+	w.run_for(15.0)
+	var thief := w.recruit(den_, "thief")
+	var knight := w.recruit(barracks, "knight")
+	var archer := w.recruit(range_, "archer")
+	var mage := w.recruit(tower, "mage")
+	var fighter := w.recruit(hall, "fighter")
+	check(knight != null and archer != null and mage != null and fighter != null, "recruited a knight, an archer, a mage and a fighter")
+	if knight == null or archer == null or mage == null or fighter == null:
+		return
+	var c := w.castle().pos
+	# A quiet, fully mapped kingdom: no monsters, no gifts, no chests, no frontier.
+	for m in w.monsters():
+		m.alive = false
+	for y in World.H:
+		for x in World.W:
+			w.reveal(Vector2(x, y), 1.0)
+	for v in w.buildings_of("village"):
+		v.visited = true
+	for t in w.treasures():
+		t.opened = true
+	for h: Hero in [knight, archer, mage, fighter]:
+		h.pos = Vector2(w.nearest_passable(Vector2i(c + Vector2(3, 3)))) + Vector2(0.5, 0.5)
+		h.goal = "idle"; h.restless = 0.0; h.fatigue = 0.0; h.hp = h.max_hp; h.gold = 0; h.traits.clear()
+		h.studied_at = w.time   # the mage has just been on a field trip
+		HeroAI.think(w, h)
+	check(knight.goal == "patrol" and knight.goal_pos.distance_to(c) < Defs.HOME_RANGE, "an idle knight patrols the town (%s)" % knight.goal)
+	check(archer.goal == "prowl" and archer.goal_pos.distance_to(c) >= Defs.HOME_RANGE, "an idle archer goes out looking for game (%s)" % archer.goal)
+	check(mage.goal == "prowl" and mage.goal_pos.distance_to(c) >= Defs.HOME_RANGE, "an idle mage goes out to try a spell on something (%s)" % mage.goal)
+	check(fighter.goal == "prowl" and fighter.goal_pos.distance_to(c) >= Defs.HOME_RANGE, "an idle sellsword goes out looking for work (%s)" % fighter.goal)
+	check(thief != null, "recruited a thief")
+	if thief != null:
+		thief.pos = fighter.pos
+		check(HeroAI._patrol_point(w, thief).distance_to(market.pos) < market.radius + 3.0, "a thief with nothing on hangs about the market")
+	check(archer.thought == Defs.TEMPERAMENTS["marksman"]["thoughts"]["prowl"], "a prowling archer thinks like an archer")
+	# The knight's rounds are a circuit: every building in town gets a visit before any gets two.
+	var stops := w.buildings().filter(func(b): return b.built and b.type_id != "village" and b.id != w.castle_id and b.pos.distance_to(c) < Defs.HOME_RANGE).size()
+	var seen := {}
+	for i in stops:
+		var b := HeroAI._next_on_rounds(w, knight)
+		check(b != null and not seen.has(b.id), "stop %d on the knight's rounds is somewhere new" % i)
+		if b == null:
+			break
+		seen[b.id] = true
+	check(stops >= 5 and seen.size() == stops, "the rounds take in the whole town (%d of %d)" % [seen.size(), stops])
+	HeroAI._update_restless(w, knight, Defs.RESTLESS_TIME * 2.0)
+	check(knight.restless == 0.0, "a knight on patrol doesn't get bored of it")
+	# The prowler walks out, looks about, and moves on to another spot.
+	var first := archer.goal_pos
+	archer.pos = first
+	HeroAI._do_prowl(w, archer, World.STEP)
+	check(archer.goal == "prowl" and archer.watch_timer > 0.0, "a prowler who reaches their spot stops to look about")
+	for i in int(Defs.PROWL_WATCH / World.STEP) + 2:
+		HeroAI._do_prowl(w, archer, World.STEP)
+	check(archer.goal == "idle", "with nothing there, they think again")
+	HeroAI.think(w, archer)
+	check(archer.goal == "prowl" and archer.goal_pos.distance_to(first) >= 4.0, "and try another spot (%s)" % archer.goal)
+	# Something turns up: the prowler takes it on, where a mage at home might have let it be.
+	var lair: Lair = w.lairs()[0]
+	var prey := w.spawn_monster(lair, "goblin")
+	prey.pos = archer.pos + Vector2(6, 0)
+	HeroAI.think(w, archer)
+	check(archer.goal == "hunt" and archer.goal_target == prey.id, "a prowler who finds something hunts it (%s)" % archer.goal)
+	HeroAI.think(w, archer)
+	check(archer.goal == "hunt", "and sees it through (%s)" % archer.goal)
+	prey.alive = false
+	# Not with monsters at the gates, not when worn out, and not onto ground that's too hot.
+	var raider := w.spawn_monster(lair, "goblin")
+	raider.pos = c + Vector2(Defs.HOME_RANGE - 2.0, 0)
+	mage.pos = c - Vector2(3, 3); mage.goal = "idle"
+	HeroAI.think(w, mage)
+	check(mage.goal != "prowl", "nobody goes prowling with a monster at the gates (%s)" % mage.goal)
+	raider.alive = false
+	archer.goal = "idle"; archer.fatigue = Defs.PROWL_MAX_FATIGUE + 5.0
+	HeroAI.think(w, archer)
+	check(archer.goal != "prowl", "a tired archer stays in (%s)" % archer.goal)
+	archer.fatigue = 0.0
+	for i in 20:
+		var p := HeroAI._prowl_point(w, archer, 1.0)
+		if p.x < 0.0:
+			continue
+		check(w.estimate_danger(p, archer) <= Defs.PROWL_MAX_DANGER and not Fort.in_keep_out(w, p) and p.distance_to(c) >= Defs.HOME_RANGE * 0.5 - 1.0, "prowling ground is outside town and not too dangerous")
+	# A duelist would rather watch a lair's doorstep than the open fields.
+	var fencing := place_near_castle(w, "fencing_hall")
+	w.run_for(15.0)
+	var duelist := w.recruit(fencing, "myrmidon")
+	check(duelist != null, "recruited a myrmidon")
+	if duelist != null:
+		for m in w.monsters():
+			m.alive = false
+		var den: Lair = null
+		for l: Lair in w.lairs():
+			if not l.is_town() and l.id != w.hold_id and l.pos.distance_to(c) > 40.0 and (den == null or l.pos.distance_to(c) < den.pos.distance_to(c)):
+				den = l
+		duelist.level = 12; duelist.atk = 60; duelist.max_hp = 400; duelist.hp = 400   # seasoned enough not to mind a lair
+		duelist.pos = Vector2(w.nearest_passable(Vector2i(den.pos + (c - den.pos).normalized() * 20.0))) + Vector2(0.5, 0.5)
+		var by_lair := 0
+		for i in 20:
+			var p := HeroAI._prowl_point(w, duelist, 0.5)
+			if p.x >= 0.0 and w.nearest(p, w.lairs(), Defs.PROWL_STANDOFF + 4.0) != null:
+				by_lair += 1
+		check(by_lair >= 12, "a duelist prowls the doorstep of a lair they know (%d of 20)" % by_lair)
+	check(Chronicle.BARKS.has("prowl"), "prowlers have something to say on the way out")
 
 func test_parties() -> void:
 	print("parties")
@@ -1179,7 +1350,8 @@ func test_trade() -> void:
 	var far: Building = all[all.size() - 1]
 	check(far.pos.distance_to(w.castle().pos) > 15.0, "(the far village is beyond the Fort's building ground)")
 	w.reveal(far.pos, 8.0)
-	var spot := w.find_spot(far.pos, 2.0, 4.0, 1)
+	# On the post's side of the village, so a caravan coming up the route passes it whatever the dice say.
+	var spot := w.find_spot(far.pos, 2.0, 3.5, 1, fposmod((post.pos - far.pos).angle(), TAU))
 	check(w.can_place_building("guard_tower", spot) == "Too far from the fort.", "ordinary buildings still keep to the Fort")
 	check(w.can_place_building("waystation", spot) == "", "a Waystation can go out by a far village")
 	var lonely := Vector2i(w.castle().pos)
@@ -1866,9 +2038,10 @@ func test_soak(seeds: Array, days: int) -> void:
 		print("    taxes: collected %dg of %dg paid in, uncollected %dg, collectors %d (lost %d), purses stolen %dg (recovered %dg), coffers razed %dg; undercrofts opened %d, open now %d, town size %d" % [
 			s.get("taxes_collected", 0), s.get("coffers_in", 0), w.uncollected(), w.collectors().size(), s.get("collectors_lost", 0),
 			s.get("purses_stolen", 0), s.get("purses_recovered", 0), s.get("coffers_lost", 0), s.get("undercrofts", 0), w.undercrofts().size(), w.town_size()])
-		print("    treasure: chests opened %d of %d rumoured+%d (%dg, traps sprung %d), graves dug %d, robbed %d (%dg, grudges %d), barrows woken %d; elites %d, slain %d, alive %d" % [
+		print("    treasure: chests opened %d of %d rumoured+%d (%dg, traps sprung %d), graves dug %d, robbed %d (%dg), foes' graves %d holding %dg, robbed %d, faded %d, standing now %d, barrows woken %d; elites %d, slain %d, alive %d" % [
 			s.get("chests_opened", 0), s.get("chests_rumoured", 0), Defs.START_CHESTS, s.get("chest_gold", 0), s.get("traps_sprung", 0),
-			s.get("graves", 0), s.get("graves_robbed", 0), s.get("grave_gold", 0), s.get("grave_grudges", 0), s.get("barrows_woken", 0),
+			s.get("graves", 0), s.get("graves_robbed", 0), s.get("grave_gold", 0), s.get("foe_graves", 0), s.get("foe_graves_gold", 0), s.get("foe_graves_robbed", 0), s.get("graves_faded", 0),
+			w.treasures().filter(func(t): return t.fades()).size(), s.get("barrows_woken", 0),
 			s.get("elites", 0), s.get("elites_slain", 0), w.elites().size()])
 		print("    trade: posts %d, waystations %d (stops %d), caravans sent %d, arrived %d, lost %d, trade %dg, wrecks salvaged %d (%dg)" % [
 			Trade.posts(w).size(), Trade.waystations(w).size(), s.get("waystation_stops", 0), s.get("caravans_sent", 0), s.get("caravans_arrived", 0), s.get("caravans_lost", 0),
@@ -3391,15 +3564,60 @@ func test_graves_chests_and_elites() -> void:
 	thief.goal = "rob"
 	thief.goal_target = grave.id
 	g0 = thief.gold
+	var friend_before := friend.relation(thief.id)
 	for i in 200:
 		HeroAI._execute_goal(w, thief, World.STEP)
 		if grave.opened:
 			break
 	check(grave.opened and grave.alive, "the Thief digs it up, and the grave stays as a marker")
 	check(thief.gold - g0 == 100 and (thief.bag.has("steel_sword") or thief.weapon_item == "steel_sword"), "the Thief takes the gold and the weapon")
-	check(friend.relation(thief.id) < 0.0 or friend.relation(thief.id) <= Defs.GRAVE_ROB_GRUDGE + 1.0, "the dead hero's friend holds a grudge (%.0f)" % friend.relation(thief.id))
+	check(is_equal_approx(friend.relation(thief.id), friend_before), "the dead hero's friend holds no grudge over it (%.0f)" % friend.relation(thief.id))
 	check(w.log_entries.any(func(e): return String(e["text"]).contains(doomed.full_name()) and String(e["text"]).contains(thief.display_name)), "the Chronicle tells on the grave robber")
 	check(HeroAI._pick_treasure(w, thief, 1.0, 1.0, true).is_empty(), "a robbed grave is not robbed twice")
+	# Graves don't last: a hero's is gone after two days, robbed or not.
+	check(is_equal_approx(grave.until - w.day(), Defs.GRAVE_DAYS), "a hero's grave has two days")
+	w.time += Defs.DAY_LENGTH * (Defs.GRAVE_DAYS - 0.1)
+	w._weather_graves()
+	check(grave.alive, "the grave is still there late on its last day")
+	w.time += Defs.DAY_LENGTH * 0.2
+	w._weather_graves()
+	check(not grave.alive, "and gone once its two days are up")
+	w._cleanup()
+
+	# Foes get a shallow grave with a little gold and nothing else, and it lasts a day.
+	var foe_lair: Lair = w.lairs()[0]
+	var foe := w.make_monster(foe_lair.def_data()["monster"], 1, w.castle().pos + Vector2(14, 6))
+	foe.gold_value = 40
+	w._kill(foe, null)
+	var fgs := w.unopened("foe_grave")
+	check(fgs.size() == 1, "a slain foe gets a grave")
+	var fg: Treasure = fgs[0]
+	check(fg.gold == int(40 * Defs.FOE_GRAVE_GOLD) and fg.item == "" and fg.gold < 100, "with less in it than a hero's (%d gold, no weapon)" % fg.gold)
+	check(is_equal_approx(fg.until - w.day(), Defs.FOE_GRAVE_DAYS) and Defs.FOE_GRAVE_DAYS < Defs.GRAVE_DAYS, "and less time than a hero's")
+	var foe2 := w.make_monster(foe_lair.def_data()["monster"], 1, foe.pos + Vector2(1, 0))
+	foe2.gold_value = 40
+	w._kill(foe2, null)
+	check(w.unopened("foe_grave").size() == 1 and fg.buried == 2 and fg.gold == 2 * int(40 * Defs.FOE_GRAVE_GOLD), "foes that fall together share a grave")
+	w.reveal(fg.pos, 3.0)
+	var fg_fighter := HeroAI._pick_treasure(w, fighter, 1.0, 1.0, false)
+	check(fg_fighter.is_empty() or fg_fighter["target"] != fg.id, "a fighter leaves a foe's grave alone")
+	var fg_thief := HeroAI._pick_treasure(w, thief, 1.0, 1.0, false)
+	check(fg_thief.get("goal", "") == "rob" and fg_thief.get("target", 0) == fg.id, "a Thief will go through a foe's grave")
+	check(float(fg_thief.get("score", 0.0)) < float(day_opt.get("score", 0.0)), "but thinks less of it than a hero's")
+	g0 = thief.gold
+	w.open_treasure(thief, fg)
+	check(fg.opened and thief.gold - g0 == 2 * int(40 * Defs.FOE_GRAVE_GOLD), "and pockets what's in it")
+	var foe3 := w.make_monster(foe_lair.def_data()["monster"], 1, foe.pos)
+	foe3.gold_value = 40
+	w._kill(foe3, null)
+	check(w.unopened("foe_grave").size() == 1 and fg.buried == 2, "a dug-up grave takes no more foes")
+	var old_barrow := w._add_treasure("barrow", fg.pos + Vector2(3, 0))
+	w.time += Defs.DAY_LENGTH * (Defs.FOE_GRAVE_DAYS + 0.1)
+	w._weather_graves()
+	check(w.treasures().filter(func(t): return t.type_id == "foe_grave").is_empty(), "foes' graves are gone after a day")
+	check(old_barrow.alive, "old barrows stay put")
+	old_barrow.alive = false
+	w._cleanup()
 
 	# Barrows: old gold, and sometimes an old guardian.
 	var woke := 0

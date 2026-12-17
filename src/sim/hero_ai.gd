@@ -60,7 +60,7 @@ static func update(w: World, h: Hero, dt: float) -> void:
 	_execute_goal(w, h, dt)
 
 	# Stuck detection: if we're supposed to be moving but haven't, drop the goal.
-	if h.pos.distance_to(h.last_pos) < 0.01 and h.goal in ["wander", "patrol", "shop", "drink", "rest", "open", "rob"]:
+	if h.pos.distance_to(h.last_pos) < 0.01 and h.goal in ["wander", "prowl", "patrol", "shop", "repair", "drink", "rest", "open", "rob"] and h.watch_timer <= 0.0:
 		h.stuck_timer += dt
 		if h.stuck_timer > 6.0:
 			h.stuck_timer = 0.0
@@ -94,7 +94,7 @@ static func _update_restless(w: World, h: Hero, dt: float) -> void:
 		return
 	if h.inside_id == 0 and h.pos.distance_to(c.pos) > Defs.HOME_RANGE:
 		h.restless = maxf(0.0, h.restless - dt / Defs.RESTLESS_COOL)
-	elif not (h.goal in ["flag", "hunt", "wander", "visit", "study", "follow", "flee", "open", "rob"]):
+	elif not (h.goal in ["flag", "hunt", "wander", "prowl", "visit", "study", "follow", "flee", "open", "rob"]):
 		var rate: float = h.temperament().get("restless", 1.0)
 		if h.has_trait("curious"):
 			rate *= 1.3
@@ -154,6 +154,8 @@ static func think(w: World, h: Hero) -> void:
 		if Defs.triangle(h.weapon, prey.weapon) < 0:
 			s -= Defs.TRIANGLE_WARY * risk
 			why += " Not keen on fighting %s with %s, mind." % [_weapons(prey.weapon), _a_weapon(h.weapon)]
+		if h.on_prowl and danger * risk <= Defs.PROWL_MAX_DANGER:
+			s += Defs.PROWL_COMMIT   # this is what they came out for, if it isn't more than they bargained for
 		options.append({"goal": "hunt", "target": prey.id, "score": s, "why": why})
 
 	# Rest.
@@ -167,7 +169,7 @@ static func think(w: World, h: Hero) -> void:
 	var market := w.nearest(h.pos, w.buildings_of("market"))
 	if market != null:
 		var weapon_buy := _market_weapon(h)
-		if weapon_buy != "" and (h.weapon_item == "" or h.weapon_uses < 8):
+		if weapon_buy != "" and (h.weapon_item == "" or h.weapon_worn()):
 			options.append({"goal": "shop", "target": market.id, "score": 1.4,
 				"why": "Needs a new weapon before the old one gives out." if h.weapon_item != "" else "Fighting with bare hands. Off to buy a weapon."})
 		elif weapon_buy != "" or _market_gear_pick(h, market) != "":
@@ -177,6 +179,12 @@ static func think(w: World, h: Hero) -> void:
 		elif h.potions < 2 and h.gold >= Defs.POTION_PRICE:
 			options.append({"goal": "shop", "target": market.id, "score": 0.55 + (2 - h.potions) * 0.2,
 				"why": "Stocking up on potions."})
+	# Repair: a good weapon that is wearing thin gets mended, if there is gold for it.
+	var smith := w.nearest(h.pos, w.buildings_of("blacksmith"))
+	if smith != null and _repair_budget(h) > 0 and h.needs_repair():
+		var urgent := h.weapon_worn()
+		options.append({"goal": "repair", "target": smith.id, "score": 1.5 if urgent else 0.85,
+			"why": "Weapon is nearly spent. Off to the blacksmith." if urgent else "Taking the %s to the blacksmith before it gives out." % Hero.item_name(h.weapon_item).to_lower()})
 	# A waystation closer than the market sells potions over the counter.
 	var counter := w.nearest(h.pos, Trade.waystations(w), 12.0)
 	if counter != null and h.potions < 2 and h.gold >= Defs.POTION_PRICE and (market == null or h.pos.distance_to(counter.pos) < h.pos.distance_to(market.pos)):
@@ -211,6 +219,14 @@ static func think(w: World, h: Hero) -> void:
 			o["pos"] = p
 			o["score"] = s * health - w.estimate_danger(p, h) * risk * (0.8 if itchy else 0.4)
 			options.append(o)
+
+	# Prowl: nothing to fight in sight, so the fighting sort go and look for something.
+	if tm.has("prowl") and hunt.is_empty() and h.can_fight() and town_calm and h.fatigue < Defs.PROWL_MAX_FATIGUE:
+		var pp := h.goal_pos if h.goal == "prowl" else _prowl_point(w, h, risk)
+		if pp.x >= 0.0:
+			var s := float(tm["prowl"]) + (0.2 if h.has_trait("glory_hound") else 0.0) + (0.1 if h.has_trait("brave") else 0.0) - (0.2 if h.has_trait("lazy") else 0.0)
+			s = s * health - w.estimate_danger(pp, h) * risk * 0.6 - h.pos.distance_to(pp) / 120.0
+			options.append({"goal": "prowl", "pos": pp, "score": s, "why": "Out looking for something to fight."})
 
 	# Fieldwork: scholars walk out to a wood, a waterside or a rock face and experiment on it.
 	if tm.get("fieldwork", false) and town_calm and w.time - h.studied_at > Defs.FIELDWORK_COOLDOWN and h.fatigue < 70.0:
@@ -328,7 +344,7 @@ static func _matching(options: Array, h: Hero) -> Dictionary:
 			continue
 		if h.goal == "flag" and o.get("flag", 0) != h.flag_id:
 			continue
-		if h.goal in ["hunt", "rest", "shop", "drink", "support", "visit", "trade", "follow", "open", "rob"] and o.get("target", 0) != h.goal_target:
+		if h.goal in ["hunt", "rest", "shop", "repair", "drink", "support", "visit", "trade", "follow", "open", "rob"] and o.get("target", 0) != h.goal_target:
 			continue
 		return o
 	return {}
@@ -356,9 +372,16 @@ static func _pick_treasure(w: World, h: Hero, health: float, risk: float, night:
 				continue   # not even a Thief digs up a friend
 			goal = "rob"
 			s = 0.5 + minf(0.5, t.gold / 400.0) + (0.3 if t.item != "" or t.type_id == "barrow" else 0.0) + (0.2 if h.has_trait("greedy") else 0.0)
+			if t.type_id == "foe_grave":
+				s -= Defs.FOE_GRAVE_DULL
 			if night:
 				s *= Defs.ROB_NIGHT
-			why = ("%s won't be needing their things any more." % t.buried_name) if t.type_id == "grave" else "Old barrows hold old gold. Bring a shovel."
+			if t.type_id == "grave":
+				why = "%s won't be needing their things any more." % t.buried_name
+			elif t.type_id == "foe_grave":
+				why = "Somebody buried that lot with their pockets full. It would be a shame to leave it."
+			else:
+				why = "Old barrows hold old gold. Bring a shovel."
 		else:
 			continue
 		# Somebody else already on the way: it'll likely be empty by the time we get there.
@@ -593,6 +616,7 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 		if old != null:
 			old.assigned.erase(h.id)
 		h.flag_id = 0
+	h.on_prowl = o["goal"] == "prowl" or (o["goal"] == "hunt" and h.on_prowl)
 	h.goal = o["goal"]
 	h.goal_target = o.get("target", 0)
 	h.goal_pos = o.get("pos", h.pos)
@@ -615,6 +639,8 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 				h.say(Chronicle.bark("rest", {}, w.rng))
 		"shop":
 			h.say(Chronicle.bark("shop", {}, w.rng))
+		"repair":
+			h.say(Chronicle.bark("repair", {}, w.rng))
 		"drink":
 			h.say(Chronicle.bark("drink", {}, w.rng))
 		"wander":
@@ -623,6 +649,10 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 		"study":
 			h.study_timer = -1.0
 			h.set_meta("study_subject", o["subject"])
+		"prowl":
+			h.watch_timer = 0.0
+			if w.rng.randf() < 0.3:
+				h.say(Chronicle.bark("prowl", {}, w.rng))
 		"open":
 			if w.rng.randf() < 0.4:
 				h.say(Chronicle.bark("open_chest", {}, w.rng))
@@ -677,6 +707,45 @@ static func _field_site(w: World, h: Hero) -> Dictionary:
 			best = {"pos": Vector2(t) + Vector2(0.5, 0.5), "subject": subject}
 	return best
 
+## Ground worth a look for a hero who wants a fight and can't see one: explored country outside
+## town that isn't too dangerous to stand on. Wilds prowlers take the ring past the fields;
+## lair and grave prowlers would rather watch the doorstep of a lair they know about.
+## (-1, -1) if nowhere will do.
+static func _prowl_point(w: World, h: Hero, risk: float) -> Vector2:
+	var c := w.castle().pos
+	var ground := String(h.temperament().get("prowl_ground", "wilds"))
+	var spots: Array = []   # [pos, how much they'd like it, how near the castle it may be]
+	if ground != "wilds":
+		for l: Lair in w.lairs():
+			if l.is_town() or l.id == w.hold_id or not w.is_explored(Vector2i(l.pos)) or l.pos.distance_to(h.pos) > Defs.PROWL_LAIR_REACH:
+				continue
+			# Only lairs a hero could handle on their own: no vaults, gates or strongholds, nothing out of their league.
+			if l.def_data().get("mark", false) or l.def_data().get("boss", false) or l.level * 2 > h.level + 1:
+				continue
+			var grave := ground == "graves" and bool(Defs.MONSTERS.get(String(l.def_data().get("monster", "")), {}).get("undead", false))
+			for i in 2:
+				# The near side of the lair, give or take, at a respectful distance.
+				var a := (h.pos - l.pos).angle() + w.rng.randf_range(-1.2, 1.2)
+				spots.append([l.pos + Vector2.from_angle(a) * (Defs.PROWL_STANDOFF + w.rng.randf_range(0.0, 3.0)), 1.5 if grave else 1.0, Defs.HOME_RANGE * 0.5])
+	for i in 8:
+		spots.append([c + Vector2.from_angle(w.rng.randf() * TAU) * (Defs.HOME_RANGE + w.rng.randf_range(Defs.PROWL_NEAR, Defs.PROWL_FAR)), 0.0, Defs.HOME_RANGE])
+	var best := Vector2(-1, -1)
+	var best_cost := INF
+	for sp: Array in spots:
+		var p: Vector2 = sp[0]
+		var t := Vector2i(p)
+		if t.x < 2 or t.y < 2 or t.x >= World.W - 2 or t.y >= World.H - 2 or not w.is_explored(t) or not w.passable_for(t, h.move_type()) \
+				or p.distance_to(c) < float(sp[2]) or Fort.in_keep_out(w, p) or p.distance_to(h.pos) < 4.0:
+			continue
+		var d := w.estimate_danger(p, h)
+		if d * risk > Defs.PROWL_MAX_DANGER:
+			continue
+		var cost := d * 2.0 + h.pos.distance_to(p) / 30.0 - float(sp[1]) + w.rng.randf() * 0.4
+		if cost < best_cost:
+			best_cost = cost
+			best = Vector2(t) + Vector2(0.5, 0.5)
+	return best
+
 ## Where this hero loiters, by its temperament's "patrol" style.
 static func _patrol_point(w: World, h: Hero) -> Vector2:
 	# Loitering never happens under a Keep Out sign, if there's anywhere else to stand.
@@ -690,25 +759,46 @@ static func _patrol_point(w: World, h: Hero) -> Vector2:
 static func _patrol_spot(w: World, h: Hero) -> Vector2:
 	var c := w.castle().pos
 	var p := c + Vector2(w.rng.randf_range(-6, 6), w.rng.randf_range(-6, 6))
-	match String(h.temperament().get("patrol", "town")):
+	var style := String(h.temperament().get("patrol", "town"))
+	match style:
+		"town":
+			pass
 		"works":
-			# Walk the rounds: a different building each time.
-			var works := w.buildings().filter(func(b): return b.built and b.type_id != "village" and b.pos.distance_to(c) < Defs.HOME_RANGE)
-			if not works.is_empty():
-				var b: Building = works[w.rng.randi() % works.size()]
-				p = b.pos + Vector2.from_angle(w.rng.randf() * TAU) * (b.radius + 1.5)
+			# Walk the rounds: a circuit of the town, one building after the next.
+			var b := _next_on_rounds(w, h)
+			if b != null:
+				p = b.pos + (b.pos - c).normalized().rotated(w.rng.randf_range(-0.6, 0.6)) * (b.radius + 1.5)
 		"range":
 			p = c + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(7.0, 11.0)
-		"temple":
-			var t := w.nearest(h.pos, w.buildings_of("temple").filter(func(b): return b.built)) as Building
-			if t != null:
-				p = t.pos + Vector2.from_angle(w.rng.randf() * TAU) * (t.radius + 1.5)
 		"crowd":
 			var crowd := w.heroes().filter(func(o): return o != h and o.inside_id == 0 and o.pos.distance_to(c) < Defs.HOME_RANGE)
 			if not crowd.is_empty():
 				var o: Hero = crowd[w.rng.randi() % crowd.size()]
 				p = o.pos + Vector2.from_angle(w.rng.randf() * TAU) * 2.0
+		_:
+			# A favourite doorstep: the temple, the tavern, the market.
+			var t := w.nearest(h.pos, w.buildings_of(style).filter(func(b): return b.built)) as Building
+			if t != null:
+				p = t.pos + Vector2.from_angle(w.rng.randf() * TAU) * (t.radius + 1.5)
 	return Vector2(w.nearest_passable(Vector2i(p))) + Vector2(0.5, 0.5)
+
+## The next stop on a warden's rounds: the town's buildings in order round the castle, one after
+## the last (or the nearest, to start with). Null if there's nothing to walk round.
+static func _next_on_rounds(w: World, h: Hero) -> Building:
+	var c := w.castle().pos
+	var stops: Array = w.buildings().filter(func(b): return b.built and b.type_id != "village" and b.id != w.castle_id and b.pos.distance_to(c) < Defs.HOME_RANGE)
+	if stops.is_empty():
+		return null
+	stops.sort_custom(func(a, b): return (a.pos - c).angle() < (b.pos - c).angle() if (a.pos - c).angle() != (b.pos - c).angle() else a.id < b.id)
+	var next: Building = null
+	for i in stops.size():
+		if stops[i].id == h.rounds_stop:
+			next = stops[(i + 1) % stops.size()]
+			break
+	if next == null:
+		next = w.nearest(h.pos, stops) as Building
+	h.rounds_stop = next.id
+	return next
 
 static func _start_flee(w: World, h: Hero) -> void:
 	if h.flag_id != 0:
@@ -781,7 +871,7 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 			elif w.move_unit(h, t.pos, dt, 0.7):
 				w.open_treasure(h, t)
 				_reset(h)
-		"rest", "shop", "drink", "flee", "trade", "train":
+		"rest", "shop", "repair", "drink", "flee", "trade", "train":
 			var b := w.get_unit(h.goal_target)
 			if b == null or not b.alive:
 				_reset(h)
@@ -794,12 +884,27 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 			if w.move_unit(h, h.goal_pos, dt, 0.6) or w.is_explored(Vector2i(h.goal_pos)) and h.pos.distance_to(h.goal_pos) < h.sight - 1.0:
 				feel(w, h, "discover")
 				_reset(h)
+		"prowl":
+			_do_prowl(w, h, dt)
 		"patrol":
 			if w.move_unit(h, h.goal_pos, dt, 0.5):
 				var restless := String(h.temperament().get("patrol", "town")) in ["works", "range", "crowd"]
 				h.goal_pos = _patrol_point(w, h) if w.rng.randf() < (0.06 if restless else 0.02) else h.goal_pos
 		_:
 			pass
+
+## Walk out to the spot, look about for a moment, and if nothing shows itself think again
+## (which, for a hero still in the mood, means the next spot along).
+static func _do_prowl(w: World, h: Hero, dt: float) -> void:
+	if h.watch_timer > 0.0:
+		h.watch_timer -= dt
+		if h.watch_timer <= 0.0:
+			_reset(h)
+		return
+	if w.move_unit(h, h.goal_pos, dt, 0.8):
+		h.watch_timer = Defs.PROWL_WATCH
+	elif h.goal_time > 90.0:
+		_reset(h)   # can't get there
 
 ## Walk to the site, spend a while on the experiment, come away wiser.
 static func _do_study(w: World, h: Hero, dt: float) -> void:
@@ -1012,6 +1117,15 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 			w.pay_in(b, spent)
 			w.stats["hero_spending"] += spent
 			h.thought = "Spent %d gold at the %s." % [spent, b.display_name.to_lower()]
+		"repair":
+			h.busy_timer = Defs.REPAIR_TIME
+			var mended := h.repair_weapons(_repair_budget(h))
+			h.gold -= mended
+			w.pay_in(b, mended)
+			w.stats["hero_spending"] += mended
+			w.stats["repairs"] = w.stats.get("repairs", 0) + (1 if mended > 0 else 0)
+			w.stats["repair_spending"] = w.stats.get("repair_spending", 0) + mended
+			h.thought = "Had the %s seen to at the %s for %d gold." % [Hero.item_name(h.weapon_item).to_lower() if h.weapon_item != "" else "kit", b.display_name.to_lower(), mended]
 		"train":
 			h.busy_timer = Defs.TRAIN_TIME
 			h.gold -= Defs.TRAIN_PRICE
@@ -1312,6 +1426,10 @@ static func _refresh(w: World, h: Hero, ally: Hero, strength: float) -> void:
 	feel(w, h, "dance")
 	w._change_relation(h.id, ally.id, 3.0)
 
+## Gold a hero will put toward repairs: everything but a small reserve for potions.
+static func _repair_budget(h: Hero) -> int:
+	return maxi(0, mini(h.repair_bill(), h.gold - Defs.POTION_PRICE))
+
 ## What the market would sell this hero right now: steel if affordable, else iron, or "".
 static func _market_weapon(h: Hero) -> String:
 	if h.role() == "dancer":
@@ -1325,7 +1443,7 @@ static func _market_weapon(h: Hero) -> String:
 	var tier: String = Defs.WEAPONS.get(h.weapon_item, {}).get("tier", "")
 	var steel := "steel_" + t
 	var iron := "iron_" + t
-	var worn := h.weapon_item == "" or h.weapon_uses < 8
+	var worn := h.weapon_item == "" or h.weapon_worn()
 	var steel_price: int = Defs.WEAPONS[steel]["value"]
 	var iron_price: int = Defs.WEAPONS[iron]["value"]
 	if worn:
