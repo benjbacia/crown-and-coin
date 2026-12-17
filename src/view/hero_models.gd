@@ -416,6 +416,13 @@ static func _head(root: Node3D, j: Dictionary, b: Dictionary, skin: Material, rn
 ## the class's BUILD entry), "head" and "deco" (callables that add a hat or other pieces),
 ## "arm" (pieces that ride the weapon), "unarmed", "wtype" and "moves" (whose attack to use).
 static func hero(cls: String, promoted := false, gear: Dictionary = {}, weapon := "", seed_v := 1, spec: Dictionary = {}) -> Node3D:
+	if spec.is_empty() and HeroMeshes.has(cls):
+		# A sculpted model stands in for the assembled one.
+		var wt: String = Defs.WEAPONS.get(weapon, {}).get("type", "")
+		if wt == "":
+			var wl: Array = Defs.HERO_CLASSES.get(cls, {}).get("weapons", [])
+			wt = String(wl[0]) if not wl.is_empty() else ""
+		return HeroMeshes.build(cls, wt)
 	var root := Node3D.new()
 	var base_cls: String = cls
 	var trainee := ""

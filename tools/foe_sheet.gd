@@ -81,7 +81,7 @@ func _init() -> void:
 	var aspect := float(win.x) / float(win.y)
 	var n := ids.size()
 	for i in n:
-		var m := Models.monster(String(ids[i]))
+		var m := (Models.hero(String(ids[i]).substr(5)) if String(ids[i]).begins_with("hero:") else Models.monster(String(ids[i])))
 		m.position = right * (i - (n - 1) * 0.5) * cam_size * aspect / (n + 0.3) * 0.94
 		m.rotation_degrees.y = turn
 		m.scale = Vector3.ONE * 1.35

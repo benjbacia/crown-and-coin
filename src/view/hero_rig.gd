@@ -592,4 +592,6 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 		bob = Vector3(0, (absf(sin(tt * 8.0)) * 0.02) if moving else 0.0, 0)
 	body.position = Vector3(rig["body_rest"]) + bob + shift
 	body.rotation.y = spin
+	if rig.has("skin"):
+		HeroMeshes.follow(root, rig)
 	return lift

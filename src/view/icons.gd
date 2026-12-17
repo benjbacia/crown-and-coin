@@ -116,6 +116,8 @@ func _portrait(key: String) -> Texture2D:
 ## Roughly where a model's head is, in the model's own space: the mesh marked "head" if
 ## there is one (heroes), else the top of the highest small part.
 func _model_top(root: Node3D) -> float:
+	if root.has_meta("head_y"):
+		return float(root.get_meta("head_y"))   # a sculpted hero knows where its head is
 	var top := 0.4
 	for c in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := c as MeshInstance3D
