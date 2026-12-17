@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: the Broken Bell Company, and a proper welcome
+
+- The company has a new name: **the Broken Bell Company**. It replaces the Tin Crown Company in the act briefings, the Chronicle, the endings and the main menu. Old Hask still keeps his battered tin crown; that one is his.
+- **Act I opens with a spoken scene.** Before the briefing, the Crown's envoy Orrin Vell reads out the contract and Hask Tinwright, the quartermaster, explains how the job really works, each with a portrait. Continue steps through it; Skip or Esc jumps to the briefing.
+- For developers: scenes live in `src/sim/scenes.gd`, keyed by act, so later acts can get one by adding lines.
 ## Unreleased: guild special powers
 
 - **One power per guild**, bought from the guild's card once it reaches level 2. A power sends that guild's own heroes to do something, where the Captain's orders are the Fort's own.

@@ -81,6 +81,7 @@ func _init() -> void:
 	test_graves_chests_and_elites()
 	test_side_missions()
 	test_field_book()
+	test_opening_scenes()
 	test_veterans_roll()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 30)
@@ -90,6 +91,17 @@ func _init() -> void:
 		test_soak([7], 6)
 	print("\n%d checks, %d failures" % [checks, failures])
 	quit(1 if failures > 0 else 0)
+
+func test_opening_scenes() -> void:
+	print("opening scenes")
+	check(not Scenes.opening(1).is_empty(), "Act I opens with a spoken scene")
+	for act: int in Scenes.OPENING:
+		check(act >= 1 and act <= Defs.ACTS.size(), "scene for act %d is for a real act" % act)
+		for l: Dictionary in Scenes.opening(act):
+			check(Scenes.SPEAKERS.has(l["who"]) and String(l["text"]) != "", "act %d: %s has a speaker and a line" % [act, l["who"]])
+	for k: String in Scenes.SPEAKERS:
+		var sp: Dictionary = Scenes.SPEAKERS[k]
+		check(Defs.HERO_CLASSES.has(sp["class"]), "%s is drawn as a real class" % k)
 
 func check(cond: bool, msg: String) -> void:
 	checks += 1

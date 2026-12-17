@@ -64,7 +64,7 @@ func _build() -> void:
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
 	var sub := Label.new()
-	sub.text = "The Tin Crown Company holds the Bramble Marches.\nSomebody has to pay the heroes."
+	sub.text = "The Broken Bell Company holds the Bramble Marches.\nSomebody has to pay the heroes."
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_color_override("font_color", UITheme.INK_DIM)
 	col.add_child(sub)
