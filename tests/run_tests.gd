@@ -1977,7 +1977,11 @@ func test_soak(seeds: Array, days: int) -> void:
 					habits[tid] = hb
 					var key: int = h.id
 					var last: Vector2 = stuck.get(key, Vector2(-1, -1))
-					if h.inside_id == 0 and h.goal != "patrol" and not h.thought.begins_with("Waiting at the muster point") and last.distance_to(h.pos) < 0.05:
+					# A hero with a foe or a lair in weapon range is fighting, not stuck (an archer can spend a minute sieging a crypt).
+					var reach: float = h.attack_range + 1.0
+					var fighting := not w.monsters().filter(func(m): return m.alive and m.pos.distance_to(h.pos) <= reach).is_empty() \
+						or not w.lairs().filter(func(l): return l.alive and l.pos.distance_to(h.pos) <= reach + 1.0).is_empty()
+					if h.inside_id == 0 and h.goal != "patrol" and not fighting and not h.thought.begins_with("Waiting at the muster point") and last.distance_to(h.pos) < 0.05:
 						h.set_meta("stuck_for", h.get_meta("stuck_for", 0.0) + 5.0)
 						stuck_max = maxf(stuck_max, h.get_meta("stuck_for"))
 						if OS.has_environment("DEBUG_STUCK") and h.get_meta("stuck_for") >= 40.0:
