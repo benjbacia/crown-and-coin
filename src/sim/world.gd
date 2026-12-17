@@ -76,6 +76,16 @@ var next_undercroft_day: int = Defs.UNDERCROFT_FIRST_DAY
 var parties: Dictionary = {}             # adventuring parties: id -> party dict (see Party)
 var next_party_id: int = 1
 var muster_tile: Vector2i = Vector2i(-1, -1)  # where heroes gather before charging the warlord
+## The Veterans' Roll: heroes left behind at the end of an earlier act, waiting to be rehired.
+## Each entry: {uid, name, class, level, promoted, left_act, coming, bonds: {uid: relation}, data: saved hero}.
+var roll: Array = []
+var next_uid: int = 1                    # the next stable hero id (Hero.uid), carried from act to act
+## The Captain's pick of who marches on once the act is won (hero ids). Until the Captain changes
+## it, march_picked is false and the default pick (veterans_of) stands.
+var march_pick: Array[int] = []
+var march_picked: bool = false
+## Legendary pieces from heroes released from the Roll, waiting for this act's Trading Wagon.
+var wagon_pending: Array[String] = []
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
@@ -1147,6 +1157,7 @@ func _new_day() -> void:
 	if unopened("chest").size() < Defs.CHEST_MAX and rng.randf() < Defs.CHEST_DAILY:
 		_hide_chest(true)
 	_share_items()
+	_roll_dawn()
 	Party.daily(self)
 	Missions.daily(self)
 	if act_data().get("rule", "") == "lances":
@@ -1743,7 +1754,12 @@ static func next_act(prev: World) -> World:
 		totals[k] = int(totals.get(k, 0)) + int(prev.stats.get(k, 0))
 	w.campaign = totals
 	w.setup(prev.seed_value + 7919 * (prev.act + 1), prev.act + 1)
-	w.gold = maxi(prev.gold, Defs.ACT_START_GOLD)
+	# A rehire still on the road when the act ended is called off, and the fee comes back.
+	var refund := 0
+	for e: Dictionary in prev.roll:
+		if bool(e.get("coming", false)):
+			refund += World.rehire_cost(e)
+	w.gold = maxi(prev.gold + refund, Defs.ACT_START_GOLD)
 	w.tax_rate = prev.tax_rate
 	w.research_done.assign(prev.research_done)
 	w.fallen = prev.fallen.duplicate(true)
@@ -1755,18 +1771,70 @@ static func next_act(prev: World) -> World:
 		mon.kills = (pm as Monarch).kills
 		mon.recompute_stats()
 		mon.hp = mon.max_hp
+	prev.ensure_uids()
+	w.next_uid = prev.next_uid
+	w.wagon_pending.assign(prev.wagon_pending)
 	w._carry_heroes(prev)
+	w._fill_roll(prev)
 	return w
 
-## Which heroes march on: every story hero, and the Defs.VETERANS best of the rest.
+## Which heroes march on by default: every story hero, and the best of the rest, as many as
+## march_limit() allows.
 static func veterans_of(prev: World) -> Array:
-	var story_ones: Array = prev.heroes().filter(func(h): return h.has_meta("story"))
-	var rest: Array = prev.heroes().filter(func(h): return not h.has_meta("story"))
+	return prev.story_heroes() + prev.muster_candidates().slice(0, prev.march_limit())
+
+## Which heroes march on: the default pick, or the Captain's own from the muster screen.
+static func marchers_of(prev: World) -> Array:
+	if not prev.march_picked:
+		return World.veterans_of(prev)
+	var picked: Array = prev.muster_candidates().filter(func(h): return prev.march_pick.has(h.id))
+	return prev.story_heroes() + picked.slice(0, prev.march_limit())
+
+## Story heroes always march on, and don't count toward the limit.
+func story_heroes() -> Array:
+	return heroes().filter(func(h): return h.has_meta("story"))
+
+## Everyone else who could march on, best first: level, with promotion worth ten.
+func muster_candidates() -> Array:
+	var rest: Array = heroes().filter(func(h): return not h.has_meta("story"))
 	rest.sort_custom(func(a, b): return (a.level + (10 if a.promoted else 0)) > (b.level + (10 if b.promoted else 0)))
-	return story_ones + rest.slice(0, Defs.VETERANS)
+	return rest
+
+## How many heroes, story heroes aside, may march on at the end of an act.
+func march_limit() -> int:
+	return Defs.VETERANS + (1 if has_research("long_march") else 0)
+
+## The ids the muster screen shows as ticked.
+func march_pick_ids() -> Array[int]:
+	var out: Array[int] = []
+	for h in (World.marchers_of(self) if act_won() else World.veterans_of(self)):
+		if not h.has_meta("story"):
+			out.append(h.id)
+	return out
+
+## Ticks or unticks a hero on the muster screen. Returns false if the limit is reached.
+func toggle_march(hero_id: int) -> bool:
+	var ids := march_pick_ids()
+	if ids.has(hero_id):
+		ids.erase(hero_id)
+	else:
+		var h := get_unit(hero_id)
+		if not (h is Hero) or not h.alive or h.has_meta("story") or ids.size() >= march_limit():
+			return false
+		ids.append(hero_id)
+	march_pick = ids
+	march_picked = true
+	return true
+
+## Gives every hero a stable id, so the Roll can remember who is friends with whom.
+func ensure_uids() -> void:
+	for h: Hero in heroes():
+		if h.uid == 0:
+			h.uid = next_uid
+			next_uid += 1
 
 func _carry_heroes(prev: World) -> void:
-	var picked := World.veterans_of(prev)
+	var picked := World.marchers_of(prev)
 	var new_ids := {}
 	var made: Array[Hero] = []
 	for old: Hero in picked:
@@ -1774,41 +1842,16 @@ func _carry_heroes(prev: World) -> void:
 		h.id = _new_id()
 		new_ids[old.id] = h.id
 		made.append(h)
-	var c := castle().pos
 	for i in made.size():
 		var h := made[i]
 		var rel := {}
 		for oid in h.relations:
 			if new_ids.has(oid):
 				rel[new_ids[oid]] = h.relations[oid]
+		_far_bonds_from(prev, h, new_ids)
 		h.relations = rel
-		h.guild_id = 0
-		h.party_id = 0
-		h.flag_id = 0
-		h.goal = "idle"
-		h.goal_target = 0
-		h.goal_score = 0.0
-		h.inside_id = 0
-		h.busy_timer = 0.0
-		h.think_timer = rng.randf() * 0.5
-		h.path.clear()
-		h.path_goal = Vector2i(-999, -999)
-		h.fears = {}
-		h.damage_by = {}
-		h.last_attacker_id = 0
-		h.last_hit_time = -100.0
-		h.fatigue = 0.0
-		h.trouble_day = -1
-		h.trained_day = -1
-		h.recruited_day = 0.0
-		h.cd_timer = 0.0
-		h.buffs = {}
-		h.skill_ready = {}
-		h.remove_meta("stuck_for")
-		h.recompute_stats()
-		h.hp = h.max_hp
-		h.pos = Vector2(nearest_passable(Vector2i(c + Vector2.from_angle(TAU * i / maxf(1.0, made.size())) * 2.6))) + Vector2(0.5, 0.5)
-		h.last_pos = h.pos
+		_arrive(h, i, made.size())
+		h.loyalty = minf(100.0, h.loyalty + Defs.MARCH_LOYALTY)
 		h.thought = "Marched on to %s." % act_data()["place"]
 		units[h.id] = h
 		note(h, "Marched on to %s." % act_data()["place"])
@@ -1819,6 +1862,199 @@ func _carry_heroes(prev: World) -> void:
 			h.morale = maxf(0.0, h.morale - 20.0)
 	if not made.is_empty():
 		chronicle("veterans", {"heroes": _join(made.map(func(h): return h.display_name))})
+
+## A hero joining this act from elsewhere (marching on, or off the Roll) starts fresh at the fort:
+## no guild, party, bounty or errand, full health, and a spot in a ring around the Fort.
+func _arrive(h: Hero, i: int, n: int) -> void:
+	var c := castle().pos
+	h.guild_id = 0
+	h.party_id = 0
+	h.flag_id = 0
+	h.goal = "idle"
+	h.goal_target = 0
+	h.goal_score = 0.0
+	h.inside_id = 0
+	h.busy_timer = 0.0
+	h.think_timer = rng.randf() * 0.5
+	h.path.clear()
+	h.path_goal = Vector2i(-999, -999)
+	h.fears = {}
+	h.damage_by = {}
+	h.last_attacker_id = 0
+	h.last_hit_time = -100.0
+	h.fatigue = 0.0
+	h.trouble_day = -1
+	h.trained_day = -1
+	h.recruited_day = 0.0
+	h.cd_timer = 0.0
+	h.buffs = {}
+	h.skill_ready = {}
+	h.remove_meta("stuck_for")
+	h.recompute_stats()
+	h.hp = h.max_hp
+	h.pos = Vector2(nearest_passable(Vector2i(c + Vector2.from_angle(TAU * i / maxf(1.0, n)) * 2.6))) + Vector2(0.5, 0.5)
+	h.last_pos = h.pos
+
+# ---------------------------------------------------------------- the Veterans' Roll
+
+## Bonds a hero has with heroes who aren't in this act (stable id -> relation), kept so that a
+## friend rehired later still knows them. Adds the hero's bonds with anyone in prev who didn't
+## come along.
+func _far_bonds_from(prev: World, h: Hero, new_ids: Dictionary) -> void:
+	var far: Dictionary = (h.get_meta("far_bonds", {}) as Dictionary).duplicate()
+	for oid in h.relations:
+		if new_ids.has(oid):
+			continue
+		var other := prev.get_unit(int(oid))
+		if other is Hero and (other as Hero).uid != 0:
+			far[(other as Hero).uid] = h.relations[oid]
+	if far.is_empty():
+		h.remove_meta("far_bonds")
+	else:
+		h.set_meta("far_bonds", far)
+
+## After the march: the heroes left behind join the Roll, which keeps its cap.
+func _fill_roll(prev: World) -> void:
+	for e: Dictionary in prev.roll:
+		var ne := e.duplicate(true)
+		ne["coming"] = false
+		roll.append(ne)
+	var marched := {}
+	for h in World.marchers_of(prev):
+		marched[(h as Hero).uid] = true
+	var left: Array[String] = []
+	for h: Hero in prev.muster_candidates():
+		if marched.has(h.uid):
+			continue
+		roll.append(World.roll_entry(prev, h, marched))
+		left.append(h.display_name)
+	if not left.is_empty():
+		chronicle("roll_left", {"heroes": _join(left), "count": left.size()})
+	while roll.size() > Defs.ROLL_MAX:
+		var low := 0
+		for i in roll.size():
+			if int(roll[i]["level"]) < int(roll[low]["level"]):
+				low = i
+		var gone: Dictionary = roll[low]
+		roll.remove_at(low)
+		_send_legendaries(gone)
+		chronicle("roll_full", {"hero": gone["name"]})
+
+## A Roll entry for a hero left behind. marched: the stable ids of the heroes who march on.
+static func roll_entry(prev: World, h: Hero, marched: Dictionary) -> Dictionary:
+	var bonds: Dictionary = (h.get_meta("far_bonds", {}) as Dictionary).duplicate()
+	for oid in h.relations:
+		var other := prev.get_unit(int(oid))
+		if other is Hero and (other as Hero).uid != 0:
+			bonds[(other as Hero).uid] = h.relations[oid]
+	for ouid in bonds:
+		# A friend left behind thinks a little less of each friend who marched without them.
+		if marched.has(ouid) and Defs.support_rank(float(bonds[ouid])) >= 1:
+			bonds[ouid] = float(bonds[ouid]) - Defs.LEFT_BEHIND_COOL
+	var data := SaveGame._unit_data(h).duplicate(true)
+	return {"uid": h.uid, "name": h.display_name, "class": h.type_id, "level": h.level, "promoted": h.promoted,
+		"left_act": prev.act, "coming": false, "bonds": bonds, "data": data}
+
+static func rehire_cost(e: Dictionary) -> int:
+	return int(e["level"]) * Defs.ROLL_FEE_PER_LEVEL + (Defs.ROLL_FEE_PROMOTED if bool(e["promoted"]) else 0)
+
+func roll_find(uid: int) -> Dictionary:
+	for e: Dictionary in roll:
+		if int(e["uid"]) == uid:
+			return e
+	return {}
+
+## Why this veteran can't be rehired right now, or "" if they can.
+func can_rehire(uid: int) -> String:
+	var e := roll_find(uid)
+	if e.is_empty():
+		return "Nobody by that name is on the Roll."
+	if game_over:
+		return "The act is over."
+	if bool(e["coming"]):
+		return "%s is already on the road and arrives at dawn." % e["name"]
+	var cost := World.rehire_cost(e)
+	if gold < cost:
+		return "Needs %d gold." % cost
+	return ""
+
+## Pays a veteran's fee. They set out at once and reach the Fort at the next dawn.
+func rehire(uid: int) -> bool:
+	if can_rehire(uid) != "":
+		return false
+	var e := roll_find(uid)
+	gold -= World.rehire_cost(e)
+	e["coming"] = true
+	return true
+
+## Lets a veteran go for good. Their legendary pieces go to the Trading Wagon.
+func release(uid: int) -> bool:
+	var e := roll_find(uid)
+	if e.is_empty() or bool(e["coming"]):
+		return false
+	roll.erase(e)
+	_send_legendaries(e)
+	chronicle("roll_released", {"hero": e["name"]})
+	return true
+
+## The legendary pieces a Roll entry holds, worn or carried.
+static func roll_legendaries(e: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var props: Dictionary = e["data"]["props"]
+	var gear: Dictionary = props.get("gear_slots", {})
+	var items: Array = gear.values() + Array(props.get("bag", []))
+	var wpn: String = props.get("weapon_item", "")
+	if wpn != "":
+		items.append(wpn)
+	for it: String in items:
+		if World.item_rarity(it) == "legendary":
+			out.append(it)
+	return out
+
+func _send_legendaries(e: Dictionary) -> void:
+	wagon_pending.append_array(World.roll_legendaries(e))
+
+## Dawn: rehired veterans reach the Fort, and released legendaries reach the Wagon.
+func _roll_dawn() -> void:
+	var arriving: Array = roll.filter(func(e): return bool(e["coming"]))
+	for i in arriving.size():
+		var e: Dictionary = arriving[i]
+		roll.erase(e)
+		var h := SaveGame._make_unit(e["data"]) as Hero
+		h.id = _new_id()
+		h.relations = {}
+		var far := {}
+		var bonds: Dictionary = e["bonds"]
+		for ouid in bonds:
+			var other := _hero_by_uid(int(ouid))
+			if other == null:
+				far[ouid] = bonds[ouid]
+				continue
+			h.relations[other.id] = bonds[ouid]
+			other.relations[h.id] = bonds[ouid]
+			if other.has_meta("far_bonds"):
+				(other.get_meta("far_bonds") as Dictionary).erase(e["uid"])
+		if far.is_empty():
+			h.remove_meta("far_bonds")
+		else:
+			h.set_meta("far_bonds", far)
+		_arrive(h, i, arriving.size())
+		h.loyalty = Defs.REHIRE_LOYALTY
+		h.thought = "Back from the Veterans' Roll."
+		units[h.id] = h
+		note(h, "Rejoined the company in %s, off the Veterans' Roll." % act_data()["place"])
+		chronicle("roll_rejoins", {"hero": h.display_name})
+	if has_wagon():
+		for it in wagon_pending:
+			wagon.append({"item": it, "seller_id": -1, "price": int(Hero.item_value(it) * 0.8), "uses": -1})
+		wagon_pending.clear()
+
+func _hero_by_uid(uid: int) -> Hero:
+	for h: Hero in heroes():
+		if h.uid == uid:
+			return h
+	return null
+
 
 func _on_lair_destroyed(l: Lair) -> void:
 	stats["lairs_cleared"] += 1
@@ -2800,6 +3036,12 @@ func legendary_gear_out() -> Dictionary:
 	for l: Dictionary in wagon:
 		if Defs.LEGENDARY_GEAR.has(l["item"]):
 			out[l["item"]] = true
+	# Veterans on the Roll keep theirs, and released ones are on their way to the Wagon.
+	for e: Dictionary in roll:
+		for it in World.roll_legendaries(e):
+			out[it] = true
+	for it in wagon_pending:
+		out[it] = true
 	return out
 
 ## The Lionmane Helm: +5 hit for heroes near whoever wears it (the wearer included).

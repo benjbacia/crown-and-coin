@@ -8,6 +8,9 @@ var game  # main.gd
 var rank_label: RichTextLabel
 var rank_btn: Button
 var order_buttons := {}   # order key -> Button
+var roll_box: VBoxContainer
+var _roll_sig := ""
+var _release_armed := 0   # the uid whose Release button has been pressed once
 
 func _init(p_game) -> void:
 	game = p_game
@@ -39,6 +42,17 @@ func _init(p_game) -> void:
 		b.pressed.connect(func(): game.set_mode("order:" + k))
 		add_child(b)
 		order_buttons[k] = b
+	var roll_title := Label.new()
+	roll_title.text = "Veterans' Roll"
+	roll_title.add_theme_color_override("font_color", UITheme.RUBRIC)
+	roll_title.add_theme_font_override("font", UITheme.title_font())
+	roll_title.add_theme_font_size_override("font_size", 20)
+	roll_title.tooltip_text = "Heroes left behind when the company marched on. They keep their level, gear and growth.\nRehiring costs %d gold a level, %d more if promoted, and they reach the Fort at dawn." % [Defs.ROLL_FEE_PER_LEVEL, Defs.ROLL_FEE_PROMOTED]
+	roll_title.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(roll_title)
+	roll_box = VBoxContainer.new()
+	roll_box.add_theme_constant_override("separation", 4)
+	add_child(roll_box)
 
 func refresh() -> void:
 	var w: World = game.world
@@ -70,6 +84,84 @@ func refresh() -> void:
 		b.disabled = why != ""
 		b.tooltip_text = "%s\n\nCosts %d gold. Can be given again after %d seconds.%s" % [od["desc"], int(od["cost"]), int(od["cd"]), "" if why == "" else "\n\n" + why]
 		b.button_pressed = game.mode == "order:" + k
+	_refresh_roll(w)
+
+## The Veterans' Roll: one row per veteran, with Rehire and Release.
+func _refresh_roll(w: World) -> void:
+	var sig := "%d-%d-%d" % [w.gold / 50, _release_armed, int(w.game_over)]
+	for e: Dictionary in w.roll:
+		sig += "|%d%s" % [int(e["uid"]), e["coming"]]
+	if sig == _roll_sig:
+		return
+	_roll_sig = sig
+	for c in roll_box.get_children():
+		c.queue_free()
+	if w.roll.is_empty():
+		var l := Label.new()
+		l.text = "Nobody waits here yet. Heroes who\ndon't march on at the end of an act\nwait here to be rehired." if w.act == 1 else "Nobody is waiting on the Roll."
+		l.add_theme_font_size_override("font_size", 12)
+		l.add_theme_color_override("font_color", UITheme.INK_DIM)
+		roll_box.add_child(l)
+		return
+	for e: Dictionary in w.roll:
+		var uid := int(e["uid"])
+		var cls: Dictionary = Defs.HERO_CLASSES.get(String(e["class"]), {})
+		var who := Label.new()
+		who.text = "%s, Lv %d %s%s" % [e["name"], int(e["level"]), cls.get("name", ""), " (promoted)" if bool(e["promoted"]) else ""]
+		who.add_theme_font_size_override("font_size", 13)
+		who.tooltip_text = roll_tip(e)
+		who.mouse_filter = Control.MOUSE_FILTER_PASS
+		roll_box.add_child(who)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		roll_box.add_child(row)
+		var hire := Button.new()
+		hire.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hire.add_theme_font_size_override("font_size", 13)
+		hire.set_meta("action", "rehire:%d" % uid)
+		if bool(e["coming"]):
+			hire.text = "On the road: here at dawn"
+			hire.disabled = true
+		else:
+			var why := w.can_rehire(uid)
+			hire.text = "Rehire  %dg" % World.rehire_cost(e)
+			hire.disabled = why != ""
+			hire.tooltip_text = "Pay the fee now; %s reaches the Fort at the next dawn, with loyalty %d.%s" % [e["name"], int(Defs.REHIRE_LOYALTY), "" if why == "" else "\n\n" + why]
+			hire.pressed.connect(func(): w.rehire(uid); _roll_sig = "")
+		row.add_child(hire)
+		var rel := Button.new()
+		rel.add_theme_font_size_override("font_size", 13)
+		rel.set_meta("action", "release:%d" % uid)
+		rel.text = "Sure?" if _release_armed == uid else "Release"
+		rel.disabled = bool(e["coming"])
+		var legs := World.roll_legendaries(e)
+		rel.tooltip_text = "Let %s go for good.%s" % [e["name"], (" Their %s go to the next Trading Wagon." % ", ".join(legs.map(func(it): return Hero.item_name(it)))) if not legs.is_empty() else ""]
+		rel.pressed.connect(func():
+			if _release_armed == uid:
+				_release_armed = 0
+				w.release(uid)
+			else:
+				_release_armed = uid
+			_roll_sig = "")
+		row.add_child(rel)
+
+## A Roll entry's details for its tooltip: when they were left, gear and friends.
+static func roll_tip(e: Dictionary) -> String:
+	var props: Dictionary = e["data"]["props"]
+	var lines: Array[String] = ["Left behind in Act %s." % StoryPanel.roman(int(e["left_act"]))]
+	var wpn: String = props.get("weapon_item", "")
+	var gear: Dictionary = props.get("gear_slots", {})
+	var kit: Array[String] = []
+	if wpn != "":
+		kit.append(Hero.item_name(wpn))
+	for slot in gear:
+		kit.append(Hero.item_name(String(gear[slot])))
+	if not kit.is_empty():
+		lines.append("Gear: " + ", ".join(kit))
+	var sk: Array = props.get("skills", [])
+	if not sk.is_empty():
+		lines.append("Skills: " + ", ".join(sk.map(func(k): return String(Defs.SKILLS[k]["name"]) if Defs.SKILLS.has(k) else String(k))))
+	return "\n".join(lines)
 
 ## What the next rank costs, needs and opens.
 static func rank_tip(w: World) -> String:

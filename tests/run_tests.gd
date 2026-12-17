@@ -80,6 +80,7 @@ func _init() -> void:
 	test_graves_chests_and_elites()
 	test_side_missions()
 	test_field_book()
+	test_veterans_roll()
 	if soak:
 		test_soak([1, 2, 3, 4, 5], 30)
 		# Two full campaigns keep CI to a sensible length; `-- --campaign-only` still plays all five seeds.
@@ -2619,6 +2620,162 @@ func test_campaign() -> void:
 	check(bool(SaveGame.read_header(spath).get("campaign_over", false)), "a finished campaign is over")
 	SaveGame.delete(spath)
 
+## The Veterans' Roll: the Captain picks who marches on, the rest wait on the Roll for a rehire.
+func test_veterans_roll() -> void:
+	print("veterans' roll")
+	var w := act_world(1, 21)
+	w.gold = 50000
+	var crew: Array[Hero] = []
+	for i in 7:
+		var r := _roll_recruit(w)
+		r.level = 2 + i
+		r.recompute_stats()
+		crew.append(r)
+	# crew[6] is the best, crew[0] the weakest. crew[1] is close friends with crew[6].
+	w._change_relation(crew[1].id, crew[6].id, 70.0)
+	crew[1].gear_slots["body"] = "oathplate"
+	slay(w, w.boss(), crew[6])
+	check(w.act_won(), "act I won")
+	var default_ids := w.march_pick_ids()
+	check(default_ids.size() == Defs.VETERANS and default_ids.has(crew[6].id) and not default_ids.has(crew[1].id), "the muster starts with the default four ticked")
+	check(not w.toggle_march(crew[1].id), "a fifth hero can't be ticked")
+	check(w.toggle_march(crew[3].id) and w.toggle_march(crew[1].id), "untick one, tick another")
+	var ids := w.march_pick_ids()
+	check(ids.size() == 4 and ids.has(crew[1].id) and not ids.has(crew[3].id), "the Captain's pick stands (%s)" % str(ids))
+	var loyalty_before := crew[1].loyalty
+	# The pick survives a save on the victory screen.
+	var spath := "user://test_roll.save"
+	check(SaveGame.save(w, spath), "a won act with a muster pick saves")
+	var back := SaveGame.load_world(spath)
+	check(back != null and back.march_picked and back.march_pick_ids() == ids, "the muster pick survives a save")
+
+	var n2 := World.next_act(w)
+	var names2 := n2.heroes().map(func(h): return h.display_name)
+	check(names2.has(crew[1].display_name) and not names2.has(crew[3].display_name) and n2.heroes().size() == 4, "the picked heroes march on")
+	check(n2.roll.size() == 3, "the other three wait on the Roll (%d)" % n2.roll.size())
+	check(w.roll.is_empty(), "nobody can be rehired in the act they were left behind")
+	var f1: Hero = n2.heroes().filter(func(h): return h.display_name == crew[1].display_name)[0]
+	check(is_equal_approx(f1.loyalty, minf(100.0, loyalty_before + Defs.MARCH_LOYALTY)), "marching on lifts loyalty")
+	var e3 := n2.roll_find(crew[3].uid)
+	check(not e3.is_empty() and int(e3["level"]) == crew[3].level and int(e3["left_act"]) == 1, "a Roll entry keeps the hero's level")
+	check(World.rehire_cost(e3) == crew[3].level * Defs.ROLL_FEE_PER_LEVEL, "rehiring costs %d gold a level" % Defs.ROLL_FEE_PER_LEVEL)
+	check(World.rehire_cost({"level": 10, "promoted": true}) == 650, "a promoted level 10 costs 650")
+	check(n2.log_entries.any(func(l): return String(l["text"]).contains(crew[3].display_name)), "the Chronicle names who stayed behind")
+
+	# Act II: crew[3] stays on the Roll; crew[1]'s friend crew[6] marches again into act III. Let crew[0] go.
+	n2.gold = 5000
+	var e0 := n2.roll_find(crew[0].uid)
+	check(n2.release(crew[0].uid) and n2.roll_find(crew[0].uid).is_empty(), "a veteran can be released")
+	check(not e0.is_empty(), "the released veteran was on the Roll")
+	n2._win_act("test")
+	var n3 := World.next_act(n2)
+	check(n3.roll.size() == 2, "the Roll carries over, and the newly left join it (%d)" % n3.roll.size())
+	check(not n3.roll_find(crew[3].uid).is_empty(), "a veteran left in act I still waits in act III")
+
+	# The Roll keeps a hero's legendary piece out of the loot pool.
+	var w2 := act_world(1, 22)
+	w2.gold = 50000
+	var team: Array[Hero] = []
+	for i in 6:
+		var r := _roll_recruit(w2)
+		r.level = 2 + i
+		r.recompute_stats()
+		team.append(r)
+	team[0].gear_slots["body"] = "oathplate"
+	w2._change_relation(team[0].id, team[5].id, 70.0)
+	slay(w2, w2.boss(), team[5])
+	var m2 := World.next_act(w2)
+	var le := m2.roll_find(team[0].uid)
+	check(World.roll_legendaries(le) == ["oathplate"] and m2.legendary_gear_out().has("oathplate"), "a veteran on the Roll keeps their legendary piece")
+	var bond: float = le["bonds"].get(team[5].uid, 0.0)
+	check(is_equal_approx(bond, 70.0 - Defs.LEFT_BEHIND_COOL), "a friend left behind cools by %d toward a friend who marched (%.0f)" % [int(Defs.LEFT_BEHIND_COOL), bond])
+	# Rehiring: paid now, arrives at the next dawn.
+	m2.gold = 1000
+	var cost := World.rehire_cost(le)
+	check(m2.can_rehire(team[0].uid) == "" and m2.rehire(team[0].uid), "a veteran can be rehired")
+	check(m2.gold == 1000 - cost and bool(le["coming"]), "the fee is paid up front")
+	check(m2.can_rehire(team[0].uid) != "", "nobody is rehired twice")
+	check(not m2.heroes().any(func(h): return h.uid == team[0].uid), "they're not here yet")
+	m2.run_for(Defs.DAY_LENGTH * 1.05)
+	var back0: Hero = null
+	for h in m2.heroes():
+		if h.uid == team[0].uid:
+			back0 = h
+	check(back0 != null, "the rehired veteran arrives at dawn")
+	check(m2.roll_find(team[0].uid).is_empty(), "and leaves the Roll")
+	if back0 != null:
+		check(back0.level == team[0].level and back0.gear_slots.get("body", "") == "oathplate" and back0.growth_grades == team[0].growth_grades, "a rehired veteran keeps level, gear and growth")
+		var friend := m2._hero_by_uid(team[5].uid)
+		check(friend != null and back0.relation(friend.id) > 60.0 and friend.relation(back0.id) > 60.0, "old friends know each other again")
+		check(back0.guild_id == 0, "a rehired veteran belongs to no guild")
+	# Release sends a legendary to the Wagon.
+	var w3 := act_world(1, 23)
+	w3.gold = 50000
+	var trio: Array[Hero] = []
+	for i in 6:
+		var r := _roll_recruit(w3)
+		r.level = 2 + i
+		r.recompute_stats()
+		trio.append(r)
+	trio[0].bag.append("oathplate")
+	slay(w3, w3.boss(), trio[5])
+	var m3 := World.next_act(w3)
+	check(m3.release(trio[0].uid) and m3.wagon_pending == ["oathplate"], "a released veteran's legendary heads for the Wagon")
+	var wag := place_near_castle(m3, "trading_wagon")
+	wag.built = true
+	m3.run_for(Defs.DAY_LENGTH * 1.05)
+	check(m3.wagon.any(func(l): return l["item"] == "oathplate") and m3.wagon_pending.is_empty(), "the Wagon lists it at dawn")
+	# A rehire still on the road when the act ends is refunded.
+	var e1 := m3.roll_find(trio[1].uid)
+	m3.gold = 2000
+	m3.rehire(trio[1].uid)
+	m3._win_act("test")
+	var m4 := World.next_act(m3)
+	check(m4.gold == maxi(2000, Defs.ACT_START_GOLD) and not bool(m4.roll_find(trio[1].uid).get("coming", true)), "a rehire cut short by the act's end is refunded")
+	check(not e1.is_empty(), "the refunded veteran was on the Roll")
+
+	# The Roll's cap: the lowest level leaves.
+	var w5 := act_world(1, 24)
+	w5.gold = 90000
+	var many: Array[Hero] = []
+	for i in 18:
+		var r := _roll_recruit(w5)
+		r.level = 1 + i
+		r.recompute_stats()
+		many.append(r)
+	slay(w5, w5.boss(), many[17])
+	var m5 := World.next_act(w5)
+	check(m5.roll.size() == Defs.ROLL_MAX, "the Roll holds %d (%d)" % [Defs.ROLL_MAX, m5.roll.size()])
+	check(m5.roll_find(many[0].uid).is_empty() and m5.roll_find(many[1].uid).is_empty() and not m5.roll_find(many[2].uid).is_empty(), "the lowest levels leave a full Roll")
+	# Long March: one more marches on.
+	var w6 := act_world(1, 25)
+	w6.gold = 90000
+	for i in 7:
+		_roll_recruit(w6)
+	w6.research_done.append("long_march")
+	check(w6.march_limit() == Defs.VETERANS + 1, "Long March adds a marcher")
+	slay(w6, w6.boss(), w6.heroes()[0])
+	check(World.next_act(w6).heroes().size() == Defs.VETERANS + 1, "five march on with Long March")
+	# The Roll survives a save.
+	check(SaveGame.save(m5, spath), "an act with a Roll saves")
+	back = SaveGame.load_world(spath)
+	check(back != null and back.roll.size() == Defs.ROLL_MAX and back.next_uid == m5.next_uid, "the Roll survives a save")
+	check(back.can_rehire(many[5].uid) == "" and back.rehire(many[5].uid), "a loaded Roll can still be rehired from")
+	back.run_for(Defs.DAY_LENGTH * 1.05)
+	check(back._hero_by_uid(many[5].uid) != null, "a veteran rehired from a loaded save arrives")
+	SaveGame.delete(spath)
+
+## A level 10 fighter for the Roll tests, from a Fighters' Guild with room (a new one when full).
+func _roll_recruit(w: World) -> Hero:
+	w.gold += 1000
+	for g in w.buildings_of("fighters_guild"):
+		if w.can_recruit(g) == "":
+			var h0 := w.recruit(g)
+			h0.level = 10
+			h0.recompute_stats()
+			return h0
+	return _hero_for(w)
+
 ## Rival shrines: two of three, blessings, sole devotion, the price of switching, and the casters' skills.
 func test_rival_shrines() -> void:
 	print("rival shrines")
@@ -2793,6 +2950,8 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 			acts_won += 1
 			line.append(w.act)
 			w = World.next_act(w)
+			print("    marching on: %d heroes march, %d on the Veterans' Roll %s" % [w.heroes().size(), w.roll.size(), str(w.roll.map(func(e): return int(e["level"])))])
+			check(w.roll.size() <= Defs.ROLL_MAX, "the Roll keeps its cap (seed %d, act %d)" % [seed, w.act])
 			bot = Bot.new(w)
 		if w.campaign_over() and w.victory:
 			finished += 1
