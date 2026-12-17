@@ -50,6 +50,7 @@ func _init() -> void:
 	test_heroes_reject_cheap_dangerous_bounties()
 	test_lairs_grow_when_ignored()
 	test_weapon_triangle_and_promotion()
+	test_triangle_wariness()
 	test_all_classes()
 	test_combat_rules()
 	test_healers_and_dancers()
@@ -394,6 +395,67 @@ func test_weapon_triangle_and_promotion() -> void:
 	check(not low.promoted and low.bag.has("crown_seal"), "promotion items wait until level %d" % Defs.PROMOTION_LEVEL)
 	HeroAI.gain_xp(w, low, 10000)
 	check(low.promoted, "the held seal is used on reaching level %d" % Defs.PROMOTION_LEVEL)
+
+func test_triangle_wariness() -> void:
+	print("heroes are wary of a weapon that beats theirs")
+	check(Defs.triangle_threat("axe", "sword") > 1.0 and Defs.triangle_threat("axe", "lance") < 1.0 and is_equal_approx(Defs.triangle_threat("axe", "fang"), 1.0), "a foe with the edge looks bigger, one without looks smaller")
+	var w := new_world(11)
+	w.gold = 100000
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(9.0)
+	var h := w.recruit(hall)   # a Fighter: axe, so swords beat them and lances don't
+	h.traits = [] as Array[String]
+	var lair: Lair = w.lairs()[0]
+	var spot := Vector2(w.nearest_passable(Vector2i(w.castle().pos + Vector2(7, 0)))) + Vector2(0.5, 0.5)
+	var near := w.spawn_monster(lair, "goblin")
+	var far := w.spawn_monster(lair, "goblin")
+	for m: Monster in [near, far]:
+		m.lair_id = 0
+	near.pos = spot
+	far.pos = spot + Vector2(0, 6)
+	near.wander_to = near.pos
+	far.wander_to = far.pos
+	w.reveal(spot, 10)
+	h.pos = spot + Vector2(-3, 0)
+	far.pos = Vector2(-50, -50)   # out of the way while we size up the near one
+	near.weapon = "fang"
+	var even := w.estimate_danger(near.pos, h)
+	near.weapon = "lance"
+	var good := w.estimate_danger(near.pos, h)
+	near.weapon = "sword"
+	var bad := w.estimate_danger(near.pos, h)
+	check(good < even and even < bad, "the same monster looks more dangerous with a sword than a lance to an axe (%.2f < %.2f < %.2f)" % [good, even, bad])
+	# Hunting: the nearer monster is the natural pick, unless it carries the wrong weapon.
+	far.pos = spot + Vector2(0, 6)
+	far.weapon = "fang"
+	near.weapon = "fang"
+	var prey := HeroAI._pick_prey(w, h)
+	check(not prey.is_empty() and prey["prey"] == near, "with no edge either way a hunter takes the nearer monster")
+	near.weapon = "sword"
+	prey = HeroAI._pick_prey(w, h)
+	check(not prey.is_empty() and prey["prey"] == far, "but walks past a swordsman for something an axe can handle")
+	# Bounties: the same money buys less enthusiasm.
+	far.pos = Vector2(-50, -50)
+	near.weapon = "fang"
+	var f := w.place_flag("attack", near, Vector2.ZERO, 60)
+	var s_even: float = HeroAI._score_flag(w, h, f)["score"]
+	near.weapon = "sword"
+	var o := HeroAI._score_flag(w, h, f)
+	check(float(o["score"]) < s_even - Defs.TRIANGLE_WARY * 0.5, "a bounty on a foe with the edge scores lower (%.2f vs %.2f)" % [o["score"], s_even])
+	check(String(o["why"]).contains("Not keen on fighting swords with an axe"), "and the hero says why: %s" % o["why"])
+	h.traits = ["brave"] as Array[String]
+	var s_brave: float = HeroAI._score_flag(w, h, f)["score"]
+	h.traits = ["coward"] as Array[String]
+	check(s_brave > float(HeroAI._score_flag(w, h, f)["score"]), "the brave mind it less than the cowardly")
+	h.traits = [] as Array[String]
+	# In the fight itself they give up sooner.
+	h.last_attacker_id = near.id
+	near.weapon = "fang"
+	check(is_equal_approx(HeroAI._flee_line(w, h), h.flee_threshold()), "an even fight is run from at the usual point")
+	near.weapon = "sword"
+	check(is_equal_approx(HeroAI._flee_line(w, h), h.flee_threshold() + Defs.TRIANGLE_FLEE), "a losing match-up is run from sooner")
+	near.weapon = "lance"
+	check(is_equal_approx(HeroAI._flee_line(w, h), h.flee_threshold()), "and a winning one isn't")
 
 func test_all_classes() -> void:
 	print("all classes")

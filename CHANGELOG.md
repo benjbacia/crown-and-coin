@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: heroes mind the weapon triangle
+
+- **Heroes are wary of a foe whose weapon beats theirs.** An axe-wielder thinks twice about a swordsman, a swordsman about a lance, and a mage about whichever magic has the edge on theirs.
+- **Hunters pass them by.** A hero looking for trouble drops such a foe down their list and picks something their weapon can handle, if there is anything about.
+- **Bounties on them pay less in spirit.** An Attack bounty on a foe with the edge counts for less to the hero looking at it, more so for cowards and less for the brave, and the hero says why in their thought. A fat bounty still wins.
+- **They give up sooner in the fight.** A hero being beaten by the foe with the edge runs a little earlier than usual.
+- Tuning is in `src/sim/defs.gd` (`TRIANGLE_WARY`, `TRIANGLE_SHY`, `TRIANGLE_FLEE`).
+
 ## Unreleased: soaks off in CI until the balancing pass
 
 - CI now runs the quick tests only, so merges are faster and a bad seed no longer blocks them. The soaks come back when the balancing pass starts.
