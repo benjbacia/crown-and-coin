@@ -44,7 +44,7 @@ jobs:
       - name: Import project
         run: godot --headless --path . --import || true
 
-      - name: Run tests (with 20-day soak)
+      - name: Run tests (with 30-day soak and 2 full campaigns)
         run: tools/fail_on_script_error.sh godot --headless --path . -s tests/run_tests.gd -- --soak
 
       - name: Run 3D view and menu checks (virtual display)
