@@ -8,6 +8,7 @@ var out_path := "/tmp/foes.png"
 var foes: Array = []
 var hold := -1.0
 var walk := false
+var walk_t := 0.3
 var total := 0
 var out_dir := ""
 var fps := 16.0
@@ -32,6 +33,8 @@ func _init() -> void:
 			total = int(a.substr(9))
 		elif a.begins_with("--dir="):
 			out_dir = a.substr(6)
+		elif a.begins_with("--t="):
+			walk_t = float(a.substr(4))
 		elif a == "--walk":
 			walk = true
 		elif a == "--classic":
@@ -111,7 +114,7 @@ func _process(_d: float) -> bool:
 			print("saved ", total, " frames")
 			quit(0)
 		return false
-	_pose(hold, walk, 0.3 if walk else 0.0)
+	_pose(hold, walk, walk_t if walk else 0.0)
 	if frames == 6:
 		root.get_texture().get_image().save_png(out_path)
 		print("saved ", out_path)
