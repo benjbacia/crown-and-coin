@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: an interface that stays on the screen
+
+- **The selection card holds all its buttons.** A building with many actions, such as the Fort, used to run its last buttons off the bottom of the window. The buttons now stand in two columns where there is room, the card stands taller where there is not, and past that they scroll.
+- **The hotkey sheet (F1) fits the window** and scrolls, where it used to run off the top and bottom.
+- **Scroll bars can be seen.** They had no width, so a list that scrolled looked like a list that had been cut off.
+- **The build list sits inside the sidebar's frame** instead of poking through its right edge.
+- **Large text and the 115% interface size** no longer push the sidebar off the right edge or the top bar over the side missions. The sidebar widens for its tabs, the Chronicle gives up some width on narrow windows, and the selection's portrait steps aside before its description does.
+- For developers: `tools/ui_fit.gd` walks the busiest screens and fails if any control leaves the window, pokes out of its panel or overlaps a neighbour. CI runs it at 1600x900; pass `--scale=` and `--text=` and another `--resolution` to try other setups.
+
 ## Unreleased: the Broken Bell Company, and a proper welcome
 
 - The company has a new name: **the Broken Bell Company**. It replaces the Tin Crown Company in the act briefings, the Chronicle, the endings and the main menu. Old Hask still keeps his battered tin crown; that one is his.
