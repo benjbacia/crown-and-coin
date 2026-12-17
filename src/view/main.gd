@@ -953,7 +953,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if k == KEY_ESCAPE:
-		if hud.help_panel.visible:
+		if hud.big_map != null and hud.big_map.visible:
+			hud.toggle_big_map()
+		elif hud.help_panel.visible:
 			hud.toggle_help()
 		elif mode != "":
 			set_mode("")
@@ -989,6 +991,8 @@ func _hotkey(action: String, shift: bool) -> bool:
 	match action:
 		"help":
 			hud.toggle_help()
+		"map":
+			hud.toggle_big_map()
 		"codex":
 			var sel := world.get_unit(selected_id)
 			hud.codex.open(CodexPanel.key_for(sel) if sel != null and sel.alive else "")

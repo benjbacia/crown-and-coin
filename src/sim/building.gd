@@ -11,6 +11,8 @@ var recruits: Array[int] = []        # hero ids recruited here
 var armoury: bool = false            # markets: stocks Silver gear
 var coffer: int = 0                  # gold waiting in the strongbox for a tax collector
 var level: int = 1                   # guilds and Guard Towers upgrade to 2 and 3 (Defs.UPGRADE_LEVELS)
+var route_id: int = 0                 # trading posts: the village its caravans go to (0: the nearest)
+var standing: bool = false           # trading posts: a standing Escort bounty rides with every caravan
 var upgrade_left: float = 0.0        # days until the upgrade under way finishes, 0 for none
 
 func def_data() -> Dictionary:

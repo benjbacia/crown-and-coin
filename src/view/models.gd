@@ -709,6 +709,75 @@ static func collector() -> Node3D:
 	return root
 
 ## Chests, old barrows and heroes' graves (World treasure). `opened` shows a dug-up grave.
+## The old places of the wilds (Defs.LANDMARKS): scenery with a past, each drawn so it can be
+## told from a lair at a glance. Nothing here fights or blocks the way.
+static func landmark(kind: String) -> Node3D:
+	var root := Node3D.new()
+	var stone := tex("stone", Color(0.92, 0.9, 0.84), 3.0)
+	var dark := tex("dark_stone", Color.WHITE, 2.0)
+	var wood := tex("planks", Color(0.6, 0.5, 0.4), 3.0)
+	match kind:
+		"ruin":
+			# Two walls of a roofless waystation and the stump of its tower.
+			part(root, box(1.5, 0.06, 1.3), stone, Vector3(0, 0.03, 0))
+			part(root, box(1.4, 0.9, 0.16), stone, Vector3(0, 0.45, -0.6))
+			part(root, box(0.16, 0.55, 1.1), stone, Vector3(-0.66, 0.28, -0.05))
+			part(root, box(0.5, 0.3, 0.16), stone, Vector3(-0.42, 1.0, -0.6))
+			part(root, cyl(0.3, 0.34, 1.25, 10), stone, Vector3(0.58, 0.62, -0.5))
+			part(root, box(0.3, 0.18, 0.24), stone, Vector3(0.3, 0.09, 0.35), Vector3(0, 25, 8))
+			part(root, box(0.22, 0.14, 0.2), stone, Vector3(-0.2, 0.07, 0.5), Vector3(0, -30, 0))
+			part(root, box(0.3, 0.42, 0.03), Color("31406e"), Vector3(0.1, 0.55, -0.51))   # what's left of a cobalt banner
+		"graveyard":
+			for i in 9:
+				var gx := -0.7 + 0.7 * (i % 3) + 0.08 * (i % 2)
+				var gz := -0.6 + 0.6 * (i / 3)
+				part(root, box(0.2, 0.3 + 0.06 * (i % 3), 0.06), stone, Vector3(gx, 0.15, gz), Vector3(-5 + 4 * (i % 3), 6 * (i % 2), 0))
+				part(root, box(0.22, 0.05, 0.34), Color("4d3a24"), Vector3(gx, 0.025, gz + 0.24))
+			part(root, box(0.08, 0.9, 0.08), dark, Vector3(0.95, 0.45, 0.9))
+			part(root, box(0.4, 0.08, 0.08), dark, Vector3(0.95, 0.72, 0.9))   # the Order's lance-and-bar marker
+		"stones":
+			for i in 9:
+				var a := TAU * i / 9.0
+				var tall := 0.75 + 0.3 * ((i * 7) % 3)
+				part(root, box(0.26, tall, 0.2), stone, Vector3(cos(a) * 1.05, tall * 0.5, sin(a) * 1.05), Vector3(4 * (i % 3) - 4, -rad_to_deg(a), 5 * (i % 2)))
+			part(root, box(0.7, 0.16, 0.4), stone, Vector3(0, 0.08, 0))   # the tally stone in the middle
+		"mine":
+			part(root, sphere(0.9, 12), tex("rock", Color(0.85, 0.82, 0.78), 2.0), Vector3(0, 0.1, -0.5), Vector3.ZERO, Vector3(1.2, 0.9, 0.9))
+			part(root, box(0.5, 0.62, 0.1), Color("06060a"), Vector3(0, 0.31, 0.22))
+			for x: float in [-0.3, 0.3]:
+				part(root, box(0.1, 0.72, 0.1), wood, Vector3(x, 0.36, 0.27))
+			part(root, box(0.8, 0.1, 0.12), wood, Vector3(0, 0.74, 0.27))
+			part(root, box(0.34, 0.2, 0.5), wood, Vector3(0.55, 0.16, 0.8), Vector3(0, 20, 0))   # an ore cart nobody came back for
+			part(root, cyl(0.08, 0.08, 0.05, 8), metal(Color("6b6f78")), Vector3(0.42, 0.08, 0.72), Vector3(0, 20, 90))
+		"grove":
+			part(root, cyl(0.3, 0.5, 2.0, 10), tex("planks", Color(0.5, 0.4, 0.3), 2.0), Vector3(0, 1.0, 0))
+			for i in 5:
+				var a := TAU * i / 5.0
+				part(root, sphere(0.85, 10), Color("1f5a2a").lightened(0.06 * (i % 3)), Vector3(cos(a) * 0.7, 2.2 + 0.2 * (i % 2), sin(a) * 0.7))
+			part(root, sphere(1.0, 10), Color("246b30"), Vector3(0, 2.9, 0))
+			for i in 4:
+				var a := TAU * i / 4.0 + 0.5
+				part(root, cyl(0.07, 0.12, 0.8, 6), tex("planks", Color(0.5, 0.4, 0.3), 2.0), Vector3(cos(a) * 0.55, 0.12, sin(a) * 0.55), Vector3(70, -rad_to_deg(a) + 90, 0))
+		"wreck":
+			part(root, box(1.9, 0.3, 0.7), wood, Vector3(0, 0.06, 0), Vector3(0, 0, -9))
+			part(root, box(0.5, 0.36, 0.6), wood, Vector3(-0.6, 0.3, 0), Vector3(0, 0, -9))
+			part(root, cyl(0.05, 0.06, 1.3, 6), wood, Vector3(0.2, 0.65, 0), Vector3(0, 0, 16))
+			part(root, box(0.3, 0.24, 0.3), tex("planks", Color(0.8, 0.65, 0.4), 3.0), Vector3(0.7, 0.2, 0.55), Vector3(0, 30, 0))
+		"vent":
+			part(root, cyl(1.0, 1.1, 0.04, 14), Color("3a2a1c"), Vector3(0, 0.02, 0))   # the browned ring
+			part(root, box(1.3, 0.05, 0.16), Color("0a0606"), Vector3(0, 0.04, 0), Vector3(0, 24, 0))
+			part(root, box(0.9, 0.06, 0.07), glow(Color("ff7a2a"), 1.6), Vector3(0, 0.045, 0), Vector3(0, 24, 0))
+			for i in 4:
+				var a := TAU * i / 4.0 + 0.3
+				part(root, sphere(0.2, 8), tex("rock", Color(0.5, 0.45, 0.45), 2.0), Vector3(cos(a) * 0.8, 0.08, sin(a) * 0.6))
+		_:
+			# A ford: marker posts either side, a rope between them.
+			for x: float in [-0.5, 0.5]:
+				part(root, cyl(0.06, 0.07, 0.9, 6), wood, Vector3(x, 0.45, 0))
+				part(root, box(0.16, 0.1, 0.03), Color("d8c07a"), Vector3(x, 0.8, 0.05))
+			part(root, box(1.0, 0.03, 0.03), Color("8a7a55"), Vector3(0, 0.62, 0))
+	return root
+
 static func treasure(type_id: String, level := 1, opened := false) -> Node3D:
 	var root := Node3D.new()
 	match type_id:
@@ -736,6 +805,19 @@ static func treasure(type_id: String, level := 1, opened := false) -> Node3D:
 				part(root, box(0.09, 0.34 + 0.08 * (i % 2), 0.07), ds, Vector3(cos(a) * 0.72, 0.17, sin(a) * 0.62), Vector3(0, -rad_to_deg(a), 7 * (i % 2)))
 			if opened:
 				part(root, box(0.28, 0.08, 0.22), Color("5a4026"), Vector3(0.12, 0.04, 0.62))   # spoil heap
+		"wreck":
+			# A wagon on its side: the bed tipped over, a wheel in the air, one lying loose, goods spilled.
+			var planks := tex("planks", Color(0.8, 0.72, 0.6), 2.0)
+			part(root, box(0.46, 0.16, 0.8), planks, Vector3(0, 0.22, 0), Vector3(0, 25, 78))
+			part(root, cyl(0.26, 0.26, 0.5, 12), Color("d8cfb8"), Vector3(-0.16, 0.2, 0.08), Vector3(90, 25, 0), Vector3(1, 1, 0.6))   # torn canvas
+			part(root, cyl(0.12, 0.12, 0.04, 12), Color("3a2a1a"), Vector3(0.12, 0.42, 0.22), Vector3(0, 25, 12))   # a wheel in the air
+			part(root, cyl(0.12, 0.12, 0.04, 12), Color("3a2a1a"), Vector3(0.42, 0.02, -0.3))   # and one that came off
+			part(root, box(0.04, 0.04, 0.34), WOOD, Vector3(0.1, 0.03, 0.55), Vector3(0, -30, 0))   # the broken shaft
+			part(root, box(0.16, 0.13, 0.14), planks, Vector3(-0.42, 0.065, 0.3), Vector3(0, 20, 0))
+			part(root, box(0.13, 0.1, 0.12), planks, Vector3(-0.5, 0.05, 0.02), Vector3(0, -15, 0))
+			part(root, cyl(0.07, 0.07, 0.16, 10), Color("8a5a2b"), Vector3(-0.3, 0.07, -0.25), Vector3(90, 40, 0))   # a barrel on its side
+			part(root, box(0.22, 0.02, 0.16), Color("a83a3a"), Vector3(-0.34, 0.01, 0.55), Vector3(0, 35, 0))   # a bolt of cloth
+			part(root, box(0.04, 0.02, 0.03), glow(GOLD, 0.9), Vector3(-0.3, 0.14, 0.3))   # a glint
 		_:
 			# A hero's grave: a headstone and a low mound, with their sword driven in at the head.
 			var stone := tex("stone", Color(0.85, 0.85, 0.82), 3.0)
@@ -1112,6 +1194,45 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			part(root, cyl(0.0, 0.36, 0.38, 4), team_roof, Vector3(0, 2.38, 0), Vector3(0, 45, 0))
 			part(root, box(0.05, 0.12, 0.02), Color("1c2a3a"), Vector3(0, 1.1, 0.27))
 			_banner(root, Vector3(0, 2.55, 0), KINGDOM, 0.4)
+		"trading_post":
+			# A stone counting house with a wide cart door, a covered loading dock and a yard of goods.
+			_house(root, Vector3(-0.25, 0, -0.2), s * 0.55, 0.62, s * 0.6, "stone", clay_roof)
+			part(root, box(0.34, 0.42, 0.03), Color("3d2814"), Vector3(-0.25, 0.21, s * 0.1 + 0.02))   # the cart door
+			part(root, box(0.3, 0.02, 0.035), metal(Color("6b6f78")), Vector3(-0.25, 0.3, s * 0.1 + 0.025))
+			for x: float in [0.35, 0.9]:
+				for z: float in [-0.55, 0.15]:
+					part(root, box(0.05, 0.55, 0.05), WOOD, Vector3(x, 0.275, z))
+			part(root, box(0.72, 0.04, 0.9), tex("planks", Color.WHITE, 2.0), Vector3(0.62, 0.12, -0.2))   # the dock
+			part(root, box(0.8, 0.04, 0.98), thatch, Vector3(0.62, 0.58, -0.2), Vector3(0, 0, -8))   # its lean-to roof
+			part(root, box(0.2, 0.18, 0.2), tex("planks", Color.WHITE, 4.0), Vector3(0.45, 0.23, -0.4))
+			part(root, box(0.18, 0.16, 0.18), tex("planks", Color(0.85, 0.8, 0.7), 4.0), Vector3(0.7, 0.22, -0.42), Vector3(0, 20, 0))
+			part(root, box(0.16, 0.14, 0.16), tex("planks", Color.WHITE, 4.0), Vector3(0.5, 0.4, -0.4), Vector3(0, -12, 0))
+			for p: Vector3 in [Vector3(0.5, 0, 0.0), Vector3(0.72, 0, 0.02)]:
+				part(root, cyl(0.08, 0.08, 0.18, 10), Color("8a5a2b"), p + Vector3(0, 0.23, 0))
+				part(root, cyl(0.085, 0.085, 0.02, 10), metal(Color("6b6f78")), p + Vector3(0, 0.27, 0))
+			# Sacks in the yard and the post's scales on a stand by the door.
+			for p: Vector3 in [Vector3(0.3, 0.06, 0.65), Vector3(0.48, 0.06, 0.72), Vector3(0.38, 0.16, 0.68)]:
+				part(root, sphere(0.09, 8), Color("cdb98a"), p, Vector3.ZERO, Vector3(1.1, 0.75, 0.9))
+			part(root, cyl(0.015, 0.02, 0.4, 6), WOOD, Vector3(-0.7, 0.2, 0.6))
+			part(root, box(0.32, 0.015, 0.015), metal(GOLD), Vector3(-0.7, 0.4, 0.6))
+			for x: float in [-0.85, -0.55]:
+				part(root, cyl(0.05, 0.03, 0.02, 10), metal(GOLD), Vector3(x, 0.31, 0.6))
+			_sign(root, Vector3(0.12, 0.62, s * 0.1 + 0.03), GOLD)
+			_banner(root, Vector3(-0.72, 0, -0.72), GOLD)
+		"waystation":
+			# A small roadside house: thatch, a lit lantern on a post, a trough and a hitching rail.
+			_house(root, Vector3(-0.08, 0, -0.1), 0.5, 0.36, 0.42, "plaster", thatch, false)
+			part(root, box(0.07, 0.3, 0.07), tex("stone", Color.WHITE, 4.0), Vector3(0.08, 0.62, -0.2))
+			part(root, box(0.07, 0.09, 0.02), glow(Color("ffb347"), 0.9), Vector3(-0.2, 0.2, 0.12))
+			part(root, cyl(0.015, 0.02, 0.5, 6), WOOD, Vector3(0.34, 0.25, 0.3))   # lantern post
+			part(root, box(0.12, 0.015, 0.015), WOOD, Vector3(0.29, 0.48, 0.3))
+			part(root, box(0.05, 0.07, 0.05), glow(Color("ffd27a"), 1.6), Vector3(0.24, 0.42, 0.3))
+			part(root, box(0.26, 0.07, 0.1), tex("planks", Color(0.8, 0.7, 0.55), 4.0), Vector3(-0.2, 0.035, 0.38))   # trough
+			part(root, box(0.22, 0.01, 0.06), Color("4a7a9a"), Vector3(-0.2, 0.07, 0.38))
+			for x: float in [0.05, 0.25]:
+				part(root, box(0.03, 0.16, 0.03), WOOD, Vector3(x, 0.08, 0.42))
+			part(root, box(0.26, 0.025, 0.025), WOOD, Vector3(0.15, 0.15, 0.42))
+			_sign(root, Vector3(0.1, 0.34, 0.12), Color("2f6b2a"))
 	return root
 
 static func lair(type_id: String) -> Node3D:

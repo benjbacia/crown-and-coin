@@ -14,6 +14,7 @@ var buried_id: int = 0           # graves: the hero lying in it
 var buried_name: String = ""
 var day: int = 0                 # graves: the day they fell
 var opened_by: String = ""
+var until: float = 0.0           # wrecks: the day they're picked clean
 
 func def_data() -> Dictionary:
 	return Defs.TREASURES[type_id]

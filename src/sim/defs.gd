@@ -13,13 +13,30 @@ const PROSPERITY_TAX := 0.5
 ## What heroes spend at the Market, Tavern and Training Yard is the company's turnover, not its
 ## profit: this share reaches the building's strongbox, and the rest pays for stock, ale and staff.
 const TRADE_CROWN_SHARE := 0.85
-const CARAVAN_TRADE := 100        # gold of trade the company earns when a caravan arrives
+## Trade. A caravan pays on arrival: CARAVAN_BASE plus CARAVAN_PER_TILE for each tile between where
+## it set out and the village, more for a town and less for a hamlet (Trade.pay).
+const CARAVAN_BASE := 20
+const CARAVAN_PER_TILE := 3
+const CARAVAN_TOWN := 1.25        # a town buys a quarter more
+const CARAVAN_HAMLET := 0.75      # a struggling hamlet a quarter less
+const CARAVAN_WAIT := 25.0        # seconds a caravan waits at the gate for an escort before it rolls
+const CARAVAN_HP := 140
+const POST_MAX := 2               # Trading Posts the company can run
+const POST_ESCORT_REWARD := 60    # the standing Escort bounty on each of a post's caravans, when switched on
+const WAYSTATION_MAX := 2
+const WAYSTATION_RANGE := 4.0     # a caravan passing this close stops in
+const WAYSTATION_BONUS := 0.2     # and pays this much more at the end of the road
+const WAYSTATION_MEND := 0.5      # share of its health the waystation's wheelwright puts back
+const WAYSTATION_VILLAGE := 12.0  # a waystation is built within this many tiles of a village the company knows
+const WRECK_SHARE := 0.5          # share of a lost caravan's trade left in the wreck
+const WRECK_DAYS := 1.0           # days before the wreck is picked clean by somebody else
 const MAX_HEROES_PER_GUILD := 2
 const LAIR_GROWTH_DAYS := 4.0     # an uncleared lair levels up this often
 const LAIR_MAX_LEVEL := 5
-const START_VILLAGES := 6       # two near the castle, the rest out in the wilds
-const START_LAIRS := 7
-const MIN_LAIRS := 5            # the wilds refill up to this many lairs
+const START_VILLAGES := 8       # two near the castle, three a march away, the rest deep in the wilds
+const START_LAIRS := 3          # on the fort's doorstep; every region beyond adds its own (see MapGen)
+const MIN_LAIRS := 10           # the wilds refill up to this many lairs
+const MAX_LAIRS := 22           # and neglected lairs stop founding new ones at this many
 
 ## Tax collectors. Village taxes and what heroes spend at your buildings go into each building's
 ## strongbox; it only reaches the war chest once a collector walks over and carries it home.
@@ -53,7 +70,7 @@ const UNDERCROFT_FIRST_DAY := 4      # the cellars stay quiet for the first few 
 ## Every fallen hero gets a grave where they fell, with their weapon and part of their purse in it.
 ## Old barrows from before the company dot the wilds too. Only Thieves rob graves.
 const GRAVE_GOLD_SHARE := 0.5      # of a fallen hero's purse that goes in the ground with them
-const START_BARROWS := 4
+const START_BARROWS := 7
 const BARROW_GOLD := [50, 140]     # before the distance bonus
 const BARROW_ITEM_CHANCE := 0.45
 const BARROW_LOOT := [["steel", 40], ["keen", 22], ["silver", 26], ["promo", 6], ["legendary", 6]]
@@ -63,8 +80,8 @@ const GRAVE_FRIEND := 30.0         # a Thief won't rob the grave of someone they
 const ROB_NIGHT := 1.5             # Thieves prefer to do it after dark
 ## Treasure chests: hidden in the wilds at the start, and a few more turn up as the act goes on.
 ## Any hero can open one. Some are trapped; a Thief spots the trap and finds the false bottom.
-const START_CHESTS := 7
-const CHEST_MAX := 9               # never more than this many waiting on the map
+const START_CHESTS := 12
+const CHEST_MAX := 14              # never more than this many waiting on the map
 const CHEST_DAILY := 0.35          # chance each dawn that word comes of another
 const CHEST_GOLD := [30, 90]       # times the chest's level (1 to 3, further out is richer)
 const CHEST_ITEM_CHANCE := 0.25    # plus CHEST_ITEM_LEVEL per level
@@ -77,6 +94,7 @@ const TREASURES := {
 	"chest": {"name": "Treasure Chest", "desc": "Somebody hid this out here and never came back for it. Any hero can open it; some are trapped."},
 	"barrow": {"name": "Old Barrow", "desc": "A grave from before the company came. Thieves will dig it up. Something may not like that."},
 	"grave": {"name": "Grave", "desc": "A fallen hero, buried with their weapon and some of their gold. Only a Thief would dig it up."},
+	"wreck": {"name": "Caravan Wreck", "desc": "A wagon on its side and half its goods still under the canvas. The first hero to reach it keeps what they can carry. By tomorrow there will be nothing left."},
 }
 ## Elite spawns: now and then a lair sends out one of its best. Tougher, richer, and they always
 ## carry something worth having. One per lair at a time, and never more than ELITE_MAX on the map.
@@ -102,6 +120,85 @@ const TERRAIN_GRASS := 0
 const TERRAIN_FOREST := 1
 const TERRAIN_WATER := 2
 const TERRAIN_MOUNTAIN := 3
+const TERRAIN_ROAD := 4           # the Tithe Road and the cart tracks off it: quick going, fords and passes included
+const TERRAIN_MARSH := 5          # soft ground: slow on foot, slower on a horse
+const TERRAIN_SCORCH := 6         # cinder-black earth; walks like grass
+const ROAD_SPEED := 1.3           # speed on a road (fliers don't care)
+const MARSH_SLOW := 0.75
+const MARSH_SLOW_MOUNTED := 0.55
+
+## The map. Each act's map is laid out by MapGen: the Fort Commons in the middle, a ring of
+## regions around it and a second ring beyond, each with its own ground, its own landmark and
+## its own sort of trouble. The Tithe Road runs from the kingdom's edge through the fort to the
+## act's stronghold, and cart tracks tie in every village and every region's landmark.
+const MAP_W := 288
+const MAP_H := 216
+const HOME_RADIUS := 24.0         # roughly how far the Fort Commons reach
+const FAR_LAIR_GROWTH := 0.5      # a lair with nothing of the company's within RAID_RANGE grows this much slower: nothing to feed on
+const HAUNT_SHARE := 0.15         # how often an idle outlaw picks the road over the hideout's doorstep
+const VILLAGE_SHELTER := 0.6      # a hurt or tired hero rests at a found village when it is this much nearer than home
+const LAIR_LEVEL_DIST := [65.0, 105.0]   # a lair this far from the fort starts at level 2, then 3
+const LAIR_SPACING := 10.0        # lairs keep this far from each other
+const RAID_RANGE := 48.0          # a lair only raids when there's something of the company's this close
+const LAIR_SPREAD_CHANCE := 0.2   # each dawn, a full-grown lair the company knows about may found another nearby
+const LAIR_SPREAD_DIST := [9.0, 18.0]
+const LAIR_LEVEL_ACT1 := 20.0      # in the first act those distances are this much further out: the company is green
+const WILDS_BOLDER_DAYS := 15     # new lairs start a level higher for every this many days of the act (up to 3)
+const QUIET_DAYS := 3             # a region with no lairs for this long is quiet: its villages grow faster
+const QUIET_GROWTH := 1.5
+const HAUNT_RANGE := 10.0         # how far a lair's monsters will go to lurk somewhere better (outlaws by a road)
+
+## What each kind of country is made of. water/mountain/forest are noise thresholds (lower water =
+## less of it, lower mountain or forest = more of it); ground is what the open land turns into.
+## "lairs" is what settles there, by weight, and "landmark" is what the region's cart track leads to.
+const BIOMES := {
+	"commons": {"names": ["the Fort Commons"], "water": -0.5, "mountain": 0.54, "forest": 0.33, "ground": TERRAIN_GRASS,
+		"lairs": [], "landmark": ""},
+	"heath": {"names": ["Bramble Heath", "Dimsby Heath", "Gorse Common", "the Long Furlong"], "water": -0.4, "mountain": 0.47, "forest": 0.24, "ground": TERRAIN_GRASS,
+		"lairs": [["goblin_camp", 3], ["outlaw_hideout", 3], ["poachers_lodge", 2], ["wolf_den", 1], ["old_crypt", 1]], "landmark": "stones"},
+	"wood": {"names": ["the Hedgewood", "Thornholt", "Sallow Wood", "the Old Dark"], "water": -0.46, "mountain": 0.54, "forest": -0.2, "ground": TERRAIN_GRASS,
+		"lairs": [["wolf_den", 5], ["poachers_lodge", 4], ["outlaw_hideout", 1]], "landmark": "grove"},
+	"downs": {"names": ["the Barrowdowns", "Tithe Downs", "Lantern Downs", "Reeve's Downs"], "water": -0.5, "mountain": 0.43, "forest": 0.42, "ground": TERRAIN_GRASS,
+		"lairs": [["old_crypt", 6], ["goblin_camp", 1], ["outlaw_hideout", 1]], "landmark": "graveyard"},
+	"fen": {"names": ["the Reedmarsh", "Sallow Fen", "Muckle Mire", "the Soft Ground"], "water": -0.2, "mountain": 0.62, "forest": 0.3, "ground": TERRAIN_MARSH,
+		"lairs": [["outlaw_hideout", 3], ["goblin_camp", 3], ["old_crypt", 2], ["wolf_den", 1]], "landmark": "wreck"},
+	"crags": {"names": ["the Blackspire Crags", "the Kharrow Foothills", "Tinker's Teeth", "the Stony Reach"], "water": -0.47, "mountain": 0.14, "forest": 0.12, "ground": TERRAIN_GRASS,
+		"lairs": [["goblin_camp", 5], ["wolf_den", 2], ["outlaw_hideout", 2]], "landmark": "mine"},
+	"cinder": {"names": ["the Cinder Fields", "the Smoking Furlongs", "Ashfall", "the Brown Rings"], "water": -0.7, "mountain": 0.32, "forest": 0.44, "ground": TERRAIN_SCORCH,
+		"lairs": [["old_crypt", 4], ["goblin_camp", 2], ["outlaw_hideout", 2]], "landmark": "vent"},
+}
+
+## Each act's country: the regions around the fort (shuffled per map; the first four form the near
+## ring), what the stronghold's own region is, and how wide a river crosses it (0 for none).
+const ACT_MAPS := [
+	{"biomes": ["wood", "downs", "heath", "crags", "wood", "downs", "fen", "heath", "crags"], "hold": "crags", "river": 1.6},
+	{"biomes": ["fen", "heath", "fen", "wood", "fen", "heath", "downs", "wood", "fen"], "hold": "fen", "river": 2.8},
+	{"biomes": ["crags", "wood", "crags", "heath", "crags", "downs", "wood", "crags", "heath"], "hold": "crags", "river": 0.0},
+	{"biomes": ["cinder", "downs", "cinder", "heath", "cinder", "downs", "crags", "cinder", "wood"], "hold": "cinder", "river": 0.0},
+	{"biomes": ["cinder", "crags", "cinder", "crags", "downs", "cinder", "crags", "cinder", "crags"], "hold": "cinder", "river": 0.0},
+]
+
+## Landmarks: old places out in the wilds. Each is where a cart track ends or a ruin beside the
+## Tithe Road, and each draws a certain sort of tenant: lairs of the kinds in "lairs" settle beside
+## it first, and move back in after they're cleared out.
+const LANDMARKS := {
+	"ruin": {"name": "Ruin", "names": ["the Old Tithe Station", "Reeve's Rest", "the Broken Counting House", "the Last Waystation", "Sevenpenny Tower"],
+		"lairs": ["old_crypt", "outlaw_hideout"], "desc": "A waystation of the Order of the Tithe, three hundred years unroofed. The dead of the Order lie close by, and the living who'd rather not be found like the walls."},
+	"graveyard": {"name": "Graveyard", "names": ["Tithe-men's Rest", "the Quiet Acre", "Sexton's Field", "the Long Sleep"],
+		"lairs": ["old_crypt"], "desc": "Knights of the Order, buried facing south. Their duty was never discharged, and some of them have noticed."},
+	"stones": {"name": "Standing Stones", "names": ["the Nine Creditors", "the Counting Stones", "the Leaning Sisters", "Shepherd's Tally"],
+		"lairs": ["old_crypt", "goblin_camp"], "desc": "Barrow-folk stones, older than the crown. Barrows gather round them the way sheep gather round a gate."},
+	"mine": {"name": "Old Mine", "names": ["Old Tinwork", "the Deep Delve", "Pennyweight Mine", "the Short Shaft"],
+		"lairs": ["goblin_camp"], "desc": "Mine-workings that run down further than anyone dug them. Goblins find these the way moths find lamps."},
+	"grove": {"name": "Ancient Grove", "names": ["the Listening Oak", "Mother Thorn", "the Greenhall", "Old Mossback"],
+		"lairs": ["wolf_den", "poachers_lodge"], "desc": "The oldest trees in the wood. Wolves den in the roots, and poachers know it."},
+	"wreck": {"name": "Sunk Barge", "names": ["the Sunk Barge", "the Drowned Ferry", "Toll-chain Post", "the Mudlark"],
+		"lairs": ["outlaw_hideout", "goblin_camp"], "desc": "A tax barge that never reached Greywater. Its cargo went ashore with whoever lives in the reeds now."},
+	"vent": {"name": "Cinder Vent", "names": ["the Brown Ring", "Smoker's Crack", "the Warm Stair", "Kettle Hollow"],
+		"lairs": ["old_crypt", "goblin_camp"], "desc": "A crack in the ground that breathes warm air. Things near it grow bold."},
+	"ford": {"name": "Ford", "names": ["Wet Boots Crossing", "the Grey Ford", "Muckle Shallows", "Stepping Stones"],
+		"lairs": ["outlaw_hideout"], "desc": "Where the road wades the river. Everyone has to cross here, which is exactly what outlaws like about it."},
+}
 
 ## Weapon triangle: sword beats axe, axe beats lance, lance beats sword.
 ## Magic has its own triangle: light beats dark, dark beats anima, anima beats light.
@@ -409,7 +506,7 @@ const LAIRS := {
 	"goblin_camp": {"name": "Goblin Camp", "monster": "goblin", "hp": 220, "def": 2, "spawn_every": 14.0},
 	"wolf_den": {"name": "Wolf Den", "monster": "wolf", "hp": 180, "def": 1, "spawn_every": 11.0},
 	"old_crypt": {"name": "Old Crypt", "monster": "skeleton", "hp": 260, "def": 3, "spawn_every": 16.0},
-	"outlaw_hideout": {"name": "Outlaw Hideout", "monster": "cutthroat", "hp": 200, "def": 2, "spawn_every": 13.0},
+	"outlaw_hideout": {"name": "Outlaw Hideout", "monster": "cutthroat", "hp": 200, "def": 2, "spawn_every": 13.0, "haunt": "road"},
 	"poachers_lodge": {"name": "Poachers' Lodge", "monster": "poacher", "hp": 190, "def": 2, "spawn_every": 14.0},
 	# Opens under the town as it grows (see UNDERCROFT_AT). "town" lairs never count toward MIN_LAIRS,
 	# raid the nearest building rather than a village, and from level "big_from" sometimes send up a "big" one.
@@ -440,7 +537,7 @@ static func common_lairs() -> Array:
 ## From WARBAND_START_DAY the hold sends a warband against the nearest settlement every few nights.
 const BOSS_LAIR := "blackspire_hold"
 const BOSS := "warlord"
-const BOSS_MIN_DIST := 44.0       # tiles from the castle
+const BOSS_MIN_DIST := 78.0       # tiles from the castle
 const BOSS_LEASH := 7.0           # the warlord never strays further than this from the hold
 const BOSS_AGGRO := 6.0
 const BOSS_MIN_LEVEL := 4         # heroes below this level won't take a bounty on the warlord or the hold
@@ -455,6 +552,7 @@ const WARBAND_EVERY := 4          # days between warbands
 const WARBAND_BASE := 2           # raiders in the first warband
 const WARBAND_GROWTH_DAYS := 6    # one more raider for every this many days after the first
 const WARBAND_MAX := 6
+const WARBAND_MIN_MARCH := 30.0  # a warband mustering at the hold passes over settlements closer than this, if there are others
 const WARBAND_LEVEL_EVERY := 3    # warband raiders gain a level every this many warbands (up to 3)
 
 ## The campaign, "The Debt of the First Crown": five acts, one map each. Win an act and the
@@ -699,16 +797,18 @@ const BUILDINGS := {
 		"recruits": ["dancer"]},
 	"guard_tower": {"name": "Guard Tower", "desc": "Shoots monsters in range without needing heroes. Good near villages.", "cost": 200, "hp": 300, "size": 1, "build_time": 6.0, "buildable": true,
 		"atk": 9, "range": 5.0, "cooldown": 1.5, "sight": 7, "weapon": "bolt", "acc": 85},
+	"trading_post": {"name": "Trading Post", "desc": "Sends a caravan to a village of your choosing every dawn. The longer the road, the better it pays, and the more there is along it that would like the goods. Needs a Stone Keep. The company can run two.", "cost": 400, "hp": 260, "size": 2, "build_time": 9.0, "buildable": true, "sight": 4},
+	"waystation": {"name": "Waystation", "desc": "A roadside house out by the villages, far from the Fort. Heroes rest here as they would at a Tavern and buy potions at the Market's price. Caravans that pass close by are patched up and fetch a better price. Lairs raid it by night.", "cost": 220, "hp": 200, "size": 1, "build_time": 6.0, "buildable": true, "sight": 5},
 }
 const BUILD_ORDER := ["fencing_hall", "cavalry_stable", "fighters_guild", "market", "tavern", "guard_tower",
 	"barracks", "archery_range", "mage_tower", "temple", "hedge_lodge", "thieves_den",
-	"mercenary_camp", "training_yard", "aerie", "wyvern_roost", "trading_wagon"]
+	"mercenary_camp", "training_yard", "aerie", "wyvern_roost", "trading_wagon", "trading_post", "waystation"]
 
 const FLAG_TYPES := {
 	"attack": {"name": "Attack", "default_reward": 100, "desc": "Pay for a monster or lair to die. The reward is split by damage dealt."},
 	"explore": {"name": "Explore", "default_reward": 80, "desc": "Pay the first hero to reach a spot in the fog. Cavaliers love these."},
 	"defend": {"name": "Defend", "default_reward": 150, "days": 2.0, "desc": "Pay heroes to guard a building, hero or caravan for 2 days, split by time on guard."},
-	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan to a village. Escorts share the reward, and the company gets %d gold of trade." % CARAVAN_TRADE},
+	"escort": {"name": "Escort", "default_reward": 120, "desc": "Send a trade caravan from the Fort to a village. Escorts share the reward, and the company gets %d gold of trade plus %d for every tile of road." % [CARAVAN_BASE, CARAVAN_PER_TILE]},
 	"rescue": {"name": "Rescue", "default_reward": 120, "days": 1.5, "desc": "Pay heroes to reach a wounded hero, patch them up and see them safely home. Lasts a day and a half."},
 	"keepout": {"name": "Keep Out", "default_reward": 25, "desc": "Not a bounty: a sign, 25 gold for the post and the paint. Heroes won't hunt, wander, visit or loiter within 5 tiles of it, and walk around that ground when they can. A bounty you post inside still counts. Stays until you take it down."},
 }
@@ -1114,7 +1214,7 @@ const FORT_RANKS := [
 		"desc": "Curtain walls, a bell tower and a war room with a very large table. Guilds and towers can upgrade to level 3."},
 ]
 ## Buildings that wait for a Fort rank. Anything not listed can be built from the start.
-const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3}
+const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3, "trading_post": 2}
 
 ## Guild and Guard Tower upgrades, by level. Cost is a share of the building's own price; the level
 ## needs the Fort at the same rank. A guild upgrade teaches its heroes that level's skill (GUILD_SKILLS).
