@@ -69,7 +69,7 @@ Run from the repo root. Times are from a cloud container.
 | One test function (drop the `test_` prefix) | `godot --headless --path . -s tests/run_tests.gd -- --only=weapon_durability` | seconds |
 | First-level soak, tunable | `... -- --soak-only --seeds=1,2 --days=30` | ~35 s per seed |
 | Campaign soak, tunable | `... -- --campaign-only --seeds=1 --days=50` | ~3.5 min per seed (all five acts) |
-| Everything CI runs on the sim | `tools/fail_on_script_error.sh godot --headless --path . -s tests/run_tests.gd -- --soak` | ~10 minutes (quick ~1.5, soak ~3, two campaigns ~7) |
+| Everything the sim tests can do (CI runs only the quick tests for now) | `tools/fail_on_script_error.sh godot --headless --path . -s tests/run_tests.gd -- --soak` | ~10 minutes (quick ~1.5, soak ~3, two campaigns ~7) |
 | View click maths, menus | `tools/fail_on_script_error.sh xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --resolution 1600x900 -s tests/test_view.gd` (and `test_menu.gd`) | ~10 s each |
 
 Always go through `tools/fail_on_script_error.sh` for full runs: a GDScript `SCRIPT ERROR` aborts one function but lets the run exit 0, and the wrapper fails on it (CI does the same). Pass the log through `tail`, not `head`: the verdict is the last line (`N checks, M failures`).
@@ -77,6 +77,8 @@ Always go through `tools/fail_on_script_error.sh` for full runs: a GDScript `SCR
 `check(cond, msg)` is the assertion; failures print `FAIL: msg`. New rules get a `test_*` function, added to the list in `_init`, plus a `--only` run while you work.
 
 ### The soak
+
+**Soaks are paused until the balancing pass** (Ben, Dec 17): CI and threads run only the quick tests. Don't run soaks or add them back to CI until the balancing pass starts.
 
 The soak is the scripted `Bot` playing the real simulation at speed, to catch things unit tests can't: economy collapse, heroes stuck, balance drift, crashes deep into a campaign. Read the summary lines, not just pass/fail:
 
@@ -98,5 +100,5 @@ The soak is the scripted `Bot` playing the real simulation at speed, to catch th
 - Work on the branch the session gives you, push, open a PR against `main`. Start the PR body with the attribution lines the session instructs, then mirror the sections of earlier PRs: what changed, why, and a **Checks** section with real numbers (`N checks, 0 failures`, soak lines if you ran it).
 - Add an entry to the top of `CHANGELOG.md` as `## Unreleased: <short title>`. CI publishes the first `## ` section as the release notes, so keep the newest on top and write it for players, with a "For developers" bullet for file pointers.
 - Update the README (controls table, rules paragraphs) when a player-facing rule or key changes. Rebindable keys live in `hotkeys.gd`.
-- CI (`.github/workflows/build.yml`) runs the full soak, the two view checks under xvfb, then exports Windows and Android builds; every merge to `main` publishes a release. Don't edit the workflows or the default CI soak size unless asked.
+- CI (`.github/workflows/build.yml`) runs the quick tests (no soak until the balancing pass), the two view checks under xvfb, then exports Windows and Android builds; every merge to `main` publishes a release. Don't edit the workflows or the default CI soak size unless asked.
 - Keep one thread per theme: related asks (all the weapon types, say) belong in one PR.

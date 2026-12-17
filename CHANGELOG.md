@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: soaks off in CI until the balancing pass
+
+- CI now runs the quick tests only, so merges are faster and a bad seed no longer blocks them. The soaks come back when the balancing pass starts.
+- For developers: `build.yml` drops `-- --soak`; the soak flags still work locally. See CLAUDE.md, The soak.
+
 ## Unreleased: bar fights, mountain seams and a spot of fishing
 
 - **Pirates and Brigands start scraps in the tavern when it's quiet.** They walk to the tavern door, trade blows for a few seconds, and come out bruised (a tenth of their health, and they won't start one below 60%) but a little better: idle xp, a boost to morale. They won't start another for about a minute, and veterans past level 15 have outgrown it. Their card reads "brawling at the tavern".
