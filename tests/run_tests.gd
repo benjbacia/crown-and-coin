@@ -47,6 +47,7 @@ func _init() -> void:
 	test_flags_cost_gold_and_cancel_keeps_it()
 	test_explore_flag_gets_claimed()
 	test_attack_flag_pays_heroes()
+	test_attack_bounty_splits_equally()
 	test_heroes_reject_cheap_dangerous_bounties()
 	test_lairs_grow_when_ignored()
 	test_weapon_triangle_and_promotion()
@@ -334,6 +335,37 @@ func test_attack_flag_pays_heroes() -> void:
 	for h in heroes:
 		after += h.gold
 	check(after - before >= 250, "heroes collected the bounty (%d gained)" % (after - before))
+
+func test_attack_bounty_splits_equally() -> void:
+	print("attack bounty splits equally at the kill")
+	var w := new_world(11)
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(9.0)
+	w.gold += 1000
+	var a := w.recruit(hall)
+	w.gold += 1000
+	var b := w.recruit(hall)
+	var hall2 := place_near_castle(w, "fighters_guild")
+	w.run_for(9.0)
+	w.gold += 1000
+	var by := w.recruit(hall2)
+	var m := w.spawn_monster(w.lairs()[0])
+	m.lair_id = 0
+	m.pos = a.pos
+	for h in [a, b]:
+		h.pos = m.pos + Vector2(1, 0)
+		h.inside_id = 0
+	by.pos = m.pos + Vector2(Defs.SPOILS_RANGE + 5.0, 0)
+	w.gold += 1000
+	var f := w.place_flag("attack", m, Vector2.ZERO, 100)
+	m.damage_by = {a.id: 1000.0}
+	m.gold_value = 0   # only the bounty pays
+	var a0 := a.gold
+	var b0 := b.gold
+	var c0 := by.gold
+	w._kill(m, a)
+	check(a.gold - a0 == 50 and b.gold - b0 == 50, "the bounty splits equally between the hero who fought and the one beside them (%d/%d)" % [a.gold - a0, b.gold - b0])
+	check(by.gold == c0, "a hero far from the kill gets none")
 
 func test_heroes_reject_cheap_dangerous_bounties() -> void:
 	print("cheap bounties")

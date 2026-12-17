@@ -1582,18 +1582,27 @@ func _kill(target: Unit, killer: Unit) -> void:
 		Trade.on_lost(self, target, killer)
 	for f in active_flags():
 		if f.target_id == target.id and f.type == "attack":
-			_pay_flag(f, target.damage_by)
+			var scene := {}
+			for h in heroes_at_kill(target):
+				scene[h.id] = 1.0
+			_pay_flag(f, scene)
 		elif f.target_id == target.id and f.type == "defend":
 			_finish_defend(f)
+
+## Heroes who share a kill: everyone alive outside a building within SPOILS_RANGE of the target,
+## plus anyone who hurt it directly.
+func heroes_at_kill(target: Unit) -> Array[Hero]:
+	var out: Array[Hero] = []
+	for h: Hero in heroes():
+		if h.inside_id == 0 and h.pos.distance_to(target.pos) <= Defs.SPOILS_RANGE or target.damage_by.get(h.id, 0.0) > 0.0:
+			out.append(h)
+	return out
 
 ## Splits loot and xp equally among the heroes at the kill: everyone alive within SPOILS_RANGE of
 ## the target, plus anyone who hurt it directly (an archer shooting from afar). Damage doesn't
 ## matter and neither does the killing blow. The crown taxes the loot.
 func _share_spoils(target: Unit, gold_amount: int, xp_amount: int) -> Array[Hero]:
-	var out: Array[Hero] = []
-	for h: Hero in heroes():
-		if h.inside_id == 0 and h.pos.distance_to(target.pos) <= Defs.SPOILS_RANGE or target.damage_by.get(h.id, 0.0) > 0.0:
-			out.append(h)
+	var out := heroes_at_kill(target)
 	if out.is_empty():
 		return out
 	var w := 1.0 / out.size()
