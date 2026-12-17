@@ -60,6 +60,7 @@ func _init() -> void:
 	test_hero_care()
 	test_temperaments()
 	test_idle_habits()
+	test_brawls_and_toil()
 	test_parties()
 	test_monarch()
 	test_seasons_and_villages()
@@ -507,6 +508,70 @@ func test_combat_rules() -> void:
 		w.strike(mage, tank, mage.atk)
 		w.strike(brute, tank2, brute.atk)
 	check(1e9 - tank.hp > (1e9 - tank2.hp) * 1.5, "magic mostly ignores armour")
+	# Axes swing wide: a hero's ordinary blow also catches the foes beside the target.
+	for wpn: String in ["axe", "sword"]:
+		var swinger := Hero.new()
+		swinger.type_id = "fighter"; swinger.weapon = wpn; swinger.acc = 1000; swinger.crit = 0; swinger.atk = 20
+		swinger.attack_range = 1.2; swinger.cooldown = 1.0; swinger.pos = Vector2(10, 10)
+		var pack: Array[Monster] = []
+		for i in 3:
+			var foe := w.spawn_monster(w.lairs()[0])
+			foe.lair_id = 0; foe.weapon = "fang"; foe.max_hp = 1e6; foe.hp = 1e6; foe.dodge = -1000
+			foe.pos = Vector2(11, 10) + Vector2(0, 0.8 * i) if i < 2 else Vector2(16, 10)
+			pack.append(foe)
+		w.engage(swinger, pack[0], 0.1)
+		var main_dmg := 1e6 - pack[0].hp
+		var side_dmg := 1e6 - pack[1].hp
+		if wpn == "axe":
+			check(main_dmg > 0.0 and side_dmg > 0.0 and side_dmg < main_dmg, "an axe swing splashes onto the foe beside the target, for less")
+			check(pack[2].hp == 1e6, "but not onto a foe across the field")
+		else:
+			check(main_dmg > 0.0 and side_dmg == 0.0, "a sword hits only its target")
+		for foe in pack:
+			foe.alive = false
+	# Lances pierce: armour stops less of a hero's lance than of the same blow from a bow.
+	var plated: Array[Monster] = []
+	for wpn: String in ["lance", "bow"]:
+		var poker := Hero.new()
+		poker.type_id = "knight"; poker.weapon = wpn; poker.acc = 1000; poker.crit = 0; poker.atk = 20
+		var shell := w.spawn_monster(w.lairs()[0])
+		shell.lair_id = 0; shell.weapon = "fang"; shell.def = 20; shell.max_hp = 1e6; shell.hp = 1e6; shell.dodge = -1000
+		for i in 100:
+			w.strike(poker, shell, poker.atk)
+		plated.append(shell)
+	check(1e6 - plated[0].hp > (1e6 - plated[1].hp) * 1.3, "a lance breaks through armour")
+	# Swords bleed: wounds stack up to a cap, drain over time, and close after a while.
+	w.gold = 100000
+	var hall := place_near_castle(w, "fencing_hall")
+	w.run_for(15.0)
+	var cutter: Hero = w.recruit(hall)
+	cutter.weapon = "sword"; cutter.acc = 1000; cutter.crit = 0; cutter.atk = 20
+	var bleeder := w.spawn_monster(w.lairs()[0])
+	bleeder.lair_id = 0; bleeder.weapon = "fang"; bleeder.max_hp = 1e6; bleeder.hp = 1e6; bleeder.dodge = -1000
+	w.strike(cutter, bleeder, cutter.atk)
+	check(bleeder.bleed_stacks == 1, "a sword cut opens a wound")
+	var one_hp := bleeder.hp
+	w._bleed(bleeder, 1.0)
+	var one_wound := one_hp - bleeder.hp
+	check(one_wound > 0.0, "the wound bleeds")
+	for i in 10:
+		w.strike(cutter, bleeder, cutter.atk)
+	check(bleeder.bleed_stacks == Defs.BLEED_MAX_STACKS, "wounds build up to a limit")
+	var many_hp := bleeder.hp
+	w._bleed(bleeder, 1.0)
+	check(many_hp - bleeder.hp > one_wound * (Defs.BLEED_MAX_STACKS - 0.5), "more wounds bleed faster")
+	check(bleeder.damage_by.get(cutter.id, 0.0) > 0.0, "bleeding counts toward the swordsman's share")
+	w.time += Defs.BLEED_SECONDS + 0.1
+	w._bleed(bleeder, 1.0)
+	check(bleeder.bleed_stacks == 0, "the wounds close when the cutting stops")
+	bleeder.hp = 1000.0
+	w.strike(cutter, bleeder, cutter.atk)
+	bleeder.hp = 0.5
+	w._bleed(bleeder, 1.0)
+	check(not bleeder.alive, "a foe can bleed out")
+	plated.append(bleeder)
+	for foe in plated:
+		foe.alive = false
 	# A pegasus can cross water; a walker can't.
 	var water := Vector2i(-1, -1)
 	for y in World.H:
@@ -905,6 +970,89 @@ func test_idle_habits() -> void:
 				by_lair += 1
 		check(by_lair >= 12, "a duelist prowls the doorstep of a lair they know (%d of 20)" % by_lair)
 	check(Chronicle.BARKS.has("prowl"), "prowlers have something to say on the way out")
+
+## Brigands and pirates fill a quiet hour with tavern scraps, and with digging or fishing outside town.
+func test_brawls_and_toil() -> void:
+	print("brawls and toil")
+	var w := new_world(11)
+	w.gold = 100000
+	var camp := force_building(w, "mercenary_camp")   # a rank 2 building: no waiting for the Fort
+	var tavern := place_near_castle(w, "tavern")
+	place_near_castle(w, "market")
+	w.run_for(15.0)
+	camp.built = true; camp.hp = camp.max_hp
+	tavern.built = true
+	var brigand := w.recruit(camp, "brigand")
+	var pirate := w.recruit(camp, "pirate")
+	check(brigand != null and pirate != null, "recruited a brigand and a pirate")
+	if brigand == null or pirate == null:
+		return
+	check(pirate.temperament().get("motive", "") == "Salt and spoils" and brigand.temperament().get("brawls", false), "pirates and brigands have their own temperaments")
+	var c := w.castle().pos
+	for m in w.monsters():
+		m.alive = false
+	for y in World.H:
+		for x in World.W:
+			w.reveal(Vector2(x, y), 1.0)
+	for v in w.buildings_of("village"):
+		v.visited = true
+	for t in w.treasures():
+		t.opened = true
+	for h: Hero in [brigand, pirate]:
+		h.pos = Vector2(w.nearest_passable(Vector2i(c + Vector2(3, 3)))) + Vector2(0.5, 0.5)
+		h.goal = "idle"; h.fatigue = 0.0; h.hp = h.max_hp; h.gold = 0; h.traits.clear(); h.restless = 0.0
+	# A scrap: they walk to the tavern, trade blows, and come out bruised and a little better.
+	for h: Hero in [brigand, pirate]:
+		var xp0 := h.xp + h.level * 1000
+		var hp0 := h.hp
+		h.goal = "brawl"; h.goal_target = tavern.id; h.study_timer = -1.0; h.goal_time = 0.0
+		h.pos = tavern.pos + Vector2(0, tavern.radius + 0.5)
+		for i in int((Defs.BRAWL_TIME + 3.0) / World.STEP):
+			HeroAI._do_brawl(w, h, World.STEP)
+		check(h.xp + h.level * 1000 > xp0 and h.hp < hp0 and h.hp >= h.max_hp * (1.0 - Defs.BRAWL_HP) - 0.01 and h.goal == "idle", "%s comes out of the tavern bruised and better" % h.type_id)
+		check(w.time - h.brawled_at < 1.0 or h.brawled_at > -999.0, "and won't start another straight away")
+		check(h.motive_fed_day == w.day_number(), "a good scrap feeds a %s's motive" % h.type_id)
+	check(int(w.stats.get("brawls", 0)) == 2, "scraps are counted")
+	# They don't start one when hurt, tired, or on cooldown, nor once they're veterans.
+	brigand.goal = "idle"; brigand.hp = brigand.max_hp * 0.4; brigand.brawled_at = -999.0
+	HeroAI.think(w, brigand)
+	check(brigand.goal != "brawl", "a hurt brigand doesn't pick a fight (%s)" % brigand.goal)
+	brigand.hp = brigand.max_hp; brigand.goal = "idle"; brigand.brawled_at = w.time
+	HeroAI.think(w, brigand)
+	check(brigand.goal != "brawl", "nor one who just had one (%s)" % brigand.goal)
+	# Left to themselves they do pick fights, and go out to dig and fish.
+	var picked := {"brawl": 0, "study": 0}
+	for i in 30:
+		for h: Hero in [brigand]:
+			h.goal = "idle"; h.brawled_at = -999.0; h.studied_at = -999.0; h.hp = h.max_hp; h.fatigue = 0.0
+			HeroAI.think(w, h)
+			picked[h.goal] = picked.get(h.goal, 0) + 1
+	check(int(picked["brawl"]) >= 5, "an idle brigand often starts a scrap (%s)" % str(picked))
+	for who: Array in [[brigand, "rock", "mine"], [pirate, "water", "fish"]]:
+		var h: Hero = who[0]
+		h.pos = Vector2(w.nearest_passable(Vector2i(c + Vector2(3, 3)))) + Vector2(0.5, 0.5)
+		var site := HeroAI._field_site(w, h, h.temperament().get("toil", {}))
+		check(not site.is_empty() and site["subject"] == who[2] and (site["pos"] as Vector2).distance_to(c) >= Defs.HOME_RANGE - 1.0, "a %s finds somewhere to %s (%s)" % [h.type_id, who[2], str(site)])
+		if site.is_empty():
+			continue
+		var edge := false
+		var sp: Vector2 = site["pos"]
+		for n: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			edge = edge or w.terrain_at(Vector2i(sp) + n) == (Defs.TERRAIN_MOUNTAIN if who[1] == "rock" else Defs.TERRAIN_WATER)
+		check(edge, "and it really is by the %s" % who[1])
+		h.goal = "study"; h.goal_pos = sp; h.study_timer = -1.0; h.goal_time = 0.0
+		h.set_meta("study_subject", who[2])
+		h.pos = sp
+		var g0 := h.gold
+		var xp0 := h.xp + h.level * 1000
+		for i in int((Defs.FIELDWORK_TIME + 3.0) / World.STEP):
+			HeroAI._do_study(w, h, World.STEP)
+		var pay: Array = Defs.FIELD_STUDIES[who[2]]["pay"]
+		check(h.gold - g0 >= int(pay[0]) and h.gold - g0 <= int(pay[1]) and h.xp + h.level * 1000 > xp0, "%s earns xp and a little coin (%dg)" % [who[2], h.gold - g0])
+		check(h.goal == "idle" and w.stats.get("toil", 0) >= 1 and w.stats.get("toil_gold", 0) > 0, "and it's counted as toil, not science")
+	# A scholar's field trips stay what they were: no pay.
+	check(not Defs.FIELD_STUDIES["forest"].has("pay") and not Defs.FIELD_STUDIES["water"].has("pay"), "science doesn't pay")
+	check(Chronicle.BARKS.has("joy_buccaneer") and Chronicle.BARKS.has("brawl") and Chronicle.BARKS.has("mine") and Chronicle.BARKS.has("fish_done"), "the new barks exist")
 
 func test_parties() -> void:
 	print("parties")
@@ -1975,10 +2123,11 @@ func test_soak(seeds: Array, days: int) -> void:
 					habits[tid] = hb
 					var key: int = h.id
 					var last: Vector2 = stuck.get(key, Vector2(-1, -1))
-					# Standing toe to toe with a lair that takes a while to knock down is fighting, not being stuck.
-					var swinging: bool = h.goal == "flag" and w.flags.has(h.flag_id) and w.get_unit(w.flags[h.flag_id].target_id) != null \
-						and w.in_range(h, w.get_unit(w.flags[h.flag_id].target_id))
-					if h.inside_id == 0 and h.goal != "patrol" and not swinging and not h.thought.begins_with("Waiting at the muster point") and last.distance_to(h.pos) < 0.05:
+					# A hero with a foe or a lair in weapon range is fighting, not stuck (an archer can spend a minute sieging a crypt).
+					var reach: float = h.attack_range + 1.0
+					var fighting := not w.monsters().filter(func(m): return m.alive and m.pos.distance_to(h.pos) <= reach).is_empty() \
+						or not w.lairs().filter(func(l): return l.alive and l.pos.distance_to(h.pos) <= reach + 1.0).is_empty()
+					if h.inside_id == 0 and h.goal != "patrol" and not fighting and not h.thought.begins_with("Waiting at the muster point") and last.distance_to(h.pos) < 0.05:
 						h.set_meta("stuck_for", h.get_meta("stuck_for", 0.0) + 5.0)
 						stuck_max = maxf(stuck_max, h.get_meta("stuck_for"))
 						if OS.has_environment("DEBUG_STUCK") and h.get_meta("stuck_for") >= 40.0:

@@ -60,7 +60,7 @@ static func update(w: World, h: Hero, dt: float) -> void:
 	_execute_goal(w, h, dt)
 
 	# Stuck detection: if we're supposed to be moving but haven't, drop the goal.
-	if h.pos.distance_to(h.last_pos) < 0.01 and h.goal in ["wander", "prowl", "patrol", "shop", "repair", "drink", "rest", "open", "rob"] and h.watch_timer <= 0.0:
+	if h.pos.distance_to(h.last_pos) < 0.01 and h.goal in ["wander", "prowl", "patrol", "shop", "repair", "drink", "brawl", "rest", "open", "rob"] and h.watch_timer <= 0.0:
 		h.stuck_timer += dt
 		if h.stuck_timer > 6.0:
 			h.stuck_timer = 0.0
@@ -197,6 +197,14 @@ static func think(w: World, h: Hero) -> void:
 		var s := (1.0 - h.morale / 100.0) * 1.2 + (0.7 if h.has_trait("drunkard") else 0.0) + 0.1
 		options.append({"goal": "drink", "target": tavern.id, "score": s, "why": "Thirsty."})
 
+	# Brawl: the rowdier sort start a scrap in the tavern when it's quiet.
+	if tm.get("brawls", false) and town_calm_now(w) and h.can_fight() and h.level < Defs.TRAIN_MAX_LEVEL and health >= Defs.BRAWL_MIN_HP \
+			and h.fatigue < Defs.BRAWL_MAX_FATIGUE and w.time - h.brawled_at > Defs.BRAWL_COOLDOWN and tavern != null and (tavern as Building).built:
+		var s := 0.65 + (0.2 if h.level < 5 else 0.0) + (0.2 if h.has_trait("glory_hound") else 0.0) + (0.2 if h.has_trait("drunkard") else 0.0) - (0.3 if h.has_trait("lazy") else 0.0)
+		s = s * health - h.pos.distance_to(tavern.pos) / 80.0
+		var whys: Array = Defs.BRAWLS["why"]
+		options.append({"goal": "brawl", "target": tavern.id, "score": s, "why": whys[w.rng.randi() % whys.size()]})
+
 	# Wander into the unknown. The wandering sort always might; anyone will once town has
 	# bored them enough, and by then they'll go further for it, or settle for a walk outside.
 	# Nobody strolls off while there are monsters at the gates.
@@ -229,8 +237,9 @@ static func think(w: World, h: Hero) -> void:
 			options.append({"goal": "prowl", "pos": pp, "score": s, "why": "Out looking for something to fight."})
 
 	# Fieldwork: scholars walk out to a wood, a waterside or a rock face and experiment on it.
-	if tm.get("fieldwork", false) and town_calm and w.time - h.studied_at > Defs.FIELDWORK_COOLDOWN and h.fatigue < 70.0:
-		var site := _field_site(w, h)
+	if (tm.get("fieldwork", false) or tm.has("toil")) and town_calm and w.time - h.studied_at > Defs.FIELDWORK_COOLDOWN and h.fatigue < 70.0 \
+			and (tm.get("fieldwork", false) or h.level < Defs.TRAIN_MAX_LEVEL):
+		var site := _field_site(w, h, tm.get("toil", {}))
 		if not site.is_empty():
 			var sp: Vector2 = site["pos"]
 			var s := 0.7 + stir * Defs.RESTLESS_PULL + (0.2 if h.has_trait("curious") else 0.0)
@@ -344,7 +353,7 @@ static func _matching(options: Array, h: Hero) -> Dictionary:
 			continue
 		if h.goal == "flag" and o.get("flag", 0) != h.flag_id:
 			continue
-		if h.goal in ["hunt", "rest", "shop", "repair", "drink", "support", "visit", "trade", "follow", "open", "rob"] and o.get("target", 0) != h.goal_target:
+		if h.goal in ["hunt", "rest", "shop", "repair", "drink", "brawl", "support", "visit", "trade", "follow", "open", "rob"] and o.get("target", 0) != h.goal_target:
 			continue
 		return o
 	return {}
@@ -649,6 +658,10 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 		"study":
 			h.study_timer = -1.0
 			h.set_meta("study_subject", o["subject"])
+		"brawl":
+			h.study_timer = -1.0
+			if w.rng.randf() < 0.5:
+				h.say(Chronicle.bark("brawl", {}, w.rng))
 		"prowl":
 			h.watch_timer = 0.0
 			if w.rng.randf() < 0.3:
@@ -679,9 +692,10 @@ static func _outing_point(w: World, h: Hero) -> Vector2:
 			best = Vector2(t) + Vector2(0.5, 0.5)
 	return best
 
-## A place worth a scholar's field trip: explored ground outside town that is woodland, or
-## beside water or mountains. Returns {} or {"pos", "subject" (a key of Defs.FIELD_STUDIES)}.
-static func _field_site(w: World, h: Hero) -> Dictionary:
+## A place worth a field trip: explored ground outside town that is woodland, or beside water or
+## mountains. `only` ({terrain subject: study key}) limits it to those and renames them (a brigand's
+## "rock" is "mine"). Returns {} or {"pos", "subject" (a key of Defs.FIELD_STUDIES)}.
+static func _field_site(w: World, h: Hero, only := {}) -> Dictionary:
 	var c := w.castle().pos
 	var best := {}
 	var best_cost := INF
@@ -701,6 +715,10 @@ static func _field_site(w: World, h: Hero) -> Dictionary:
 			subject = "forest"
 		if subject == "":
 			continue
+		if not only.is_empty():
+			if not only.has(subject):
+				continue
+			subject = only[subject]
 		var cost := w.estimate_danger(p, h) * 3.0 + h.pos.distance_to(p) / 30.0
 		if cost < best_cost:
 			best_cost = cost
@@ -880,6 +898,8 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 				_enter(w, h, b)
 		"study":
 			_do_study(w, h, dt)
+		"brawl":
+			_do_brawl(w, h, dt)
 		"wander":
 			if w.move_unit(h, h.goal_pos, dt, 0.6) or w.is_explored(Vector2i(h.goal_pos)) and h.pos.distance_to(h.goal_pos) < h.sight - 1.0:
 				feel(w, h, "discover")
@@ -906,6 +926,41 @@ static func _do_prowl(w: World, h: Hero, dt: float) -> void:
 	elif h.goal_time > 90.0:
 		_reset(h)   # can't get there
 
+## Is the town free of monsters near the castle? (think() works the same out for itself.)
+static func town_calm_now(w: World) -> bool:
+	return w.nearest(w.castle().pos, w.monsters(), Defs.HOME_RANGE) == null
+
+## Walk to the tavern door, spend a while in a scrap, come out bruised and a little better.
+static func _do_brawl(w: World, h: Hero, dt: float) -> void:
+	var tavern := w.get_unit(h.goal_target) as Building
+	if tavern == null or not tavern.alive or not tavern.built:
+		_reset(h)
+		return
+	if h.study_timer < 0.0:
+		if w.move_unit(h, tavern.pos, dt, tavern.radius + 0.6):
+			h.study_timer = Defs.BRAWL_TIME
+			var doing: Array = Defs.BRAWLS["doing"]
+			h.thought = doing[w.rng.randi() % doing.size()]
+		elif h.goal_time > 60.0:
+			h.brawled_at = w.time
+			_reset(h)
+		return
+	h.study_timer -= dt
+	if h.study_timer > 0.0:
+		return
+	h.brawled_at = w.time
+	h.hp = maxf(1.0, h.hp - h.max_hp * Defs.BRAWL_HP)
+	h.fatigue = minf(100.0, h.fatigue + Defs.BRAWL_FATIGUE)
+	w.stats["brawls"] = w.stats.get("brawls", 0) + 1
+	gain_xp(w, h, maxi(1, int(round(Defs.train_xp(h.level) * Defs.BRAWL_XP))))
+	feel(w, h, "brawl")
+	if w.rng.randf() < 0.5:
+		h.say(Chronicle.bark("brawl_done", {}, w.rng))
+	if not h.has_meta("brawled"):
+		h.set_meta("brawled", true)
+		w.note(h, "Started a first fight in the tavern.")
+	_reset(h)
+
 ## Walk to the site, spend a while on the experiment, come away wiser.
 static func _do_study(w: World, h: Hero, dt: float) -> void:
 	var studies: Dictionary = Defs.FIELD_STUDIES.get(h.get_meta("study_subject", "forest"), Defs.FIELD_STUDIES["forest"])
@@ -915,7 +970,7 @@ static func _do_study(w: World, h: Hero, dt: float) -> void:
 			var doing: Array = studies["doing"]
 			h.thought = doing[w.rng.randi() % doing.size()]
 			if w.rng.randf() < 0.5:
-				h.say(Chronicle.bark("fieldwork", {}, w.rng))
+				h.say(Chronicle.bark(String(studies.get("start", "fieldwork")), {}, w.rng))
 		elif h.goal_time > 60.0:
 			# Can't get there. Try somewhere else another time.
 			h.studied_at = w.time
@@ -926,14 +981,20 @@ static func _do_study(w: World, h: Hero, dt: float) -> void:
 		return
 	h.studied_at = w.time
 	h.restless = 0.0
-	w.stats["fieldwork"] = w.stats.get("fieldwork", 0) + 1
+	var toil := studies.has("pay")
+	w.stats["toil" if toil else "fieldwork"] = w.stats.get("toil" if toil else "fieldwork", 0) + 1
 	gain_xp(w, h, maxi(1, int(round(Defs.train_xp(h.level) * Defs.FIELDWORK_XP))))
-	feel(w, h, "learn")
+	if toil:
+		var pay: Array = studies["pay"]
+		var coin := w.rng.randi_range(int(pay[0]), int(pay[1]))
+		h.gold += coin
+		w.stats["toil_gold"] = w.stats.get("toil_gold", 0) + coin
+	feel(w, h, String(studies.get("joy", "learn")))
 	if w.rng.randf() < 0.5:
-		h.say(Chronicle.bark("fieldwork_done", {}, w.rng))
+		h.say(Chronicle.bark(String(studies.get("done", "fieldwork_done")), {}, w.rng))
 	if not h.has_meta("fieldworked"):
 		h.set_meta("fieldworked", true)
-		w.note(h, "Ran a first experiment in the field.")
+		w.note(h, String(studies.get("first", "Ran a first experiment in the field.")))
 	_reset(h)
 
 static func _reset(h: Hero) -> void:
