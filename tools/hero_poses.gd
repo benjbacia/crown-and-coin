@@ -24,13 +24,30 @@ func _init() -> void:
 		if not rig.has("skin"):
 			continue
 		var skel: Skeleton3D = rig["skin"]["skel"]
+		# The weapons the game put in the hands, as triangles at rest, for the checker.
+		var arms := {}
+		var pv: Dictionary = rig["pivots"]
+		for bone: String in ["weapon", "weapon_l"]:
+			if not pv.has(bone):
+				continue
+			var flat: Array = []
+			for n in (pv[bone] as Node3D).find_children("*", "MeshInstance3D", true, false):
+				var mi := n as MeshInstance3D
+				if mi.mesh == null or not mi.visible:
+					continue
+				var x := HeroMeshes._rel(mi, m)
+				for v: Vector3 in mi.mesh.get_faces():
+					var q := x * v
+					flat.append_array([snappedf(q.x, 0.0001), snappedf(q.y, 0.0001), snappedf(q.z, 0.0001)])
+			if not flat.is_empty():
+				arms[bone] = flat
 		var poses := {}
 		poses["idle"] = _grab(m, skel, false, -1.0, 0.0)
 		for i in 8:
 			poses["walk%d" % i] = _grab(m, skel, true, -1.0, i * TAU / 80.0)
 		for i in range(1, 20):
 			poses["attack%02d" % (i * 5)] = _grab(m, skel, false, i * 0.05, 0.0)
-		all[cls] = {"bones": range(skel.get_bone_count()).map(func(b: int) -> String: return skel.get_bone_name(b)), "poses": poses}
+		all[cls] = {"bones": range(skel.get_bone_count()).map(func(b: int) -> String: return skel.get_bone_name(b)), "poses": poses, "arms": arms}
 		m.queue_free()
 	var f := FileAccess.open(out_path, FileAccess.WRITE)
 	f.store_string(JSON.stringify(all))

@@ -36,8 +36,9 @@ static func _v(a: Variant) -> Vector3:
 	var arr: Array = a
 	return Vector3(float(arr[0]), float(arr[1]), float(arr[2]))
 
-## The class's model, rigged and ready for HeroRig.animate.
-static func build(cls: String, wtype: String) -> Node3D:
+## The class's model, rigged and ready for HeroRig.animate, holding the weapon given (a key
+## of Defs.WEAPONS; "" for the plain iron one of its kind).
+static func build(cls: String, weapon: String, wtype: String) -> Node3D:
 	var info := _info(cls)
 	if not _scenes.has(cls):
 		_scenes[cls] = load(DIR + cls + ".glb")
@@ -57,19 +58,8 @@ static func build(cls: String, wtype: String) -> Node3D:
 		if not bool(info.get("legs", true)) and (k.begins_with("knee_") or k.begins_with("foot_") or k.begins_with("hip_")):
 			continue
 		j[k] = _v(joints[k])
-	if info.has("w_dir"):
-		j["w_dir"] = _v(info["w_dir"])
-		j["w_edge"] = _v(info.get("w_edge", [0, 0, 1]))
-	if info.has("bow"):
-		var tips: Array = info["bow"]
-		j["bow"] = [_v(tips[0]), _v(tips[1])]
-	var layers := {}
-	if info.has("w_dir_l"):
-		# A second weapon in the off hand, on a pivot of its own.
-		j["w_dir_l"] = _v(info["w_dir_l"])
-		j["w_edge_l"] = _v(info.get("w_edge_l", [0, 0, 1]))
-		layers["weapon_l"] = [0, 0]
-	if info.has("moves"):
+	var layers := _arm(body_root, j, cls, weapon, wtype, info)
+	if info.has("moves") and wtype in TOMES:
 		j["moves"] = String(info["moves"])
 	HeroRig.build(root, body_root, j, layers, "", wtype, cls)
 	var rig: Dictionary = root.get_meta("rig")
@@ -138,15 +128,15 @@ static func build(cls: String, wtype: String) -> Node3D:
 			rig["sole_" + side] = sole
 	rig["swing_l"] = float(info.get("swing_l", 1.0))
 	rig["swing_r"] = float(info.get("swing_r", 1.0))
-	if info.has("w_span"):
-		var span: Array = info["w_span"]
-		rig["w_span"] = Vector2(float(span[0]), float(span[1]))
+	if j.has("w_span"):
+		var span: Vector2 = j["w_span"]
+		rig["w_span"] = span
 		# How far the weapon already rests inside a solid (a lance couched against the saddle).
 		var hand: Vector3 = (rig["arm_" + String(rig["main"])] as Dictionary)["hand"]
 		var dir: Vector3 = (rig["w_rest"] as Basis).y.normalized()
 		var rest_in := 0.0
 		for i in 9:
-			var t: float = lerpf(float(span[0]), float(span[1]), i / 8.0)
+			var t: float = lerpf(span.x, span.y, i / 8.0)
 			if absf(t) < 0.06 * float(rig["s"]):
 				continue
 			var at := hand + dir * t
@@ -155,6 +145,117 @@ static func build(cls: String, wtype: String) -> Node3D:
 	root.set_meta("rig", rig)
 	root.set_meta("head_y", (j["head"] as Vector3).y + 0.02)
 	return root
+
+## The schools of magic, which share the tome.
+const TOMES := ["anima", "light", "dark"]
+
+## The game's weapons are sized for its assembled heroes; the sculpts carry theirs a little larger.
+const ARM_SCALE := 1.12
+const POLE_SCALE := 1.0     # lances and staves already reach as far as the sculpts' did
+const TOME_SCALE := 0.82
+
+## How a weapon is carried by a class whose sculpt was posed for another kind: [dir, edge].
+const CARRY := {
+	"sword": [Vector3(0.1, 0.6, 0.8), Vector3(0, -0.8, 0.6)],
+	"lance": [Vector3(0.0, 0.96, 0.28), Vector3(0, 0, 1)],
+	"axe": [Vector3(0.05, 0.82, 0.57), Vector3(0, -0.57, 0.82)],
+	"bow": [Vector3(0, 1, 0), Vector3(0, 0, 1)],
+	"staff": [Vector3(0.0, 0.96, 0.28), Vector3(0, 0, 1)],
+	"tome": [Vector3(0.0, 0.86, -0.5), Vector3(0.0, 0.5, 0.86)],
+}
+
+## Puts the weapon in the sculpt's hand, built by GothicArms in the tier of the weapon the
+## hero carries, along the line the sculpt was posed to hold it. Notes the weapon's frame
+## and reach in j, and returns which of body_root's children are the weapon.
+static func _arm(body_root: Node3D, j: Dictionary, cls: String, weapon: String, wtype: String, info: Dictionary) -> Dictionary:
+	var layers := {}
+	var def: Dictionary = Defs.HERO_CLASSES.get(cls, {})
+	var native: Array = def.get("weapons", [])
+	if wtype == "" or native.is_empty():
+		# Nothing the game swaps: whatever the sculpt holds is part of it.
+		if info.has("w_dir"):
+			j["w_dir"] = _v(info["w_dir"])
+			j["w_edge"] = _v(info.get("w_edge", [0, 0, 1]))
+		return layers
+	var d: Dictionary = Defs.WEAPONS.get(weapon, {})
+	var tier: String = d.get("tier", "iron")
+	var legend := tier == "legendary"
+	var t := "steel" if tier == "keen" else ("silver" if legend else tier)
+	var s := ARM_SCALE
+	var kind := "tome" if wtype in TOMES else wtype
+	var own := String(native[0]) == wtype or (kind == "tome" and String(native[0]) in TOMES)
+	var carry: Array = CARRY.get(kind, CARRY["sword"])
+	var dir: Vector3 = carry[0]
+	var edge: Vector3 = carry[1]
+	if own and info.has("w_dir"):
+		dir = _v(info["w_dir"])
+		edge = _v(info.get("w_edge", [0, 0, 1]))
+	dir = dir.normalized()
+	edge = edge - dir * edge.dot(dir)
+	edge = edge.normalized() if edge.length() > 0.001 else HeroModels._side(dir)
+	var main := "l" if wtype == "bow" else "r"
+	var hand: Vector3 = j["hand_" + main]
+	var riding := bool(def.get("mounted", false)) or bool(def.get("flying", false))
+	var held := Node3D.new()
+	match kind:
+		"sword":
+			GothicArms.sword(held, hand, dir, edge, s, t, "sabre" if cls == "myrmidon" else ("dagger" if cls == "thief" else "arming"))
+		"axe":
+			var size := 1.2 if cls == "brigand" else (0.9 if cls == "pirate" else 1.0)
+			GothicArms.axe(held, hand, dir, edge, s, t, size, cls == "brigand" or (t == "silver" and cls != "pirate"))
+		"lance":
+			GothicArms.lance(held, hand, dir, POLE_SCALE, t, 1.1 if cls == "wyvern_rider" else 1.0, 0.8 if cls == "pegasus_knight" else 1.0, riding)
+		"bow":
+			# Built upright, then leaned the way the sculpt holds it.
+			var tips := GothicArms.bow(held, hand, s, t)
+			var lean := Transform3D(HeroRig._frame(dir, edge) * HeroRig._frame(Vector3.UP, Vector3(0, 0, 1)).inverse(), Vector3.ZERO)
+			lean = Transform3D(Basis.IDENTITY, hand) * lean * Transform3D(Basis.IDENTITY, -hand)
+			for n in held.get_children():
+				(n as Node3D).transform = lean * (n as Node3D).transform
+			j["bow"] = [lean * Vector3(tips[0]), lean * Vector3(tips[1])]
+		"staff":
+			GothicArms.staff(held, hand, dir, POLE_SCALE, t, legend)
+		"tome":
+			# The book lies on the palm, a little ahead of it and out from the body.
+			GothicArms.tome(held, hand + edge * 0.03 + dir.cross(edge) * 0.015, dir, edge, TOME_SCALE, t, wtype, legend)
+	j["w_dir"] = dir
+	j["w_edge"] = edge
+	j["w_span"] = _reach(held, hand, dir)
+	layers["weapon"] = [body_root.get_child_count(), body_root.get_child_count() + held.get_child_count()]
+	_hand_over(held, body_root)
+	if kind == "axe" and own and info.has("w_dir_l"):
+		# A second axe in the off hand, on a pivot of its own.
+		var dir_l := _v(info["w_dir_l"]).normalized()
+		var edge_l := _v(info.get("w_edge_l", [0, 0, 1]))
+		edge_l = (edge_l - dir_l * edge_l.dot(dir_l)).normalized()
+		GothicArms.axe(held, j["hand_l"], dir_l, edge_l, s, t, 0.9, false)
+		j["w_dir_l"] = dir_l
+		j["w_edge_l"] = edge_l
+		layers["weapon_l"] = [body_root.get_child_count(), body_root.get_child_count() + held.get_child_count()]
+		_hand_over(held, body_root)
+	held.free()
+	return layers
+
+static func _hand_over(from: Node3D, to: Node3D) -> void:
+	for n in from.get_children():
+		from.remove_child(n)
+		to.add_child(n)
+
+## How far a weapon runs behind and ahead of the hand along its own line.
+static func _reach(held: Node3D, hand: Vector3, dir: Vector3) -> Vector2:
+	var lo := 0.0
+	var hi := 0.0
+	for n in held.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var x := _rel(mi, held)
+		var box := mi.mesh.get_aabb()
+		for i in 8:
+			var t := (x * box.get_endpoint(i) - hand).dot(dir)
+			lo = minf(lo, t)
+			hi = maxf(hi, t)
+	return Vector2(lo, hi)
 
 ## A node's transform relative to the model root.
 static func _rel(n: Node3D, root: Node3D) -> Transform3D:

@@ -248,3 +248,96 @@ static func bow(r: Node3D, hl: Vector3, s: float, t: String) -> Array:
 		HeroModels.blob(r, p, Vector3(0.006, 0.009, 0.006) * s * (1.0 if t == "iron" else 1.3), fit if t != "iron" else HeroModels.cloth(Color("e8dcc0"), 0.5))
 	HeroModels.limb(r, bot, top, 0.002 * s, HeroModels.cloth(Color("f2ead8"), 0.4)).set_meta("bowstring", true)
 	return [top, bot]
+
+# ---------------------------------------------------------------- tomes
+
+## Cover and spell-light of each school.
+const TOME := {
+	"anima": [Color("8a1f1a"), Color("ff7a2a")],
+	"light": [Color("e2d4a4"), Color("ffe680")],
+	"dark": [Color("3a2262"), Color("a070ff")],
+}
+
+## An open book held flat on the palm. `normal` is the way the pages face and `spine` the
+## way the gutter runs. Iron is plain leather; Steel has bronze corners, a ribbon and a
+## mark on the page; Silver is gilt, with the spell itself turning above the pages.
+static func tome(r: Node3D, hand: Vector3, normal: Vector3, spine: Vector3, s: float, t: String, school: String, legend := false) -> void:
+	var y := normal.normalized()
+	var z := (spine - y * spine.dot(y)).normalized()
+	var x := y.cross(z)
+	var book := Node3D.new()
+	book.transform = Transform3D(Basis(x, y, z), hand + y * 0.032 * s)
+	r.add_child(book)
+	var looks: Array = TOME.get(school, TOME["anima"])
+	var cover_c: Color = looks[0]
+	var spell: Color = looks[1]
+	var cover := HeroModels.cloth(cover_c.darkened(0.3) if t == "iron" else cover_c, 0.6)
+	var paper := HeroModels.cloth(Color("efe2c0") if t != "silver" else Color("fbf4dc"), 0.9)
+	var ink := HeroModels.cloth(Color("4a3a2a"), 0.9)
+	var fit := _fit(t)
+	for side: float in [-1.0, 1.0]:
+		# Each half rises a little from the gutter.
+		var half := Node3D.new()
+		half.rotation = Vector3(0, 0, side * deg_to_rad(10.0))
+		book.add_child(half)
+		GothicHeroes.slab(half, Vector3(side * 0.052, 0.0, 0.0) * s, Vector3(0.104, 0.008, 0.146) * s, cover)
+		GothicHeroes.slab(half, Vector3(side * 0.049, 0.009, 0.0) * s, Vector3(0.09, 0.012, 0.132) * s, paper)
+		for k in 5:
+			GothicHeroes.slab(half, Vector3(side * 0.049, 0.0155, (k - 2) * 0.021) * s, Vector3(0.066, 0.001, 0.005) * s, ink)
+		if t != "iron":
+			for end: float in [-1.0, 1.0]:
+				GothicHeroes.slab(half, Vector3(side * 0.096, 0.0, end * 0.065) * s, Vector3(0.018, 0.011, 0.018) * s, fit)
+	HeroModels.tube(book, Vector3(0, -0.004, -0.073) * s, Vector3(0, -0.004, 0.073) * s, 0.0075 * s, 0.0075 * s, cover, 8)
+	if t == "iron":
+		return
+	# A ribbon marker down the gutter and over the near edge, and the school's mark.
+	GothicHeroes.slab(book, Vector3(0, 0.012, 0.05) * s, Vector3(0.007, 0.002, 0.075) * s, HeroModels.cloth(spell.darkened(0.35), 0.7))
+	if t == "steel":
+		HeroModels.blob(book, Vector3(0, 0.03, 0) * s, Vector3(0.011, 0.014, 0.011) * s, HeroModels.glow(spell, 1.4))
+		return
+	var size := (0.026 if legend else 0.02) * s
+	var at := Vector3(0, 0.075, 0) * s
+	HeroModels.blob(book, at, Vector3(size, size * 1.25, size), HeroModels.glow(spell, 2.0))
+	HeroModels.blob(book, at, Vector3(size, size, size) * 0.5, HeroModels.glow(Color("fff6d8"), 2.4))
+	GothicHeroes._ring(book, at, Vector3(0.3, 1, 0.2).normalized(), size * 1.9, 0.0022 * s, HeroModels.glow(spell, 1.5))
+	if legend:
+		GothicHeroes._ring(book, at, Vector3(-0.6, 0.5, 0.4).normalized(), size * 2.4, 0.002 * s, HeroModels.glow(spell, 1.5))
+
+# ---------------------------------------------------------------- staves
+
+## A healer's staff. Iron is a wooden rod with a small stone in a fork; Steel a pale rod
+## with a bronze ring round a brighter stone; Silver a white rod, banded, with gilt wings
+## beside the ring.
+static func staff(r: Node3D, hand: Vector3, dir: Vector3, s: float, t: String, legend := false) -> void:
+	var d := dir.normalized()
+	var butt := hand - d * 0.38 * s
+	var top := hand + d * 0.4 * s
+	var shaft_c := {"iron": Color("6a4526"), "steel": Color("d8cba8"), "silver": Color("f4f0e6")}[t] as Color
+	var shaft := HeroModels.cloth(shaft_c, 0.55)
+	var fit := _fit(t)
+	HeroModels.tube(r, butt, top, 0.0095 * s, 0.011 * s, shaft, 10)
+	HeroModels.tube(r, butt - d * 0.02 * s, butt + d * 0.012 * s, 0.004 * s, 0.012 * s, fit, 8)
+	HeroModels.tube(r, hand - d * 0.035 * s, hand + d * 0.035 * s, 0.0125 * s, 0.0125 * s, HeroModels.cloth(Color("2e1c10") if t != "silver" else Color("2a4a9a"), 0.7), 8)
+	var side := HeroModels._side(d)
+	var stone := Color("9adcff")
+	if t == "iron":
+		for sg: float in [-1.0, 1.0]:
+			HeroModels.tube(r, top - d * 0.004 * s, top + d * 0.05 * s + side * sg * 0.026 * s, 0.007 * s, 0.004 * s, shaft, 8)
+		HeroModels.blob(r, top + d * 0.045 * s, Vector3.ONE * 0.016 * s, HeroModels.glow(stone, 1.0))
+		return
+	var big := 1.0 if t == "steel" else 1.2
+	var mid := top + d * 0.05 * s * big
+	HeroModels.tube(r, top - d * 0.02 * s, top + d * 0.012 * s, 0.014 * s, 0.012 * s, fit, 10)
+	GothicHeroes._ring(r, mid, side.cross(d).normalized(), 0.04 * s * big, 0.006 * s, fit)
+	HeroModels.blob(r, mid, Vector3.ONE * 0.021 * s * big, HeroModels.glow(stone, 1.5 if t == "steel" else 2.0))
+	if t == "silver":
+		for sg: float in [-1.0, 1.0]:
+			# A wing sweeping up and out from the collar.
+			blade(r, top + side * sg * 0.012 * s, (d * 0.75 + side * sg).normalized(), d,
+				_scaled([[0.0, 0.006, 0.006, 0.004], [0.035, 0.013, 0.005, 0.004], [0.075, 0.009, 0.003, 0.003], [0.115, 0.0, 0.0, 0.001]], s), fit)
+		HeroModels.blob(r, mid + d * 0.052 * s, Vector3(0.008, 0.014, 0.008) * s, fit)
+		for i in 3:
+			var p := butt.lerp(top, 0.62 + 0.1 * i)
+			HeroModels.tube(r, p, p + d * 0.01 * s, 0.013 * s, 0.013 * s, fit, 10)
+	if legend:
+		GothicHeroes._ring(r, mid, d, 0.058 * s, 0.002 * s, HeroModels.glow(stone, 1.6))

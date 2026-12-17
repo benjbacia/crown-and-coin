@@ -62,6 +62,8 @@ MOUNT_KIND = {"cavalier": "horse", "troubadour": "horse", "pegasus_knight": "peg
 SOFT = {"tunictop", "tunicskirt", "sleeve", "trousers", "robe", "robetop", "under", "boot", "shoe", "gaunt",
         "skirt", "cowl", "hood", "panel", "ribbon"}
 # Which garment lies over which: only an outer layer hides an inner one.
+# Classes whose held prop is part of the sculpt, not a weapon the game swaps.
+UNARMED = {"dancer"}
 RANK = {"under": 1, "trousers": 2, "shoe": 3, "boot": 3, "tunictop": 4, "robetop": 4, "sleeve": 5, "tunicskirt": 5,
         "skirt": 5, "robe": 5, "gaunt": 6, "panel": 6, "cowl": 7, "hood": 7, "ribbon": 7}
 TO_HEAD = {"hair", "hairlong", "beard", "horn", "plume"}
@@ -580,10 +582,11 @@ def rig_class(cls, src_dir, lab):
             v2, n2, f2 = smooth_normals(v2, f2, 180.0 if base in SOFT or base == "bandana" else 55.0)
         else:
             v2, n2, f2 = v, n, f
-        if p.get("bone"):
-            w = one_bone(len(v2), p["bone"])
-        elif id(p) in held_ids:
-            w = one_bone(len(v2), held_ids[id(p)]["bone"])
+        to = p.get("bone") or (held_ids[id(p)]["bone"] if id(p) in held_ids else "")
+        if to in ("weapon", "weapon_l") and cls not in UNARMED:
+            continue     # the game builds the weapon itself, in the tier the hero carries
+        if to:
+            w = one_bone(len(v2), to)
         elif base in TO_HEAD:
             w = one_bone(len(v2), "head")
         elif base in TO_TORSO:
@@ -725,7 +728,7 @@ def rig_class(cls, src_dir, lab):
             if len(fv):
                 low = fv[fv[:, 1] < fv[:, 1].min() + 0.02 * SCALE]
                 info["sole_" + s_] = [low[np.argmax(low[:, 2])].tolist(), low[np.argmin(low[:, 2])].tolist()]
-    if "w_dir" in info:
+    if "w_dir" in info and (dom == BI["weapon"]).any():
         wv = allv[dom == BI["weapon"]]
         t = (wv - hands[main]) @ np.array(info["w_dir"])
         info["w_span"] = [float(t.min()), float(t.max())]

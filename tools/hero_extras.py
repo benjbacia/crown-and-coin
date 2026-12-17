@@ -200,59 +200,6 @@ def remove_staff(parts, body, hand, s):
     return [p for p in parts if id(p) not in gone]
 
 
-def tome(kit, hand, cover, trim, glow, name="tome"):
-    """An open book resting on the casting hand, a mote of its magic over the pages.
-    Returns the direction the pages face and the direction of the spine."""
-    s = kit.s * 1.25
-    up = np.array([0.0, 0.86, -0.5])          # the pages face up and back, toward the reader
-    rot = frame(up, [0.0, 0.5, 0.86])
-    ex, ey, ez = rot[:, 0], rot[:, 1], rot[:, 2]
-    c = hand + np.array([0.0, 0.036, 0.02]) * s
-    leather = kit.mat(name + "-cover", cover, 0.0, 0.7)
-    metal = kit.mat(name + "-trim", trim, 0.7, 0.35)
-    paper = kit.mat("tome-pages", (0.62, 0.54, 0.36), 0.0, 0.9)
-    light = kit.mat(name + "-glow", glow, 0.0, 0.4, glow)
-    covers, pages, corners = [], [], []
-    for side in (-1.0, 1.0):
-        tilt = np.radians(14.0) * side      # the two halves rise a little from the spine
-        r2 = rot @ np.array([[np.cos(tilt), -np.sin(tilt), 0], [np.sin(tilt), np.cos(tilt), 0], [0, 0, 1]])
-        mid = c + r2[:, 0] * side * 0.072 * s
-        covers.append(box(mid, np.array([0.074, 0.006, 0.105]) * s, r2))
-        pages.append(box(mid + r2[:, 1] * 0.013 * s - r2[:, 0] * side * 0.004 * s, np.array([0.066, 0.009, 0.097]) * s, r2))
-        for end in (-1.0, 1.0):
-            corners.append(box(mid + r2[:, 0] * side * 0.062 * s + r2[:, 2] * end * 0.093 * s, np.array([0.014, 0.008, 0.014]) * s, r2))
-    covers.append(frustum(c - ez * 0.105 * s - ey * 0.004 * s, c + ez * 0.105 * s - ey * 0.004 * s, 0.011 * s, 0.011 * s, 8))
-    kit.add(name, join(*covers), leather, "weapon")
-    kit.add(name + "pages", join(*pages), paper, "weapon")
-    # A ribbon marker down the gutter and over the lower edge.
-    corners.append(box(c + ey * 0.02 * s - ez * 0.05 * s, np.array([0.004, 0.002, 0.07]) * s, rot))
-    kit.add(name + "trim", join(*corners), metal, "weapon")
-    kit.add(name + "glow", ball(c + ey * 0.085 * s, np.array([0.02, 0.026, 0.02]) * s, rot, 8, 5), light, "weapon", 180.0)
-    return ey, ez
-
-
-def axe(kit, hand, direction, edge, bone, name):
-    """A broad-bladed boarding axe gripped at `hand`, head toward `direction`, bit toward `edge`."""
-    s = kit.s
-    d = np.asarray(direction, float) / np.linalg.norm(direction)
-    e = np.asarray(edge, float) - d * (np.asarray(edge, float) @ d)
-    e /= np.linalg.norm(e)
-    wood = kit.mat("axe-haft", (0.09, 0.045, 0.02), 0.0, 0.8)
-    steel = kit.mat("axe-steel", (0.34, 0.37, 0.42), 0.9, 0.3)
-    wrap = kit.mat("axe-wrap", (0.03, 0.02, 0.015), 0.0, 0.9)
-    butt, top = hand - d * 0.12 * s, hand + d * 0.44 * s
-    kit.add(name + "haft", join(frustum(butt, top, 0.013 * s, 0.015 * s, 8), ball(butt, 0.02 * s, None, 8, 5)), wood, bone)
-    kit.add(name + "wrap", join(*[torus(hand + d * t * s, d, 0.0155 * s, 0.004 * s, 10, 5) for t in (-0.05, -0.025, 0.0, 0.025, 0.05)]), wrap, bone, 180.0)
-    # The head: a bearded bit sweeping out from the eye, and a short back spike.
-    at = top - d * 0.06 * s
-    bit = [(-0.045, 0.012), (-0.02, 0.03), (0.0, 0.125), (-0.03, 0.14), (-0.075, 0.135), (-0.125, 0.115), (-0.105, 0.07), (-0.07, 0.03), (-0.06, 0.012)]
-    bit = [(x + 0.06, y) for x, y in bit]
-    head = [slab(np.array(bit) * s, at, d, e, 0.012 * s), frustum(at - d * 0.025 * s, at + d * 0.065 * s, 0.021 * s, 0.021 * s, 8),
-            frustum(at + d * 0.02 * s - e * 0.015 * s, at + d * 0.02 * s - e * 0.07 * s, 0.014 * s, 0.002 * s, 6)]
-    kit.add(name + "head", join(*head), steel, bone, 35.0)
-    return d, e
-
-
 # ---------------------------------------------------------------- reshaping
 
 
@@ -403,11 +350,8 @@ def dress(cls, gj, parts, body, bw, bones, j, smooth_normals, scale):
 
     if cls in ("mage", "monk", "shaman"):
         parts = remove_staff(parts, body, hand_r, s)
-        look = {"mage": ((0.22, 0.02, 0.015), gold, (1.0, 0.45, 0.1)),
-                "monk": ((0.58, 0.52, 0.4), gold, (1.0, 0.85, 0.4)),
-                "shaman": ((0.05, 0.012, 0.07), bone_white, (0.35, 1.0, 0.25))}[cls]
-        up, spine = tome(kit, hand_r, look[0], look[1], look[2], cls + "-tome")
-        info.update(w_dir=up.tolist(), w_edge=spine.tolist(), moves=cls + "_tome")
+        # The game puts a tome of the equipped tier in the hand: pages up, gutter fore and aft.
+        info.update(w_dir=_unit(np.array([0.0, 0.86, -0.5])).tolist(), w_edge=_unit(np.array([0.0, 0.5, 0.86])).tolist(), moves=cls + "_tome")
 
     if cls == "mage":
         # A tall pointed hat in place of the hood: brim, bent crown, a gold band and buckle.
@@ -488,10 +432,10 @@ def dress(cls, gj, parts, body, bw, bones, j, smooth_normals, scale):
         cap = [p for p in parts if p["base"] == "blob" and gj["materials"][p["mat"]].get("name", "").startswith("cloth-")]
         red = cap[0]["mat"] if cap else kit.mat("bandana", (0.25, 0.01, 0.01))
         parts = [p for p in parts if not p["group"].endswith("root") and not any(p is q for q in cap)]
-        d, e = axe(kit, hand_r, [0.05, 0.82, 0.57], [0.0, -0.57, 0.82], "weapon", "axe")
-        info.update(w_dir=d.tolist(), w_edge=e.tolist())
-        d, e = axe(kit, hand_l, [-0.16, 0.8, 0.57], [0.0, -0.57, 0.82], "weapon_l", "axel")
-        info.update(w_dir_l=d.tolist(), w_edge_l=e.tolist())
+        # The game puts an axe of the equipped tier in each hand, along these lines.
+        e = np.array([0.0, -0.57, 0.82])
+        info.update(w_dir=_unit(np.array([-0.12, 0.8, 0.57])).tolist(), w_edge=e.tolist(),
+                    w_dir_l=_unit(np.array([0.12, 0.8, 0.57])).tolist(), w_edge_l=e.tolist())
         # The bandana: the top of the skull itself, lifted a finger's width, knotted behind.
         bv, bn, bf = body["V"], body["N"], body["F"]
         line = top - 0.082 * s + 0.36 * (bv[:, 2] - mid[2])
