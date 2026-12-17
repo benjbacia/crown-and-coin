@@ -301,6 +301,25 @@ const ENTRIES := {
 		"{heroes} marched with the Captain from the last campaign. They have opinions about how things were done there.",
 		"The veterans of the last campaign, {heroes}, have arrived. They are already telling the new recruits how much worse it used to be.",
 	],
+	"roll_left": [
+		"Not every blade could follow the company's banner. {heroes} remain behind, their names entered upon the Veterans' Roll, to wait for word that they are needed again.",
+		"The quartermaster has written {heroes} into the Veterans' Roll. They keep their arms and their oaths, and they will answer if the company sends for them.",
+	],
+	"roll_rejoins": [
+		"At first light {hero} rides through the gate, called back from the Veterans' Roll. Old comrades rise from their fires to greet them.",
+		"{hero} has answered the summons and returned to the company's service. The road was long, and they say little of it.",
+	],
+	"roll_released": [
+		"The Captain has struck {hero} from the Veterans' Roll and released them from their oath, with thanks. Their tale goes on elsewhere.",
+		"{hero} is released from the company's service. The clerk closes their page in the Roll, and the ink is left to dry.",
+	],
+	"roll_full": [
+		"The Veterans' Roll can hold no more names. {hero} has grown tired of waiting and gone to seek service under another banner.",
+		"{hero} would wait no longer for the company's call, and their name has been struck from the Veterans' Roll.",
+	],
+	"research_long_march": [
+		"The Long March is planned and provisioned: more wagons, stouter boots, and stores for one more sword. Five heroes may now follow the Captain to each new field.",
+	],
 	"shrine_devoted": [
 		"For a full day the {shrine} has stood alone, and {patron} turns a fuller gaze upon the company. {blessing} burns doubly bright for as long as no rival shrine is raised.",
 		"No other patron shares the company's devotion, and {patron} rewards the faithful. The blessing of {blessing} is doubled.",

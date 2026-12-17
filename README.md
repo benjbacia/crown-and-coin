@@ -11,7 +11,7 @@ Design doc: kept in the project's Claude Doc ("Kingdom sim game design doc").
 
 ## Playing
 
-**Goal:** the campaign, *The Debt of the First Crown*, runs over five acts, one map each. In the first, a warlord holds Blackspire Hold at the far edge of the map, and from day 10 sends warbands against your settlements. Grow your heroes, then put a bounty on the warlord's head. Heroes of level 4 and up gather at a muster point and charge together. Slay the warlord to win the act, then march on with your four best heroes, the Captain and the war chest. Each later act has its own goal and its own rule, set out in its briefing; the last ends with a dragon you can slay, pay or hire. Lose the Fort or the Captain and it's over.
+**Goal:** the campaign, *The Debt of the First Crown*, runs over five acts, one map each. In the first, a warlord holds Blackspire Hold at the far edge of the map, and from day 10 sends warbands against your settlements. Grow your heroes, then put a bounty on the warlord's head. Heroes of level 4 and up gather at a muster point and charge together. Slay the warlord to win the act, then pick four heroes to march on with the Captain and the war chest. The rest wait on the **Veterans' Roll**, and you can rehire them from the Fort tab in a later act. Each later act has its own goal and its own rule, set out in its briefing; the last ends with a dragon you can slay, pay or hire. Lose the Fort or the Captain and it's over.
 
 **Side missions:** each act brings three optional jobs of its own, a few days apart: a lost stores wagon to find, a toll-keeper to run off, a wager with a rival captain, a village to hold through a raid. They are listed under the top bar. Click one to read its letter and see where it is, then answer it with ordinary bounties, or leave it. Most have a time limit, and the rewards are small: some gold, a late warband, a favour remembered in a later act.
 
@@ -74,7 +74,7 @@ Requires [Godot 4.8](https://godotengine.org/download).
 ```sh
 godot --headless --path . --import          # first time: builds the class cache
 godot --headless --path . -s tests/run_tests.gd               # quick tests
-godot --headless --path . -s tests/run_tests.gd -- --soak     # + 5 seeds x 30 in-game days
+godot --headless --path . -s tests/run_tests.gd -- --soak     # + 5 seeds x 30 in-game days, and 2 full campaigns
 godot --path . -- --seed=3 --demo           # watch a scripted captain play
 ```
 

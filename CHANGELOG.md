@@ -26,6 +26,15 @@
 | Training Yard | Open Drill | Every idle hero in town gets a free training session | 150 |
 | Tavern | Free Round | Heroes in or near the Tavern gain 25 morale, and friends among them grow 5 closer | 100 |
 
+## Unreleased: the Veterans' Roll
+
+- **You choose who marches on.** When an act is won, the victory screen lists every living hero with level, class, skills and friends (gear on hover). Tick up to four to march with the Captain; the four the game used to pick are ticked to start, so pressing March on keeps the old behaviour. Story heroes always come and don't count. The pick is kept if you save on the victory screen.
+- **The Veterans' Roll.** Everyone left behind waits on the Roll with their level, gear, bag, growth, traits, skills and history. They gain no xp while they wait. The Roll opens in the next act, on the **Fort** tab: **Rehire** costs 50 gold a level, plus 150 if promoted, paid up front, and the hero reaches the Fort at the next dawn. **Release** (press twice) lets a hero go for good. The Roll holds 12; past that, the lowest level leaves and the Chronicle says so.
+- **Moods.** Heroes who march gain 10 loyalty. Rehired heroes come back at 50 loyalty, since they noticed. A friend left behind cools 5 points toward each friend who marched. Friendships now survive across acts by a stable hero id, so a friend rehired in Act IV still knows a friend who marched in Act II.
+- **Legendaries on the Roll** stay with their owner and out of the loot pool. Releasing a hero, or one leaving a full Roll, sends their legendary pieces to the Trading Wagon at the next dawn a Wagon stands.
+- **Long March** (Fort research, 800 gold, 3 days): five heroes march on instead of four. Research carries between acts.
+- A rehire still on the road when the act ends is refunded.
+
 ## Unreleased: rival shrines
 
 - **Three shrines replace the caster guilds.** The **Lamp Chapel** (Saint Aubrel of the Lamp, light, 400 gold) recruits Monks, the **Kindler's Hearth** (Oriel the Kindler, anima, 380) recruits Mages, and the **Hollow Grove** (the Hollow Mother, dark, 340) recruits Shamans. The Mage Tower and Hedge Lodge are gone, and Monks have left the Temple, which keeps Clerics, Troubadours and its healing.
@@ -56,7 +65,7 @@
 - **Large map** (F unless you rebind it, or the Map button): the whole map in the middle of the screen, with the regions and landmarks the company has found named on it. Click it to move the camera.
 - **Performance.** The ground and trees are built in chunks so only what's on screen is drawn: a frame at the default zoom now draws about a quarter of the triangles it did on the old, smaller map. The fog no longer costs anything per tile. Monsters share one list of targets a tick, which made their thinking about three times cheaper.
 - Campaigns saved before this keep their old 144 by 108 map and carry on as they were.
-- For developers: the layout is in `src/sim/map_gen.gd`; tuning is in `defs.gd` (`MAP_W`, `MAP_H`, `BIOMES`, `ACT_MAPS`, `LANDMARKS`, `LAIR_LEVEL_DIST`, `RAID_RANGE`, `FAR_LAIR_GROWTH`, `VILLAGE_SHELTER`, `HAUNT_SHARE`, `LAIR_SPREAD_*`, `QUIET_*`, `ROAD_SPEED`). `World.W` and `World.H` are now static variables, since an old save sets them to its own size. New tests: `regions, roads and landmarks` and `the living wilds` in `tests/run_tests.gd`, and map checks in `tests/test_view.gd`. The scripted Captain in `bot.gd` now puts lairs near the fort first and prices their bounties at what the chest can bear, since on the bigger map it was saving for bounties it could never afford. The campaign soak now passes when 80% or more of its seeds finish the campaign; a lost act is printed as a note.
+- For developers: the layout is in `src/sim/map_gen.gd`; tuning is in `defs.gd` (`MAP_W`, `MAP_H`, `BIOMES`, `ACT_MAPS`, `LANDMARKS`, `LAIR_LEVEL_DIST`, `RAID_RANGE`, `FAR_LAIR_GROWTH`, `VILLAGE_SHELTER`, `HAUNT_SHARE`, `LAIR_SPREAD_*`, `QUIET_*`, `ROAD_SPEED`). `World.W` and `World.H` are now static variables, since an old save sets them to its own size. New tests: `regions, roads and landmarks` and `the living wilds` in `tests/run_tests.gd`, and map checks in `tests/test_view.gd`. The scripted Captain in `bot.gd` now puts lairs near the fort first and prices their bounties at what the chest can bear, since on the bigger map it was saving for bounties it could never afford. The campaign soak plays 2 full campaigns in CI (`-- --campaign-only` still plays 5) and passes when 80% or more of their acts are won; a lost act is printed as a note.
 
 ## Unreleased: Trading Posts and Waystations
 

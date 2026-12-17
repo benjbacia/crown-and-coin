@@ -110,6 +110,7 @@ func _process(_d: float) -> bool:
 		_power_checks(w, c)
 		_map_checks(w, c)
 		_trade_checks(w, c)
+		_roll_checks(w, c)
 		print("view checks: %d failures" % failures)
 		quit(1 if failures > 0 else 0)
 	return false
@@ -380,6 +381,39 @@ func _side_missions() -> void:
 	main.hud.refresh()
 	main._sync_missions()
 	_check(not main.hud.mission_panel.visible and main.mission_nodes.is_empty(), "a finished job leaves the tracker and the map")
+
+## The muster screen at the end of an act, and the Veterans' Roll on the Fort tab.
+func _roll_checks(w: World, c: Building) -> void:
+	w.gold += 20000
+	for t in ["fencing_hall", "archery_range"]:
+		var g := w.add_building(t, Vector2i(c.pos) + (Vector2i(-5, 3) if t == "fencing_hall" else Vector2i(4, -5)), true)
+		for i in 2:
+			w.recruit(g)
+	var n := w.muster_candidates().size()
+	w._win_act("test")
+	main.hud.refresh()
+	var boxes: Array = main.hud.muster_box.get_children().filter(func(x): return x is CheckBox)
+	_check(main.hud.game_over_panel.visible and main.hud.muster_scroll.visible and boxes.size() == n, "the muster lists every hero who could march (%d of %d)" % [boxes.size(), n])
+	var ticked: Array = boxes.filter(func(b): return b.button_pressed)
+	_check(ticked.size() == mini(n, Defs.VETERANS), "the default four are ticked")
+	var spare: Array = boxes.filter(func(b): return not b.button_pressed)
+	_check(not spare.is_empty() and spare[0].disabled, "a fifth can't be ticked")
+	(ticked[0] as CheckBox).button_pressed = false
+	_check(w.march_pick_ids().size() == Defs.VETERANS - 1 and not w.march_pick_ids().has(int(ticked[0].get_meta("hero_id"))), "unticking a hero leaves them off the march")
+	w.toggle_march(int(spare[0].get_meta("hero_id")))
+	var keep: int = int(spare[0].get_meta("hero_id"))
+	var left_name: String = w.get_unit(int(ticked[0].get_meta("hero_id"))).display_name
+	var n2 := World.next_act(w)
+	_check(n2.heroes().any(func(x): return x.display_name == w.get_unit(keep).display_name) and n2.roll.any(func(e): return e["name"] == left_name), "the muster decides who marches and who waits")
+	var panel := FortPanel.new({"world": n2, "mode": ""})
+	root.add_child(panel)
+	n2.gold = 5000
+	panel.refresh()
+	var hire: Array = panel.roll_box.find_children("*", "Button", true, false).filter(func(b): return String(b.get_meta("action", "")).begins_with("rehire:"))
+	_check(hire.size() == n2.roll.size() and not hire[0].disabled, "the Fort tab lists the Roll with Rehire buttons (%d)" % hire.size())
+	hire[0].emit_signal("pressed")
+	_check(n2.roll.any(func(e): return bool(e["coming"])), "pressing Rehire sends for the veteran")
+	panel.queue_free()
 
 ## The field book: a page per class and monster, opened from a hero's card, the K key or the top bar.
 func _codex_checks(w: World, h: Hero) -> void:
