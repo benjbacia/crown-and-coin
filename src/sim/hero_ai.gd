@@ -523,6 +523,18 @@ static func _score_flag(w: World, h: Hero, f: RewardFlag) -> Dictionary:
 	return {"goal": "flag", "flag": f.id, "target": f.target_id, "score": s, "why": why, "why_not": why_not}
 
 static func _rest_building(w: World, h: Hero) -> Building:
+	return shelter(w, h, _rest_home(w, h))
+
+## Out in the wilds the fort is a long walk for someone bleeding. A village the company has
+## befriended takes in a hero who is much nearer to it than to their own bed.
+static func shelter(w: World, h: Hero, home: Building) -> Building:
+	var home_d := h.pos.distance_to(home.pos) if home != null else INF
+	if home_d < Defs.HOME_RADIUS:
+		return home
+	var inn := w.nearest(h.pos, w.buildings_of("village").filter(func(v: Building) -> bool: return v.visited), home_d * Defs.VILLAGE_SHELTER) as Building
+	return inn if inn != null else home
+
+static func _rest_home(w: World, h: Hero) -> Building:
 	match String(h.temperament().get("rest_at", "")):
 		"temple":
 			var shrine := w.nearest(h.pos, w.buildings_of("temple").filter(func(b): return b.built)) as Building
@@ -612,7 +624,7 @@ static func _field_site(w: World, h: Hero) -> Dictionary:
 	var c := w.castle().pos
 	var best := {}
 	var best_cost := INF
-	for i in 30:
+	for i in 60:
 		var p := h.pos + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(5.0, Defs.FIELDWORK_REACH)
 		var t := Vector2i(p)
 		if not w.is_explored(t) or not w.passable_for(t, h.move_type()) or p.distance_to(c) < Defs.HOME_RANGE or Fort.in_keep_out(w, p):
@@ -677,7 +689,7 @@ static func _start_flee(w: World, h: Hero) -> void:
 	if lair != null:
 		h.fears[lair.id] = minf(1.0, h.fears.get(lair.id, 0.0) + 0.4)
 	h.goal = "flee"
-	var safe := w.nearest(h.pos, w.buildings().filter(func(b): return b.type_id != "village"))
+	var safe := shelter(w, h, w.nearest(h.pos, w.buildings().filter(func(b): return b.type_id != "village")) as Building)
 	h.goal_target = safe.id if safe != null else w.castle_id
 	h.path_goal = Vector2i(-999, -999)
 	h.thought = "Running for their life."

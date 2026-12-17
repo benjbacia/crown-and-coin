@@ -24,6 +24,39 @@ const ENTRIES := {
 		"The {lair} has grown bolder. Ignoring it has not worked, against all expectation.",
 		"Scouts report the {lair} is expanding. Its residents seem to like the neighbourhood.",
 	],
+	"lair_settled": [
+		"Scouts report a new {lair} in {region}. It's the sort of country for it, they say, as if that helped.",
+		"Word arrives of a {lair} setting up in {region}. Somebody should probably do something.",
+	],
+	"lair_moved_in": [
+		"Somebody has moved into {landmark}: scouts count one {lair}, freshly furnished.",
+		"{landmark} has tenants again. A {lair}, by the look of the washing.",
+	],
+	"lair_spread": [
+		"The {lair} has grown too big for itself and founded another in {region}. The Chronicler did mention this might happen.",
+		"There are now two where there was one: the {lair} has sent settlers into {region}.",
+	],
+	"landmark_found": [
+		"Scouts have found {landmark} in {region}. Nobody is home, for the moment.",
+		"{landmark}, in {region}, is on the company's map at last. It was on older maps too.",
+	],
+	"landmark_found_held": [
+		"Scouts have found {landmark} in {region}, and the {lair} beside it. The two are presumably connected.",
+		"{landmark} turns up in {region}, with a {lair} for a neighbour.",
+	],
+	"region_entered": [
+		"{hero} is the first of the company to set foot in {region}, and reports that it is mostly made of ground.",
+		"{hero} has crossed into {region}. The map-maker has asked them to walk slower.",
+		"The company's map now reaches {region}, thanks to {hero}'s boots.",
+	],
+	"region_quiet": [
+		"{region} is quiet for the first time in living memory. Its villages are planting things on purpose.",
+		"No lair stands in {region}. The farmers there have started sleeping with both eyes shut.",
+	],
+	"region_stirs": [
+		"The peace in {region} is over: a {lair} has turned up. It was nice while it lasted.",
+		"{region} was quiet. Then came a {lair}.",
+	],
 	"lair_appeared": [
 		"Scouts report a new lair, the {lair}. Nature abhors a vacuum, and so do monsters.",
 		"Word arrives of a new {lair}. Somebody should probably do something.",
