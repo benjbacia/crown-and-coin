@@ -48,6 +48,12 @@ var fort_rank: int = 1                   # Defs.FORT_RANKS: 1 Stockade, 2 Stone 
 var rank_left: float = 0.0               # days until the next rank is built, 0 for none under way
 var order_ready: Dictionary = {}         # Captain's order key -> world time it can be given again
 var takers_timer: float = 0.0
+## Rival shrines (see Shrines): the shrine standing alone and since when, whether its doubled
+## blessing has been announced, and shrines that burned and haven't been replaced.
+var shrine_alone_type: String = ""
+var shrine_alone_since: float = 0.0
+var shrine_devoted: bool = false
+var shrines_burned: Array[String] = []
 var hold_id: int = 0                     # the act's stronghold (Blackspire Hold in the first act)
 var boss_id: int = 0                     # the boss who holds it; slay them to win the act
 var victory: bool = false                # the act is won (see campaign_won for the whole campaign)
@@ -776,6 +782,9 @@ func can_place_building(type_id: String, tile: Vector2i) -> String:
 	var d: Dictionary = Defs.BUILDINGS[type_id]
 	if fort_rank < Fort.building_rank(type_id):
 		return "Needs the Fort to be a %s first." % Fort.rank_name(self, Fort.building_rank(type_id))
+	var rival := Shrines.can_place(self, type_id)
+	if rival != "":
+		return rival
 	if gold < d["cost"]:
 		return "Not enough gold."
 	var size: int = d["size"]
@@ -798,7 +807,9 @@ func place_building(type_id: String, tile: Vector2i) -> Building:
 	if can_place_building(type_id, tile) != "":
 		return null
 	spend("buildings", Defs.BUILDINGS[type_id]["cost"])
-	return add_building(type_id, tile, false)
+	var b := add_building(type_id, tile, false)
+	Shrines.on_placed(self, b)
+	return b
 
 func can_recruit(guild: Building, cls := "") -> String:
 	if not guild.alive or not guild.built or not guild.is_guild():
@@ -843,6 +854,7 @@ func recruit(guild: Building, cls := "") -> Hero:
 	h.loyalty = 70.0 if h.has_trait("loyal") else 60.0
 	h.think_timer = rng.randf() * 0.5
 	units[h.id] = h
+	Shrines.on_recruit(self, h, guild)
 	guild.recruits.append(h.id)
 	stats["recruits"] += 1
 	chronicle("recruit", {"hero": h.display_name, "class": h.class_data()["name"]})
@@ -1054,6 +1066,7 @@ func tick(dt: float) -> void:
 	_update_flags(dt)
 	_update_research(dt)
 	Fort.update(self, dt)
+	Shrines.update(self)
 	Trade.update(self)
 	fog_timer -= dt
 	if fog_timer <= 0.0:
@@ -1824,7 +1837,7 @@ func _on_lair_destroyed(l: Lair) -> void:
 		if vault_ids.is_empty():
 			_win_act("Victory on day %d! All %d Sovereign Marks are recovered." % [day_number(), marks_total])
 	var spoils: int = l.def_data().get("spoils", 120)
-	var heroes_in := _share_spoils(l, spoils * l.level, 60 * l.level)
+	var heroes_in := _share_spoils(l, int(round(spoils * l.level * Shrines.lair_gold_mult(self))), 60 * l.level)
 	var names: Array[String] = []
 	for h in heroes_in:
 		h.lairs_cleared += 1
@@ -1926,6 +1939,7 @@ func _on_building_destroyed(b: Building, killer: Unit) -> void:
 		var l := add_lair("outlaw_hideout", b.tile)
 		l.display_name = "Ruins of %s" % b.display_name
 		return
+	Shrines.on_destroyed(self, b)
 	chronicle("building_lost", {"building": b.display_name})
 	for hid in units:
 		var u: Unit = units[hid]
@@ -2639,7 +2653,7 @@ func _update_fog() -> void:
 		if not u.alive:
 			continue
 		if u is Hero:
-			reveal(u.pos, u.sight)
+			reveal(u.pos, u.sight + Shrines.night_sight(self))
 		elif u is Building and u.built:
 			reveal(u.pos, float(u.def_data().get("sight", 4)))
 		elif u is Caravan or (u is TaxCollector and not u.inside):
@@ -2981,7 +2995,7 @@ func start_research(key: String) -> bool:
 func _update_research(dt: float) -> void:
 	if research_current == "":
 		return
-	research_left -= dt / Defs.DAY_LENGTH
+	research_left -= dt / Defs.DAY_LENGTH * Shrines.work_speed(self)
 	if research_left > 0.0:
 		return
 	var key := research_current

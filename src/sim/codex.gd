@@ -17,9 +17,9 @@ const CLASS_LORE := {
 	"fighter": "Honest axe-work for honest pay, and the Fighters' Guild will tell you all about the pay. Fighters hit harder than anyone else in the company and miss a fair bit too, which they put down to the weather. Ask them their price before you ask their name; they'll respect you for it.",
 	"knight": "A Knight is a wall that has learned to hold a lance. They are slow, they are loud, and nothing on the Marches has yet found the gap in their plate. Old Hask used to say a Knight on the gate was worth three on a bounty, and the Knights agreed so strongly they stopped taking bounties.",
 	"archer": "Patient folk who would much rather be a long way from whatever they're shooting. The Archery Range teaches them to hit a rabbit at two hundred paces and a wyvern at three; the wyvern is the easier target and the Archers are quietly proud of it.",
-	"mage": "Students of anima, the raw stuff of fire and storm, who left the Mage Tower's library because the library would not pay their debts. They burn through armour as if it were wet paper, and through their own robes about once a month.",
-	"monk": "Temple fighters who carry a lamp in one hand and a sermon in the other, and swing both. Light magic falls hardest on anything that ought to have stayed buried, and Monks walk into an Old Crypt the way other people walk into a tavern.",
-	"shaman": "Hedge Lodge sorcerers who bargain with things that live in the dark between the trees. Their curses hit hard and slowly, and they'd like a little more gold for them, please. Nobody in the company is quite sure what the Shaman eats.",
+	"mage": "Kindlers of the Hearth, sworn to Oriel and schooled in anima, the raw fire beneath all things. Steel and plate mean little to them, for their flame burns through both. Their patron asks only that the hearth never go cold.",
+	"monk": "Lamp-bearers of the Chapel of Saint Aubrel, who keep vigil through the long nights. Their light falls hardest on the restless dead, and a Monk will walk into an Old Crypt as calmly as into a chapel.",
+	"shaman": "Children of the Hollow Grove, who trade with the Hollow Mother in whispers and blood. Their dark curses land slowly and strike hard, and every one of them has a price.",
 	"cleric": "The Temple's healers, who follow the company because somebody has to and the company never stops needing it. A Cleric carries a staff, a satchel of bandages and an opinion about everything you did to earn them. They will not fight, but they will absolutely stand behind you and sigh.",
 	"troubadour": "Healers on horseback, riding wherever the wounded are and a few places they aren't, for the view. They patch up the company between verses and insist both are equally important.",
 	"thief": "The Thieves' Den does not officially exist, and its members are officially on the books as \"scouts\". They see further than anyone, run faster than anyone, and come back from every lair a little heavier than they went in. Don't ask about the graves.",
@@ -122,10 +122,10 @@ static func monster_entry(mid: String) -> Dictionary:
 	var tags: Array = [weapon_tag(m["weapon"])]
 	if Defs.is_undead(mid):
 		tags.append({"name": "Undead", "desc": "Dead, and not as much as it ought to be.",
-			"good": [], "bad": ["Light magic deals %sx damage." % _num(Defs.LIGHT_VS_UNDEAD), "Temple heroes with Devotion hit it %d%% harder." % int(round(_smite() * 100))]})
+			"good": [], "bad": ["Light magic deals %sx damage." % _num(Defs.LIGHT_VS_UNDEAD), "Monks with Lamp-Oath hit it %d%% harder." % int(round(_smite() * 100))]})
 	elif m["weapon"] == "dark":
-		tags.append({"name": "Dark caster", "desc": "Draws on the same dark the Temple preaches against.",
-			"good": [], "bad": ["Temple heroes with Devotion hit it %d%% harder." % int(round(_smite() * 100))]})
+		tags.append({"name": "Dark caster", "desc": "Draws on the same dark the Lamp Chapel keeps vigil against.",
+			"good": [], "bad": ["Monks with Lamp-Oath hit it %d%% harder." % int(round(_smite() * 100))]})
 	if m.get("flying", false):
 		tags.append({"name": "Flier", "desc": "", "good": [], "bad": ["Bows deal %sx damage." % _num(Defs.BOW_VS_FLYING)]})
 	if m.get("boss", false):
@@ -180,7 +180,7 @@ static func _move_tags(c: Dictionary) -> Array:
 	return tags
 
 static func _smite() -> float:
-	return float(Defs.SKILLS["devotion"]["smite"])
+	return float(Defs.SKILLS["lamp_oath"]["smite"])
 
 static func _num(x: float) -> String:
 	return str(int(x)) if is_equal_approx(x, round(x)) else "%.1f" % x

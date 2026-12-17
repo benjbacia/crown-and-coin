@@ -46,7 +46,7 @@ func _build() -> void:
 	var have := {}
 	for b in w.buildings(false):
 		have[b.type_id] = true
-	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "temple", "archery_range", "trading_wagon", "guard_tower", "tavern", "mage_tower", "training_yard"]:
+	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "temple", "archery_range", "trading_wagon", "guard_tower", "tavern", "kindlers_hearth", "lamp_chapel", "training_yard"]:
 		if have.has(t):
 			continue
 		if w.gold < Defs.BUILDINGS[t]["cost"] + 250 or (have.size() > 2 and w.heroes().size() < 2):

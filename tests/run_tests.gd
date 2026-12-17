@@ -76,6 +76,7 @@ func _init() -> void:
 	test_fort_ranks_and_upgrades()
 	test_guild_skills()
 	test_captains_orders()
+	test_rival_shrines()
 	test_graves_chests_and_elites()
 	test_side_missions()
 	test_field_book()
@@ -97,6 +98,15 @@ func new_world(seed := 42) -> World:
 	var w := World.new()
 	w.setup(seed)
 	return w
+
+## Sets a building down near the castle without the usual checks (rival shrines, gold).
+func force_building(w: World, type: String) -> Building:
+	var c := w.castle().pos
+	for i in 500:
+		var t := Vector2i(c + Vector2.from_angle(w.rng.randf() * TAU) * w.rng.randf_range(3.5, 11.0))
+		if w._footprint_free(t, int(Defs.BUILDINGS[type]["size"]), 0):
+			return w.add_building(type, t, false)
+	return null
 
 func place_near_castle(w: World, type: String) -> Building:
 	var c := w.castle().pos
@@ -377,7 +387,8 @@ func test_all_classes() -> void:
 	for cls: String in Defs.HERO_CLASSES:
 		var g: String = Defs.HERO_CLASSES[cls]["guild"]
 		check(Defs.BUILDINGS.has(g) and (Defs.BUILDINGS[g]["recruits"] as Array).has(cls), "%s trains at %s" % [cls, g])
-		guilds[cls] = place_near_castle(w, g)
+		# Only two shrines may be raised; a third is set down directly so every class can be tested.
+		guilds[cls] = place_near_castle(w, g) if Shrines.can_place(w, g) == "" else force_building(w, g)
 	w.run_for(15.0)
 	for cls: String in Defs.HERO_CLASSES:
 		var g: Building = guilds[cls]
@@ -566,8 +577,8 @@ func test_temperaments() -> void:
 	var w := new_world(11)
 	w.gold = 100000
 	var barracks := place_near_castle(w, "barracks")
-	var lodge := place_near_castle(w, "hedge_lodge")
-	var tower := place_near_castle(w, "mage_tower")
+	var lodge := place_near_castle(w, "hollow_grove")
+	var tower := place_near_castle(w, "kindlers_hearth")
 	var hall := place_near_castle(w, "fighters_guild")
 	place_near_castle(w, "tavern")
 	w.run_for(15.0)
@@ -1382,7 +1393,7 @@ func test_gear() -> void:
 	w.gold = 100000
 	var barracks := place_near_castle(w, "barracks")
 	var guild := place_near_castle(w, "fighters_guild")
-	var tower := place_near_castle(w, "mage_tower")
+	var tower := place_near_castle(w, "kindlers_hearth")
 	var market := place_near_castle(w, "market")
 	var wagon := place_near_castle(w, "trading_wagon")
 	w.run_for(15.0)
@@ -1427,7 +1438,9 @@ func test_gear() -> void:
 	new_h.type_id = "mage"
 	new_h.ensure_growth(w.rng)
 	check(new_h.growth_grades.size() == 4, "heroes with no growth roll one on load")
-	# Research: grades are hidden until Muster Rolls, numbers until Royal Ledger.
+	# Research: grades are hidden until Muster Rolls, numbers until Royal Ledger. The Kindler's
+	# Hearth's blessing would speed it up, so the Hearth goes first.
+	w.units.erase(tower.id)
 	check(not w.growth_grades_shown(), "growth starts hidden")
 	w.gold = 5000
 	check(w.can_research("royal_ledger") != "", "Royal Ledger needs Muster Rolls first")
@@ -1944,7 +1957,7 @@ func test_guild_skills() -> void:
 		check(list.size() == 2 and Defs.BUILDINGS.has(t) and Defs.BUILDINGS[t].has("recruits"), "%s teaches two skills" % t)
 		check(not Defs.SKILLS[list[0]].get("active", false) and Defs.SKILLS[list[1]].get("active", false), "%s: a passive at level 2, an active at level 3" % t)
 	var hall := place_near_castle(w, "fighters_guild")
-	var lodge := place_near_castle(w, "hedge_lodge")
+	var lodge := place_near_castle(w, "hollow_grove")
 	var temple := place_near_castle(w, "temple")
 	var barracks := place_near_castle(w, "barracks")
 	w.run_for(15.0)
@@ -2605,6 +2618,105 @@ func test_campaign() -> void:
 	check(bool(SaveGame.read_header(spath).get("campaign_over", false)), "a finished campaign is over")
 	SaveGame.delete(spath)
 
+## Rival shrines: two of three, blessings, sole devotion, the price of switching, and the casters' skills.
+func test_rival_shrines() -> void:
+	print("rival shrines")
+	check(Defs.HERO_CLASSES["monk"]["guild"] == "lamp_chapel" and Defs.HERO_CLASSES["mage"]["guild"] == "kindlers_hearth" and Defs.HERO_CLASSES["shaman"]["guild"] == "hollow_grove", "each caster has a shrine")
+	check(not (Defs.BUILDINGS["temple"]["recruits"] as Array).has("monk"), "Monks have left the Temple")
+	check(not Defs.BUILDINGS.has("mage_tower") and not Defs.BUILDINGS.has("hedge_lodge"), "the shrines replace the Mage Tower and Hedge Lodge")
+	check(Defs.GUILD_SKILLS["kindlers_hearth"] == ["kindling", "ember_burst"] and Defs.GUILD_SKILLS["hollow_grove"] == ["blood_price", "hex"], "the Hearth and Grove teach the old tower and lodge skills")
+	check(not Defs.SKILLS["devotion"].has("smite"), "the Temple's Devotion keeps only its healing half")
+	var w := new_world(31)
+	w.gold = 100000
+	var hearth := place_near_castle(w, "kindlers_hearth")
+	var grove := place_near_castle(w, "hollow_grove")
+	check(hearth != null and grove != null, "two shrines can be raised")
+	check(w.can_place_building("lamp_chapel", Vector2i(w.castle().pos) + Vector2i(5, 5)).contains("Only 2 shrines"), "a third can't (%s)" % w.can_place_building("lamp_chapel", Vector2i(w.castle().pos) + Vector2i(5, 5)))
+	check(place_near_castle(w, "lamp_chapel") == null, "and isn't")
+	w.run_for(15.0)
+	# Rival shrines' heroes start cooler toward each other.
+	var mage := w.recruit(hearth)
+	var shaman := w.recruit(grove)
+	check(is_equal_approx(shaman.relation(mage.id), -Defs.SHRINE_RIVAL_COOL) and is_equal_approx(mage.relation(shaman.id), -Defs.SHRINE_RIVAL_COOL), "rival shrines' heroes start %d cooler" % int(Defs.SHRINE_RIVAL_COOL))
+	# Blessings: with two shrines, single strength.
+	check(is_equal_approx(Shrines.work_speed(w), 1.0 + Defs.KINDLED_SPEED), "Kindled Hearths speeds up the Fort's work")
+	check(is_equal_approx(Shrines.lair_gold_mult(w), 1.0 + Defs.HOLLOW_BARGAIN), "Hollow Bargain raises lair gold")
+	check(Shrines.night_sight(w) == 0.0, "no Lamplight without a Lamp Chapel")
+	w.gold = 5000
+	w.start_research("muster_rolls")
+	var left0 := w.research_left
+	w.tick(Defs.DAY_LENGTH * 0.1)
+	check(is_equal_approx(left0 - w.research_left, 0.1 * (1.0 + Defs.KINDLED_SPEED)), "research runs %d%% faster (%.3f)" % [int(Defs.KINDLED_SPEED * 100), left0 - w.research_left])
+	# A shrine burns: the third may be raised, and the burned shrine's heroes take it badly.
+	var loyal0 := shaman.loyalty
+	grove.hp = 0.0
+	grove.alive = false
+	w._on_building_destroyed(grove, null)
+	w._cleanup()
+	check(w.shrines_burned.has("hollow_grove"), "the burned shrine is remembered")
+	w.gold = 100000
+	var chapel := place_near_castle(w, "lamp_chapel")
+	check(chapel != null, "with one shrine gone, the third can be raised")
+	check(is_equal_approx(shaman.loyalty, maxf(0.0, loyal0 - Defs.SHRINE_SWITCH_LOYALTY)), "the Grove's heroes lose %d loyalty when the company switches patrons" % int(Defs.SHRINE_SWITCH_LOYALTY))
+	check(w.shrines_burned.is_empty(), "the price is paid once")
+	check(w.log_entries.any(func(l): return String(l["text"]).contains(shaman.display_name)), "the Chronicle notices")
+	check(shaman.alive and w.heroes().has(shaman), "a Shaman whose shrine burned stays and fights")
+	# Rebuilding the same shrine costs nothing.
+	var w2 := new_world(32)
+	w2.gold = 100000
+	var g2 := place_near_castle(w2, "hollow_grove")
+	w2.run_for(15.0)
+	var s2 := w2.recruit(g2)
+	var l2 := s2.loyalty
+	g2.alive = false
+	w2._on_building_destroyed(g2, null)
+	w2._cleanup()
+	place_near_castle(w2, "hollow_grove")
+	check(is_equal_approx(s2.loyalty, l2) and w2.shrines_burned.is_empty(), "rebuilding your own shrine costs no loyalty")
+	# Sole devotion: one shrine alone for a day doubles its blessing.
+	var w3 := new_world(33)
+	w3.gold = 100000
+	var lc := place_near_castle(w3, "lamp_chapel")
+	lc.built = true
+	w3.tick(World.STEP)
+	check(is_equal_approx(Shrines.blessing(w3, "lamp_chapel"), 1.0), "a new shrine blesses once")
+	w3.run_for(Defs.DAY_LENGTH * 1.1)
+	check(is_equal_approx(Shrines.blessing(w3, "lamp_chapel"), 2.0) and w3.shrine_devoted, "alone for a day, its blessing doubles")
+	check(w3.log_entries.any(func(l): return String(l["text"]).contains("Aubrel")), "the Chronicle marks the devotion")
+	var skel := w3.spawn_monster(w3.lairs()[0], "skeleton")
+	check(is_equal_approx(Shrines.undead_bonus(w3, skel), Defs.LAMPLIGHT_UNDEAD * 2.0), "doubled Lamplight: %d%% against the undead" % int(Defs.LAMPLIGHT_UNDEAD * 200))
+	w3.time = Defs.DAY_LENGTH * 2.0 + Defs.DAY_LENGTH * 0.95
+	if w3.is_night():
+		check(is_equal_approx(Shrines.night_sight(w3), Defs.LAMPLIGHT_SIGHT * 2.0), "doubled Lamplight: further sight at night")
+	var second := place_near_castle(w3, "hollow_grove")
+	w3.tick(World.STEP)
+	check(second != null and is_equal_approx(Shrines.blessing(w3, "lamp_chapel"), 1.0), "a second shrine ends sole devotion")
+	# The Lamp Chapel teaches Monks Lamp-Oath and Dawn Litany.
+	var w4 := new_world(34)
+	w4.gold = 100000
+	w4.fort_rank = Fort.max_rank()
+	var ch := place_near_castle(w4, "lamp_chapel")
+	w4.run_for(15.0)
+	var monk := w4.recruit(ch)
+	check(monk != null and monk.type_id == "monk", "the Lamp Chapel recruits Monks")
+	Fort.upgrade(w4, ch)
+	Fort.update(w4, Defs.DAY_LENGTH * 1.1)
+	Fort.upgrade(w4, ch)
+	Fort.update(w4, Defs.DAY_LENGTH * 2.1)
+	check(monk.has_skill("lamp_oath") and monk.has_skill("dawn_litany"), "Monks learn Lamp-Oath and Dawn Litany")
+	var bone := w4.spawn_monster(w4.lairs()[0], "skeleton")
+	bone.pos = monk.pos + Vector2(1.0, 0)
+	check(Skills.damage_mult(w4, monk, bone) >= 1.0 + Defs.SKILLS["lamp_oath"]["smite"], "Lamp-Oath hits the undead harder")
+	monk.skill_ready.erase("dawn_litany")
+	Skills.on_swing(w4, monk, bone)
+	check(bone.has_buff("dim", w4.time) and is_equal_approx(Skills.hit_bonus(w4, bone), -Defs.DIM_HIT), "Dawn Litany dims nearby foes")
+	# Old saves: the Mage Tower and Hedge Lodge become their shrines.
+	var old := {"class": "Building", "props": {"type_id": "mage_tower", "display_name": "Mage Tower", "kind": "building"}, "meta": {}}
+	var ob := SaveGame._make_unit(old) as Building
+	check(ob != null and ob.type_id == "kindlers_hearth" and ob.display_name == "Kindler's Hearth", "an old Mage Tower loads as the Kindler's Hearth")
+	var old2 := {"class": "Building", "props": {"type_id": "hedge_lodge", "display_name": "Hedge Lodge", "kind": "building"}, "meta": {}}
+	check((SaveGame._make_unit(old2) as Building).type_id == "hollow_grove", "an old Hedge Lodge loads as the Hollow Grove")
+
 ## A level 10 fighter at the fort, for tests that need a hero's blow.
 func _hero_for(w: World) -> Hero:
 	var hall := place_near_castle(w, "fighters_guild")
@@ -2652,6 +2764,12 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 			print("    treasure: chests %d, traps %d, graves robbed %d of %d, barrows woken %d, elites %d (slain %d)" % [
 				s.get("chests_opened", 0), s.get("traps_sprung", 0), s.get("graves_robbed", 0), s.get("graves", 0), s.get("barrows_woken", 0),
 				s.get("elites", 0), s.get("elites_slain", 0)])
+			var casters := {}
+			for h in w.heroes():
+				if h.type_id in ["monk", "mage", "shaman"]:
+					casters[h.type_id] = int(casters.get(h.type_id, 0)) + 1
+			print("    shrines: %s, sole devotion %s, casters %s" % [str(Shrines.standing(w).map(func(b): return b.display_name)), w.shrine_devoted, str(casters)])
+			check(Shrines.standing(w).size() <= Defs.SHRINE_MAX, "no more than %d shrines stand (seed %d, act %d)" % [Defs.SHRINE_MAX, seed, w.act])
 			print("    trade: posts %d, waystations %d (stops %d), caravans sent %d, arrived %d, lost %d, trade %dg, wrecks salvaged %d (%dg)" % [
 				Trade.posts(w).size(), Trade.waystations(w).size(), s.get("waystation_stops", 0), s.get("caravans_sent", 0), s.get("caravans_arrived", 0), s.get("caravans_lost", 0),
 				int(w.ledger()["in"].get("caravans", 0)), s.get("wrecks_salvaged", 0), s.get("wreck_gold", 0)])
@@ -3235,7 +3353,7 @@ func test_side_missions() -> void:
 	var want := int(coin["need"])
 	check(want >= 5 and Missions.progress(coin) == "%d of %d" % [a4.town_size(), want], "the town job counts what is built (%s)" % Missions.progress(coin))
 	a4.gold = 20000
-	for t in ["market", "tavern", "temple", "barracks", "archery_range", "guard_tower", "mage_tower", "fencing_hall"]:
+	for t in ["market", "tavern", "temple", "barracks", "archery_range", "guard_tower", "kindlers_hearth", "fencing_hall"]:
 		if a4.town_size() < want - 1:
 			place_near_castle(a4, t).built = true
 	Missions.update(a4)
@@ -3351,7 +3469,7 @@ func test_field_book() -> void:
 	var bones := w.make_monster("skeleton", 1, at)
 	var gob := w.make_monster("goblin", 1, at + Vector2(1, 0))
 	check(Defs.is_undead("skeleton") and not Defs.is_undead("goblin"), "skeletons are undead and goblins aren't")
-	var temple := place_near_castle(w, "temple")
+	var temple := place_near_castle(w, "lamp_chapel")
 	temple.built = true
 	w.gold = 100000
 	var monk := w.recruit(temple, "monk")
