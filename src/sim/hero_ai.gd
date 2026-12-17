@@ -673,6 +673,9 @@ static func _prowl_point(w: World, h: Hero, risk: float) -> Vector2:
 		for l: Lair in w.lairs():
 			if l.is_town() or l.id == w.hold_id or not w.is_explored(Vector2i(l.pos)) or l.pos.distance_to(h.pos) > Defs.PROWL_LAIR_REACH:
 				continue
+			# Only lairs a hero could handle on their own: no vaults, gates or strongholds, nothing out of their league.
+			if l.def_data().get("mark", false) or l.def_data().get("boss", false) or l.level * 2 > h.level + 1:
+				continue
 			var grave := ground == "graves" and bool(Defs.MONSTERS.get(String(l.def_data().get("monster", "")), {}).get("undead", false))
 			for i in 2:
 				# The near side of the lair, give or take, at a respectful distance.
