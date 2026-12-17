@@ -9,6 +9,16 @@
 - **Long March** (Fort research, 800 gold, 3 days): five heroes march on instead of four. Research carries between acts.
 - A rehire still on the road when the act ends is refunded.
 
+## Unreleased: rival shrines
+
+- **Three shrines replace the caster guilds.** The **Lamp Chapel** (Saint Aubrel of the Lamp, light, 400 gold) recruits Monks, the **Kindler's Hearth** (Oriel the Kindler, anima, 380) recruits Mages, and the **Hollow Grove** (the Hollow Mother, dark, 340) recruits Shamans. The Mage Tower and Hedge Lodge are gone, and Monks have left the Temple, which keeps Clerics, Troubadours and its healing.
+- **Two of three.** Only two shrines may stand at once, so the pair you raise decides which magic your company goes without. If one is destroyed, you may raise the missing one in its place, but the burned shrine's heroes lose 15 loyalty when the company moves on to a different patron.
+- **Blessings while a shrine stands.** Lamplight: every hero sees 1 tile further at night and deals 15% more damage to the undead. Kindled Hearths: Fort research, Fort ranks and building upgrades finish 25% faster. Hollow Bargain: lairs pay 15% more gold to the heroes who clear them.
+- **Sole devotion.** A shrine that stands alone for a full day blesses twice as strongly, and the Chronicle says so.
+- **Rivals.** A hero recruited at one shrine starts 10 points cooler toward heroes of the other standing shrine.
+- **Skills.** The Kindler's Hearth teaches Kindling and Ember Burst, and the Hollow Grove Blood Price and Hex, as the old buildings did. The Lamp Chapel teaches **Lamp-Oath** (+30% damage to the undead and dark casters) and **Dawn Litany** (every 14 seconds, foes within 3 tiles lose 20 hit for 6 seconds). The Temple's Devotion keeps only its healing half.
+- Pupils still graduate into Mages without a Hearth, the Sage's Ring still promotes all three casters, and casters whose shrine is gone stay and fight. Old saves turn a Mage Tower or Hedge Lodge into its shrine on load.
+
 ## Unreleased: bigger maps, regions and a living wilds
 
 - **Maps are four times the size** (288 by 216 tiles, up from 144 by 108), and they're laid out like a place instead of a scatter. The Fort Commons sit in the middle. Around them lie nine named regions, each one kind of country: heath, deep wood, barrow-downs, fen, crags, and from Act IV the cinder fields. Each act draws its own mix: the Bramble Marches are woods and downs, Greywater is mostly fen with the wide Grey running through it, the Kharrow Road is crags.

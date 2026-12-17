@@ -320,6 +320,14 @@ const ENTRIES := {
 	"research_long_march": [
 		"The Long March is planned and provisioned: more wagons, stouter boots, and stores for one more sword. Five heroes may now follow the Captain to each new field.",
 	],
+	"shrine_devoted": [
+		"For a full day the {shrine} has stood alone, and {patron} turns a fuller gaze upon the company. {blessing} burns doubly bright for as long as no rival shrine is raised.",
+		"No other patron shares the company's devotion, and {patron} rewards the faithful. The blessing of {blessing} is doubled.",
+	],
+	"shrine_switched": [
+		"The {shrine} rises where the {old} once stood. {heroes} do not forget that the company turned from {patron} so quickly.",
+		"{heroes} watched the {shrine} raised in place of the fallen {old}, and their prayers to {patron} go unanswered. Their faith in the Captain has cooled.",
+	],
 	"lances_poach": [
 		"The Gilded Lances got to {target} first and kept the {reward} gold. Ysolde Marr sends her compliments, and no refund.",
 		"While the company's bounty on {target} sat untaken, the Gilded Lances cleared it and pocketed {reward} gold. Ysolde has left a polite note. It's worse than a rude one.",

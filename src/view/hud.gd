@@ -1064,6 +1064,8 @@ func _selection_text() -> String:
 			t += "Heroes from here: %d of %d\n" % [living.size(), Defs.MAX_HEROES_PER_GUILD]
 		if b.can_upgrade_kind():
 			t += FortPanel.building_line(world, b)
+		if Shrines.is_shrine(b.type_id):
+			t += Shrines.card_line(world, b)
 		if b.type_id == "castle":
 			t += "[color=#8a5a00]%s[/color] (rank %d of %d)%s\n" % [Fort.rank_name(world), world.fort_rank, Fort.max_rank(),
 				"  building the %s: %.1f days left" % [Fort.rank_name(world, world.fort_rank + 1), world.rank_left] if world.rank_left > 0.0 else ("" if world.fort_rank >= Fort.max_rank() else "  Raise it from the Fort tab.")]
