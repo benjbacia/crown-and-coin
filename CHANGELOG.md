@@ -4,11 +4,11 @@
 
 - **Idle heroes no longer all loiter by the castle.** With nothing posted and nothing in sight, each class now fills the time its own way.
 - **Knights and Recruits patrol the town.** They walk a proper circuit, one building after the next, and never get bored of it. Their card reads "on patrol".
-- **Archers, Mages, Myrmidons, Wyvern Riders, Brigands, Monks and Shamans go out looking for a fight.** They walk out past the fields, stop to look about, and move on to another spot until something turns up, they tire, or a better offer comes along. Their card reads "looking for a fight".
-  - Archers, Mages and Shamans work the open country round the town. Shamans mostly do it after dark.
+- **Archers, Mages, Fighters, Pirates, Myrmidons, Wyvern Riders, Brigands, Monks and Shamans go out looking for a fight.** They walk out past the fields, stop to look about, and move on to another spot until something turns up, they tire, or a better offer comes along. Their card reads "looking for a fight".
+  - Archers, Mages, Fighters, Pirates and Shamans work the open country round the town. Shamans mostly do it after dark.
   - Myrmidons, Wyvern Riders and Brigands would rather watch the doorstep of a lair they know about. Monks do the same, crypts first.
-  - Nobody goes out with monsters at the gates, when worn out, onto ground that looks too dangerous, or under a Keep Out sign. A hero who went out for a fight takes on what they find rather than walking home again.
-- **Fighters and Pirates wait for work outside the tavern, and Thieves hang about the market.** Cavaliers, Clerics and Dancers keep their old habits: the wide ride, the temple, the crowd.
+  - Nobody goes out with monsters at the gates, when worn out, onto ground that looks too dangerous, or under a Keep Out sign. A hero who went out for a fight takes on what they find rather than walking home again, unless it's more than they bargained for.
+- **Thieves hang about the market.** Cavaliers, Clerics and Dancers keep their old habits: the wide ride, the temple, the crowd.
 - Mages are as willing to hunt as anyone now (they used to hang back), and still go on field trips.
 - For developers: a temperament's `"prowl"` and `"prowl_ground"` in `src/sim/defs.gd` turn the behaviour on, tuned by the `PROWL_*` constants. `"patrol"` can now name any building type to loiter outside.
 

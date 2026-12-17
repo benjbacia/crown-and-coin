@@ -141,8 +141,8 @@ static func think(w: World, h: Hero) -> void:
 		var danger := w.estimate_danger(prey.pos, h)
 		var s := 0.3 + float(hunt["bonus"]) + (0.6 if h.has_trait("glory_hound") else 0.0) + (0.15 if h.has_trait("brave") else 0.0)
 		s = s * health - danger * risk * 0.4 - h.pos.distance_to(prey.pos) / 60.0
-		if h.on_prowl:
-			s += Defs.PROWL_COMMIT   # this is what they came out for
+		if h.on_prowl and danger * risk <= Defs.PROWL_MAX_DANGER:
+			s += Defs.PROWL_COMMIT   # this is what they came out for, if it isn't more than they bargained for
 		options.append({"goal": "hunt", "target": prey.id, "score": s, "why": hunt["why"]})
 
 	# Rest.

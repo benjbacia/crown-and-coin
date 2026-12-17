@@ -1091,7 +1091,7 @@ const TRAITS := {
 ##   casters), home (only what threatens the town, but they go far for it).
 ## "patrol": where they loiter: town (by the castle), works (walks a circuit of the buildings),
 ##   range (rides a wide ring outside town), crowd (wherever other heroes are), or a building
-##   type to hang about outside (temple, tavern, market).
+##   type to hang about outside (temple, market).
 ## "prowl": the pull of going out to look for a fight when there's nothing in sight (see PROWL_*).
 ##   Classes without it stay near town on a quiet hour. "prowl_ground": where they look: wilds
 ##   (the quiet country past the fields), lairs (the doorstep of a known lair), graves (the
@@ -1111,9 +1111,9 @@ const TEMPERAMENTS := {
 		"acts": {"wander": 1.7, "visit": 1.6, "open": 1.3, "rest": 0.8, "patrol": 0.6, "train": 0.7},
 		"greed": 1.0, "risk": 1.0, "patrol": "range", "restless": 1.5, "thoughts": {"wander": "The road goes on past the last map, and so do they.", "visit": "Every village has a story. %s has one they haven't heard yet.", "patrol": "Riding a wide circle round the town."},
 		"joys": ["discover"]},
-	"sellsword": {"motive": "Coin", "desc": "Works for pay and drinks the pay. Grumbles hardest when there's nothing posted.",
+	"sellsword": {"motive": "Coin", "desc": "Works for pay and drinks the pay. With nothing posted, goes out to see whether anything past the fields is worth something, and grumbles about it.",
 		"acts": {"drink": 1.4, "trade": 1.3, "hunt": 0.75, "train": 0.7, "wander": 0.6},
-		"greed": 1.25, "risk": 1.0, "patrol": "tavern", "thoughts": {"drink": "Drinking to the next payday.", "trade": "Turning loot into coin.", "patrol": "Waiting for someone to post a job worth taking."},
+		"greed": 1.25, "risk": 1.0, "prowl": 0.45, "prowl_ground": "wilds", "thoughts": {"prowl": "Nothing posted. Gone to see if anything out there is worth an afternoon.", "drink": "Drinking to the next payday.", "trade": "Turning loot into coin.", "patrol": "Waiting for someone to post a job worth taking."},
 		"joys": ["paid"], "idle_pain": 2.0},
 	"warden": {"motive": "Duty", "desc": "Walks the rounds of the town, and goes a long way for anything that threatens it.",
 		"acts": {"patrol": 1.6, "drink": 0.6, "wander": 0.4, "visit": 0.6, "shop": 0.9},

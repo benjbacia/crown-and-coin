@@ -683,9 +683,11 @@ func test_idle_habits() -> void:
 	var range_ := place_near_castle(w, "archery_range")
 	var tower := place_near_castle(w, "kindlers_hearth")
 	var hall := place_near_castle(w, "fighters_guild")
-	var tavern := place_near_castle(w, "tavern")
-	place_near_castle(w, "market")
+	place_near_castle(w, "tavern")
+	var market := place_near_castle(w, "market")
+	var den_ := place_near_castle(w, "thieves_den")
 	w.run_for(15.0)
+	var thief := w.recruit(den_, "thief")
 	var knight := w.recruit(barracks, "knight")
 	var archer := w.recruit(range_, "archer")
 	var mage := w.recruit(tower, "mage")
@@ -712,7 +714,11 @@ func test_idle_habits() -> void:
 	check(knight.goal == "patrol" and knight.goal_pos.distance_to(c) < Defs.HOME_RANGE, "an idle knight patrols the town (%s)" % knight.goal)
 	check(archer.goal == "prowl" and archer.goal_pos.distance_to(c) >= Defs.HOME_RANGE, "an idle archer goes out looking for game (%s)" % archer.goal)
 	check(mage.goal == "prowl" and mage.goal_pos.distance_to(c) >= Defs.HOME_RANGE, "an idle mage goes out to try a spell on something (%s)" % mage.goal)
-	check(fighter.goal == "patrol" and fighter.goal_pos.distance_to(tavern.pos) < tavern.radius + 3.0, "an idle sellsword waits for work outside the tavern (%s)" % fighter.goal)
+	check(fighter.goal == "prowl" and fighter.goal_pos.distance_to(c) >= Defs.HOME_RANGE, "an idle sellsword goes out looking for work (%s)" % fighter.goal)
+	check(thief != null, "recruited a thief")
+	if thief != null:
+		thief.pos = fighter.pos
+		check(HeroAI._patrol_point(w, thief).distance_to(market.pos) < market.radius + 3.0, "a thief with nothing on hangs about the market")
 	check(archer.thought == Defs.TEMPERAMENTS["marksman"]["thoughts"]["prowl"], "a prowling archer thinks like an archer")
 	# The knight's rounds are a circuit: every building in town gets a visit before any gets two.
 	var stops := w.buildings().filter(func(b): return b.built and b.type_id != "village" and b.id != w.castle_id and b.pos.distance_to(c) < Defs.HOME_RANGE).size()
@@ -1227,7 +1233,8 @@ func test_trade() -> void:
 	var far: Building = all[all.size() - 1]
 	check(far.pos.distance_to(w.castle().pos) > 15.0, "(the far village is beyond the Fort's building ground)")
 	w.reveal(far.pos, 8.0)
-	var spot := w.find_spot(far.pos, 2.0, 4.0, 1)
+	# On the post's side of the village, so a caravan coming up the route passes it whatever the dice say.
+	var spot := w.find_spot(far.pos, 2.0, 3.5, 1, fposmod((post.pos - far.pos).angle(), TAU))
 	check(w.can_place_building("guard_tower", spot) == "Too far from the fort.", "ordinary buildings still keep to the Fort")
 	check(w.can_place_building("waystation", spot) == "", "a Waystation can go out by a far village")
 	var lonely := Vector2i(w.castle().pos)
