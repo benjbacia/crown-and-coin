@@ -424,6 +424,25 @@ func equip_best() -> bool:
 static func max_uses(item: String) -> int:
 	return int(Defs.WEAPONS.get(item, {}).get("uses", 0))
 
+## True for a weapon that never wears out (Iron).
+static func unbreakable(item: String) -> bool:
+	return Defs.WEAPONS.has(item) and max_uses(item) <= 0
+
+## The weapon in hand is close to breaking.
+func weapon_worn() -> bool:
+	return weapon_item != "" and not unbreakable(weapon_item) and weapon_uses < Defs.WORN_USES
+
+## The weapon this hero keeps in the pack for the day the one in hand breaks: the best
+## unbreakable one they can wield. "" if the weapon in hand never breaks, or they have none.
+func fallback_weapon() -> String:
+	if weapon_item == "" or unbreakable(weapon_item):
+		return ""
+	var best := ""
+	for it in bag:
+		if unbreakable(it) and can_wield(it) and weapon_score(it) > weapon_score(best):
+			best = it
+	return best
+
 ## Uses left on a bag item (full unless it was worn before going in the bag).
 func uses_of(item: String) -> int:
 	if item == weapon_item and not bag.has(item):
@@ -432,7 +451,7 @@ func uses_of(item: String) -> int:
 
 ## Wears the equipped weapon by one use. Returns the broken weapon's key if it broke, else "".
 func wear_weapon() -> String:
-	if weapon_item == "":
+	if weapon_item == "" or unbreakable(weapon_item):
 		return ""
 	weapon_uses -= 1
 	if weapon_uses > 0:
@@ -447,8 +466,11 @@ func wear_weapon() -> String:
 ## Items in the bag this hero has no use for, now or later: candidates for selling.
 func spare_items() -> Array[String]:
 	var out: Array[String] = []
+	var keep := fallback_weapon()
 	for it in bag:
-		if Defs.WEAPONS.has(it):
+		if it == keep:
+			keep = "-"   # one is enough; a second of the same goes to the wagon
+		elif Defs.WEAPONS.has(it):
 			if not could_wield(it) or weapon_score(it) <= weapon_score(weapon_item):
 				out.append(it)
 		elif Defs.PROMO_ITEMS.has(it) and not item_fits(it):

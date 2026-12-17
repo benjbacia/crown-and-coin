@@ -82,7 +82,7 @@ static func build(root: Node3D, body_root: Node3D, j: Dictionary, layers: Dictio
 		weapon_dir = j["w_dir"]
 	bones["weapon"] = [hand_w, hand_w + weapon_dir]
 	parent["weapon"] = "farm_" + weapon_hand
-	if layers.has("weapon_l"):
+	if layers.has("weapon_l") or j.has("two_hand"):
 		bones["weapon_l"] = [j["hand_l"], j["hand_l"]]
 		parent["weapon_l"] = "farm_l"
 	# Make the pivots, parents first, then hand each piece to its pivot without moving it.
@@ -123,10 +123,93 @@ static func build(root: Node3D, body_root: Node3D, j: Dictionary, layers: Dictio
 	if j.has("bow"):
 		rig["bow"] = _rig_bow(pivots["weapon"], j, s)
 	var half: float = absf((j["shoulder_r"] as Vector3).x - (j["shoulder_l"] as Vector3).x) * 0.5 / s
-	rig["keys"] = _fill(HeroMoves.style(cls, String(rig["attack"]), half))
+	rig["keys"] = _fill(HeroMoves.style(String(j.get("moves", cls)), String(rig["attack"]), half))
 	if mount != "":
 		rig["mount"] = _rig_mount(root, body_root, mount)
+	if String(rig["attack"]) == "cast":
+		_rig_glow(rig, j, wtype)
 	root.set_meta("rig", rig)
+
+## What each school of magic gathers in the caster's hand: [core, halo].
+const SPELL := {
+	"anima": [Color("ffd27a"), Color("ff6a1a")],
+	"light": [Color("fffbe6"), Color("ffd84a")],
+	"dark": [Color("2a0f4a"), Color("b060ff")],
+	"staff": [Color("eaffe0"), Color("6cff8a")],
+}
+
+## The spell a caster gathers as it attacks: a bright core, a soft halo and three motes
+## circling it. A tome's spell forms over the free hand, a staff's at its head. Hidden
+## until an attack calls it up (see animate).
+static func _rig_glow(rig: Dictionary, j: Dictionary, wtype: String) -> void:
+	var pv: Dictionary = rig["pivots"]
+	var s: float = rig["s"]
+	var main: String = rig["main"]
+	var looks: Array = SPELL.get(wtype, SPELL["staff"])
+	var bone := "weapon"
+	var at := Vector3.ZERO
+	if SPELL.has(wtype) and wtype != "staff":
+		rig["tome"] = true
+		var off := "l" if main == "r" else "r"
+		bone = "farm_" + off
+		var hand: Vector3 = j["hand_" + off]
+		at = hand + (hand - Vector3(j["elbow_" + off])).normalized() * 0.035 * s
+	else:
+		var span: Vector2 = j.get("w_span", Vector2(-0.1, 0.34) * s)
+		at = Vector3(j["hand_" + main]) + (rig["w_rest"] as Basis).y.normalized() * (span.y - 0.03 * s)
+	if not pv.has(bone):
+		return
+	var piv: Node3D = pv[bone]
+	var holder := Node3D.new()
+	piv.add_child(holder)
+	holder.position = at - _world(piv)
+	holder.visible = false
+	var core := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.02 * s
+	ball.height = 0.04 * s
+	ball.radial_segments = 10
+	ball.rings = 5
+	core.mesh = ball
+	core.material_override = Models.glow(looks[0], 3.5)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(core)
+	var halo := MeshInstance3D.new()
+	var big := SphereMesh.new()
+	big.radius = 0.046 * s
+	big.height = 0.092 * s
+	big.radial_segments = 12
+	big.rings = 6
+	halo.mesh = big
+	var hm := StandardMaterial3D.new()
+	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var hc: Color = looks[1]
+	hm.albedo_color = Color(hc.r, hc.g, hc.b, 0.6)
+	halo.material_override = hm
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(halo)
+	var motes: Array = []
+	for i in 3:
+		var mote := MeshInstance3D.new()
+		var mm := SphereMesh.new()
+		mm.radius = 0.006 * s
+		mm.height = 0.012 * s
+		mm.radial_segments = 6
+		mm.rings = 3
+		mote.mesh = mm
+		mote.material_override = Models.glow(looks[1], 3.0)
+		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(mote)
+		motes.append(mote)
+	var hit := 0.5
+	var keys: Array = rig["keys"]
+	for k: Dictionary in keys:
+		if bool(k.get("hit", false)):
+			hit = float(k["p"])
+			break
+	rig["glow"] = {"node": holder, "motes": motes, "hit": hit}
 
 ## Pivot position in body_root space (pivots only ever translate).
 static func _world(p: Node3D) -> Vector3:
@@ -450,6 +533,94 @@ static func _weapon_frame(keys: Array, sp: Array, name: String) -> Basis:
 			axis = prev
 	return _frame(dir, axis.cross(dir))
 
+## Gives a rig its standing stance: the pose a hero keeps when idle, carries (arms and lean)
+## on the walk, and that every attack starts from and returns to. spec, all optional, as in
+## a move's key: "r", "l" where each hand is held, "dir" (and "edge") how the weapon lies,
+## "dir_l" the off-hand weapon, "grip" the off hand holds the haft this far from the main
+## hand, "torso", "head" in degrees, "drop" a crouch.
+static func stance(rig: Dictionary, spec: Dictionary) -> void:
+	if spec.is_empty():
+		return
+	var s: float = rig["s"]
+	var main: String = rig["main"]
+	var tilt: Basis = rig["tilt"]
+	var waist: Vector3 = rig["waist"]
+	var tv: Vector3 = spec.get("torso", Vector3.ZERO)
+	var rt := Basis.from_euler(Vector3(deg_to_rad(tv.x), deg_to_rad(tv.y), deg_to_rad(tv.z)))
+	var hv: Vector3 = spec.get("head", Vector3.ZERO)
+	var q := {"torso": rt.get_rotation_quaternion(), "head": Quaternion.from_euler(Vector3(deg_to_rad(hv.x), deg_to_rad(hv.y), deg_to_rad(hv.z)))}
+	var out := {"q": q, "drop": float(spec.get("drop", 0.0)), "still": spec.has("grip")}
+	if spec.has("bounce"):
+		out["bounce"] = float(spec["bounce"])
+	var frame := Basis.IDENTITY
+	var main_hand := Vector3.ZERO
+	for side: String in [main, "r" if main == "l" else "l"]:
+		var arm: Dictionary = rig["arm_" + side]
+		var sx: float = arm["sx"]
+		var sh: Vector3 = waist + rt * (Vector3(arm["sh"]) - waist)
+		var pole := Vector3(sx, -0.4, -0.6)
+		if spec.has("pole_" + side):
+			var pk: Vector3 = spec["pole_" + side]
+			pole = Vector3(pk.x * sx, pk.y, pk.z)
+		var target := Vector3.ZERO
+		var posed := true
+		if side != main and spec.has("grip"):
+			var held: Array = _on_haft(rig, side, sh, main_hand, frame * (rig["w_rest"] as Basis).y, float(spec["grip"]), pole, rt, waist)
+			target = (held[0] as Array)[2]
+			out["grip"] = float(held[1])
+		elif spec.has(side):
+			var v: Vector3 = spec[side]
+			target = sh + tilt * (Vector3(v.x * sx, v.y, v.z) * s)
+		else:
+			# A hand the stance leaves alone stays where the sculpt rests it.
+			target = arm["hand"]
+			pole = arm["pole0"]
+			posed = false
+		var sol := _solve_arm(arm, sh, target, pole)
+		# Keep the forearm, the hand and what is strapped to them out of the body. A hand the
+		# stance places gets no leave to sink in; one left at rest keeps the sculpt's own.
+		var shapes: Array = rig.get("shape", [])
+		var probes: Array = rig.get("probe_" + side, [])
+		if not (side != main and spec.has("grip")):
+			for pass_i in 6:
+				var el: Vector3 = sol[3]
+				var fr: Basis = sol[1]
+				var worst := Vector3.ZERO
+				for pr: Array in probes:
+					var at: Vector3 = el + fr * (Vector3(pr[0]) - Vector3(arm["el"]))
+					var push := _clear(at, shapes, rt, waist, float(pr[1])) - at
+					var l := push.length()
+					var over: float = l - (0.0 if posed else float(pr[2]))
+					if over > worst.length():
+						worst = push * (over / l)
+				if worst.length() < 0.0006:
+					break
+				target += worst * 1.15
+				sol = _solve_arm(arm, sh, target, pole)
+		var gu: Basis = sol[0]
+		var gf: Basis = sol[1]
+		q["uarm_" + side] = (rt.inverse() * gu).get_rotation_quaternion()
+		q["farm_" + side] = (gu.inverse() * gf).get_rotation_quaternion()
+		out["hand_" + side] = sol[2]
+		out["pole_" + side] = pole
+		if side == main:
+			main_hand = sol[2]
+			frame = gf
+			if spec.has("dir"):
+				var d: Vector3 = (spec["dir"] as Vector3).normalized()
+				if spec.has("edge"):
+					frame = _frame(d, spec["edge"]) * (rig["w_rest"] as Basis).inverse()
+				else:
+					frame = Basis(Quaternion((rig["w_rest"] as Basis).y.normalized(), d))
+			q["weapon"] = (gf.inverse() * frame).get_rotation_quaternion()
+			out["rel"] = q["weapon"]
+		elif spec.has("grip"):
+			q["weapon_l"] = (gf.inverse() * frame).get_rotation_quaternion()
+		elif spec.has("dir_l"):
+			var dl: Vector3 = (spec["dir_l"] as Vector3).normalized()
+			q["weapon_l"] = (gf.inverse() * Basis(Quaternion((rig["w_rest_l"] as Basis).y.normalized(), dl))).get_rotation_quaternion()
+	rig["stance"] = out
+
 ## Pushes a point out of the body's solids (see HeroMeshes): each is an ellipsoid, the
 ## chest and head turning with the torso. The push grows smoothly from nothing at the
 ## surface, so a hand sliding past the chest doesn't jump.
@@ -470,6 +641,35 @@ static func _clear(p: Vector3, shapes: Array, rt: Basis, waist: Vector3, margin:
 			q = c + d / l * r
 			p = (waist + rt * (q - waist)) if turns else q
 	return p
+
+## How deep a solved arm (its forearm, hand and what is strapped to them) sits in the body.
+static func _sink(rig: Dictionary, side: String, sol: Array, rt: Basis, waist: Vector3) -> float:
+	var arm: Dictionary = rig["arm_" + side]
+	var shapes: Array = rig.get("shape", [])
+	var probes: Array = rig.get("probe_" + side, [])
+	var el: Vector3 = sol[3]
+	var fr: Basis = sol[1]
+	var worst := 0.0
+	for pr: Array in probes:
+		var at: Vector3 = el + fr * (Vector3(pr[0]) - Vector3(arm["el"]))
+		worst = maxf(worst, (_clear(at, shapes, rt, waist, float(pr[1])) - at).length())
+	return worst
+
+## The second hand on a haft: `grip` along the weapon from the main hand, slid toward the
+## main hand as far as it takes to keep that arm out of the body. Returns [solution, grip].
+static func _on_haft(rig: Dictionary, side: String, sh: Vector3, main_hand: Vector3, axis: Vector3, grip: float, pole: Vector3, rt: Basis, waist: Vector3) -> Array:
+	var arm: Dictionary = rig["arm_" + side]
+	var s: float = rig["s"]
+	var least := signf(grip) * minf(absf(grip), 0.07)
+	var sol := _solve_arm(arm, sh, main_hand + axis * grip * s, pole)
+	for pass_i in 8:
+		# Out of the body, and within reach.
+		var over := maxf(_sink(rig, side, sol, rt, waist), (sol[2] as Vector3).distance_to(main_hand + axis * grip * s))
+		if over < 0.0006 or absf(grip - least) < 0.002:
+			break
+		grip = move_toward(grip, least, clampf(over / s * 1.5, 0.004, 0.03))
+		sol = _solve_arm(arm, sh, main_hand + axis * grip * s, pole)
+	return [sol, grip]
 
 ## Turns a weapon about the hand just enough that its length clears the body's solids.
 static func _clear_weapon(frame: Basis, rig: Dictionary, hand: Vector3, shapes: Array, rt: Basis, waist: Vector3, allow: float = 0.0, ground: float = -1000.0) -> Basis:
@@ -495,12 +695,54 @@ static func _clear_weapon(frame: Basis, rig: Dictionary, hand: Vector3, shapes: 
 		frame = Basis(Quaternion(dir, fix)) * frame
 	return frame
 
+## Bends a sculpted hero's hips and knees so the feet stay on the ground when the body sits
+## `drop` lower (a crouch, a step into a blow). Changes the leg rotations in q.
+static func _plant(rig: Dictionary, q: Dictionary, drop: float) -> void:
+	if not (rig.has("sole_l") and rig.has("leg_l") and q.has("thigh_l")):
+		return
+	# A sculpted hero who drops or steps into a blow bends at hip and knee: the shin
+	# keeps its lean and the thigh swings until toe or heel rests on the ground.
+	for side: String in ["l", "r"]:
+		var leg: Dictionary = rig["leg_" + side]
+		var hip: Vector3 = leg["sh"]
+		var knee: Vector3 = leg["el"]
+		var sole: Array = rig["sole_" + side]
+		var thigh_q: Quaternion = q["thigh_" + side]
+		var bt := Basis(thigh_q)
+		var bs := bt * Basis(q["shin_" + side] as Quaternion)
+		var under := 0.0
+		var need := 0.0
+		for pt: Vector3 in sole:
+			var below: Vector3 = bs * (pt - knee)
+			var u: float = (pt.y - drop) - (hip + bt * (knee - hip) + below).y
+			if u > under:
+				under = u
+				need = (pt.y - drop) - hip.y - below.y   # how high the knee must sit over the hip
+		if under < 0.0004:
+			continue
+		var k := knee - hip
+		var reach := Vector2(k.y, k.z).length()
+		var lean := atan2(k.z, k.y)
+		var open := acos(clampf(need / reach, -1.0, 1.0))
+		var now := thigh_q.get_euler().x
+		var a1 := wrapf(-lean + open, -PI, PI)
+		var a2 := wrapf(-lean - open, -PI, PI)
+		# Of the two answers take the knee-forward one unless the leg already trails well back.
+		var pick := a1 if absf(a1 - now) < absf(a2 - now) else a2
+		if now < deg_to_rad(8.0):
+			pick = minf(a1, a2)
+		bt = Basis(Vector3.RIGHT, pick)
+		q["thigh_" + side] = bt.get_rotation_quaternion()
+		q["shin_" + side] = (bt.inverse() * bs).get_rotation_quaternion()
+
 ## Poses a hero for this frame. moving: walking or riding. attack: -1 when not attacking,
 ## else 0..1 through the move. t: time in seconds. phase: per-unit offset so a crowd
 ## doesn't move in lockstep. Returns how high to lift the whole model (the walk's bounce).
 static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: float) -> float:
 	if not root.has_meta("rig"):
 		return 0.0
+	if root.has_meta("inner"):
+		root = root.get_meta("inner")   # the figure itself, inside its mirror
 	var rig: Dictionary = root.get_meta("rig")
 	var pv: Dictionary = rig["pivots"]
 	var seated: bool = rig["seated"]
@@ -528,6 +770,10 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 			pose["uarm_l"] = Vector3(deg_to_rad(sw * 22.0 * swl), 0, 0)
 			pose["uarm_r"] = Vector3(deg_to_rad(-sw * 10.0 * swr), 0, 0)
 			pose["farm_l"] = Vector3(deg_to_rad((-12.0 - maxf(0.0, -sw) * 15.0) * swl), 0, 0)
+			if pv.has("weapon_l"):
+				# A hand with a weapon in it swings as little as the other one does.
+				pose["uarm_l"] = Vector3(deg_to_rad(sw * 10.0 * swl), 0, 0)
+				pose["farm_l"] = Vector3.ZERO
 			pose["torso"] = Vector3(deg_to_rad(4.0), deg_to_rad(sw * 5.0), 0)
 			lift = absf(cos(w)) * 0.02
 		else:
@@ -536,6 +782,15 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 	var q := {}
 	for k: String in pv:
 		q[k] = Quaternion.from_euler(pose[k])
+	var st: Dictionary = rig.get("stance", {})
+	var held: Dictionary = st if st.has("grip") else {}
+	if not st.is_empty():
+		# The class's own stance under the breathing and the walk. Hands that share one
+		# weapon don't swing at all.
+		var cq: Dictionary = st["q"]
+		for k: String in cq:
+			if pv.has(k):
+				q[k] = (cq[k] as Quaternion) if (held.has("grip") and k not in ["torso", "head"]) else (cq[k] as Quaternion) * (q[k] as Quaternion)
 	var shift := Vector3.ZERO
 	var spin := 0.0
 	var flare := 0.0
@@ -562,45 +817,20 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 			q["thigh_r"] = Quaternion.from_euler(Vector3(deg_to_rad(20.0 * step), 0, 0))
 			q["shin_r"] = Quaternion.from_euler(Vector3(deg_to_rad(12.0 * step), 0, 0))
 		shift = (Vector3(0, _num(keys, sp, "drop"), _num(keys, sp, "lunge")) + Vector3(0, -0.02 * absf(step), 0)) * s * wgt
+		var stand := 0.0 if moving else float(st.get("drop", 0.0)) * s * (1.0 - wgt)
 		if seated:
 			shift.y = maxf(shift.y, 0.0)
 		elif rig.has("shape") and not q.has("thigh_l"):
 			shift.y = maxf(shift.y, 0.0)   # a sculpted robe has no knees to bend: it bows instead
-		elif rig.has("sole_l") and rig.has("leg_l") and (shift.y < -0.0005 or absf(step) > 0.001):
-			# A sculpted hero who drops or steps into a blow bends at hip and knee: the shin
-			# keeps its lean and the thigh swings until toe or heel rests on the ground.
-			for side: String in ["l", "r"]:
-				var leg: Dictionary = rig["leg_" + side]
-				var hip: Vector3 = leg["sh"]
-				var knee: Vector3 = leg["el"]
-				var sole: Array = rig["sole_" + side]
-				var thigh_q: Quaternion = q["thigh_" + side]
-				var bt := Basis(thigh_q)
-				var bs := bt * Basis(q["shin_" + side] as Quaternion)
-				var under := 0.0
-				var need := 0.0
-				for pt: Vector3 in sole:
-					var below: Vector3 = bs * (pt - knee)
-					var u: float = (pt.y - shift.y) - (hip + bt * (knee - hip) + below).y
-					if u > under:
-						under = u
-						need = (pt.y - shift.y) - hip.y - below.y   # how high the knee must sit over the hip
-				if under < 0.0004:
-					continue
-				var k := knee - hip
-				var reach := Vector2(k.y, k.z).length()
-				var lean := atan2(k.z, k.y)
-				var open := acos(clampf(need / reach, -1.0, 1.0))
-				var now := thigh_q.get_euler().x
-				var a1 := wrapf(-lean + open, -PI, PI)
-				var a2 := wrapf(-lean - open, -PI, PI)
-				# Of the two answers take the knee-forward one unless the leg already trails well back.
-				var pick := a1 if absf(a1 - now) < absf(a2 - now) else a2
-				if now < deg_to_rad(8.0):
-					pick = minf(a1, a2)
-				bt = Basis(Vector3.RIGHT, pick)
-				q["thigh_" + side] = bt.get_rotation_quaternion()
-				q["shin_" + side] = (bt.inverse() * bs).get_rotation_quaternion()
+		elif shift.y > 0.004 * s and q.has("thigh_l") and absf(step) < 0.001:
+			# Off the ground: the knees tuck up, the leading one higher.
+			var air := clampf(shift.y / (0.05 * s), 0.0, 1.0)
+			q["thigh_l"] = Quaternion.from_euler(Vector3(deg_to_rad(-48.0 * air), 0, 0))
+			q["shin_l"] = Quaternion.from_euler(Vector3(deg_to_rad(70.0 * air), 0, 0))
+			q["thigh_r"] = Quaternion.from_euler(Vector3(deg_to_rad(-12.0 * air), 0, 0))
+			q["shin_r"] = Quaternion.from_euler(Vector3(deg_to_rad(55.0 * air), 0, 0))
+		elif absf(step) > 0.001 or shift.y + stand < -0.0005:
+			_plant(rig, q, shift.y + stand)
 		# A turn of the whole body (an archer standing side-on); targets stay where they were.
 		var turn := deg_to_rad(_num(keys, sp, "turn")) * wgt
 		var unturn := Basis(Vector3.UP, -turn)
@@ -628,12 +858,26 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 				var v := _vec(keys, sp, side)
 				target = sh + unturn * (tilt * (Vector3(v.x * sx, v.y, v.z) * s))
 				have = true
+			var on_haft := false
+			var haft_grip := 0.0
 			if side != main and hands.has(main):
 				var grip := _num(keys, sp, "grip")
 				var nock := _num(keys, sp, "nock")
-				if keys[0].has("grip") and frames.has("weapon"):
-					# The off hand holds the haft below (or above) the main hand.
-					target = Vector3(hands[main]) + (frames["weapon"] as Basis) * (rig["w_rest"] as Basis).y * grip * s
+				if not held.is_empty() and frames.has("weapon"):
+					# A two-handed weapon never leaves the other hand: it slides along the haft
+					# between its carrying place and the move's.
+					if keys[0].has("grip"):
+						grip = lerpf(float(held["grip"]), grip, wgt)
+					else:
+						grip = float(held["grip"])
+					have = true
+					on_haft = true
+					haft_grip = grip
+				elif keys[0].has("grip") and frames.has("weapon"):
+					# The off hand holds the haft below (or above) the main hand, as near as it
+					# can come without sinking into the body.
+					var hp := Vector3(sx, -0.4, -0.6)
+					target = ((_on_haft(rig, side, sh, hands[main], (frames["weapon"] as Basis) * (rig["w_rest"] as Basis).y, grip, hp, rt, waist)[0]) as Array)[2]
 					have = true
 				elif nock > 0.0 and rig.has("bow") and frames.has("weapon"):
 					var bow: Dictionary = rig["bow"]
@@ -651,17 +895,26 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 					continue
 				# A sculpted hero's idle hand stays where it rests (on a hip, a belt, the reins)
 				# while the torso twists above it, rather than being dragged through the body.
-				target = arm["hand"]
-				pole = arm["pole0"]
+				target = st.get("hand_" + side, arm["hand"])
+				pole = st.get("pole_" + side, arm["pole0"])
 			var blend := wgt
-			if not shapes.is_empty():
+			if on_haft:
+				blend = 1.0
+			elif not shapes.is_empty():
 				# Sculpted heroes ease the hand itself from where it rests to its target, so the
 				# arm never short-cuts through the body on the way in or out of a move.
-				target = Vector3(arm["hand"]).lerp(target, wgt)
-				pole = Vector3(arm["pole0"]).lerp(pole, wgt)
+				var from_hand: Vector3 = arm["hand"]
+				var from_pole: Vector3 = arm["pole0"]
+				if st.has("hand_" + side):
+					from_hand = st["hand_" + side]
+					from_pole = st["pole_" + side]
+				target = from_hand.lerp(target, wgt)
+				pole = from_pole.lerp(pole, wgt)
 				blend = clampf(wgt * 6.0, 0.0, 1.0)
 			var sol := _solve_arm(arm, sh, target, pole)
-			if not shapes.is_empty():
+			if on_haft:
+				sol = _on_haft(rig, side, sh, hands[main], (frames["weapon"] as Basis) * (rig["w_rest"] as Basis).y, haft_grip, pole, rt, waist)[0]
+			elif not shapes.is_empty():
 				# Keep the forearm, the hand and anything strapped to them out of the body.
 				var probes: Array = rig.get("probe_" + side, [])
 				# What the sculpt's own resting pose sinks into a solid is allowed, less and
@@ -686,17 +939,20 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 			var gf: Basis = sol[1]
 			hands[side] = sol[2]
 			if side == main and frames.has("weapon") and rig.has("w_span") and not shapes.is_empty():
-				var eased := gf * Basis(Quaternion.IDENTITY.slerp((gf.inverse() * (frames["weapon"] as Basis)).get_rotation_quaternion(), wgt))
+				var from_rel: Quaternion = st.get("rel", Quaternion.IDENTITY)
+				var eased := gf * Basis(from_rel.slerp((gf.inverse() * (frames["weapon"] as Basis)).get_rotation_quaternion(), wgt))
 				frames["weapon"] = _clear_weapon(eased, rig, sol[2], shapes, rt, waist, float(rig.get("w_allow", 0.0)) * (1.0 - wgt), -0.008 * s - Vector3(rig["body_rest"]).y - shift.y)
 				eased_weapon = true
 			arm_rot[side] = gf
 			q["uarm_" + side] = (q["uarm_" + side] as Quaternion).slerp((rt.inverse() * gu).get_rotation_quaternion(), blend)
 			q["farm_" + side] = (q["farm_" + side] as Quaternion).slerp((gu.inverse() * gf).get_rotation_quaternion(), blend)
+		if not held.is_empty() and frames.has("weapon") and pv.has("weapon_l"):
+			frames["weapon_l"] = frames["weapon"]     # the other fist turns with the haft it holds
 		for wn: String in frames:
 			var side := "l" if wn == "weapon_l" else main
 			if arm_rot.has(side):
 				var wq := ((arm_rot[side] as Basis).inverse() * (frames[wn] as Basis)).get_rotation_quaternion()
-				q[wn] = wq if (wn == "weapon" and eased_weapon) else (q[wn] as Quaternion).slerp(wq, wgt)
+				q[wn] = wq if (eased_weapon and (wn == "weapon" or not held.is_empty())) else (q[wn] as Quaternion).slerp(wq, wgt)
 		if rig.has("bow"):
 			_string(rig["bow"], _num(keys, sp, "pull"), _num(keys, sp, "arrow"), _num(keys, sp, "fly"))
 	elif rig.has("bow"):
@@ -727,6 +983,36 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 			var side: float = wing.get_meta("side", 1.0)
 			wing.rotation.z = side * deg_to_rad(beat)
 		bob = Vector3(0, (absf(sin(tt * 8.0)) * 0.02) if moving else 0.0, 0)
+	if not moving and not seated and float(st.get("drop", 0.0)) < 0.0:
+		# Standing in a crouch, which an attack rises out of and settles back into.
+		var keep := 1.0
+		if attack >= 0.0 and not keys.is_empty():
+			keep = 1.0 - smoothstep(0.0, float(keys[0]["p"]), attack) * (1.0 - smoothstep(float(keys[keys.size() - 1]["p"]), 1.0, attack))
+		if attack < 0.0 and st.has("bounce"):
+			# Light on the toes: the knees flex in a quick rhythm.
+			keep = lerpf(1.0 - float(st["bounce"]), 1.0, 0.5 + 0.5 * sin(tt * 7.5))
+		shift.y += float(st["drop"]) * float(rig["s"]) * keep
+		if attack < 0.0:
+			_plant(rig, q, shift.y)
+			for k: String in ["thigh_l", "shin_l", "thigh_r", "shin_r"]:
+				(pv[k] as Node3D).quaternion = q[k]
+	if rig.has("glow"):
+		# The spell gathers through the wind-up, flares as it is loosed, and is gone.
+		var g: Dictionary = rig["glow"]
+		var orb: Node3D = g["node"]
+		var at_hit: float = g["hit"]
+		var size := 0.0
+		if attack >= 0.0:
+			size = smoothstep(0.04, at_hit, attack) * (1.0 - smoothstep(at_hit + 0.02, at_hit + 0.16, attack))
+			size *= 1.0 + 0.9 * smoothstep(at_hit - 0.02, at_hit + 0.08, attack)
+		orb.visible = size > 0.02
+		if orb.visible:
+			orb.scale = Vector3.ONE * size * (1.0 + 0.1 * sin(tt * 31.0))
+			var motes: Array = g["motes"]
+			var s_: float = rig["s"]
+			for i in motes.size():
+				var a := tt * 9.0 + i * TAU / 3.0
+				(motes[i] as Node3D).position = Vector3(cos(a), sin(a * 1.3) * 0.5, sin(a)) * 0.05 * s_
 	body.position = Vector3(rig["body_rest"]) + bob + shift
 	body.rotation.y = spin
 	if rig.has("skin"):
