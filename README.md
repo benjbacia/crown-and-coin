@@ -74,7 +74,7 @@ Requires [Godot 4.8](https://godotengine.org/download).
 ```sh
 godot --headless --path . --import          # first time: builds the class cache
 godot --headless --path . -s tests/run_tests.gd               # quick tests
-godot --headless --path . -s tests/run_tests.gd -- --soak     # + 5 seeds x 30 in-game days
+godot --headless --path . -s tests/run_tests.gd -- --soak     # + 5 seeds x 30 in-game days, and 2 full campaigns
 godot --path . -- --seed=3 --demo           # watch a scripted captain play
 ```
 
