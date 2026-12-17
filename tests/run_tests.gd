@@ -1131,6 +1131,20 @@ func test_parties() -> void:
 	var gb := b.gold - int(g0[1])
 	var gc := c.gold - int(g0[2])
 	check(ga > 0 and ga == gb and gb == gc, "party members split the loot evenly, healer included (%d/%d/%d)" % [ga, gb, gc])
+	# Equal split: damage and the killing blow don't matter, and bystanders in the area share too.
+	var lone := w.spawn_monster(lair)
+	lone.pos = a.pos
+	var far_h := b
+	far_h.pos = lone.pos + Vector2(Defs.SPOILS_RANGE + 5.0, 0)
+	c.pos = lone.pos + Vector2(1, 0)
+	a.pos = lone.pos
+	lone.damage_by = {a.id: 1000.0}
+	var s0 := [a.gold, b.gold, c.gold]
+	w._share_spoils(lone, 300, 10)
+	var sa := a.gold - int(s0[0])
+	var sc := c.gold - int(s0[2])
+	check(sa > 0 and sa == sc, "a hero standing by shares the kill equally with the one who did all the damage (%d/%d)" % [sa, sc])
+	check(b.gold == int(s0[1]), "a hero far from the kill gets nothing")
 	# A falling-out at dawn: the follower walks.
 	w._change_relation(b.id, c.id, -200.0)
 	Party.daily(w)

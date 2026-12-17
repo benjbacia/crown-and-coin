@@ -921,6 +921,7 @@ const PARTY_TAVERN_CHANCE := 0.5    # friends sharing a drink team up
 const PARTY_DAWN_CHANCE := 0.2       # friends idling in town at dawn team up
 const PARTY_FOLLOW := 1.5            # how much a member wants to go where the leader goes
 const PARTY_RANGE := 9.0             # members this close to a kill or a bounty share in it
+const SPOILS_RANGE := 6.0            # heroes this close to a kill split its gold and xp equally
 const PARTY_NERVE := 0.6             # share of nearby members' power that counts toward a hero's nerve
 const PARTY_DAILY_BOND := 2.0        # relation gained each day travelling together
 const PARTY_CHARTER_COST := 150      # the crown bankrolls a party at the Tavern

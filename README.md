@@ -15,7 +15,7 @@ Design doc: kept in the project's Claude Doc ("Kingdom sim game design doc").
 
 **Side missions:** each act brings three optional jobs of its own, a few days apart: a lost stores wagon to find, a toll-keeper to run off, a wager with a rival captain, a village to hold through a raid. They are listed under the top bar. Click one to read its letter and see where it is, then answer it with ordinary bounties, or leave it. Most have a time limit, and the rewards are small: some gold, a late warband, a favour remembered in a later act.
 
-**Parties:** friends who drink together at the Tavern may band into a party of up to four. The leader picks the outing, the rest follow when they're fit to, and they split loot evenly. You can also pay a Tavern to charter one from the heroes in town.
+**Parties:** friends who drink together at the Tavern may band into a party of up to four. The leader picks the outing, the rest follow when they're fit to, and they split loot evenly. (Everyone near a kill splits its gold and xp equally anyway.) You can also pay a Tavern to charter one from the heroes in town.
 
 **Trade:** once the Fort is a Stone Keep you can build up to two Trading Posts. Each sends a caravan at dawn to the village you choose, and it pays 20 gold plus 3 for every tile of road, so the far villages pay best and pass the most lairs. Switch on a post's standing escort to put a 60 gold bounty on every caravan. A lost caravan leaves a wreck with half its goods for the first hero to reach it. Waystations go out by the villages: heroes rest and buy potions there, and caravans that pass close are patched up and pay a fifth more.
 
