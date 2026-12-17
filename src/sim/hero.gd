@@ -435,6 +435,51 @@ static func unbreakable(item: String) -> bool:
 func weapon_worn() -> bool:
 	return weapon_item != "" and not unbreakable(weapon_item) and weapon_uses < Defs.WORN_USES
 
+## Gold it would take to mend every worn weapon this hero carries.
+func repair_bill() -> int:
+	var total := 0
+	if weapon_item != "":
+		total += Defs.repair_cost(weapon_item, max_uses(weapon_item) - weapon_uses)
+	for it in bag:
+		total += Defs.repair_cost(it, max_uses(it) - uses_of(it))
+	return total
+
+## The weapon in hand is a good one that has seen enough use to be worth a trip to the smith.
+func needs_repair() -> bool:
+	if weapon_item == "" or unbreakable(weapon_item):
+		return false
+	return float(weapon_uses) < float(max_uses(weapon_item)) * Defs.REPAIR_BELOW
+
+## Mends the weapon in hand first, then the pack, as far as `budget` gold goes (a use at a time).
+## Returns the gold spent.
+func repair_weapons(budget: int) -> int:
+	var spent := 0
+	if weapon_item != "":
+		var missing := max_uses(weapon_item) - weapon_uses
+		var n := _affordable_uses(weapon_item, missing, budget - spent)
+		if n > 0:
+			spent += Defs.repair_cost(weapon_item, n)
+			weapon_uses += n
+	for it in bag:
+		if unbreakable(it) or uses_of(it) >= max_uses(it):
+			continue
+		var n := _affordable_uses(it, max_uses(it) - uses_of(it), budget - spent)
+		if n <= 0:
+			continue
+		spent += Defs.repair_cost(it, n)
+		var now := uses_of(it) + n
+		if now >= max_uses(it):
+			bag_uses.erase(it)
+		else:
+			bag_uses[it] = now
+	return spent
+
+static func _affordable_uses(item: String, missing: int, budget: int) -> int:
+	var n := missing
+	while n > 0 and Defs.repair_cost(item, n) > budget:
+		n -= 1
+	return n
+
 ## The weapon this hero keeps in the pack for the day the one in hand breaks: the best
 ## unbreakable one they can wield. "" if the weapon in hand never breaks, or they have none.
 func fallback_weapon() -> String:

@@ -135,7 +135,7 @@ func _draw() -> void:
 		var f: RewardFlag = w.flags.get(sel.flag_id)
 		if f != null:
 			target = f.tile
-		elif w.get_unit(sel.goal_target) != null and sel.goal in ["hunt", "rest", "shop", "drink", "flee", "follow"]:
+		elif w.get_unit(sel.goal_target) != null and sel.goal in ["hunt", "rest", "shop", "repair", "drink", "flee", "follow"]:
 			target = w.get_unit(sel.goal_target).pos
 		elif sel.goal in ["wander", "prowl", "patrol", "study"]:
 			target = sel.goal_pos
@@ -225,6 +225,8 @@ func _hover_tip(w: World, font: Font) -> void:
 			lines = ["%s (Lv %d, %s)" % [u.display_name, u.level, u.weapon], "HP %d/%d" % [u.hp, u.max_hp], "Double-click: Attack bounty"]
 		elif u is Treasure and u.type_id == "grave":
 			lines = [u.display_name, "Dug up by %s" % u.opened_by if u.opened else "Fell on day %d. Only a Thief would rob it." % u.day]
+		elif u is Treasure and u.type_id == "foe_grave":
+			lines = [u.display_name, "Dug up by %s" % u.opened_by if u.opened else "%d gold. Only a Thief would bother." % u.gold]
 		elif u is Treasure:
 			lines = [u.display_name, ("Dug up by %s" % u.opened_by) if u.opened else ("Any hero may open it." if u.type_id == "chest" else ("%d gold of goods for the first hero here." % u.gold if u.type_id == "wreck" else "Thieves will dig it up."))]
 		elif u is Lair and w.vault_ids.has(u.id):

@@ -69,13 +69,19 @@ const UNDERCROFT_FIRST_DAY := 4      # the cellars stay quiet for the first few 
 # Graves, chests and elite spawns: things worth finding out in the wilds.
 ## Every fallen hero gets a grave where they fell, with their weapon and part of their purse in it.
 ## Old barrows from before the company dot the wilds too. Only Thieves rob graves.
+## Slain foes get a shallow grave with a few coins in it. Graves don't last: the weather and the
+## wilds take a foe's in a day and a hero's in two. Barrows have lasted this long and will go on doing so.
 const GRAVE_GOLD_SHARE := 0.5      # of a fallen hero's purse that goes in the ground with them
+const GRAVE_DAYS := 2.0            # days a hero's grave lasts, robbed or not
+const FOE_GRAVE_DAYS := 1.0        # days a foe's grave lasts
+const FOE_GRAVE_GOLD := 0.25       # of a foe's bounty that is buried with them (on top of the spoils)
+const FOE_GRAVE_DULL := 0.2        # how much less a Thief thinks of a foe's grave than a hero's
+const FOE_GRAVE_SHARE := 2.5       # a foe that falls this close to a fresh foe's grave goes in the same hole
 const START_BARROWS := 7
 const BARROW_GOLD := [50, 140]     # before the distance bonus
 const BARROW_ITEM_CHANCE := 0.45
 const BARROW_LOOT := [["steel", 40], ["keen", 22], ["silver", 26], ["promo", 6], ["legendary", 6]]
 const BARROW_RESTLESS := 0.35      # chance something old climbs out when a barrow is disturbed
-const GRAVE_ROB_GRUDGE := -25.0    # how a dead hero's friends feel about whoever robbed them
 const GRAVE_FRIEND := 30.0         # a Thief won't rob the grave of someone they liked this much
 const ROB_NIGHT := 1.5             # Thieves prefer to do it after dark
 ## Treasure chests: hidden in the wilds at the start, and a few more turn up as the act goes on.
@@ -93,7 +99,8 @@ const THIEF_CHEST_BONUS := 0.5     # extra gold a Thief finds in a chest
 const TREASURES := {
 	"chest": {"name": "Treasure Chest", "desc": "Somebody hid this out here and never came back for it. Any hero can open it; some are trapped."},
 	"barrow": {"name": "Old Barrow", "desc": "A grave from before the company came. Thieves will dig it up. Something may not like that."},
-	"grave": {"name": "Grave", "desc": "A fallen hero, buried with their weapon and some of their gold. Only a Thief would dig it up."},
+	"grave": {"name": "Grave", "desc": "A fallen hero, buried with their weapon and some of their gold. Only a Thief would dig it up. In a couple of days the wilds will have it back."},
+	"foe_grave": {"name": "Shallow Grave", "desc": "A foe of the company, buried in a hurry with whatever was in their pockets. Only a Thief would dig it up. It will be gone by tomorrow."},
 	"wreck": {"name": "Caravan Wreck", "desc": "A wagon on its side and half its goods still under the canvas. The first hero to reach it keeps what they can carry. By tomorrow there will be nothing left."},
 }
 ## Elite spawns: now and then a lair sends out one of its best. Tougher, richer, and they always
@@ -406,6 +413,9 @@ const WEAPON_TIERS := {
 	"keen": ["Keen", 2, 5, 25, 380, 3, 20],
 }
 const LEGENDARY_USES := 40
+const REPAIR_SHARE := 0.5     # mending a weapon from broken-down to new costs this share of its price
+const REPAIR_BELOW := 0.5     # a hero goes to the Blacksmith once their weapon is under this share of its uses
+const REPAIR_TIME := 4.0      # seconds a hero spends at the anvil
 const WORN_USES := 8          # a weapon with fewer uses left than this is "nearly worn out"
 const BARE_HANDED := 0.6     # attack multiplier with no weapon at all
 const LEGENDARY := {
@@ -418,6 +428,14 @@ const LEGENDARY := {
 	"gloamtongue": {"name": "Gloamtongue", "type": "dark", "might": 12, "hit": 5, "crit": 8, "value": 1500, "min_level": 8},
 	"mercybloom": {"name": "Mercybloom", "type": "staff", "might": 16, "hit": 0, "crit": 0, "value": 1500, "min_level": 8},
 }
+## Gold to mend `missing` uses of a weapon: a share of its price, in proportion to the wear.
+static func repair_cost(item: String, missing: int) -> int:
+	var d: Dictionary = WEAPONS.get(item, {})
+	var uses: int = d.get("uses", 0)
+	if uses <= 0 or missing <= 0:
+		return 0
+	return maxi(1, int(ceil(float(d["value"]) * REPAIR_SHARE * float(missing) / float(uses))))
+
 static var WEAPONS: Dictionary = _build_weapons()
 
 static func _build_weapons() -> Dictionary:
@@ -805,6 +823,7 @@ const BUILDINGS := {
 		"recruits": ["recruit", "journeyman", "pupil"], "sight": 4},
 	"trading_wagon": {"name": "Trading Wagon", "desc": "Heroes sell loot they can't use and buy what suits them from each other. The company takes a 10% cut.", "cost": 280, "hp": 200, "size": 2, "build_time": 6.0, "buildable": true, "sight": 4},
 	"market": {"name": "Market", "desc": "Heroes buy Steel weapons and gear, and potions, here. Most of what they spend comes back to the war chest; the rest pays for the stock. Add an Armoury to stock Silver gear.", "cost": 350, "hp": 250, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
+	"blacksmith": {"name": "Blacksmith", "desc": "Heroes pay to have their worn Steel, Silver, Keen and legendary weapons mended, so a good blade lasts a career instead of a fortnight. Iron never wears out and never needs it. Most of what they spend comes back to the war chest.", "cost": 300, "hp": 260, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
 	"tavern": {"name": "Tavern", "desc": "Heroes rest faster, drink, raise their morale and make friends, and friends who drink together may form a party. The Captain can also pay to charter one here. Takes their gold too. Dancers can be hired here.", "cost": 250, "hp": 220, "size": 2, "build_time": 7.0, "buildable": true, "sight": 4,
 		"recruits": ["dancer"]},
 	"guard_tower": {"name": "Guard Tower", "desc": "Shoots monsters in range without needing heroes. Good near villages.", "cost": 200, "hp": 300, "size": 1, "build_time": 6.0, "buildable": true,
@@ -812,7 +831,7 @@ const BUILDINGS := {
 	"trading_post": {"name": "Trading Post", "desc": "Sends a caravan to a village of your choosing every dawn. The longer the road, the better it pays, and the more there is along it that would like the goods. Needs a Stone Keep. The company can run two.", "cost": 400, "hp": 260, "size": 2, "build_time": 9.0, "buildable": true, "sight": 4},
 	"waystation": {"name": "Waystation", "desc": "A roadside house out by the villages, far from the Fort. Heroes rest here as they would at a Tavern and buy potions at the Market's price. Caravans that pass close by are patched up and fetch a better price. Lairs raid it by night.", "cost": 220, "hp": 200, "size": 1, "build_time": 6.0, "buildable": true, "sight": 5},
 }
-const BUILD_ORDER := ["fencing_hall", "cavalry_stable", "fighters_guild", "market", "tavern", "guard_tower",
+const BUILD_ORDER := ["fencing_hall", "cavalry_stable", "fighters_guild", "market", "blacksmith", "tavern", "guard_tower",
 	"barracks", "archery_range", "temple", "lamp_chapel", "kindlers_hearth", "hollow_grove", "thieves_den",
 	"mercenary_camp", "training_yard", "aerie", "wyvern_roost", "trading_wagon", "trading_post", "waystation"]
 

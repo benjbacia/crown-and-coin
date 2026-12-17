@@ -826,6 +826,17 @@ static func treasure(type_id: String, level := 1, opened := false) -> Node3D:
 			part(root, cyl(0.07, 0.07, 0.16, 10), Color("8a5a2b"), Vector3(-0.3, 0.07, -0.25), Vector3(90, 40, 0))   # a barrel on its side
 			part(root, box(0.22, 0.02, 0.16), Color("a83a3a"), Vector3(-0.34, 0.01, 0.55), Vector3(0, 35, 0))   # a bolt of cloth
 			part(root, box(0.04, 0.02, 0.03), glow(GOLD, 0.9), Vector3(-0.3, 0.14, 0.3))   # a glint
+		"foe_grave":
+			# A foe's grave: a low mound of turned earth and a crooked stake, no stone and no sword.
+			var stake := tex("planks", Color(0.5, 0.42, 0.34), 3.0)
+			part(root, box(0.035, 0.26, 0.035), stake, Vector3(0, 0.13, -0.18), Vector3(-9, 0, 7))
+			part(root, box(0.15, 0.03, 0.025), stake, Vector3(0.005, 0.2, -0.17), Vector3(-9, 0, 12))
+			if opened:
+				part(root, box(0.22, 0.04, 0.32), Color("2a1d10"), Vector3(0, 0.02, 0.04))   # the open hole
+				part(root, box(0.14, 0.06, 0.12), Color("4a3520"), Vector3(0.2, 0.03, 0.1), Vector3(0, 20, 0))
+			else:
+				part(root, box(0.2, 0.05, 0.32), Color("4a3520"), Vector3(0, 0.025, 0.04))
+				part(root, box(0.1, 0.04, 0.1), Color("6b6f66"), Vector3(-0.06, 0.06, 0.12), Vector3(0, 30, 0))   # a stone to keep the wolves off
 		_:
 			# A hero's grave: a headstone and a low mound, with their sword driven in at the head.
 			var stone := tex("stone", Color(0.85, 0.85, 0.82), 3.0)
@@ -1073,6 +1084,15 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			_house(root, Vector3(0, 0, -0.55), 1.4, 0.48, 0.5, "plaster", clay_roof)
 			part(root, box(0.2, 0.15, 0.15), tex("planks", Color.WHITE, 4.0), Vector3(0.8, 0.075, 0.7))
 			part(root, cyl(0.07, 0.07, 0.16, 8), Color("8a5a2b"), Vector3(0.62, 0.08, 0.75))
+		"blacksmith":
+			_house(root, Vector3(0, 0, -0.35), s * 0.8, 0.5, s * 0.5, "stone", clay_roof)
+			part(root, box(0.2, 0.9, 0.2), tex("stone", Color.WHITE, 4.0), Vector3(0.5, 0.95, -0.5))
+			part(root, box(0.12, 0.08, 0.02), glow(Color("ff7a2a"), 1.0), Vector3(0.0, 0.3, -0.05))
+			# Anvil on a stump, and a forge glowing beside it
+			part(root, cyl(0.12, 0.14, 0.2, 8), tex("planks", Color.WHITE, 4.0), Vector3(-0.5, 0.1, 0.6))
+			part(root, box(0.3, 0.1, 0.14), Color("3a3d44"), Vector3(-0.5, 0.25, 0.6))
+			part(root, box(0.3, 0.14, 0.3), tex("stone", Color.WHITE, 3.0), Vector3(0.4, 0.07, 0.6))
+			part(root, box(0.2, 0.04, 0.2), glow(Color("ff6a1a"), 1.0), Vector3(0.4, 0.16, 0.6))
 		"tavern":
 			_house(root, Vector3(0, 0, -0.05), s * 0.8, 0.5, s * 0.66, "stone", thatch, false)
 			part(root, box(s * 0.78, 0.38, s * 0.64), tex("plaster", Color.WHITE, 2.0), Vector3(0, 0.69, -0.05))

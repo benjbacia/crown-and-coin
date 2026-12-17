@@ -14,13 +14,18 @@ var buried_id: int = 0           # graves: the hero lying in it
 var buried_name: String = ""
 var day: int = 0                 # graves: the day they fell
 var opened_by: String = ""
-var until: float = 0.0           # wrecks: the day they're picked clean
+var until: float = 0.0           # wrecks: the day they're picked clean. Graves: the day they're gone
+var buried: int = 1              # foes' graves: how many share the hole
 
 func def_data() -> Dictionary:
 	return Defs.TREASURES[type_id]
 
 func is_grave() -> bool:
-	return type_id == "grave" or type_id == "barrow"
+	return type_id == "grave" or type_id == "barrow" or type_id == "foe_grave"
+
+## Graves of heroes and foes weather away; chests and barrows wait as long as it takes.
+func fades() -> bool:
+	return type_id == "grave" or type_id == "foe_grave"
 
 func team() -> String:
 	return "neutral"
