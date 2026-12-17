@@ -2,6 +2,29 @@
 
 Indirect-control fantasy RTS (a Majesty successor). Godot 4.8, GDScript, isometric 3D, `gl_compatibility` renderer. The README has the player-facing rules and controls; `CHANGELOG.md` is the history of what each feature does.
 
+## Contents: find it fast
+
+Sections below: [Rules of the house](#rules-of-the-house) · [Setup](#setup) · [Layout](#layout) · [Tests](#tests) · [The soak](#the-soak) · [Running and screenshots](#running-and-screenshots) · [Pull requests and CI](#pull-requests-and-ci)
+
+| If the task is about... | Start here | Then |
+| --- | --- | --- |
+| A tuning number (costs, damage, timers) | `src/sim/defs.gd` | soak if it shifts balance |
+| A game rule, or what a hero does | `src/sim/world.gd`, `hero_ai.gd`, `skills.gd` | `--only=<test>`, then soak |
+| A building, guild, Fort rank or order | `defs.gd`, `fort.gd`, `powers.gd`, `shrines.gd` | `fort_shot.gd` |
+| Trade, caravans, side missions, parties | `trade.gd`, `missions.gd`, `party.gd` | matching `*_shot.gd` |
+| Map layout, regions, roads | `src/sim/map_gen.gd` | soak (maps change balance) |
+| Chronicle text, barks, scenes | `chronicle.gd`, `scenes.gd` (see humor style below) | quick tests |
+| Hero spoken lines | `voice_lines.gd` (CI records audio; don't hand-edit `assets/audio/voices/`) | none |
+| Saves and loading old saves | `save_game.gd`, `test_save_*` in `run_tests.gd` | quick tests |
+| HUD, panels, tooltips, hotkeys | `hud.gd`, `*_panel.gd`, `hotkeys.gd` | view tests, screenshot |
+| Camera, clicks, picking | `main.gd` | `test_view.gd` |
+| Hero, monster or boss looks and animation | `hero_models.gd`, `hero_rig.gd`, `hero_moves.gd`, `hero_meshes.gd`, `gothic_*.gd` | `hero_sheet.gd`, `foe_sheet.gd`, `hand_shot.gd` |
+| Sculpted hero `.glb` pipeline | `tools/rig_heroes.py`, `check_heroes.py` | docstrings in those files |
+| Sound effects | `tools/gen_audio.py`, `src/view/sfx.gd` | none |
+| Balance over a whole campaign | `tools/balance_probe.gd` | [The soak](#the-soak) |
+| Opening a PR | [Pull requests and CI](#pull-requests-and-ci), `CHANGELOG.md` | |
+| Command won't run / `godot` missing | [Setup](#setup) | |
+
 ## Rules of the house
 
 - Godot 4.8, GDScript. Warnings about inferred Variant types are treated as errors: type `var x: T = ...` when the right side is a Variant (dictionary lookups, `.get()`, untyped arrays).
