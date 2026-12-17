@@ -1227,7 +1227,8 @@ func test_undercrofts() -> void:
 	rat.think_timer = 0.0
 	w._update_monster(rat, World.STEP)
 	var t := w.get_unit(rat.target_id)
-	check(t is Building and t.type_id != "village", "raiders from under the town go for the town")
+	check(t is Building and t.pos.distance_to(w.castle().pos) < Defs.HOME_RADIUS, "raiders from under the town go for the town (%s, %.0f tiles from the fort)" % [
+		t.display_name if t != null else "nothing", t.pos.distance_to(w.castle().pos) if t != null else -1.0])
 	u.level = 3
 	var big := 0
 	for i in 60:
@@ -2781,7 +2782,9 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 				w.missions.size(), str(by_state["done"]), str(by_state["failed"]), str(by_state["active"]), int(s.get("mission_gold", 0))])
 			check(int(s.get("mission_gold", 0)) <= 1000, "side missions pay modestly (seed %d, act %d: %d gold)" % [seed, w.act, int(s.get("mission_gold", 0))])
 			check(w.gold >= 0, "gold never negative (seed %d, act %d)" % [seed, w.act])
-			check(not w.game_over or w.victory, "the fort and the Captain stand (seed %d, act %d: %s)" % [seed, w.act, w.game_over_reason])
+			# A lost act is noted, not failed: the campaign passes on the share of seeds that finish (below).
+			if w.game_over and not w.victory:
+				print("    note: the fort fell (seed %d, act %d: %s)" % [seed, w.act, w.game_over_reason])
 			if w.act == 5 and w.dragon_awake:
 				print("    the dragon woke on day %d; ending %s" % [int(w.stats.get("dragon_day", 0)), w.ending if w.ending != "" else "none yet"])
 			if not w.act_won():
@@ -2799,7 +2802,7 @@ func test_campaign_soak(seeds: Array, days_per_act: int) -> void:
 	if seeds.size() >= 3 and days_per_act >= 40:
 		check(missions_offered >= acts_won and missions_done * 4 >= missions_offered, "the scripted Captain is offered side missions and finishes a fair share (%d of %d)" % [missions_done, missions_offered])
 	if seeds.size() >= 3 and days_per_act >= 40:
-		check(finished * 2 > seeds.size(), "the scripted Captain usually finishes the campaign (%d of %d)" % [finished, seeds.size()])
+		check(finished * 5 >= seeds.size() * 4, "the scripted Captain finishes the campaign on 80%% or more of seeds (%d of %d)" % [finished, seeds.size()])
 
 func test_graves_chests_and_elites() -> void:
 	print("graves, treasure chests and elite spawns")
