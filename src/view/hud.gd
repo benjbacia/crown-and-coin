@@ -10,7 +10,7 @@ const CARD_H := 178
 const LOG_W := 506          # the Chronicle's width where there is room for it
 const LOG_MIN_W := 380
 const INFO_MIN_W := 230     # the least width the selection's description keeps beside its buttons
-const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "drink": "drinking",
+const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "repair": "at the smithy", "drink": "drinking",
 	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training", "study": "doing fieldwork",
 	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon", "open": "after a treasure chest", "rob": "digging up a grave"}
 
@@ -1207,12 +1207,14 @@ func _selection_text() -> String:
 				var pd: Dictionary = world.parties[pid]
 				names.append("%s (%d)" % [pd["name"], (pd["members"] as Array).size()])
 			t += "Parties: %s\n" % (", ".join(names) if not names.is_empty() else "[i]none yet[/i]. Friends who drink here may team up.")
-		if b.type_id != "castle" and (b.coffer > 0 or b.type_id == "village" or b.type_id in ["market", "tavern", "training_yard", "waystation"]):
+		if b.type_id != "castle" and (b.coffer > 0 or b.type_id == "village" or b.type_id in ["market", "blacksmith", "tavern", "training_yard", "waystation"]):
 			t += "Strongbox: %d gold, waiting for a tax collector.\n" % b.coffer
 		if b.type_id == "castle":
 			t += "Tax collectors: %d. Uncollected around the map: %d gold.\n" % [world.collectors().size(), world.uncollected()]
 		if b.type_id == "market":
 			t += ("[color=#8a5a00]Armoury: Silver gear on sale.[/color]\n" if b.armoury else "Sells Steel weapons and gear. No Armoury yet, so Silver only comes from loot and the Wagon.\n")
+		if b.type_id == "blacksmith":
+			t += "Mends worn Steel, Silver, Keen and legendary weapons for %d%% of their price. Iron never wears out.\n" % int(Defs.REPAIR_SHARE * 100.0)
 		if b.type_id == "trading_post" and b.built:
 			t += "[color=#8a5a00]%s[/color]\nA caravan leaves every dawn.\n" % Trade.post_line(world, b)
 		if b.type_id == "trading_wagon":
