@@ -447,6 +447,7 @@ const BARKS := {
 	"growth_hint_atk": ["My grip is getting stronger.", "That swing had something extra in it.", "I hit that one clean through!"],
 	"growth_hint_def": ["Barely felt that one.", "They're going to need a bigger club.", "I'm getting hard to dent."],
 	"growth_hint_dodge": ["I'm getting quicker on my feet.", "Saw that one coming a mile off.", "Can't hit what isn't there!"],
+	"prowl": ["Something's out there. I mean to meet it.", "Back by supper. Probably.", "Too quiet in here.", "Let's see what's about."],
 	"explore": ["What's over there?", "Adventure!", "Let's see the map."],
 	"near_death": ["That was too close.", "I saw a light...", "Never again."],
 	"crit": ["Critical!", "Right in the gap!", "Feel that?", "Clean hit!"],

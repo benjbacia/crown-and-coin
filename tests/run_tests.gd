@@ -58,6 +58,7 @@ func _init() -> void:
 	test_weapon_durability()
 	test_hero_care()
 	test_temperaments()
+	test_idle_habits()
 	test_parties()
 	test_monarch()
 	test_seasons_and_villages()
@@ -672,6 +673,115 @@ func test_temperaments() -> void:
 		HeroAI._do_study(w, mage, World.STEP)
 	check(mage.xp + mage.level * 1000 > xp0 and w.stats.get("fieldwork", 0) == 1 and mage.restless == 0.0, "the experiment teaches them something")
 	check(mage.motive_fed_day == w.day_number(), "fieldwork feeds a scholar's motive")
+
+## A quiet hour: nothing posted, nothing in sight, no money to spend. Each class fills it its own way.
+func test_idle_habits() -> void:
+	print("idle habits")
+	var w := new_world(11)
+	w.gold = 100000
+	var barracks := place_near_castle(w, "barracks")
+	var range_ := place_near_castle(w, "archery_range")
+	var tower := place_near_castle(w, "kindlers_hearth")
+	var hall := place_near_castle(w, "fighters_guild")
+	var tavern := place_near_castle(w, "tavern")
+	place_near_castle(w, "market")
+	w.run_for(15.0)
+	var knight := w.recruit(barracks, "knight")
+	var archer := w.recruit(range_, "archer")
+	var mage := w.recruit(tower, "mage")
+	var fighter := w.recruit(hall, "fighter")
+	check(knight != null and archer != null and mage != null and fighter != null, "recruited a knight, an archer, a mage and a fighter")
+	if knight == null or archer == null or mage == null or fighter == null:
+		return
+	var c := w.castle().pos
+	# A quiet, fully mapped kingdom: no monsters, no gifts, no chests, no frontier.
+	for m in w.monsters():
+		m.alive = false
+	for y in World.H:
+		for x in World.W:
+			w.reveal(Vector2(x, y), 1.0)
+	for v in w.buildings_of("village"):
+		v.visited = true
+	for t in w.treasures():
+		t.opened = true
+	for h: Hero in [knight, archer, mage, fighter]:
+		h.pos = Vector2(w.nearest_passable(Vector2i(c + Vector2(3, 3)))) + Vector2(0.5, 0.5)
+		h.goal = "idle"; h.restless = 0.0; h.fatigue = 0.0; h.hp = h.max_hp; h.gold = 0; h.traits.clear()
+		h.studied_at = w.time   # the mage has just been on a field trip
+		HeroAI.think(w, h)
+	check(knight.goal == "patrol" and knight.goal_pos.distance_to(c) < Defs.HOME_RANGE, "an idle knight patrols the town (%s)" % knight.goal)
+	check(archer.goal == "prowl" and archer.goal_pos.distance_to(c) >= Defs.HOME_RANGE, "an idle archer goes out looking for game (%s)" % archer.goal)
+	check(mage.goal == "prowl" and mage.goal_pos.distance_to(c) >= Defs.HOME_RANGE, "an idle mage goes out to try a spell on something (%s)" % mage.goal)
+	check(fighter.goal == "patrol" and fighter.goal_pos.distance_to(tavern.pos) < tavern.radius + 3.0, "an idle sellsword waits for work outside the tavern (%s)" % fighter.goal)
+	check(archer.thought == Defs.TEMPERAMENTS["marksman"]["thoughts"]["prowl"], "a prowling archer thinks like an archer")
+	# The knight's rounds are a circuit: every building in town gets a visit before any gets two.
+	var stops := w.buildings().filter(func(b): return b.built and b.type_id != "village" and b.id != w.castle_id and b.pos.distance_to(c) < Defs.HOME_RANGE).size()
+	var seen := {}
+	for i in stops:
+		var b := HeroAI._next_on_rounds(w, knight)
+		check(b != null and not seen.has(b.id), "stop %d on the knight's rounds is somewhere new" % i)
+		if b == null:
+			break
+		seen[b.id] = true
+	check(stops >= 5 and seen.size() == stops, "the rounds take in the whole town (%d of %d)" % [seen.size(), stops])
+	HeroAI._update_restless(w, knight, Defs.RESTLESS_TIME * 2.0)
+	check(knight.restless == 0.0, "a knight on patrol doesn't get bored of it")
+	# The prowler walks out, looks about, and moves on to another spot.
+	var first := archer.goal_pos
+	archer.pos = first
+	HeroAI._do_prowl(w, archer, World.STEP)
+	check(archer.goal == "prowl" and archer.watch_timer > 0.0, "a prowler who reaches their spot stops to look about")
+	for i in int(Defs.PROWL_WATCH / World.STEP) + 2:
+		HeroAI._do_prowl(w, archer, World.STEP)
+	check(archer.goal == "idle", "with nothing there, they think again")
+	HeroAI.think(w, archer)
+	check(archer.goal == "prowl" and archer.goal_pos.distance_to(first) >= 4.0, "and try another spot (%s)" % archer.goal)
+	# Something turns up: the prowler takes it on, where a mage at home might have let it be.
+	var lair: Lair = w.lairs()[0]
+	var prey := w.spawn_monster(lair, "goblin")
+	prey.pos = archer.pos + Vector2(6, 0)
+	HeroAI.think(w, archer)
+	check(archer.goal == "hunt" and archer.goal_target == prey.id, "a prowler who finds something hunts it (%s)" % archer.goal)
+	HeroAI.think(w, archer)
+	check(archer.goal == "hunt", "and sees it through (%s)" % archer.goal)
+	prey.alive = false
+	# Not with monsters at the gates, not when worn out, and not onto ground that's too hot.
+	var raider := w.spawn_monster(lair, "goblin")
+	raider.pos = c + Vector2(Defs.HOME_RANGE - 2.0, 0)
+	mage.pos = c - Vector2(3, 3); mage.goal = "idle"
+	HeroAI.think(w, mage)
+	check(mage.goal != "prowl", "nobody goes prowling with a monster at the gates (%s)" % mage.goal)
+	raider.alive = false
+	archer.goal = "idle"; archer.fatigue = Defs.PROWL_MAX_FATIGUE + 5.0
+	HeroAI.think(w, archer)
+	check(archer.goal != "prowl", "a tired archer stays in (%s)" % archer.goal)
+	archer.fatigue = 0.0
+	for i in 20:
+		var p := HeroAI._prowl_point(w, archer, 1.0)
+		if p.x < 0.0:
+			continue
+		check(w.estimate_danger(p, archer) <= Defs.PROWL_MAX_DANGER and not Fort.in_keep_out(w, p) and p.distance_to(c) >= Defs.HOME_RANGE * 0.5 - 1.0, "prowling ground is outside town and not too dangerous")
+	# A duelist would rather watch a lair's doorstep than the open fields.
+	var fencing := place_near_castle(w, "fencing_hall")
+	w.run_for(15.0)
+	var duelist := w.recruit(fencing, "myrmidon")
+	check(duelist != null, "recruited a myrmidon")
+	if duelist != null:
+		for m in w.monsters():
+			m.alive = false
+		var den: Lair = null
+		for l: Lair in w.lairs():
+			if not l.is_town() and l.id != w.hold_id and l.pos.distance_to(c) > 40.0 and (den == null or l.pos.distance_to(c) < den.pos.distance_to(c)):
+				den = l
+		duelist.level = 12; duelist.atk = 60; duelist.max_hp = 400; duelist.hp = 400   # seasoned enough not to mind a lair
+		duelist.pos = Vector2(w.nearest_passable(Vector2i(den.pos + (c - den.pos).normalized() * 20.0))) + Vector2(0.5, 0.5)
+		var by_lair := 0
+		for i in 20:
+			var p := HeroAI._prowl_point(w, duelist, 0.5)
+			if p.x >= 0.0 and w.nearest(p, w.lairs(), Defs.PROWL_STANDOFF + 4.0) != null:
+				by_lair += 1
+		check(by_lair >= 12, "a duelist prowls the doorstep of a lair they know (%d of 20)" % by_lair)
+	check(Chronicle.BARKS.has("prowl"), "prowlers have something to say on the way out")
 
 func test_parties() -> void:
 	print("parties")
