@@ -153,6 +153,7 @@ static func _person(type_id: String) -> Node3D:
 			weapon = "iron_axe"
 			spec = {"face": "goblin", "build": {"h": 0.76, "w": 1.2, "skin": "7fae3a", "hair": "20301a", "shirt": "4a3320", "legs": "33261a", "beard": 0.0},
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "goblin")
 					var s: float = j["s"]
 					var skin := _cloth(Color("7fae3a"), 0.6)
 					var k := r.get_child_count()
@@ -172,6 +173,7 @@ static func _person(type_id: String) -> Node3D:
 				"head": func(r: Node3D, j: Dictionary) -> void:
 					_kettle(r, j, HeroModels.metal(Color("6a5a4c"), 0.1)),
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "skeleton")
 					var bone := _cloth(BONE, 0.55)
 					# Ribs round a hollow chest, and a spine down the back.
 					for i in 5:
@@ -190,7 +192,9 @@ static func _person(type_id: String) -> Node3D:
 			weapon = "iron_bow"
 			spec = {"face": "bandit", "build": {"shirt": "4a5a2a", "legs": "3a3024", "skin": "d9a066", "hair": "2a1d14", "beard": 1.0},
 				"head": func(r: Node3D, j: Dictionary) -> void:
-					_wide_hat(r, j, Color("4f3d28"), 0.105, 0.045, _cloth(Models.ENEMY_DARK, 0.8))}
+					_wide_hat(r, j, Color("4f3d28"), 0.105, 0.045, _cloth(Models.ENEMY_DARK, 0.8)),
+				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "poacher")}
 			rule = {"house": Color("6a2a1c"), "tint": Color(0.82, 0.8, 0.74)}
 		"cutthroat":
 			cls = "thief"
@@ -198,6 +202,7 @@ static func _person(type_id: String) -> Node3D:
 			weapon = "iron_sword"
 			spec = {"face": "bandit", "build": {"shirt": "3a2e26", "legs": "26201c", "skin": "d9a066", "hair": "1c1c22", "beard": 0.0},
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "cutthroat")
 					_mask(r, j, Color("1a1618"))
 					GothicHeroes._tattered_cape(r, j, Models.ENEMY_DARK, 0.8)}
 			rule = {"house": red_dk, "tint": Color(0.85, 0.8, 0.82)}
@@ -207,6 +212,7 @@ static func _person(type_id: String) -> Node3D:
 			weapon = "iron_axe"
 			spec = {"face": "raider", "build": {"h": 1.05, "w": 1.4, "shirt": "34343e", "legs": "26262c", "skin": "c99a6a", "hair": "1c1c22", "beard": 1.0},
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "raider")
 					_sash(r, j, Models.ENEMY)
 					var m := HeroModels.metal(Color("3c3c46"), 0.35)
 					for sd: float in [-1.0, 1.0]:
@@ -220,6 +226,7 @@ static func _person(type_id: String) -> Node3D:
 				"head": func(r: Node3D, j: Dictionary) -> void:
 					GothicGarb.hood(r, j, _cloth(Color("2e3a22"), 0.9)),
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "marsh_raider")
 					_sash(r, j, Models.ENEMY, -1.0)
 					# A net of reeds over one shoulder.
 					var s: float = j["s"]
@@ -236,6 +243,7 @@ static func _person(type_id: String) -> Node3D:
 				"head": func(r: Node3D, j: Dictionary) -> void:
 					_kettle(r, j, HeroModels.metal(Color("8a8f99"), 0.45)),
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "kharrow_pike")
 					GothicForms.mantle(r, j, _cloth(Color("d8d0c0"), 1.0), 0.05, 0.98, 1.4).set_meta("bone", "torso")}
 			rule = {"house": red_dk, "tint": Color(0.86, 0.88, 0.94)}
 		"warlord":
@@ -246,6 +254,7 @@ static func _person(type_id: String) -> Node3D:
 			seed_v = 11
 			spec = {"build": {"h": 1.5, "w": 1.7, "skin": "b88a5a", "hair": "1c1c22"},
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "warlord")
 					var s: float = j["s"]
 					var k := r.get_child_count()
 					_horns(r, j, 0.11, 0.9, 0.035)
@@ -254,12 +263,16 @@ static func _person(type_id: String) -> Node3D:
 					_tag(r, k, "head")
 					GothicHeroes._tattered_cape(r, j, Models.ENEMY_DARK, 1.5, HeroModels.GOLD),
 				"arm": func(r: Node3D, j: Dictionary) -> void:
-					# A red pennant under the lance head.
+					# A crimson binding and tassels under the lance head.
 					var s: float = j["s"]
 					var d: Vector3 = j.get("w_dir", Vector3.UP)
-					var at: Vector3 = (j["hand_r"] as Vector3) + d * 0.5 * s
-					var out := d.cross(Vector3.RIGHT).normalized()
-					GothicForms.sheet(r, at + out * 0.05 * s, Vector3(0.006, 0.075, 0.1) * s, _cloth(Models.ENEMY, 0.85), Vector3(rad_to_deg(atan2(d.z, d.y)), 0, 0))}
+					var at: Vector3 = (j["hand_r"] as Vector3) + d * 0.46 * s
+					var red_m := _cloth(SPIRE_RED, 0.85)
+					HeroModels.tube(r, at, at + d * 0.03 * s, 0.011 * s, 0.009 * s, red_m, 6).set_meta("kit", true)
+					var x := d.cross(Vector3(0.3, 0.1, 1.0)).normalized()
+					for i in 4:
+						var out := x.rotated(d, TAU * i / 4.0)
+						GothicForms.taper(r, at + out * 0.008 * s, at - d * 0.045 * s + out * 0.02 * s, 0.005 * s, 0.001 * s, red_m, 0.0, 4, 2.0, true).set_meta("kit", true)}
 			rule = {"house": red, "tint": Color(0.3, 0.3, 0.37)}
 		"raider_captain":
 			# Sable Merrow: tall and lean, a long black coat, a red sash and a wide hat.
@@ -271,6 +284,7 @@ static func _person(type_id: String) -> Node3D:
 				"head": func(r: Node3D, j: Dictionary) -> void:
 					_wide_hat(r, j, Color("1c1c24"), 0.125, 0.055, HeroModels.gold()),
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "raider_captain")
 					var s: float = j["s"]
 					var coat := _cloth(Color("1c1c24"), 0.85)
 					_mask(r, j, Color("101012"))
@@ -291,13 +305,13 @@ static func _person(type_id: String) -> Node3D:
 			seed_v = 9
 			spec = {"face": "marshal", "build": {"h": 1.5, "w": 1.6, "shirt": "50555f", "legs": "3a3e46", "skin": "e8c39e", "hair": "d8d0c0", "beard": 1.0, "bare_arms": false},
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "warmarshal")
 					var s: float = j["s"]
 					var plate := HeroModels.metal(Color("6c727e"), 0.5)
 					GothicForms.torso(r, j, plate, 0.1, 0.25, 0.012, 1.75)
 					for sd: float in [-1.0, 1.0]:
 						GothicForms.pauldron(r, j["shoulder_r"] if sd > 0.0 else j["shoulder_l"], j["up"], j["fwd"], sd, 0.046 * s * sqrt(float(j["w"])), 0.034 * s, plate, 3, HeroModels.gold())
-					GothicForms.mantle(r, j, _cloth(Color("e6e0d4"), 1.0), 0.075, 1.18, 1.7).set_meta("bone", "torso")
-					GothicHeroes._tattered_cape(r, j, Models.ENEMY_DARK, 1.35)}
+					GothicForms.mantle(r, j, _cloth(Color("e6e0d4"), 1.0), 0.045, 1.02, 1.5).set_meta("bone", "torso")}
 			rule = {"house": red_dk}
 		"cinder_sworn":
 			cls = "shaman"
@@ -305,6 +319,7 @@ static func _person(type_id: String) -> Node3D:
 			weapon = "iron_dark"
 			spec = {"build": {"skin": "4a3a34", "hair": "1a1210", "beard": 0.0},
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "cinder_sworn")
 					_eyes(r, j, Color("ff7a1a"), 1.3, 2.0)
 					# Embers smouldering along the hem.
 					var s: float = j["s"]
@@ -318,7 +333,7 @@ static func _person(type_id: String) -> Node3D:
 			gear = {"body": "silver_robe", "head": ""}
 			weapon = "silver_staff"
 			seed_v = 4
-			spec = {"face": "steward", "wtype": "staff", "build": {"h": 1.4, "w": 1.05, "pose": "staff", "skin": "e8c8a8", "hair": "8a8a8a", "beard": 1.0},
+			spec = {"face": "steward", "wtype": "staff", "moves": "cleric", "build": {"h": 1.4, "w": 1.05, "pose": "staff", "skin": "e8c8a8", "hair": "8a8a8a", "beard": 1.0},
 				"head": func(r: Node3D, j: Dictionary) -> void:
 					var s: float = j["s"]
 					var up: Vector3 = j["up"]
@@ -332,6 +347,7 @@ static func _person(type_id: String) -> Node3D:
 						if i % 2 == 0:
 							HeroModels.blob(r, at + up * 0.01 * s + Vector3(cos(a), 0, sin(a)) * 0.004 * s, Vector3.ONE * 0.007 * s, HeroModels.glow(Color("ff6a1a"), 3.0)),
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "steward")
 					var s: float = j["s"]
 					# The chain of office across the chest, with its seal.
 					GothicForms.torso(r, j, HeroModels.gold(), 0.2, 0.214, 0.008)
@@ -344,6 +360,7 @@ static func _person(type_id: String) -> Node3D:
 			gear = {"body": "", "head": ""}
 			spec = {"face": "ghoul", "unarmed": true, "wtype": "axe", "build": {"h": 1.18, "w": 1.55, "pose": "crouch", "skin": "8f9a7e", "hair": "7f8a70", "shirt": "8f9a7e", "legs": "3c4636", "beard": 0.0, "bare_arms": true},
 				"deco": func(r: Node3D, j: Dictionary) -> void:
+					_kit(r, j, "sump_lurker")
 					var s: float = j["s"]
 					var up: Vector3 = j["up"]
 					var fwd: Vector3 = j["fwd"]
@@ -374,6 +391,336 @@ static func _person(type_id: String) -> Node3D:
 		recolor(root, rule)
 	return root
 
+# ---------------------------------------------------------------- faction kits
+
+const SPIRE_RED := Color("b01c1c")
+const MARSH_TEAL := Color("2f8a7a")
+const REED := Color("7f8a44")
+const CLAN_BLUE := Color("3f5f96")
+const CLAN_WHITE := Color("dcd6c8")
+const EMBER := Color("ff6a1a")
+const VERDIGRIS := Color("4f9a84")
+
+## A point on the front of the trunk: x from -1 (its left edge) to 1, y in body heights
+## above the pelvis, `lift` how far it stands off the bare body. back: the same behind.
+static func _trunk(j: Dictionary, x: float, y: float, lift := 0.016, back := false) -> Vector3:
+	var s: float = j["s"]
+	var w: float = j["w"]
+	var r := GothicForms._torso_at(y)
+	var hw := r.x * w + lift
+	var hd := r.y * sqrt(w) + lift
+	var z := hd * pow(maxf(0.0, 1.0 - pow(absf(x), 2.4)), 1.0 / 2.4)
+	return GothicForms.frame(j) * (Vector3(x * hw, y, r.z + (-z if back else z)) * s)
+
+## A strap lying on the trunk from one point to another. Returns the points along it.
+static func _strap(r: Node3D, j: Dictionary, looks: Array, x0: float, y0: float, x1: float, y1: float, wid: float, back := false, lift := 0.017) -> Array[Vector3]:
+	var s: float = j["s"]
+	var pts: Array[Vector3] = []
+	var n := 8
+	for i in n + 1:
+		var t := float(i) / n
+		pts.append(_trunk(j, lerpf(x0, x1, t), lerpf(y0, y1, t), lift, back))
+	for i in n:
+		GothicForms.taper(r, pts[i], pts[i + 1], wid * s, wid * s, looks[i % looks.size()], 0.0, 4, 2.0, true)
+	return pts
+
+## A flat shape (a badge's device) from 2D points: quads are [a, b, c, d], triangles [a, b, c],
+## each point (u, v) in units of `size` on the plane at `at` spanned by `right` and `up`.
+static func _device(r: Node3D, at: Vector3, right: Vector3, up: Vector3, size: float, shapes: Array, look: Material) -> void:
+	for sh: Array in shapes:
+		var p: Array[Vector3] = []
+		for uv: Vector2 in sh:
+			p.append(at + right * uv.x * size + up * uv.y * size)
+		var rows: Array = [PackedVector3Array([p[0], p[1]]), PackedVector3Array([p[2], p[3] if p.size() > 3 else p[2]])]
+		GothicForms.shell(r, rows, look)
+
+const DEVICES := {
+	# A black tower between two lesser ones.
+	"spire": [[Vector2(-0.3, -0.7), Vector2(0.3, -0.7), Vector2(0, 0.95)], [Vector2(-0.8, -0.7), Vector2(-0.36, -0.7), Vector2(-0.58, 0.15)], [Vector2(0.36, -0.7), Vector2(0.8, -0.7), Vector2(0.58, 0.15)]],
+	# Three mountain peaks.
+	"peaks": [[Vector2(-0.42, -0.6), Vector2(0.42, -0.6), Vector2(0, 0.8)], [Vector2(-0.9, -0.6), Vector2(-0.2, -0.6), Vector2(-0.55, 0.25)], [Vector2(0.2, -0.6), Vector2(0.9, -0.6), Vector2(0.55, 0.25)]],
+	# Three reeds, the middle one tallest.
+	"reeds": [[Vector2(-0.07, -0.8), Vector2(0.07, -0.8), Vector2(-0.07, 0.5), Vector2(0.07, 0.5)], [Vector2(-0.14, 0.4), Vector2(0.14, 0.4), Vector2(0.0, 0.95)],
+		[Vector2(-0.52, -0.8), Vector2(-0.4, -0.8), Vector2(-0.6, 0.1), Vector2(-0.48, 0.1)], [Vector2(-0.66, 0.05), Vector2(-0.42, 0.05), Vector2(-0.58, 0.5)],
+		[Vector2(0.4, -0.8), Vector2(0.52, -0.8), Vector2(0.48, 0.1), Vector2(0.6, 0.1)], [Vector2(0.42, 0.05), Vector2(0.66, 0.05), Vector2(0.58, 0.5)]],
+	# A flame.
+	"flame": [[Vector2(-0.45, -0.3), Vector2(0.45, -0.3), Vector2(0.05, 0.95)], [Vector2(-0.45, -0.3), Vector2(0.45, -0.3), Vector2(0, -0.8)], [Vector2(-0.7, 0.0), Vector2(-0.3, -0.5), Vector2(-0.4, 0.5)]],
+}
+
+## A round badge on the chest carrying the faction's device.
+static func _badge(r: Node3D, j: Dictionary, device: String, field: Material, look: Material, size := 0.026, y := 0.178) -> void:
+	var s: float = j["s"]
+	var fwd: Vector3 = j["fwd"]
+	var up: Vector3 = j["up"]
+	var at := _trunk(j, 0.0, y, 0.02)
+	HeroModels.tube(r, at - fwd * 0.004 * s, at + fwd * 0.004 * s, size * 1.25 * s, size * 1.15 * s, field, 8)
+	_device(r, at + fwd * 0.0055 * s, up.cross(fwd).normalized(), up, size * s, DEVICES[device], look)
+
+## Short spikes standing out of each shoulder.
+static func _spikes(r: Node3D, j: Dictionary, look: Material, n := 2, length := 0.045) -> void:
+	var s: float = j["s"]
+	var up: Vector3 = j["up"]
+	var sw := sqrt(float(j["w"]))
+	for sd: float in [-1.0, 1.0]:
+		var sh: Vector3 = j["shoulder_r"] if sd > 0.0 else j["shoulder_l"]
+		for i in n:
+			var lean := (float(i) - (n - 1) * 0.5) * 0.7
+			var dir := (up * 0.8 + Vector3(sd * 0.75, 0, lean * 0.5)).normalized()
+			var a := sh + up * 0.03 * s * sw + Vector3(sd * 0.012 * s, 0, lean * 0.022 * s)
+			GothicForms.taper(r, a, a + dir * (0.028 * sw + length) * s, 0.009 * s, 0.001 * s, look, 0.0, 4, 2.0, true)
+
+## A small skull hung as a trophy, facing `out`.
+static func _trophy(r: Node3D, at: Vector3, out: Vector3, size: float) -> void:
+	var bone := _cloth(BONE.darkened(0.06), 0.55)
+	var dark := _cloth(Color("140f12"), 0.95)
+	var side := out.cross(Vector3.UP).normalized()
+	HeroModels.limb(r, at + Vector3(0, size * 2.2, 0), at + Vector3(0, size * 0.8, 0), size * 0.12, _cloth(Color("3b2615"), 0.8))
+	HeroModels.blob(r, at, Vector3(size, size * 1.05, size), bone)
+	HeroModels.blob(r, at + Vector3(0, -size * 0.85, 0) + out * size * 0.25, Vector3(size * 0.62, size * 0.5, size * 0.62), bone)
+	for sd: float in [-1.0, 1.0]:
+		HeroModels.blob(r, at + out * size * 0.82 + side * sd * size * 0.4 + Vector3(0, size * 0.05, 0), Vector3.ONE * size * 0.3, dark)
+
+## Tufts of fur standing round a limb (a boot top or a bracer).
+static func _fur_ring(r: Node3D, at: Vector3, axis: Vector3, rad: float, look: Material, bone: String, n := 7) -> void:
+	var ax := axis.normalized()
+	var x := ax.cross(Vector3(0.3, 0.2, 1.0)).normalized()
+	var z := ax.cross(x)
+	for i in n:
+		var a := TAU * i / n
+		var out := x * cos(a) + z * sin(a)
+		GothicForms.taper(r, at + out * rad * 0.75, at + out * rad * 1.35 - ax * rad * 0.9, rad * 0.42, rad * 0.06, look, 0.0, 4, 2.0, true).set_meta("bone", bone)
+
+## Beads or chain links strung through the points.
+static func _beads(r: Node3D, pts: Array[Vector3], size: float, look: Material, every := 1) -> void:
+	for i in range(0, pts.size(), every):
+		HeroModels.blob(r, pts[i], Vector3.ONE * size, look)
+
+## A band round the upper arm.
+static func _armband(r: Node3D, j: Dictionary, side: String, look: Material) -> void:
+	var s: float = j["s"]
+	var a: Vector3 = j["shoulder_" + side]
+	var b: Vector3 = j["elbow_" + side]
+	var d := (b - a).normalized()
+	var at := a.lerp(b, 0.62)
+	var rad := 0.027 * s * sqrt(float(j["w"])) * float(j.get("limb", 1.0))
+	HeroModels.tube(r, at - d * 0.008 * s, at + d * 0.008 * s, rad, rad * 0.96, look, 8).set_meta("bone", "uarm_" + side)
+
+## Where things hang from the belt behind the hip, clear of the hands and thighs.
+static func _hip(j: Dictionary, side: float, back := true) -> Vector3:
+	var s: float = j["s"]
+	var w: float = j["w"]
+	if back:
+		return GothicForms.frame(j) * (Vector3(side * 0.036 * w, 0.012, -(0.047 * sqrt(w) + 0.02)) * s)
+	return GothicForms.frame(j) * (Vector3(side * 0.03 * w, 0.004, 0.045 * sqrt(w) + 0.024) * s)
+
+## A dagger sheathed on a strap: hilt up, lying flat to the body.
+static func _knife(r: Node3D, at: Vector3, out: Vector3, s: float) -> void:
+	var a := at + out * 0.006 * s
+	GothicForms.taper(r, a + Vector3(0, 0.004 * s, 0), a + Vector3(0, -0.03 * s, 0), 0.0055 * s, 0.002 * s, _cloth(Color("2a1d14"), 0.7), 0.0, 4, 2.0, true)
+	GothicForms.taper(r, a + Vector3(0, 0.004 * s, 0), a + Vector3(0, 0.02 * s, 0), 0.0032 * s, 0.0032 * s, HeroModels.metal(HeroModels.STEEL, 0.6), 0.0, 4, 2.0, true)
+
+## A mushroom growing out of a body.
+static func _mushroom(r: Node3D, at: Vector3, dir: Vector3, size: float, bone: String) -> void:
+	var d := dir.normalized()
+	GothicForms.taper(r, at, at + d * size, size * 0.2, size * 0.16, _cloth(Color("cfc8a8"), 0.8), 0.0, 5, 2.0, true).set_meta("bone", bone)
+	HeroModels.tube(r, at + d * size * 0.9, at + d * size * 1.35, size * 0.55, size * 0.12, _cloth(Color("7a9a3a"), 0.7), 7).set_meta("bone", bone)
+
+## Bare muscle on the trunk: chest, stomach and collarbones.
+static func _brawn(r: Node3D, j: Dictionary, skin: Material) -> void:
+	var s: float = j["s"]
+	var w: float = j["w"]
+	var ln := _lean(j)
+	for sd: float in [-1.0, 1.0]:
+		HeroModels.blob(r, _trunk(j, sd * 0.42, 0.192, -0.004), Vector3(0.034 * w, 0.024, 0.014) * s, skin, ln)
+		GothicForms.taper(r, _trunk(j, sd * 0.1, 0.24, 0.0), _trunk(j, sd * 0.8, 0.236, 0.0), 0.006 * s, 0.005 * s, skin, 0.0, 4, 2.0, true)
+		for i in 3:
+			HeroModels.blob(r, _trunk(j, sd * 0.24, 0.07 + i * 0.034, -0.005), Vector3(0.016 * w, 0.014, 0.009) * s, skin, ln)
+
+## The detail that marks a foe as its faction's: device, colours, signature gear, trophies.
+static func _kit(r: Node3D, j: Dictionary, type_id: String) -> void:
+	var first := r.get_child_count()
+	var s: float = j["s"]
+	var w: float = j["w"]
+	var up: Vector3 = j["up"]
+	var fwd: Vector3 = j["fwd"]
+	var iron := HeroModels.metal(Color("2c2c34"), 0.3)
+	var leather := _cloth(Color("4a3220"), 0.7)
+	var gold := HeroModels.gold()
+	var heads: Array[Node] = []
+	match type_id:
+		# Blackspire: black iron, spikes, crimson, the three black towers, and trophies.
+		"raider", "warlord":
+			var boss := type_id == "warlord"
+			_badge(r, j, "spire", _cloth(SPIRE_RED, 0.8), gold if boss else _cloth(Color("121014"), 0.6), 0.03 if boss else 0.026)
+			_spikes(r, j, iron, 3 if boss else 2, 0.05 if boss else 0.035)
+			var pts := _strap(r, j, [leather], 0.75, 0.225, -0.8, 0.07, 0.008)
+			_beads(r, pts, 0.005 * s, iron, 2)
+			_armband(r, j, "l", _cloth(SPIRE_RED, 0.85))
+			_armband(r, j, "r", _cloth(SPIRE_RED, 0.85))
+			if boss:
+				for sd: float in [-1.0, 1.0]:
+					_trophy(r, _hip(j, sd * 1.6, false) - Vector3(0, 0.03 * s, 0), fwd, 0.016 * s)
+					# Chains from the pauldrons to the breastplate.
+					var chain: Array[Vector3] = []
+					for i in 6:
+						var t := i / 5.0
+						chain.append(_trunk(j, sd * lerpf(0.85, 0.2, t), lerpf(0.235, 0.2, t) - sin(t * PI) * 0.02, 0.02))
+					_beads(r, chain, 0.0045 * s, gold)
+			else:
+				_trophy(r, _hip(j, -1.0) - Vector3(0, 0.03 * s, 0), -fwd, 0.015 * s)
+				for sd: float in [-1.0, 1.0]:
+					var k := r.get_child_count()
+					HeroModels.blob(r, _hp(j, sd * 0.025, -0.008, 0.036), Vector3(0.009, 0.003, 0.004) * s, _cloth(SPIRE_RED, 0.6), _lean(j) + Vector3(0, 0, sd * 30.0))
+					heads.append(r.get_child(k))
+		# Reedmarsh: river folk in reed capes, with rope, knives, charms of fishbone and heron feathers.
+		"marsh_raider", "raider_captain":
+			var boss := type_id == "raider_captain"
+			var teal := _cloth(MARSH_TEAL, 0.8)
+			if boss:
+				_badge(r, j, "reeds", teal, gold, 0.024, 0.2)
+				var pts := _strap(r, j, [leather], 0.7, 0.23, -0.85, 0.075, 0.009)
+				for i in [2, 4, 6]:
+					_knife(r, pts[i], fwd, s)
+				# A heron's feather in the hat.
+				var k := r.get_child_count()
+				var base := _hp(j, 0.045, 0.05, -0.01)
+				GothicForms._feather(r, base, (up * 0.8 - fwd * 0.7 + Vector3(0.25, 0, 0)).normalized(), Vector3(1, 0, 0), 0.13 * s, 0.03 * s, _cloth(Color("e8eef0"), 0.6))
+				heads.append(r.get_child(k))
+			else:
+				# A cape of cut reeds down the back.
+				for i in 9:
+					var x := (i - 4) / 4.0
+					var top := _trunk(j, x * 0.85, 0.232, 0.018, true)
+					var len := (0.2 + 0.05 * sin(i * 2.3)) * s
+					GothicForms.sheet(r, top - Vector3(0, len * 0.5, 0) - fwd * 0.012 * s * (1.0 - absf(x)), Vector3(0.024 * w * s, len, 0.006 * s), _cloth(REED.darkened(0.12 * (i % 3)), 0.95), Vector3(7, 0, -x * 7.0))
+				var pts := _strap(r, j, [_cloth(Color("b8a878"), 0.9)], -0.6, 0.235, 0.6, 0.235, 0.0035, false, 0.02)
+				for i in [3, 4, 5]:
+					GothicForms.taper(r, pts[i], pts[i] - up * 0.022 * s + fwd * 0.004 * s, 0.004 * s, 0.0008 * s, _cloth(BONE, 0.4), 0.0, 4, 2.0, true)
+			_armband(r, j, "l", teal)
+			# A coil of rope on the front of the belt, on the side away from the sash ends.
+			var hip := _hip(j, -1.5 if boss else 1.5, false)
+			GothicHeroes._ring(r, hip - Vector3(0, 0.022 * s, 0), fwd, 0.017 * s, 0.005 * s, _cloth(Color("a8946a"), 0.95))
+		# Kharrow: mountain clans in steel and white fur, clan plaid, three peaks.
+		"kharrow_pike", "warmarshal":
+			var boss := type_id == "warmarshal"
+			var plaid: Array = [_cloth(CLAN_BLUE, 0.85), _cloth(CLAN_BLUE, 0.85), _cloth(CLAN_WHITE, 0.85), _cloth(CLAN_BLUE.darkened(0.35), 0.85)]
+			_strap(r, j, plaid, -0.78, 0.215, 0.8, 0.06, 0.013, false, 0.019)
+			_strap(r, j, plaid, -0.78, 0.215, 0.8, 0.06, 0.013, true, 0.019)
+			var k0 := r.get_child_count()
+			_badge(r, j, "peaks", _cloth(CLAN_BLUE, 0.8), gold if boss else _cloth(CLAN_WHITE, 0.6), 0.022 if boss else 0.018, 0.118)
+			var fur := _cloth(CLAN_WHITE, 1.0)
+			for side: String in ["l", "r"]:
+				if j.has("knee_" + side):
+					var knee: Vector3 = j["knee_" + side]
+					var foot: Vector3 = j["foot_" + side]
+					_fur_ring(r, knee.lerp(foot + Vector3(0, 0.03 * s, 0), 0.42), knee - foot, 0.03 * s * sqrt(w), fur, "shin_" + side)
+				var el: Vector3 = j["elbow_" + side]
+				var hand: Vector3 = j["hand_" + side]
+				_fur_ring(r, el.lerp(hand, 0.45), el - hand, 0.021 * s * sqrt(w), fur, "farm_" + side, 6)
+			if boss:
+				# A braid bead of gold either side of the beard.
+				for sd: float in [-1.0, 1.0]:
+					var k := r.get_child_count()
+					HeroModels.blob(r, _hp(j, sd * 0.02, -0.062, 0.03), Vector3.ONE * 0.006 * s, gold)
+					heads.append(r.get_child(k))
+		# The Cinder-sworn: ash and iron, chains, censers, and fire showing through the cracks.
+		"cinder_sworn", "steward":
+			var boss := type_id == "steward"
+			var ember := HeroModels.glow(EMBER, 2.2)
+			_badge(r, j, "flame", iron, ember, 0.022 if not boss else 0.02, 0.15 if not boss else 0.13)
+			# A chain belt, and a censer smouldering on a chain at the hip.
+			var belt: Array[Vector3] = []
+			for i in 14:
+				var a := TAU * i / 14.0
+				belt.append(GothicForms.frame(j) * (Vector3(sin(a) * (0.064 * w + 0.016), 0.058, cos(a) * (0.046 * sqrt(w) + 0.016)) * s))
+			_beads(r, belt, 0.0055 * s, iron)
+			for sd: float in ([-1.0, 1.0] if boss else [-1.0]):
+				var top := GothicForms.frame(j) * (Vector3(sd * (0.064 * w + 0.02), 0.055, -0.012) * s)
+				var links: Array[Vector3] = []
+				for i in 5:
+					links.append(top - Vector3(0, 0.014 * i * s, 0))
+				_beads(r, links, 0.0045 * s, iron)
+				var c := top - Vector3(0, 0.082 * s, 0)
+				HeroModels.tube(r, c - Vector3(0, 0.014 * s, 0), c + Vector3(0, 0.004 * s, 0), 0.011 * s, 0.016 * s, iron, 6)
+				HeroModels.tube(r, c + Vector3(0, 0.004 * s, 0), c + Vector3(0, 0.02 * s, 0), 0.016 * s, 0.003 * s, iron, 6)
+				HeroModels.blob(r, c + Vector3(0, 0.003 * s, 0), Vector3(0.0175, 0.004, 0.0175) * s, ember)
+			# Cracks of fire across the chest.
+			for crack: Array in [[-0.55, 0.215, -0.3, 0.19, -0.42, 0.165], [0.5, 0.2, 0.3, 0.172, 0.46, 0.148], [-0.2, 0.105, -0.05, 0.085, -0.22, 0.07]]:
+				for i in 2:
+					GothicForms.taper(r, _trunk(j, crack[i * 2], crack[i * 2 + 1], 0.0165), _trunk(j, crack[i * 2 + 2], crack[i * 2 + 3], 0.0165), 0.0028 * s, 0.0012 * s, ember, 0.0, 4, 2.0, true)
+			_spikes(r, j, _cloth(Color("1a1416"), 0.9), 2, 0.02 if not boss else 0.03)
+		# Goblins: scrap and bone, and red paint.
+		"goblin":
+			var pts: Array[Vector3] = []
+			for i in 7:
+				var t := i / 6.0
+				pts.append(_trunk(j, lerpf(-0.6, 0.6, t), 0.235 - sin(t * PI) * 0.045, 0.02))
+			for p: Vector3 in pts:
+				GothicForms.taper(r, p, p - up * 0.02 * s + fwd * 0.003 * s, 0.0045 * s, 0.0008 * s, _cloth(BONE, 0.4), 0.0, 4, 2.0, true)
+			GothicForms.pauldron(r, j["shoulder_l"], up, fwd, -1.0, 0.036 * s * sqrt(w), 0.028 * s, HeroModels.metal(Color("7a4a2c"), 0.12), 1)
+			_armband(r, j, "r", _cloth(SPIRE_RED, 0.85))
+			_trophy(r, _hip(j, 1.0) - Vector3(0, 0.03 * s, 0), -fwd, 0.013 * s)
+			for sd: float in [-1.0, 1.0]:
+				var k := r.get_child_count()
+				HeroModels.blob(r, _hp(j, sd * 0.026, -0.01, 0.035), Vector3(0.01, 0.0032, 0.004) * s, _cloth(SPIRE_RED, 0.6), _lean(j) + Vector3(0, 0, sd * -35.0))
+				heads.append(r.get_child(k))
+		# The crypt: green bronze, a shroud in strips, the arrow that did it.
+		"skeleton":
+			var bronze := HeroModels.metal(VERDIGRIS, 0.2)
+			GothicForms.pauldron(r, j["shoulder_r"], up, fwd, 1.0, 0.03 * s, 0.026 * s, bronze, 2)
+			for i in 6:
+				var x := (i - 2.5) / 2.5
+				var top := _trunk(j, x * 0.8, 0.24, 0.012, true)
+				var len := (0.13 + 0.07 * absf(sin(i * 1.9))) * s
+				GothicForms.sheet(r, top - Vector3(0, len * 0.5, 0), Vector3(0.022 * s, len, 0.005 * s), _cloth(Color("8a8478").darkened(0.1 * (i % 2)), 0.95), Vector3(6, 0, -x * 5.0))
+			var a := _trunk(j, -0.45, 0.17, 0.0, true)
+			var shaft := (Vector3(-0.3, 0.35, -1.0)).normalized()
+			HeroModels.limb(r, a + shaft * 0.02 * s, a + shaft * 0.11 * s, 0.003 * s, _cloth(Color("6a4a2a"), 0.7))
+			for q in 2:
+				GothicForms.sheet(r, a + shaft * 0.098 * s, Vector3(0.02, 0.022, 0.002) * s, _cloth(Color("b8b0a0"), 0.8), Vector3(70, q * 90.0, 0))
+			GothicHeroes._ring(r, (j["neck"] as Vector3) - up * 0.004 * s, up, 0.027 * s, 0.005 * s, bronze)
+		# Outlaws of the wood: pelts, feathers, snares and too many knives.
+		"poacher":
+			var k := r.get_child_count()
+			GothicForms._feather(r, _hp(j, 0.05, 0.046, 0.0), (up * 0.85 - fwd * 0.5 + Vector3(0.3, 0, 0)).normalized(), Vector3(1, 0, 0), 0.1 * s, 0.022 * s, _cloth(Color("b0522a"), 0.6))
+			heads.append(r.get_child(k))
+			GothicForms.mantle(r, j, _cloth(Color("6a5238"), 1.0), 0.03, 0.72, 1.3)
+			for sd: float in [-1.0, 1.0]:
+				# A brace of rabbits at the back of the belt.
+				var hip := _hip(j, sd * 1.2)
+				var pelt := _cloth(Color("9a8a74") if sd > 0.0 else Color("7a6a58"), 1.0)
+				GothicForms.taper(r, hip - Vector3(0, 0.01 * s, 0), hip - Vector3(0, 0.085 * s, 0), 0.012 * s, 0.017 * s, pelt, 0.0, 5, 2.0, true)
+				GothicForms.taper(r, hip - Vector3(0, 0.085 * s, 0), hip - Vector3(sd * 0.006 * s, 0.125 * s, 0), 0.006 * s, 0.002 * s, pelt, 0.0, 4, 2.0, true)
+			GothicHeroes._ring(r, _hip(j, 0.0) - Vector3(0, 0.02 * s, 0.004 * s), fwd, 0.018 * s, 0.004 * s, _cloth(Color("a8946a"), 0.95))
+		"cutthroat":
+			var pts := _strap(r, j, [leather], 0.7, 0.225, -0.8, 0.075, 0.008)
+			for i in [2, 4, 6]:
+				_knife(r, pts[i], fwd, s)
+			GothicForms.torso(r, j, _cloth(SPIRE_RED.darkened(0.2), 0.85), 0.236, 0.262, 0.008)
+			var purse := _hip(j, -1.0, false) - Vector3(0.02 * s * w, 0.03 * s, 0)
+			HeroModels.blob(r, purse, Vector3(0.014, 0.017, 0.012) * s, _cloth(Color("6a4a2a"), 0.8))
+			HeroModels.blob(r, purse + Vector3(0, 0.017 * s, 0), Vector3(0.006, 0.004, 0.006) * s, gold)
+		# The undercroft: pale muscle, fungus, and the irons it once wore.
+		"sump_lurker":
+			_brawn(r, j, _cloth(Color("8f9a7e").darkened(0.08), 0.6))
+			for spot: Array in [[-0.6, 0.235, 0.03], [0.35, 0.24, 0.024], [0.7, 0.2, 0.02], [-0.2, 0.19, 0.022], [0.1, 0.13, 0.018]]:
+				_mushroom(r, _trunk(j, spot[0], spot[1], 0.0, true), up * 0.6 - fwd, float(spot[2]) * s, "torso")
+			for side: String in ["l", "r"]:
+				var el: Vector3 = j["elbow_" + side]
+				var hand: Vector3 = j["hand_" + side]
+				var at := el.lerp(hand, 0.72)
+				GothicHeroes._ring(r, at, hand - el, 0.019 * s * sqrt(w), 0.005 * s, HeroModels.metal(Color("5a4a40"), 0.1)).set_meta("bone", "farm_" + side)
+				for i in 3:
+					HeroModels.blob(r, at + (el - hand).normalized().cross(fwd).normalized() * 0.0 + Vector3(0, -(0.026 + 0.011 * i) * s, -0.012 * s), Vector3.ONE * 0.0048 * s, HeroModels.metal(Color("5a4a40"), 0.1)).set_meta("bone", "farm_" + side)
+	for n in heads:
+		n.set_meta("bone", "head")
+	for i in range(first, r.get_child_count()):
+		var n := r.get_child(i)
+		n.set_meta("kit", true)
+		n.set_meta("shaped", true)
+		if not n.has_meta("bone"):
+			n.set_meta("bone", "torso")
+
 # ---------------------------------------------------------------- recolouring
 
 ## Repaints a finished model. rule: "house" (what the kingdom's red becomes), "tint" (a
@@ -383,7 +730,7 @@ static func recolor(root: Node, rule: Dictionary) -> void:
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		var m := mi.material_override as StandardMaterial3D
-		if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or mi.has_meta("kit"):
 			continue
 		var c := m.albedo_color
 		var out := c
