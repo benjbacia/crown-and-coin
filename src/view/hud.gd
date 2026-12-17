@@ -11,7 +11,7 @@ const LOG_W := 506          # the Chronicle's width where there is room for it
 const LOG_MIN_W := 380
 const INFO_MIN_W := 230     # the least width the selection's description keeps beside its buttons
 const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "repair": "at the smithy", "drink": "drinking",
-	"wander": "exploring", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training", "study": "doing fieldwork",
+	"wander": "exploring", "prowl": "looking for a fight", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training", "study": "doing fieldwork",
 	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon", "open": "after a treasure chest", "rob": "digging up a grave"}
 
 var game  # main.gd
@@ -952,6 +952,13 @@ func _gear_plain(h: Hero) -> String:
 		kit.append(Hero.item_name(String(h.gear_slots[slot])))
 	return "Gear: " + (", ".join(kit) if not kit.is_empty() else "nothing to speak of")
 
+## What a hero is up to, in a couple of words. A warden or a rider on their rounds is on patrol;
+## everyone else with nothing on is loitering.
+static func goal_words(h: Hero) -> String:
+	if h.goal == "patrol" and String(h.temperament().get("patrol", "town")) in ["works", "range"]:
+		return "on patrol"
+	return GOAL_WORDS.get(h.goal, h.goal)
+
 static func _count(n: int, one: String, many := "") -> String:
 	return "%d %s" % [n, one if n == 1 else (many if many != "" else one + "s")]
 
@@ -1535,7 +1542,7 @@ func _update_roster() -> void:
 		b.expand_icon = true
 		b.custom_minimum_size = Vector2(0, 44)
 		b.add_theme_constant_override("icon_max_width", 36)
-		b.text = "%s\nLv %d %s, %s" % [h.display_name, h.level, h.class_title(), GOAL_WORDS.get(h.goal, h.goal)]
+		b.text = "%s\nLv %d %s, %s" % [h.display_name, h.level, h.class_title(), goal_words(h)]
 		b.add_theme_font_size_override("font_size", 13)
 		b.tooltip_text = h.thought + ("\n\n" + "\n".join(h.history.slice(maxi(0, h.history.size() - 8))) if not h.history.is_empty() else "")
 		var gp := _growth_plain(h)
