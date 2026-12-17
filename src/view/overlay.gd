@@ -7,7 +7,7 @@ var game  # main.gd
 ## Floating flourishes: damage numbers, misses, criticals, level-up and promotion cards.
 ## Each is {kind, id, pos:Vector2, age:float, ...} copied from World.fx_events.
 var popups: Array[Dictionary] = []
-const POPUP_LIFE := {"hit": 0.9, "miss": 0.8, "crit": 1.4, "level_up": 3.2, "promoted": 3.5, "heal": 1.2, "loot": 2.6, "broke": 2.0, "dance": 1.4}
+const POPUP_LIFE := {"hit": 0.9, "bleed": 0.8, "miss": 0.8, "crit": 1.4, "level_up": 3.2, "promoted": 3.5, "heal": 1.2, "loot": 2.6, "broke": 2.0, "dance": 1.4}
 ## Which speech boxes to show, when heroes are set to speak less (Settings > Audio):
 ## hero id -> [the line, shown?], rolled once per line.
 var heard := {}
@@ -351,6 +351,9 @@ func _draw_popups(font: Font) -> void:
 				var txt := str(amount)
 				var sz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 				_outlined(font, rise - Vector2(sz.x / 2, 0), txt, fs, Color(col, fade))
+			"bleed":
+				var bt := str(int(p.get("amount", 0)))
+				_outlined(font, base + Vector2(8, -age * 20.0 - 2.0), bt, 12, Color(0.85, 0.2, 0.2, fade))
 			"miss":
 				_outlined(font, base + Vector2(-14, -age * 24.0 - 8.0), "Miss", 13, Color(0.85, 0.85, 0.9, fade))
 			"heal":

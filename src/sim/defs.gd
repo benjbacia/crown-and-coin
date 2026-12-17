@@ -217,6 +217,18 @@ const MAGIC_DEF_FACTOR := 0.15    # magic mostly ignores armour (physical uses 0
 const TRIANGLE_DAMAGE := 0.2      # +/-20% damage
 const TRIANGLE_HIT := 15          # +/-15 hit chance
 const CRIT_MULT := 3.0
+## Axes swing wide: a hero's ordinary axe blow also hits every other foe this close to the target,
+## for this share of the hero's attack. (Cleave is the bigger version, taught at the guild.)
+const AXE_SPLASH_RADIUS := 1.3
+const AXE_SPLASH_MULT := 0.4
+## Lances pierce: armour stops only this share of a hero's lance blow (other physical blows use 0.5).
+const LANCE_ARMOUR_FACTOR := 0.25
+## Swords bleed: each cut a hero lands opens a wound, up to BLEED_MAX_STACKS. Every open wound
+## costs the foe this share of the hero's attack each second, armour or no armour. A fresh cut
+## keeps all the wounds open for BLEED_SECONDS more.
+const BLEED_ATK_SHARE := 0.05
+const BLEED_MAX_STACKS := 5
+const BLEED_SECONDS := 4.0
 const PROMOTION_LEVEL := 10       # level a hero must reach before a promotion item works
 const GRADUATION_LEVEL := 10      # trainees become a full class at this level
 const TRAINEE_XP_MULT := 5        # trainees (Recruit, Journeyman, Pupil) earn xp this many times as fast
@@ -793,11 +805,11 @@ const BUILDINGS := {
 	"castle": {"name": "Fort", "desc": "The company's headquarters, lent by the High Kingdom along with the contract. If it falls, the company is finished. Shoots at nearby monsters.", "cost": 0, "hp": 800, "size": 3, "build_time": 0.0, "buildable": false,
 		"atk": 6, "range": 4.0, "cooldown": 1.4, "sight": 10, "weapon": "bolt", "acc": 85},
 	"village": {"name": "Village", "desc": "Pays tax every day. Grows richer when left in peace, poorer when raided.", "cost": 0, "hp": 250, "size": 2, "build_time": 0.0, "buildable": false, "sight": 4},
-	"fencing_hall": {"name": "Fencing Hall", "desc": "Recruits Myrmidons: fast sword fighters with high dodge and critical hits. Swords beat axes.", "cost": 300, "hp": 260, "size": 2, "build_time": 8.0, "buildable": true,
+	"fencing_hall": {"name": "Fencing Hall", "desc": "Recruits Myrmidons: fast sword fighters with high dodge and critical hits. Their cuts leave foes bleeding. Swords beat axes.", "cost": 300, "hp": 260, "size": 2, "build_time": 8.0, "buildable": true,
 		"recruits": ["myrmidon"], "sight": 4},
-	"cavalry_stable": {"name": "Cavalry Stable", "desc": "Recruits Cavaliers: mounted lancers, the fastest scouts and escorts. Lances beat swords. Slow in forests.", "cost": 350, "hp": 280, "size": 2, "build_time": 9.0, "buildable": true,
+	"cavalry_stable": {"name": "Cavalry Stable", "desc": "Recruits Cavaliers: mounted lancers, the fastest scouts and escorts. Lances punch through armour and beat swords. Slow in forests.", "cost": 350, "hp": 280, "size": 2, "build_time": 9.0, "buildable": true,
 		"recruits": ["cavalier"], "sight": 6},
-	"fighters_guild": {"name": "Fighters' Guild", "desc": "Recruits Fighters: tough axe wielders who hit hard but miss more. Axes beat lances.", "cost": 280, "hp": 320, "size": 2, "build_time": 8.0, "buildable": true,
+	"fighters_guild": {"name": "Fighters' Guild", "desc": "Recruits Fighters: tough axe wielders who hit hard but miss more. Their swings also catch foes beside the target. Axes beat lances.", "cost": 280, "hp": 320, "size": 2, "build_time": 8.0, "buildable": true,
 		"recruits": ["fighter"], "sight": 4},
 	"barracks": {"name": "Barracks", "desc": "Recruits Knights: slow, heavily armoured lancers. Born for Defend bounties.", "cost": 320, "hp": 360, "size": 2, "build_time": 9.0, "buildable": true,
 		"recruits": ["knight"], "sight": 4},
@@ -1405,7 +1417,7 @@ const SKILLS := {
 		"desc": "Every 14 seconds, a full-tilt charge for more than twice the damage."},
 	"thick_skin": {"name": "Thick Skin", "desc": "+3 defence and 10% more health.", "def": 3.0, "hp_pct": 0.1},
 	"cleave": {"name": "Cleave", "active": true, "cd": 8.0, "effect": "strike", "mult": 1.0, "splash": 1.8, "splash_mult": 0.8,
-		"desc": "Every 8 seconds, a swing that also catches every foe beside the target."},
+		"desc": "Every 8 seconds, a great swing that hits every foe within 2 tiles of the target at nearly full strength."},
 	"shield_wall": {"name": "Shield Wall", "desc": "Heroes within 3 tiles get +2 defence.", "ward": 2.0},
 	"challenge": {"name": "Challenge", "active": true, "cd": 15.0, "effect": "taunt", "radius": 4.0,
 		"desc": "Every 15 seconds, calls every foe within 4 tiles to fight them instead of a friend."},

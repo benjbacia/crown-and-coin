@@ -9,6 +9,13 @@
 - **Pirates have a temperament of their own,** "Salt and spoils": the sellsword's love of pay and drink, plus the scraps and the fishing. Brigands keep "A good brawl", now with the digging.
 - For developers: `"brawls"` and `"toil"` (`{terrain: study key}`) on a temperament in `src/sim/defs.gd` turn these on, tuned by `BRAWL_*` and the `"pay"` ranges in `FIELD_STUDIES` (new studies `mine` and `fish`). The brawl is the `brawl` goal, `HeroAI._do_brawl`; toil reuses the field-trip goal. The seams are the mountain's edge tiles, not map objects, so there is nothing to deplete.
 
+## Unreleased: weapons with a trait of their own
+
+- **Axes splash.** A hero's ordinary axe swing also hits every other foe within about a tile of the target for 40% of the damage. Side blows always land and never crit, and they wound without earning loot or bounty credit, so a foe killed only by side blows pays no one. Fighters, Pirates, Brigands and Journeymen all swing axes. Cleave still exists as the bigger version.
+- **Lances pierce.** A hero's lance blow lets armour stop only half as much as usual.
+- **Swords bleed.** Each sword hit a hero lands opens a wound, up to five. Each open wound drains the foe for 5% of the hero's attack per second, armour or no armour, and all of them close four seconds after the last cut. Bleeding counts toward kill credit and xp, and shows as small red numbers.
+- The Field Book and the guild descriptions mention each trait. Foes' own weapons are unchanged: only heroes get the traits.
+
 ## Unreleased: a quiet hour, class by class
 
 - **Idle heroes no longer all loiter by the castle.** With nothing posted and nothing in sight, each class now fills the time its own way.

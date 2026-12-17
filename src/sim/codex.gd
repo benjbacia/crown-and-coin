@@ -155,6 +155,12 @@ static func weapon_tag(wk: String) -> Dictionary:
 	if Defs.is_magic(wk):
 		desc = "Magic. Armour stops only a little of it."
 	match wk:
+		"axe":
+			good.append("A hero's swing also hits other foes beside the target for %d%% damage." % int(round(Defs.AXE_SPLASH_MULT * 100)))
+		"lance":
+			good.append("A hero's lance pierces: armour stops half as much of the blow.")
+		"sword":
+			good.append("A hero's cuts bleed: up to %d wounds, each draining the foe for %d seconds after the last cut." % [Defs.BLEED_MAX_STACKS, int(Defs.BLEED_SECONDS)])
 		"bow":
 			desc = "Outside the weapon triangle. Shoots from range."
 			good.append("Deals %sx damage to fliers." % _num(Defs.BOW_VS_FLYING))
