@@ -31,7 +31,7 @@ static func stance(cls: String) -> Dictionary:
 			return {"l": Vector3(-0.1, -0.1, 0.15), "pole_l": Vector3(1, -0.5, -0.1), "r": Vector3(0.07, -0.16, 0.1), "dir": Vector3(0, 1, 0.05)}
 		"myrmidon":
 			# A duellist's guard: sword side leading, point up at the enemy's eyes, knees soft.
-			return {"r": Vector3(-0.02, -0.11, 0.2), "dir": Vector3(-0.12, 0.62, 0.78), "l": Vector3(0.03, -0.195, -0.04), "pole_l": Vector3(0.3, -0.1, -1), "torso": Vector3(3, 24, 0), "head": Vector3(0, -20, 0), "drop": -0.014}
+			return {"r": Vector3(-0.02, -0.11, 0.2), "dir": Vector3(-0.12, 0.62, 0.78), "l": Vector3(0.03, -0.195, -0.04), "pole_l": Vector3(0.3, -0.1, -1), "torso": Vector3(5, 24, 0), "head": Vector3(0, -20, 0), "drop": -0.026, "bounce": 0.75}
 		"thief":
 			# Low and ready to bolt: crouched, dagger held back by the hip, free hand out.
 			return {"r": Vector3(0.03, -0.15, 0.12), "dir": Vector3(-0.2, 0.3, 0.93), "l": Vector3(0.05, -0.13, 0.15), "torso": Vector3(12, -10, 0), "head": Vector3(-8, 8, 0), "drop": -0.032}
@@ -89,15 +89,18 @@ static func style(cls: String, kind: String, c: float) -> Array:
 				{"p": 0.68, "r": Vector3(0.07, -0.06, 0.16), "wings": 0.0},
 			]
 		"myrmidon":
-			# Two cuts in one breath: a diagonal down across the body, then a backhand return.
+			# All speed: a coiled crouch, a dash in low with the blade trailing, a leap and a
+			# falling cut, a rising backhand on landing, then a hop back out of reach.
+			var trail := Vector3(0.3, 0.25, -0.9)
 			return [
-				{"p": 0.2, "r": Vector3(0.12, 0.17, -0.05), "dir": Vector3(0.35, 0.9, -0.45), "torso": Vector3(-4, 24, 0)},
-				{"p": 0.28, "r": Vector3(0.03, 0.06, 0.2), "dir": Vector3(-0.1, 0.5, 0.9), "torso": Vector3(4, 0, 0), "lunge": 0.05},
-				{"p": 0.36, "r": Vector3(-c * 1.3, -0.11, 0.17), "dir": Vector3(-0.75, -0.3, 0.6), "torso": Vector3(10, -26, 0), "lunge": 0.08, "drop": -0.02, "hit": true},
-				{"p": 0.5, "r": Vector3(-c * 1.6, 0.0, 0.08), "dir": Vector3(-0.95, 0.25, -0.1), "torso": Vector3(6, -32, 0)},
-				{"p": 0.58, "r": Vector3(0.0, 0.0, 0.22), "dir": Vector3(0.0, 0.15, 1), "torso": Vector3(8, -4, 0), "lunge": 0.11},
-				{"p": 0.66, "r": Vector3(0.16, 0.0, 0.16), "dir": Vector3(0.85, 0.1, 0.5), "torso": Vector3(8, 22, 0), "hit": true},
-				{"p": 0.8, "r": Vector3(0.19, -0.02, 0.06), "dir": Vector3(0.95, 0.1, -0.2), "lunge": 0.06},
+				{"p": 0.1, "r": Vector3(0.1, -0.13, -0.02), "dir": trail, "torso": Vector3(16, 22, 0), "head": Vector3(-10, -20, 0), "drop": -0.04, "lunge": -0.03},
+				{"p": 0.22, "r": Vector3(0.1, -0.12, -0.04), "dir": trail, "torso": Vector3(20, 14, 0), "head": Vector3(-14, -12, 0), "drop": -0.025, "lunge": 0.15, "step": 1.0},
+				{"p": 0.3, "r": Vector3(0.1, 0.17, 0.0), "dir": Vector3(0.25, 0.9, -0.4), "torso": Vector3(-6, 26, 0), "head": Vector3(6, -22, 0), "drop": 0.07, "lunge": 0.21, "step": 0.0},
+				{"p": 0.38, "r": Vector3(-c * 1.2, -0.1, 0.18), "dir": Vector3(-0.7, -0.35, 0.6), "torso": Vector3(14, -28, 0), "head": Vector3(-6, 20, 0), "drop": -0.035, "lunge": 0.24, "hit": true},
+				{"p": 0.46, "r": Vector3(-c * 1.5, -0.04, 0.1), "dir": Vector3(-0.95, 0.1, 0.0), "torso": Vector3(10, -32, 0), "drop": -0.03, "lunge": 0.24},
+				{"p": 0.56, "r": Vector3(0.15, 0.04, 0.16), "dir": Vector3(0.8, 0.35, 0.45), "torso": Vector3(4, 24, 0), "head": Vector3(0, -18, 0), "drop": -0.01, "lunge": 0.23, "hit": true},
+				{"p": 0.7, "r": Vector3(0.08, -0.08, 0.15), "dir": Vector3(0.0, 0.7, 0.7), "torso": Vector3(-4, 16, 0), "drop": 0.05, "lunge": 0.1},
+				{"p": 0.84, "r": Vector3(-0.02, -0.11, 0.2), "dir": Vector3(-0.12, 0.62, 0.78), "torso": Vector3(5, 24, 0), "head": Vector3(0, -20, 0), "drop": -0.03, "lunge": 0.0},
 			]
 		"thief":
 			# A darting stab from a crouch: in, out, in again higher, then a hop back.

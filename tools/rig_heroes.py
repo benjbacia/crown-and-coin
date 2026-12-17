@@ -77,6 +77,8 @@ ALLOW = {"tunicskirt": LOWER, "skirt": LOWER, "panel": LOWER, "robe": LOWER, "tr
          "sleeve": ARMS, "gaunt": ARMS}
 WING_PARTS = {"wingarm", "feather", "warm", "warm2", "finger", "membrane"}
 LEG_PARTS = {"leg", "hoof"}
+FACETED = {"horsebody", "horsehead", "horseneck", "leg", "ear", "wyvbody", "wyvneck", "skull", "jaw", "wleg", "warm", "warm2",
+           "finger", "membrane", "wingarm"}
 
 # ---------------------------------------------------------------- reading
 
@@ -154,6 +156,41 @@ def _graph(v, f):
     w = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1)
     n = len(v)
     return coo_matrix((np.r_[w, w], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(n, n)).tocsr()
+
+
+def despike(v, f, w):
+    """A lone vertex that follows a different bone from everything around it drags a spike
+    out of the surface when that bone moves. Gives such a vertex its neighbours' weights."""
+    w = np.array(w, dtype=np.float64)
+    if len(f) == 0 or w.ndim != 2:
+        return w
+    # Vertices at one place count as one (normals split them), so seams don't hide a spike.
+    _, weld = np.unique(np.round(v / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    weld = weld.ravel()
+    e = np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    a = np.r_[weld[e[:, 0]], weld[e[:, 1]]]
+    b = np.r_[weld[e[:, 1]], weld[e[:, 0]]]
+    nw = weld.max() + 1
+    for _ in range(2):
+        ww = np.zeros((nw, w.shape[1]))
+        np.add.at(ww, weld, w)
+        ww /= np.maximum(ww.sum(1, keepdims=True), 1e-9)
+        dom = ww.argmax(1)
+        same = np.zeros(nw)
+        np.add.at(same, a, (dom[a] == dom[b]).astype(np.float64))
+        count = np.zeros(nw)
+        np.add.at(count, a, 1.0)
+        mean = np.zeros_like(ww)
+        np.add.at(mean, a, ww[b])
+        lone = (count >= 3) & (same == 0)
+        # Only where the neighbours barely know the bone at all: a blend seam is not a spike.
+        share = mean[np.arange(nw), dom] / np.maximum(mean.sum(1), 1e-9)
+        lone &= share < 0.2
+        if not lone.any():
+            break
+        fix = lone[weld]
+        w[fix] = (mean / np.maximum(mean.sum(1, keepdims=True), 1e-9))[weld[fix]]
+    return w
 
 
 def _smooth(a, b, x):
@@ -505,6 +542,7 @@ def rig_class(cls, src_dir, lab):
     out = []     # (material, V, N, F, W)
 
     def add(p, v, n, f, w):
+        w = despike(v, f, w)
         if "stripe" in p:
             # Hoops of a second colour: cut the cloth along level lines and deal the bands out.
             band, other = p["stripe"]
@@ -632,8 +670,12 @@ def rig_class(cls, src_dir, lab):
             if wing_tree is not None and base in ("blob", "ring", "tube") and abs(v[:, 0].mean()) > 0.2 * SCALE \
                     and wing_tree.query(v)[0].min() < 0.03 * SCALE:
                 base = "membrane"     # a knuckle or claw on the wing goes with the wing
-            v2, f2, changed = thin(v, f, DENSITY * 0.6)
-            if changed:
+            # The animal itself is cut to planes, each face its own facet; its tack stays round.
+            facet = p["base"] in FACETED
+            v2, f2, changed = thin(v, f, DENSITY * (0.16 if facet else 0.6))
+            if facet:
+                v2, n2, f2 = smooth_normals(v2, f2, 9.0)
+            elif changed:
                 v2, n2, f2 = smooth_normals(v2, f2)
             else:
                 v2, n2, f2 = v, n, f

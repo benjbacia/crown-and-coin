@@ -311,6 +311,75 @@ static func follow(root: Node3D, rig: Dictionary) -> void:
 		skel.set_bone_pose_position(bi, t.origin)
 		skel.set_bone_pose_rotation(bi, t.basis.get_rotation_quaternion())
 
+## What a mount's hide, scales, feathers and trappings are made of, by the sculpt's
+## material name: [pattern, cells across a tile, darkest shade, relief, tiles per unit].
+const SURFACES := {
+	"bay": ["hair", 0.06, 0.62, 0.9, Vector3(12, 4, 12)],
+	"whitecoat": ["dapple", 0.05, 0.62, 0.7, Vector3(6, 6, 6), 0.84],
+	"greycoat": ["dapple", 0.06, 0.45, 0.7, Vector3(6, 6, 6), 0.66],
+	"greymane": ["hair", 0.1, 0.7, 0.9, Vector3(16, 4, 16), 0.8],
+	"wyvernscale": ["scales", 0.085, 0.5, 2.2, Vector3(9, 9, 9)],
+	"wyvernbelly": ["scales", 0.05, 0.7, 1.4, Vector3(6, 6, 6)],
+	"membrane": ["veins", 0.03, 0.62, 1.0, Vector3(3, 3, 3)],
+	"feather": ["hair", 0.09, 0.6, 1.8, Vector3(18, 3, 18)],
+	"black": ["hair", 0.1, 0.55, 0.9, Vector3(16, 4, 16)],
+	"whitemane": ["hair", 0.1, 0.8, 0.9, Vector3(16, 4, 16)],
+	"saddlecloth": ["weave", 0.3, 0.8, 0.6, Vector3(12, 12, 12)],
+}
+static var _surfaces := {}
+
+## Gives a mount's material its texture: a shade pattern and the relief to match, laid on
+## from three sides so it needs no unwrapping.
+static func _surface(mat: StandardMaterial3D) -> void:
+	var name := mat.resource_name
+	if not SURFACES.has(name):
+		return
+	var spec: Array = SURFACES[name]
+	if not _surfaces.has(name):
+		var noise := FastNoiseLite.new()
+		noise.seed = name.hash() & 0xffff
+		noise.frequency = float(spec[1])
+		match String(spec[0]):
+			"scales":
+				noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+				noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+				noise.cellular_jitter = 0.7
+			"veins":
+				noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+				noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_DIV
+			"dapple":
+				noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+				noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+			_:
+				noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+				noise.fractal_octaves = 3
+		var grey := noise.get_seamless_image(128, 128)
+		grey.convert(Image.FORMAT_RGB8)
+		var shade := Image.create(128, 128, false, Image.FORMAT_RGB8)
+		var low: float = spec[2]
+		for y in 128:
+			for x in 128:
+				var v := grey.get_pixel(x, y).r
+				if String(spec[0]) == "scales":
+					v = smoothstep(0.0, 0.35, v)     # dark seams round pale plates
+				var k := lerpf(low, 1.0, v)
+				shade.set_pixel(x, y, Color(k, k, k))
+		var relief := grey.duplicate() as Image
+		relief.bump_map_to_normal_map(float(spec[3]) * 4.0)
+		_surfaces[name] = [ImageTexture.create_from_image(shade), ImageTexture.create_from_image(relief)]
+	var made: Array = _surfaces[name]
+	mat.albedo_texture = made[0]
+	mat.normal_enabled = true
+	mat.normal_texture = made[1]
+	mat.normal_scale = 1.0
+	mat.uv1_triplanar = true
+	mat.uv1_triplanar_sharpness = 4.0
+	mat.uv1_scale = spec[4]
+	if spec.size() > 5 and not mat.has_meta("tinted"):
+		var tint: float = spec[5]
+		mat.albedo_color = Color(mat.albedo_color.r * tint, mat.albedo_color.g * tint, mat.albedo_color.b * tint, mat.albedo_color.a)
+		mat.set_meta("tinted", true)
+
 ## The sculpts were coloured for a studio render; under the game's sun their darks sink to
 ## black. Lifts every material's colour once, when a class is first loaded.
 static func _lift(scene: PackedScene) -> void:
@@ -326,5 +395,23 @@ static func _lift(scene: PackedScene) -> void:
 			var c := mat.albedo_color
 			mat.albedo_color = Color(pow(c.r, LIFT), pow(c.g, LIFT), pow(c.b, LIFT), c.a)
 			mat.roughness = maxf(mat.roughness, 0.45)
+			# The figure is shown mirrored (see HeroModels.hero), and a two-sided material on a
+			# mirrored, skinned mesh lights its outside as its inside. Outside first, then the
+			# inside as its own pass, for capes and skirts seen from below.
+			mat.cull_mode = BaseMaterial3D.CULL_BACK
+			var lining := mat.duplicate() as StandardMaterial3D
+			lining.cull_mode = BaseMaterial3D.CULL_FRONT
+			var thin := mat.resource_name == "feather" or mat.resource_name == "membrane"
+			lining.albedo_color = mat.albedo_color.darkened(0.08 if thin else 0.35)
+			lining.metallic = 0.0
+			mat.next_pass = lining
+			if mat.resource_name == "feather":   # vanes too fine for two passes to cover
+				mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+				mat.next_pass = null
+			_surface(mat)
+			if thin:     # a wing shows both its faces: the far side keeps the pattern
+				lining.albedo_texture = mat.albedo_texture
+				lining.uv1_triplanar = true
+				lining.uv1_scale = mat.uv1_scale
 			mat.set_meta("lifted", true)
 	probe.free()

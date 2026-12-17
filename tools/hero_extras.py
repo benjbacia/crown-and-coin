@@ -464,4 +464,65 @@ def dress(cls, gj, parts, body, bw, bones, j, smooth_normals, scale):
             if gj["materials"][p["mat"]].get("name") == "shirt":
                 p["stripe"] = (0.045 * s, navy)
 
+    parts = face(kit, gj, parts, body, s)
     return [p for p in parts if len(p["F"])] + kit.parts, info
+
+
+def _hex(name, fallback):
+    """The colour a sculpt's material was named for ("eye-#3a2a1a"), as linear rgb."""
+    i = name.find("#")
+    if i < 0 or len(name) < i + 7:
+        return fallback
+    c = np.array([int(name[i + k:i + k + 2], 16) for k in (1, 3, 5)]) / 255.0
+    return tuple(float(x) for x in c ** 2.2)
+
+
+def face(kit, gj, parts, body, s):
+    """The sculpts' eyes are plain white balls and their brows a hair's width, so at the
+    game's distance the faces read as blank. Gives each an iris and pupil, a lash line, a
+    proper brow and a mouth."""
+    def named(p):
+        return gj["materials"][p["mat"]].get("name", "")
+    eyes = [p for p in parts if named(p).startswith("eye-")]
+    if len(eyes) != 2:
+        return parts
+    brows = [p for p in parts if named(p).startswith("brow-")]
+    bearded = any(p["base"] == "beard" for p in parts)
+    hair_c = _hex(named(brows[0]), (0.01, 0.006, 0.004)) if brows else (0.01, 0.006, 0.004)
+    iris_c = _hex(named(eyes[0]), (0.04, 0.02, 0.01))
+    iris_c = tuple(min(1.0, c * 2.2 + 0.01) for c in iris_c)       # dark, but not a second pupil
+    iris = kit.mat("iris", iris_c, 0.0, 0.3)
+    pupil = kit.mat("pupil", (0.002, 0.002, 0.002), 0.0, 0.3)
+    lash = kit.mat("lash", tuple(c * 0.6 for c in hair_c), 0.0, 0.9)
+    brow = kit.mat("browhair", hair_c, 0.0, 0.9)
+    lip = kit.mat("lip", (0.16, 0.035, 0.03), 0.0, 0.7)
+    bv = body["V"]
+    solids = {"iris": [], "pupil": [], "lash": [], "brow": []}
+    mid_y = 0.0
+    for e in eyes:
+        c = e["V"].mean(0)
+        r = (e["V"][:, 2].max() - e["V"][:, 2].min()) / 2
+        mid_y += c[1] / 2
+        side = 1.0 if c[0] > 0 else -1.0
+        solids["iris"].append(ball(c + Z * r * 0.8, np.array([0.5, 0.5, 0.3]) * r, None, 10, 5))
+        solids["pupil"].append(ball(c + Z * r * 0.99, np.array([0.24, 0.24, 0.12]) * r, None, 8, 4))
+        solids["lash"].append(box(c + Y * r * 0.62 + Z * r * 0.66, np.array([1.05, 0.14, 0.3]) * r))
+        # The brow: thick at the nose, thinning and dropping toward the temple.
+        tilt = frame(_unit(np.array([0.07 * side, 1.0, 0.0])), Z)
+        for k, (dx, w, h) in enumerate(((0.35, 0.62, 0.2), (1.25, 0.6, 0.15))):
+            at = c + X * side * (dx - 0.35) * r + Y * (r * 1.32 - k * r * 0.14) + Z * (r * 0.95 - k * r * 0.3)
+            solids["brow"].append(box(at, np.array([w, h, 0.3]) * r, tilt))
+    for k, m in (("iris", iris), ("pupil", pupil), ("lash", lash), ("brow", brow)):
+        kit.add(k, join(*solids[k]), m, "head", 180.0 if k in ("iris", "pupil") else 40.0)
+    if not bearded:
+        # The mouth: a line along the lips, laid on the skin where they meet.
+        r = (eyes[0]["V"][:, 2].max() - eyes[0]["V"][:, 2].min()) / 2
+        my = mid_y - 4.55 * r
+        segs = []
+        for x in np.linspace(-1.35, 1.35, 7) * r:
+            near = bv[(np.abs(bv[:, 0] - x) < 0.35 * r) & (np.abs(bv[:, 1] - my) < 0.3 * r) & (bv[:, 2] > 0)]
+            if len(near):
+                segs.append(box(np.array([x, my - abs(x) * 0.08, near[:, 2].max() - 0.12 * r]), np.array([0.26, 0.11, 0.16]) * r))
+        if segs:
+            kit.add("mouth", join(*segs), lip, "head", 40.0)
+    return [p for p in parts if not named(p).startswith("brow-")]

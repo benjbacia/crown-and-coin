@@ -126,7 +126,90 @@ static func build(root: Node3D, body_root: Node3D, j: Dictionary, layers: Dictio
 	rig["keys"] = _fill(HeroMoves.style(String(j.get("moves", cls)), String(rig["attack"]), half))
 	if mount != "":
 		rig["mount"] = _rig_mount(root, body_root, mount)
+	if String(rig["attack"]) == "cast":
+		_rig_glow(rig, j, wtype)
 	root.set_meta("rig", rig)
+
+## What each school of magic gathers in the caster's hand: [core, halo].
+const SPELL := {
+	"anima": [Color("ffd27a"), Color("ff6a1a")],
+	"light": [Color("fffbe6"), Color("ffd84a")],
+	"dark": [Color("2a0f4a"), Color("b060ff")],
+	"staff": [Color("eaffe0"), Color("6cff8a")],
+}
+
+## The spell a caster gathers as it attacks: a bright core, a soft halo and three motes
+## circling it. A tome's spell forms over the free hand, a staff's at its head. Hidden
+## until an attack calls it up (see animate).
+static func _rig_glow(rig: Dictionary, j: Dictionary, wtype: String) -> void:
+	var pv: Dictionary = rig["pivots"]
+	var s: float = rig["s"]
+	var main: String = rig["main"]
+	var looks: Array = SPELL.get(wtype, SPELL["staff"])
+	var bone := "weapon"
+	var at := Vector3.ZERO
+	if SPELL.has(wtype) and wtype != "staff":
+		rig["tome"] = true
+		var off := "l" if main == "r" else "r"
+		bone = "farm_" + off
+		var hand: Vector3 = j["hand_" + off]
+		at = hand + (hand - Vector3(j["elbow_" + off])).normalized() * 0.035 * s
+	else:
+		var span: Vector2 = j.get("w_span", Vector2(-0.1, 0.34) * s)
+		at = Vector3(j["hand_" + main]) + (rig["w_rest"] as Basis).y.normalized() * (span.y - 0.03 * s)
+	if not pv.has(bone):
+		return
+	var piv: Node3D = pv[bone]
+	var holder := Node3D.new()
+	piv.add_child(holder)
+	holder.position = at - _world(piv)
+	holder.visible = false
+	var core := MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = 0.02 * s
+	ball.height = 0.04 * s
+	ball.radial_segments = 10
+	ball.rings = 5
+	core.mesh = ball
+	core.material_override = Models.glow(looks[0], 3.5)
+	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(core)
+	var halo := MeshInstance3D.new()
+	var big := SphereMesh.new()
+	big.radius = 0.046 * s
+	big.height = 0.092 * s
+	big.radial_segments = 12
+	big.rings = 6
+	halo.mesh = big
+	var hm := StandardMaterial3D.new()
+	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var hc: Color = looks[1]
+	hm.albedo_color = Color(hc.r, hc.g, hc.b, 0.6)
+	halo.material_override = hm
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(halo)
+	var motes: Array = []
+	for i in 3:
+		var mote := MeshInstance3D.new()
+		var mm := SphereMesh.new()
+		mm.radius = 0.006 * s
+		mm.height = 0.012 * s
+		mm.radial_segments = 6
+		mm.rings = 3
+		mote.mesh = mm
+		mote.material_override = Models.glow(looks[1], 3.0)
+		mote.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(mote)
+		motes.append(mote)
+	var hit := 0.5
+	var keys: Array = rig["keys"]
+	for k: Dictionary in keys:
+		if bool(k.get("hit", false)):
+			hit = float(k["p"])
+			break
+	rig["glow"] = {"node": holder, "motes": motes, "hit": hit}
 
 ## Pivot position in body_root space (pivots only ever translate).
 static func _world(p: Node3D) -> Vector3:
@@ -467,6 +550,8 @@ static func stance(rig: Dictionary, spec: Dictionary) -> void:
 	var hv: Vector3 = spec.get("head", Vector3.ZERO)
 	var q := {"torso": rt.get_rotation_quaternion(), "head": Quaternion.from_euler(Vector3(deg_to_rad(hv.x), deg_to_rad(hv.y), deg_to_rad(hv.z)))}
 	var out := {"q": q, "drop": float(spec.get("drop", 0.0)), "still": spec.has("grip")}
+	if spec.has("bounce"):
+		out["bounce"] = float(spec["bounce"])
 	var frame := Basis.IDENTITY
 	var main_hand := Vector3.ZERO
 	for side: String in [main, "r" if main == "l" else "l"]:
@@ -656,6 +741,8 @@ static func _plant(rig: Dictionary, q: Dictionary, drop: float) -> void:
 static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: float) -> float:
 	if not root.has_meta("rig"):
 		return 0.0
+	if root.has_meta("inner"):
+		root = root.get_meta("inner")   # the figure itself, inside its mirror
 	var rig: Dictionary = root.get_meta("rig")
 	var pv: Dictionary = rig["pivots"]
 	var seated: bool = rig["seated"]
@@ -735,6 +822,13 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 			shift.y = maxf(shift.y, 0.0)
 		elif rig.has("shape") and not q.has("thigh_l"):
 			shift.y = maxf(shift.y, 0.0)   # a sculpted robe has no knees to bend: it bows instead
+		elif shift.y > 0.004 * s and q.has("thigh_l") and absf(step) < 0.001:
+			# Off the ground: the knees tuck up, the leading one higher.
+			var air := clampf(shift.y / (0.05 * s), 0.0, 1.0)
+			q["thigh_l"] = Quaternion.from_euler(Vector3(deg_to_rad(-48.0 * air), 0, 0))
+			q["shin_l"] = Quaternion.from_euler(Vector3(deg_to_rad(70.0 * air), 0, 0))
+			q["thigh_r"] = Quaternion.from_euler(Vector3(deg_to_rad(-12.0 * air), 0, 0))
+			q["shin_r"] = Quaternion.from_euler(Vector3(deg_to_rad(55.0 * air), 0, 0))
 		elif absf(step) > 0.001 or shift.y + stand < -0.0005:
 			_plant(rig, q, shift.y + stand)
 		# A turn of the whole body (an archer standing side-on); targets stay where they were.
@@ -894,11 +988,31 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 		var keep := 1.0
 		if attack >= 0.0 and not keys.is_empty():
 			keep = 1.0 - smoothstep(0.0, float(keys[0]["p"]), attack) * (1.0 - smoothstep(float(keys[keys.size() - 1]["p"]), 1.0, attack))
+		if attack < 0.0 and st.has("bounce"):
+			# Light on the toes: the knees flex in a quick rhythm.
+			keep = lerpf(1.0 - float(st["bounce"]), 1.0, 0.5 + 0.5 * sin(tt * 7.5))
 		shift.y += float(st["drop"]) * float(rig["s"]) * keep
 		if attack < 0.0:
 			_plant(rig, q, shift.y)
 			for k: String in ["thigh_l", "shin_l", "thigh_r", "shin_r"]:
 				(pv[k] as Node3D).quaternion = q[k]
+	if rig.has("glow"):
+		# The spell gathers through the wind-up, flares as it is loosed, and is gone.
+		var g: Dictionary = rig["glow"]
+		var orb: Node3D = g["node"]
+		var at_hit: float = g["hit"]
+		var size := 0.0
+		if attack >= 0.0:
+			size = smoothstep(0.04, at_hit, attack) * (1.0 - smoothstep(at_hit + 0.02, at_hit + 0.16, attack))
+			size *= 1.0 + 0.9 * smoothstep(at_hit - 0.02, at_hit + 0.08, attack)
+		orb.visible = size > 0.02
+		if orb.visible:
+			orb.scale = Vector3.ONE * size * (1.0 + 0.1 * sin(tt * 31.0))
+			var motes: Array = g["motes"]
+			var s_: float = rig["s"]
+			for i in motes.size():
+				var a := tt * 9.0 + i * TAU / 3.0
+				(motes[i] as Node3D).position = Vector3(cos(a), sin(a * 1.3) * 0.5, sin(a)) * 0.05 * s_
 	body.position = Vector3(rig["body_rest"]) + bob + shift
 	body.rotation.y = spin
 	if rig.has("skin"):
