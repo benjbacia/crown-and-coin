@@ -137,7 +137,7 @@ func _draw() -> void:
 			target = f.tile
 		elif w.get_unit(sel.goal_target) != null and sel.goal in ["hunt", "rest", "shop", "repair", "drink", "flee", "follow"]:
 			target = w.get_unit(sel.goal_target).pos
-		elif sel.goal in ["wander", "patrol", "study"]:
+		elif sel.goal in ["wander", "prowl", "patrol", "study"]:
 			target = sel.goal_pos
 		if target.x >= 0.0:
 			draw_dashed_line(_screen(sel.pos, 0.05), _screen(target, 0.05), Color(1, 1, 0.5, 0.7), 2.0, 8.0)
@@ -210,7 +210,7 @@ func _hover_tip(w: World, font: Font) -> void:
 			lines = [f.label(w), "%d on it, %d likely to take it. Click to select." % [f.assigned.size(), f.takers]]
 	elif u != null and u.alive:
 		if u is Hero:
-			lines = [u.full_name(), "Lv %d %s, %s" % [u.level, u.class_title(), Hud.GOAL_WORDS.get(u.goal, u.goal)], "HP %d/%d   Gold %d" % [u.hp, u.max_hp, u.gold]]
+			lines = [u.full_name(), "Lv %d %s, %s" % [u.level, u.class_title(), Hud.goal_words(u)], "HP %d/%d   Gold %d" % [u.hp, u.max_hp, u.gold]]
 		elif u is Monster and w.is_boss(u):
 			if w.dragon_awake:
 				lines = ["%s (Lv %d)" % [u.display_name, u.level], "HP %d/%d" % [u.hp, u.max_hp], "Slay her, or select her to pay or hire. Double-click: Attack bounty"]

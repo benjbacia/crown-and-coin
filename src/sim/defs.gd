@@ -1110,8 +1110,13 @@ const TRAITS := {
 ## "prey": how they choose what to hunt: nearest, strongest (a worthy foe), weakest (easy
 ##   pickings), effective (what their weapon is best against), holy (the undead and dark
 ##   casters), home (only what threatens the town, but they go far for it).
-## "patrol": where they loiter: town (by the castle), works (walks a round of the buildings),
-##   range (rides a wide ring outside town), temple, crowd (wherever other heroes are).
+## "patrol": where they loiter: town (by the castle), works (walks a circuit of the buildings),
+##   range (rides a wide ring outside town), crowd (wherever other heroes are), or a building
+##   type to hang about outside (temple, market).
+## "prowl": the pull of going out to look for a fight when there's nothing in sight (see PROWL_*).
+##   Classes without it stay near town on a quiet hour. "prowl_ground": where they look: wilds
+##   (the quiet country past the fields), lairs (the doorstep of a known lair), graves (the
+##   same, but lairs of the undead first).
 ## "rest_at": temple or guild, if they'd rather rest there than at the tavern.
 ## "joys": events that feed their motive (see HeroAI.feel). A hero whose motive was fed that
 ## "restless": how fast town bores them (see RESTLESS_TIME). "fieldwork": goes on field trips.
@@ -1121,31 +1126,31 @@ const TRAITS := {
 const TEMPERAMENTS := {
 	"duelist": {"motive": "Glory", "desc": "Picks fights with the toughest thing in sight, and wants it seen.",
 		"acts": {"hunt": 1.6, "train": 1.5, "shop": 1.2, "rest": 0.8, "drink": 0.7, "patrol": 0.5},
-		"greed": 0.9, "risk": 0.95, "prey": "strongest", "thoughts": {"train": "Sharpening their form. Somebody worth beating is out there.", "shop": "A duellist should look the part."},
+		"greed": 0.9, "risk": 0.95, "prey": "strongest", "prowl": 0.55, "prowl_ground": "lairs", "thoughts": {"train": "Sharpening their form. Somebody worth beating is out there.", "shop": "A duellist should look the part.", "prowl": "Walking toward trouble, and hoping it's taller than the last one."},
 		"joys": ["worthy_kill", "boss"]},
 	"errant": {"motive": "The open road", "desc": "Rides out to see what's past the map's edge, and drops in on every village.",
 		"acts": {"wander": 1.7, "visit": 1.6, "open": 1.3, "rest": 0.8, "patrol": 0.6, "train": 0.7},
 		"greed": 1.0, "risk": 1.0, "patrol": "range", "restless": 1.5, "thoughts": {"wander": "The road goes on past the last map, and so do they.", "visit": "Every village has a story. %s has one they haven't heard yet.", "patrol": "Riding a wide circle round the town."},
 		"joys": ["discover"]},
-	"sellsword": {"motive": "Coin", "desc": "Works for pay and drinks the pay. Grumbles hardest when there's nothing posted.",
+	"sellsword": {"motive": "Coin", "desc": "Works for pay and drinks the pay. With nothing posted, goes out to see whether anything past the fields is worth something, and grumbles about it.",
 		"acts": {"drink": 1.4, "trade": 1.3, "hunt": 0.75, "train": 0.7, "wander": 0.6},
-		"greed": 1.25, "risk": 1.0, "thoughts": {"drink": "Drinking to the next payday.", "trade": "Turning loot into coin.", "patrol": "Waiting for someone to post a job worth taking."},
+		"greed": 1.25, "risk": 1.0, "prowl": 0.45, "prowl_ground": "wilds", "thoughts": {"prowl": "Nothing posted. Gone to see if anything out there is worth an afternoon.", "drink": "Drinking to the next payday.", "trade": "Turning loot into coin.", "patrol": "Waiting for someone to post a job worth taking."},
 		"joys": ["paid"], "idle_pain": 2.0},
 	"warden": {"motive": "Duty", "desc": "Walks the rounds of the town, and goes a long way for anything that threatens it.",
-		"acts": {"patrol": 1.2, "drink": 0.6, "wander": 0.4, "visit": 0.6, "shop": 0.9},
-		"greed": 0.9, "risk": 0.9, "flee": -0.05, "prey": "home", "patrol": "works", "restless": 0.5, "thoughts": {"patrol": "Walking the rounds of the town.", "rest": "Off duty. Boots off, sword in reach."},
+		"acts": {"patrol": 1.6, "drink": 0.6, "wander": 0.4, "visit": 0.6, "shop": 0.9},
+		"greed": 0.9, "risk": 0.9, "flee": -0.05, "prey": "home", "patrol": "works", "restless": 0.0, "thoughts": {"patrol": "Walking the rounds of the town.", "rest": "Off duty. Boots off, sword in reach."},
 		"joys": ["guard"], "idle_pain": 0.0},
-	"marksman": {"motive": "The perfect shot", "desc": "Hunts what their bow is best against, and keeps their distance doing it.",
+	"marksman": {"motive": "The perfect shot", "desc": "Goes out past the fields looking for game, hunts what their bow is best against, and keeps their distance doing it.",
 		"acts": {"hunt": 1.3, "train": 1.2, "drink": 0.8},
-		"greed": 1.0, "risk": 1.1, "prey": "effective", "thoughts": {"train": "Putting arrows in a straw man, one after another."},
+		"greed": 1.0, "risk": 1.1, "prey": "effective", "prowl": 0.6, "prowl_ground": "wilds", "thoughts": {"train": "Putting arrows in a straw man, one after another.", "prowl": "Out past the fields, looking for something worth an arrow."},
 		"joys": ["clean_kill"]},
-	"scholar": {"motive": "Knowledge", "desc": "Heads out to the woods, the water and the hills to run experiments, and pokes at the unknown. Rests in the guild with a book.",
-		"acts": {"train": 1.5, "study": 1.3, "wander": 1.3, "visit": 1.3, "hunt": 0.7, "drink": 0.6, "shop": 0.9, "patrol": 0.8},
-		"greed": 1.0, "risk": 1.1, "rest_at": "guild", "restless": 1.4, "fieldwork": true, "thoughts": {"train": "Studying forms at the %s.", "wander": "There is a blank space on the map, and it offends them.", "rest": "Resting with a good book at the %s."},
+	"scholar": {"motive": "Knowledge", "desc": "Heads out to the woods, the water and the hills to run experiments, tries new spells on whatever is lurking there, and pokes at the unknown. Rests in the guild with a book.",
+		"acts": {"train": 1.5, "study": 1.3, "wander": 1.3, "visit": 1.3, "hunt": 1.0, "drink": 0.6, "shop": 0.9, "patrol": 0.8},
+		"greed": 1.0, "risk": 1.1, "rest_at": "guild", "restless": 1.4, "fieldwork": true, "prowl": 0.5, "prowl_ground": "wilds", "thoughts": {"prowl": "Has a new spell and nothing to try it on. Off to fix that.", "train": "Studying forms at the %s.", "wander": "There is a blank space on the map, and it offends them.", "rest": "Resting with a good book at the %s."},
 		"joys": ["learn", "discover"]},
 	"zealot": {"motive": "Faith", "desc": "Seeks out the restless dead and their dark masters. Prays at the temple, never the tavern.",
 		"acts": {"hunt": 1.1, "drink": 0.3, "rest": 1.1, "patrol": 1.2},
-		"greed": 0.9, "risk": 0.9, "prey": "holy", "patrol": "temple", "rest_at": "temple", "thoughts": {"rest": "Praying at the %s.", "patrol": "Keeping vigil by the temple."},
+		"greed": 0.9, "risk": 0.9, "prey": "holy", "patrol": "temple", "rest_at": "temple", "prowl": 0.45, "prowl_ground": "graves", "thoughts": {"rest": "Praying at the %s.", "patrol": "Keeping vigil by the temple.", "prowl": "Walking the dark places with a lamp, in case anything there needs laying to rest."},
 		"joys": ["smite", "guard"]},
 	"mercy": {"motive": "Mercy", "desc": "Goes wherever someone is hurt. Prays at the temple, never the tavern.",
 		"acts": {"support": 1.5, "drink": 0.4, "shop": 0.8},
@@ -1153,16 +1158,16 @@ const TEMPERAMENTS := {
 		"joys": ["heal"]},
 	"nightstalker": {"motive": "The old ways", "desc": "Sleeps through the day and hunts after dark, when the wild things are out.",
 		"acts": {"drink": 0.5, "train": 0.5, "shop": 0.8},
-		"night_acts": {"hunt": 1.9, "rest": 0.5}, "day_acts": {"hunt": 0.6, "rest": 1.4},
-		"greed": 1.0, "risk": 0.9, "thoughts": {"rest": "Sleeping off the daylight at the %s."},
+		"night_acts": {"hunt": 1.9, "prowl": 1.5, "rest": 0.5}, "day_acts": {"hunt": 0.6, "prowl": 0.3, "rest": 1.4},
+		"greed": 1.0, "risk": 0.9, "prowl": 0.5, "prowl_ground": "wilds", "thoughts": {"rest": "Sleeping off the daylight at the %s.", "prowl": "The moon is up. Going to see what else is."},
 		"joys": ["night_kill"]},
 	"scoundrel": {"motive": "Plunder", "desc": "After whatever isn't nailed down: villages, loot, the wagon. Only fights what's already losing.",
 		"acts": {"visit": 1.8, "trade": 1.6, "wander": 1.4, "open": 1.8, "rob": 1.0, "hunt": 0.7, "train": 0.5, "patrol": 0.6},
-		"greed": 1.3, "risk": 1.3, "flee": 0.1, "prey": "weakest", "thoughts": {"visit": "Heard %s keeps a little something for the first hero through the gate.", "trade": "Off to the wagon. Some of this was nearly theirs to begin with.", "wander": "Unexplored means unlooted.", "open": "A chest nobody's opened. Not for long.", "rob": "The dead don't spend it. They do, though."},
+		"greed": 1.3, "risk": 1.3, "flee": 0.1, "prey": "weakest", "patrol": "market", "thoughts": {"patrol": "Admiring the market stalls. Only admiring.", "visit": "Heard %s keeps a little something for the first hero through the gate.", "trade": "Off to the wagon. Some of this was nearly theirs to begin with.", "wander": "Unexplored means unlooted.", "open": "A chest nobody's opened. Not for long.", "rob": "The dead don't spend it. They do, though."},
 		"joys": ["loot"]},
 	"brute": {"motive": "A good brawl", "desc": "Looks for a fight, then a drink, then another fight.",
 		"acts": {"hunt": 1.6, "drink": 1.5, "rest": 0.7, "train": 0.4, "shop": 0.7, "patrol": 0.5},
-		"greed": 1.1, "risk": 0.7, "flee": -0.05, "thoughts": {"drink": "A drink. Then, with luck, a fight.", "patrol": "Looking for someone to arm-wrestle."},
+		"greed": 1.1, "risk": 0.7, "flee": -0.05, "prowl": 0.55, "prowl_ground": "lairs", "thoughts": {"drink": "A drink. Then, with luck, a fight.", "patrol": "Looking for someone to arm-wrestle.", "prowl": "Town's too quiet. Gone to find a fight."},
 		"joys": ["kill"]},
 	"performer": {"motive": "An audience", "desc": "Goes where the heroes are, and the tavern is where the heroes are.",
 		"acts": {"support": 1.4, "drink": 1.5, "rest": 0.9},
@@ -1182,6 +1187,17 @@ const RESTLESS_PULL := 0.6       # score a fully restless hero puts on getting o
 const RESTLESS_MAX := 1.5
 const OUTING_NEAR := 3.0         # an outing goes this far past HOME_RANGE at least...
 const OUTING_FAR := 10.0         # ...and this far at most
+## Prowling: a temperament with "prowl" doesn't loiter when there's nothing to fight in sight. It
+## walks out to likely ground and looks for something, one spot after another, until it finds a
+## fight, gets tired or gets a better offer. Nobody prowls with monsters at the gates.
+const PROWL_NEAR := 3.0          # hunting ground starts this far past HOME_RANGE...
+const PROWL_FAR := 16.0          # ...and ends this far past it
+const PROWL_STANDOFF := 9.0      # how close to a lair they'll stand to watch its doorstep
+const PROWL_LAIR_REACH := 45.0   # a lair further off than this isn't worth the walk
+const PROWL_MAX_DANGER := 0.5    # ground rated more dangerous than this (see estimate_danger) is left alone
+const PROWL_MAX_FATIGUE := 65.0  # too tired to go looking for trouble
+const PROWL_WATCH := 4.0         # seconds spent looking about at each spot
+const PROWL_COMMIT := 0.4        # a hero out prowling came for a fight: added to hunting what turns up
 ## Fieldwork: temperaments with "fieldwork" walk out to a wood, a waterside or a rock face,
 ## spend FIELDWORK_TIME on an experiment and come back knowing more (xp, and their motive fed).
 const FIELDWORK_TIME := 6.0
