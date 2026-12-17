@@ -1060,6 +1060,10 @@ func tick(dt: float) -> void:
 		if not u.alive:
 			continue
 		u.cd_timer -= dt
+		if u.bleed_stacks > 0:
+			_bleed(u, dt)
+			if not u.alive:
+				continue
 		if u is Hero:
 			HeroAI.update(self, u, dt)
 		elif u is Monster:
@@ -1447,21 +1451,58 @@ func engage(a: Unit, target: Unit, dt: float) -> void:
 			a.cd_timer = a.cooldown * Skills.haste(self, a)
 			if a is Hero and Skills.on_swing(self, a, target):
 				return
+			var at := target.pos
 			strike(a, target, a.atk)
+			if a is Hero and a.weapon == "axe":
+				_axe_splash(a, target, at)
 	else:
 		var stand := target.pos + (a.pos - target.pos).normalized() * (target.radius + a.attack_range * 0.8)
 		move_unit(a, stand, dt, 0.2)
 
-func strike(a: Unit, target: Unit, amount: float) -> void:
+## An axe is a wide swing: every ordinary blow also catches the other foes standing beside the
+## target, for a share of the damage. Each of them gets its own hit roll.
+func _axe_splash(h: Hero, target: Unit, at: Vector2) -> void:
+	for m in monsters():
+		if m != target and m.alive and m.pos.distance_to(at) <= Defs.AXE_SPLASH_RADIUS:
+			strike(h, m, h.atk * Defs.AXE_SPLASH_MULT, true)
+
+## Sword wounds bleed: damage over time that armour doesn't stop, credited to whoever cut.
+func _bleed(u: Unit, dt: float) -> void:
+	if time >= u.bleed_until:
+		if u.bleed_shown >= 0.5:
+			fx("bleed", u, {"amount": int(round(u.bleed_shown))})
+		u.bleed_stacks = 0
+		u.bleed_shown = 0.0
+		return
+	var dmg := u.bleed_stacks * u.bleed_rate * dt
+	var dealt := minf(dmg, maxf(u.hp, 0.0))
+	u.hp -= dmg
+	u.bleed_shown += dmg
+	var by := get_unit(u.bleed_by)
+	if by is Hero:
+		u.damage_by[by.id] = u.damage_by.get(by.id, 0.0) + dmg
+		if u is Monster:
+			HeroAI.gain_partial_xp(self, by, (u as Monster).xp_value * Defs.HIT_XP_SHARE * dealt / u.max_hp)
+	if u.bleed_shown >= 3.0 or u.hp <= 0.0:
+		fx("bleed", u, {"amount": maxi(1, int(round(u.bleed_shown)))})
+		u.bleed_shown = 0.0
+	if u.hp <= 0.0:
+		_kill(u, by)
+
+## `glancing` marks the side blows of an axe swing: they cost the weapon no wear and don't draw
+## the foe's attention, so a swing doesn't pull a whole pack onto the swinger.
+func strike(a: Unit, target: Unit, amount: float, glancing := false) -> void:
 	if not target.alive or amount <= 0.0:
 		return
 	var tri := Defs.triangle(a.weapon, target.weapon)
-	target.last_attacker_id = a.id
-	if a is Hero:
+	if not glancing:
+		target.last_attacker_id = a.id
+	if a is Hero and not glancing:
 		_wear(a)
 		_battle_cry(a, target)
 	# Hit roll: accuracy minus dodge, nudged by the weapon triangle. Buildings and lairs can't dodge.
-	if not (target is Building or target is Lair):
+	# Side blows of an axe swing always land: they are a share of a blow that already hit.
+	if not glancing and not (target is Building or target is Lair):
 		var bond := support_rank_near(a) * Defs.SUPPORT_HIT - support_rank_near(target) * Defs.SUPPORT_DODGE
 		if in_royal_presence(a):
 			bond += Defs.MONARCH_HIT
@@ -1477,8 +1518,10 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 			Skills.on_miss(self, a, target)
 			return
 	var armour := Defs.MAGIC_DEF_FACTOR if Defs.is_magic(a.weapon) else 0.5
+	if a is Hero and a.weapon == "lance":
+		armour = Defs.LANCE_ARMOUR_FACTOR
 	var tdef := target.def + Skills.ward(self, target) + Powers.hold_def(self, target)
-	var dmg := maxf(1.0, amount * (1.0 + tri * Defs.TRIANGLE_DAMAGE) - tdef * armour) * rng.randf_range(0.85, 1.15)
+	var dmg := maxf(1.0, amount * (1.0 + tri * Defs.TRIANGLE_DAMAGE) - tdef * armour) * (1.0 if glancing else rng.randf_range(0.85, 1.15))
 	dmg *= Skills.damage_mult(self, a, target)
 	# Effective damage: bows against fliers, light against the undead.
 	var eff := 1.0
@@ -1489,7 +1532,7 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 	dmg *= eff
 	var is_crit := false
 	var crit_proof := target is Hero and (target as Hero).has_gear_power("no_crit")
-	if a.crit > 0.0 and not crit_proof and rng.randf() * 100.0 < a.crit + support_rank_near(a) * Defs.SUPPORT_CRIT:
+	if a.crit > 0.0 and not glancing and not crit_proof and rng.randf() * 100.0 < a.crit + support_rank_near(a) * Defs.SUPPORT_CRIT:
 		dmg *= Defs.CRIT_MULT
 		is_crit = true
 		if a is Hero:
@@ -1498,15 +1541,24 @@ func strike(a: Unit, target: Unit, amount: float) -> void:
 	target.hp -= dmg
 	Skills.after_hit(a, dealt)
 	fx("crit" if is_crit else "hit", target, {"amount": int(round(dmg)), "ally": target is Hero or target is Building or target is Caravan or target is Monarch or target is TaxCollector, "effective": eff > 1.0, "weapon": a.weapon, "by": a.id})
-	target.last_attacker_id = a.id
-	target.last_hit_time = time
+	if not glancing:
+		target.last_attacker_id = a.id
+		target.last_hit_time = time
 	if a is Hero:
-		target.damage_by[a.id] = target.damage_by.get(a.id, 0.0) + dmg
+		# Side blows of an axe swing wound but earn no share of the loot or bounty: that goes to
+		# whoever fought the foe directly.
+		if not glancing:
+			target.damage_by[a.id] = target.damage_by.get(a.id, 0.0) + dmg
 		# Every hit on a monster teaches something, not only the killing blow.
 		if target is Monster:
 			HeroAI.gain_partial_xp(self, a, (target as Monster).xp_value * Defs.HIT_XP_SHARE * dealt / target.max_hp)
 	if target is Hero:
 		HeroAI.on_hurt(self, target)
+	if a is Hero and a.weapon == "sword" and not (target is Building or target is Lair):
+		target.bleed_stacks = mini(target.bleed_stacks + 1, Defs.BLEED_MAX_STACKS)
+		target.bleed_rate = a.atk * Defs.BLEED_ATK_SHARE
+		target.bleed_until = time + Defs.BLEED_SECONDS
+		target.bleed_by = a.id
 	if target.hp <= 0.0:
 		_kill(target, a)
 

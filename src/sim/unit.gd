@@ -33,6 +33,12 @@ var last_attacker_id: int = 0
 var last_hit_time: float = -100.0
 ## Timed effects from skills and Captain's orders: name -> world time they wear off.
 var buffs: Dictionary = {}
+## Bleeding from sword cuts: wounds open, damage per wound per second, when they close, who cut.
+var bleed_stacks: int = 0
+var bleed_rate: float = 0.0
+var bleed_until: float = 0.0
+var bleed_by: int = 0
+var bleed_shown: float = 0.0   # bleed damage not yet shown as a number
 
 ## How this unit gets around: foot, fly, wade or climb (see World.move_unit).
 func move_type() -> String:

@@ -444,6 +444,70 @@ func test_combat_rules() -> void:
 		w.strike(mage, tank, mage.atk)
 		w.strike(brute, tank2, brute.atk)
 	check(1e9 - tank.hp > (1e9 - tank2.hp) * 1.5, "magic mostly ignores armour")
+	# Axes swing wide: a hero's ordinary blow also catches the foes beside the target.
+	for wpn: String in ["axe", "sword"]:
+		var swinger := Hero.new()
+		swinger.type_id = "fighter"; swinger.weapon = wpn; swinger.acc = 1000; swinger.crit = 0; swinger.atk = 20
+		swinger.attack_range = 1.2; swinger.cooldown = 1.0; swinger.pos = Vector2(10, 10)
+		var pack: Array[Monster] = []
+		for i in 3:
+			var foe := w.spawn_monster(w.lairs()[0])
+			foe.lair_id = 0; foe.weapon = "fang"; foe.max_hp = 1e6; foe.hp = 1e6; foe.dodge = -1000
+			foe.pos = Vector2(11, 10) + Vector2(0, 0.8 * i) if i < 2 else Vector2(16, 10)
+			pack.append(foe)
+		w.engage(swinger, pack[0], 0.1)
+		var main_dmg := 1e6 - pack[0].hp
+		var side_dmg := 1e6 - pack[1].hp
+		if wpn == "axe":
+			check(main_dmg > 0.0 and side_dmg > 0.0 and side_dmg < main_dmg, "an axe swing splashes onto the foe beside the target, for less")
+			check(pack[2].hp == 1e6, "but not onto a foe across the field")
+		else:
+			check(main_dmg > 0.0 and side_dmg == 0.0, "a sword hits only its target")
+		for foe in pack:
+			foe.alive = false
+	# Lances pierce: armour stops less of a hero's lance than of the same blow from a bow.
+	var plated: Array[Monster] = []
+	for wpn: String in ["lance", "bow"]:
+		var poker := Hero.new()
+		poker.type_id = "knight"; poker.weapon = wpn; poker.acc = 1000; poker.crit = 0; poker.atk = 20
+		var shell := w.spawn_monster(w.lairs()[0])
+		shell.lair_id = 0; shell.weapon = "fang"; shell.def = 20; shell.max_hp = 1e6; shell.hp = 1e6; shell.dodge = -1000
+		for i in 100:
+			w.strike(poker, shell, poker.atk)
+		plated.append(shell)
+	check(1e6 - plated[0].hp > (1e6 - plated[1].hp) * 1.3, "a lance breaks through armour")
+	# Swords bleed: wounds stack up to a cap, drain over time, and close after a while.
+	w.gold = 100000
+	var hall := place_near_castle(w, "fencing_hall")
+	w.run_for(15.0)
+	var cutter: Hero = w.recruit(hall)
+	cutter.weapon = "sword"; cutter.acc = 1000; cutter.crit = 0; cutter.atk = 20
+	var bleeder := w.spawn_monster(w.lairs()[0])
+	bleeder.lair_id = 0; bleeder.weapon = "fang"; bleeder.max_hp = 1e6; bleeder.hp = 1e6; bleeder.dodge = -1000
+	w.strike(cutter, bleeder, cutter.atk)
+	check(bleeder.bleed_stacks == 1, "a sword cut opens a wound")
+	var one_hp := bleeder.hp
+	w._bleed(bleeder, 1.0)
+	var one_wound := one_hp - bleeder.hp
+	check(one_wound > 0.0, "the wound bleeds")
+	for i in 10:
+		w.strike(cutter, bleeder, cutter.atk)
+	check(bleeder.bleed_stacks == Defs.BLEED_MAX_STACKS, "wounds build up to a limit")
+	var many_hp := bleeder.hp
+	w._bleed(bleeder, 1.0)
+	check(many_hp - bleeder.hp > one_wound * (Defs.BLEED_MAX_STACKS - 0.5), "more wounds bleed faster")
+	check(bleeder.damage_by.get(cutter.id, 0.0) > 0.0, "bleeding counts toward the swordsman's share")
+	w.time += Defs.BLEED_SECONDS + 0.1
+	w._bleed(bleeder, 1.0)
+	check(bleeder.bleed_stacks == 0, "the wounds close when the cutting stops")
+	bleeder.hp = 1000.0
+	w.strike(cutter, bleeder, cutter.atk)
+	bleeder.hp = 0.5
+	w._bleed(bleeder, 1.0)
+	check(not bleeder.alive, "a foe can bleed out")
+	plated.append(bleeder)
+	for foe in plated:
+		foe.alive = false
 	# A pegasus can cross water; a walker can't.
 	var water := Vector2i(-1, -1)
 	for y in World.H:
