@@ -406,6 +406,9 @@ const WEAPON_TIERS := {
 	"keen": ["Keen", 2, 5, 25, 380, 3, 20],
 }
 const LEGENDARY_USES := 40
+const REPAIR_SHARE := 0.5     # mending a weapon from broken-down to new costs this share of its price
+const REPAIR_BELOW := 0.5     # a hero goes to the Blacksmith once their weapon is under this share of its uses
+const REPAIR_TIME := 4.0      # seconds a hero spends at the anvil
 const WORN_USES := 8          # a weapon with fewer uses left than this is "nearly worn out"
 const BARE_HANDED := 0.6     # attack multiplier with no weapon at all
 const LEGENDARY := {
@@ -418,6 +421,14 @@ const LEGENDARY := {
 	"gloamtongue": {"name": "Gloamtongue", "type": "dark", "might": 12, "hit": 5, "crit": 8, "value": 1500, "min_level": 8},
 	"mercybloom": {"name": "Mercybloom", "type": "staff", "might": 16, "hit": 0, "crit": 0, "value": 1500, "min_level": 8},
 }
+## Gold to mend `missing` uses of a weapon: a share of its price, in proportion to the wear.
+static func repair_cost(item: String, missing: int) -> int:
+	var d: Dictionary = WEAPONS.get(item, {})
+	var uses: int = d.get("uses", 0)
+	if uses <= 0 or missing <= 0:
+		return 0
+	return maxi(1, int(ceil(float(d["value"]) * REPAIR_SHARE * float(missing) / float(uses))))
+
 static var WEAPONS: Dictionary = _build_weapons()
 
 static func _build_weapons() -> Dictionary:
@@ -805,6 +816,7 @@ const BUILDINGS := {
 		"recruits": ["recruit", "journeyman", "pupil"], "sight": 4},
 	"trading_wagon": {"name": "Trading Wagon", "desc": "Heroes sell loot they can't use and buy what suits them from each other. The company takes a 10% cut.", "cost": 280, "hp": 200, "size": 2, "build_time": 6.0, "buildable": true, "sight": 4},
 	"market": {"name": "Market", "desc": "Heroes buy Steel weapons and gear, and potions, here. Most of what they spend comes back to the war chest; the rest pays for the stock. Add an Armoury to stock Silver gear.", "cost": 350, "hp": 250, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
+	"blacksmith": {"name": "Blacksmith", "desc": "Heroes pay to have their worn Steel, Silver, Keen and legendary weapons mended, so a good blade lasts a career instead of a fortnight. Iron never wears out and never needs it. Most of what they spend comes back to the war chest.", "cost": 300, "hp": 260, "size": 2, "build_time": 8.0, "buildable": true, "sight": 4},
 	"tavern": {"name": "Tavern", "desc": "Heroes rest faster, drink, raise their morale and make friends, and friends who drink together may form a party. The Captain can also pay to charter one here. Takes their gold too. Dancers can be hired here.", "cost": 250, "hp": 220, "size": 2, "build_time": 7.0, "buildable": true, "sight": 4,
 		"recruits": ["dancer"]},
 	"guard_tower": {"name": "Guard Tower", "desc": "Shoots monsters in range without needing heroes. Good near villages.", "cost": 200, "hp": 300, "size": 1, "build_time": 6.0, "buildable": true,
@@ -812,7 +824,7 @@ const BUILDINGS := {
 	"trading_post": {"name": "Trading Post", "desc": "Sends a caravan to a village of your choosing every dawn. The longer the road, the better it pays, and the more there is along it that would like the goods. Needs a Stone Keep. The company can run two.", "cost": 400, "hp": 260, "size": 2, "build_time": 9.0, "buildable": true, "sight": 4},
 	"waystation": {"name": "Waystation", "desc": "A roadside house out by the villages, far from the Fort. Heroes rest here as they would at a Tavern and buy potions at the Market's price. Caravans that pass close by are patched up and fetch a better price. Lairs raid it by night.", "cost": 220, "hp": 200, "size": 1, "build_time": 6.0, "buildable": true, "sight": 5},
 }
-const BUILD_ORDER := ["fencing_hall", "cavalry_stable", "fighters_guild", "market", "tavern", "guard_tower",
+const BUILD_ORDER := ["fencing_hall", "cavalry_stable", "fighters_guild", "market", "blacksmith", "tavern", "guard_tower",
 	"barracks", "archery_range", "temple", "lamp_chapel", "kindlers_hearth", "hollow_grove", "thieves_den",
 	"mercenary_camp", "training_yard", "aerie", "wyvern_roost", "trading_wagon", "trading_post", "waystation"]
 

@@ -433,6 +433,7 @@ const BARKS := {
 	"reject_cheap": ["For THAT much?", "The Captain is cheap.", "I've seen bigger tips."],
 	"hunt": ["Something needs killing.", "Glory awaits!", "I'll find my own fun."],
 	"rest": ["My feet hurt.", "Nap time.", "Five more minutes."],
+	"repair": ["Mind the edge.", "Go gently, she's got a few good years left.", "A little hammering and she's good as new."],
 	"shop": ["Ooh, shiny.", "Shopping!", "Time for an upgrade."],
 	"drink": ["First round's on me. Second's on you.", "Tavern!", "Just the one."],
 	"recalled": ["Coming, Captain!", "Saved by the horn!", "I had them right where I wanted them!"],

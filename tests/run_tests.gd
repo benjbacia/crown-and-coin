@@ -601,6 +601,37 @@ func test_weapon_durability() -> void:
 	f.equip_best()
 	check(f.weapon_item == "steel_axe" and f.weapon_uses == 5, "a worn spare keeps its wear when equipped")
 	check(Defs.MAX_BAG == 8, "a hero's pack holds eight things")
+	# Blacksmith
+	check(Defs.repair_cost("iron_axe", 5) == 0 and Defs.repair_cost("steel_axe", 0) == 0, "iron and whole weapons cost nothing to mend")
+	check(Defs.repair_cost("steel_axe", 30) == 80, "mending a Steel axe from nothing costs half its price (%d)" % Defs.repair_cost("steel_axe", 30))
+	var sm := new_world(33)
+	sm.gold = 5000
+	var smith := place_near_castle(sm, "blacksmith")
+	smith.built = true
+	var sg := place_near_castle(sm, "fighters_guild")
+	sg.built = true
+	var sf := sm.recruit(sg)
+	sf.bag = ["steel_axe"]
+	sf.equip_best()
+	sf.gold = 500
+	check(not sf.needs_repair(), "a fresh weapon needs no mending")
+	sf.weapon_uses = 10
+	check(sf.needs_repair() and sf.repair_bill() == Defs.repair_cost("steel_axe", 20), "a weapon under %d%% uses wants the smith" % int(Defs.REPAIR_BELOW * 100.0))
+	var gold0 := sf.gold
+	var paid := sf.repair_weapons(HeroAI._repair_budget(sf))
+	check(sf.weapon_uses == 30 and sf.gold == gold0 and paid == Defs.repair_cost("steel_axe", 20), "the smith restores every use (paid %d)" % paid)
+	sf.weapon_uses = 10
+	sf.bag = ["iron_axe"]
+	var half := sf.repair_weapons(Defs.repair_cost("steel_axe", 8))
+	check(sf.weapon_uses == 18 and half == Defs.repair_cost("steel_axe", 8), "a thin purse buys a partial mend")
+	sf.weapon_uses = 5
+	sf.gold = 20
+	check(HeroAI._repair_budget(sf) == 0, "a hero without gold beyond the potion reserve skips the smith")
+	sf.gold = 500
+	sf.weapon_uses = 5
+	sf.goal = "idle"
+	sm.run_for(60.0)
+	check(int(sm.stats.get("repairs", 0)) > 0 or sf.weapon_uses > 5, "a hero with a worn weapon and gold actually visits the Blacksmith")
 	f.bag.clear()
 	for i in Defs.MAX_BAG + 2:
 		w.give_item(f, "steel_bow", "test")
