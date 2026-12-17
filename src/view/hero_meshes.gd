@@ -99,10 +99,51 @@ static func build(cls: String, wtype: String) -> Node3D:
 			if bi >= 0:
 				follow[bi] = piv
 		rig["mount"] = {"kind": String(mr.get("kind", "horse")), "legs": legs, "wings": wings}
+		if info.has("wing_range"):
+			var wr: Array = info["wing_range"]
+			(rig["mount"] as Dictionary)["range"] = Vector2(float(wr[0]), float(wr[1]))
 	var rest := {}
 	for bi: int in follow:
 		rest[bi] = _rel(follow[bi], root).affine_inverse()
 	rig["skin"] = {"skel": skel, "follow": follow, "rest": rest}
+	# Solids to keep hands and weapons out of, and how far each arm may swing.
+	var shapes: Array = []
+	var from: Array = info.get("shape", [])
+	for e: Dictionary in from:
+		shapes.append({"c": _v(e["c"]), "r": _v(e["r"]), "torso": bool(e["torso"])})
+	rig["shape"] = shapes
+	for side: String in ["l", "r"]:
+		var probes: Array = []
+		var src: Array = info.get("probe_" + side, [])
+		for e: Array in src:
+			# How far each point already sits inside a solid at rest (a hand on a hip): that
+			# much is the sculpt's own pose and is left alone.
+			var at := Vector3(float(e[0]), float(e[1]), float(e[2]))
+			var rest_in: float = (HeroRig._clear(at, shapes, Basis.IDENTITY, rig["waist"], float(e[3])) - at).length()
+			probes.append([at, float(e[3]), rest_in])
+		rig["probe_" + side] = probes
+		if info.has("sole_" + side):
+			var sole: Array = []
+			var pts: Array = info["sole_" + side]
+			for e: Array in pts:
+				sole.append(_v(e))
+			rig["sole_" + side] = sole
+	rig["swing_l"] = float(info.get("swing_l", 1.0))
+	rig["swing_r"] = float(info.get("swing_r", 1.0))
+	if info.has("w_span"):
+		var span: Array = info["w_span"]
+		rig["w_span"] = Vector2(float(span[0]), float(span[1]))
+		# How far the weapon already rests inside a solid (a lance couched against the saddle).
+		var hand: Vector3 = (rig["arm_" + String(rig["main"])] as Dictionary)["hand"]
+		var dir: Vector3 = (rig["w_rest"] as Basis).y.normalized()
+		var rest_in := 0.0
+		for i in 9:
+			var t: float = lerpf(float(span[0]), float(span[1]), i / 8.0)
+			if absf(t) < 0.06 * float(rig["s"]):
+				continue
+			var at := hand + dir * t
+			rest_in = maxf(rest_in, (HeroRig._clear(at, shapes, Basis.IDENTITY, rig["waist"], 0.012 * float(rig["s"])) - at).length())
+		rig["w_allow"] = rest_in
 	root.set_meta("rig", rig)
 	root.set_meta("head_y", (j["head"] as Vector3).y + 0.02)
 	return root

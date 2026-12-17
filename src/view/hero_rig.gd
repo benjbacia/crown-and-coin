@@ -118,6 +118,8 @@ static func build(root: Node3D, body_root: Node3D, j: Dictionary, layers: Dictio
 	for side: String in ["l", "r"]:
 		var sx := -1.0 if side == "l" else 1.0
 		rig["arm_" + side] = _arm_rest(j["shoulder_" + side], j["elbow_" + side], j["hand_" + side], sx)
+		if bones.has("thigh_" + side):
+			rig["leg_" + side] = _arm_rest(j["hip_" + side], j["knee_" + side], j["foot_" + side], sx, Vector3(0, 0, 1))
 	if j.has("bow"):
 		rig["bow"] = _rig_bow(pivots["weapon"], j, s)
 	var half: float = absf((j["shoulder_r"] as Vector3).x - (j["shoulder_l"] as Vector3).x) * 0.5 / s
@@ -269,9 +271,13 @@ static func _frame(dir: Vector3, edge: Vector3) -> Basis:
 
 ## An arm at rest: joints, bone lengths, and the frames of both bones (y down the bone,
 ## x along the elbow's hinge), so a solved pose can be turned into rotations from rest.
-static func _arm_rest(sh: Vector3, el: Vector3, hand: Vector3, sx: float) -> Dictionary:
-	var hinge := _hinge(sh, el, hand, Vector3(sx, -0.4, -0.6))
-	return {"sh": sh, "a": sh.distance_to(el), "b": el.distance_to(hand), "sx": sx,
+static func _arm_rest(sh: Vector3, el: Vector3, hand: Vector3, sx: float, pole := Vector3.ZERO) -> Dictionary:
+	var hinge := _hinge(sh, el, hand, Vector3(sx, -0.4, -0.6) if pole == Vector3.ZERO else pole)
+	# The way the elbow points at rest: solving for the resting hand with this pole gives
+	# the resting arm back exactly.
+	var dir := (hand - sh).normalized()
+	var pole0 := -hinge.cross(dir).normalized()
+	return {"sh": sh, "el": el, "pole0": pole0, "hand": hand, "a": sh.distance_to(el), "b": el.distance_to(hand), "sx": sx,
 		"f_u": _frame(el - sh, hinge), "f_f": _frame(hand - el, hinge)}
 
 ## The elbow's hinge axis for an arm bent at `el`; `pole` says which way elbows point
@@ -284,7 +290,7 @@ static func _hinge(sh: Vector3, el: Vector3, hand: Vector3, pole: Vector3) -> Ve
 	return -dir.cross(perp.normalized()).normalized()
 
 ## Solves an arm from shoulder `sh` to `target`: returns [upper-arm rotation, forearm
-## rotation] from rest, in body space.
+## rotation, hand, elbow], the rotations from rest, in body space.
 static func _solve_arm(arm: Dictionary, sh: Vector3, target: Vector3, pole: Vector3) -> Array:
 	var a: float = arm["a"]
 	var b: float = arm["b"]
@@ -300,7 +306,7 @@ static func _solve_arm(arm: Dictionary, sh: Vector3, target: Vector3, pole: Vect
 	var hinge := -dir.cross(perp).normalized()
 	var gu := _frame(el - sh, hinge) * (arm["f_u"] as Basis).inverse()
 	var gf := _frame(hand - el, hinge) * (arm["f_f"] as Basis).inverse()
-	return [gu, gf, hand]
+	return [gu, gf, hand, el]
 
 # ---------------------------------------------------------------- the bow
 
@@ -444,6 +450,51 @@ static func _weapon_frame(keys: Array, sp: Array, name: String) -> Basis:
 			axis = prev
 	return _frame(dir, axis.cross(dir))
 
+## Pushes a point out of the body's solids (see HeroMeshes): each is an ellipsoid, the
+## chest and head turning with the torso. The push grows smoothly from nothing at the
+## surface, so a hand sliding past the chest doesn't jump.
+static func _clear(p: Vector3, shapes: Array, rt: Basis, waist: Vector3, margin: float) -> Vector3:
+	for e: Dictionary in shapes:
+		var c: Vector3 = e["c"]
+		var r: Vector3 = Vector3(e["r"]) + Vector3.ONE * margin
+		var turns: bool = e["torso"]
+		var q := p
+		if turns:
+			q = waist + rt.inverse() * (p - waist)
+		var d := (q - c) / r
+		var l := d.length()
+		if l < 1.0:
+			if l < 0.001:
+				d = Vector3(0, 0, 1)
+				l = 1.0
+			q = c + d / l * r
+			p = (waist + rt * (q - waist)) if turns else q
+	return p
+
+## Turns a weapon about the hand just enough that its length clears the body's solids.
+static func _clear_weapon(frame: Basis, rig: Dictionary, hand: Vector3, shapes: Array, rt: Basis, waist: Vector3, allow: float = 0.0, ground: float = -1000.0) -> Basis:
+	var span: Vector2 = rig["w_span"]
+	var s: float = rig["s"]
+	for pass_i in 2:
+		var dir: Vector3 = (frame * (rig["w_rest"] as Basis)).y.normalized()
+		var worst := 0.0
+		var fix := dir
+		for i in 9:
+			var t: float = lerpf(span.x, span.y, i / 8.0)
+			if absf(t) < 0.06 * s:
+				continue      # the grip itself: the hand's own clearance covers it
+			var at := hand + dir * t
+			var out := _clear(at, shapes, rt, waist, 0.012 * s)
+			out.y = maxf(out.y, ground)
+			var push := out.distance_to(at) - allow
+			if push > worst:
+				worst = push
+				fix = ((out - hand) / t).normalized()
+		if worst < 0.0005:
+			break
+		frame = Basis(Quaternion(dir, fix)) * frame
+	return frame
+
 ## Poses a hero for this frame. moving: walking or riding. attack: -1 when not attacking,
 ## else 0..1 through the move. t: time in seconds. phase: per-unit offset so a crowd
 ## doesn't move in lockstep. Returns how high to lift the whole model (the walk's bounce).
@@ -471,9 +522,12 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 			pose["thigh_r"] = Vector3(deg_to_rad(sw * 28.0), 0, 0)
 			pose["shin_l"] = Vector3(deg_to_rad(maxf(0.0, sw) * 45.0), 0, 0)
 			pose["shin_r"] = Vector3(deg_to_rad(maxf(0.0, -sw) * 45.0), 0, 0)
-			pose["uarm_l"] = Vector3(deg_to_rad(sw * 22.0), 0, 0)
-			pose["uarm_r"] = Vector3(deg_to_rad(-sw * 10.0), 0, 0)
-			pose["farm_l"] = Vector3(deg_to_rad(-12.0 - maxf(0.0, -sw) * 15.0), 0, 0)
+			# A sculpted hero's arm may rest against the body or carry a shield: it swings less.
+			var swl: float = rig.get("swing_l", 1.0)
+			var swr: float = rig.get("swing_r", 1.0)
+			pose["uarm_l"] = Vector3(deg_to_rad(sw * 22.0 * swl), 0, 0)
+			pose["uarm_r"] = Vector3(deg_to_rad(-sw * 10.0 * swr), 0, 0)
+			pose["farm_l"] = Vector3(deg_to_rad((-12.0 - maxf(0.0, -sw) * 15.0) * swl), 0, 0)
 			pose["torso"] = Vector3(deg_to_rad(4.0), deg_to_rad(sw * 5.0), 0)
 			lift = absf(cos(w)) * 0.02
 		else:
@@ -510,6 +564,43 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 		shift = (Vector3(0, _num(keys, sp, "drop"), _num(keys, sp, "lunge")) + Vector3(0, -0.02 * absf(step), 0)) * s * wgt
 		if seated:
 			shift.y = maxf(shift.y, 0.0)
+		elif rig.has("shape") and not q.has("thigh_l"):
+			shift.y = maxf(shift.y, 0.0)   # a sculpted robe has no knees to bend: it bows instead
+		elif rig.has("sole_l") and rig.has("leg_l") and (shift.y < -0.0005 or absf(step) > 0.001):
+			# A sculpted hero who drops or steps into a blow bends at hip and knee: the shin
+			# keeps its lean and the thigh swings until toe or heel rests on the ground.
+			for side: String in ["l", "r"]:
+				var leg: Dictionary = rig["leg_" + side]
+				var hip: Vector3 = leg["sh"]
+				var knee: Vector3 = leg["el"]
+				var sole: Array = rig["sole_" + side]
+				var thigh_q: Quaternion = q["thigh_" + side]
+				var bt := Basis(thigh_q)
+				var bs := bt * Basis(q["shin_" + side] as Quaternion)
+				var under := 0.0
+				var need := 0.0
+				for pt: Vector3 in sole:
+					var below: Vector3 = bs * (pt - knee)
+					var u: float = (pt.y - shift.y) - (hip + bt * (knee - hip) + below).y
+					if u > under:
+						under = u
+						need = (pt.y - shift.y) - hip.y - below.y   # how high the knee must sit over the hip
+				if under < 0.0004:
+					continue
+				var k := knee - hip
+				var reach := Vector2(k.y, k.z).length()
+				var lean := atan2(k.z, k.y)
+				var open := acos(clampf(need / reach, -1.0, 1.0))
+				var now := thigh_q.get_euler().x
+				var a1 := wrapf(-lean + open, -PI, PI)
+				var a2 := wrapf(-lean - open, -PI, PI)
+				# Of the two answers take the knee-forward one unless the leg already trails well back.
+				var pick := a1 if absf(a1 - now) < absf(a2 - now) else a2
+				if now < deg_to_rad(8.0):
+					pick = minf(a1, a2)
+				bt = Basis(Vector3.RIGHT, pick)
+				q["thigh_" + side] = bt.get_rotation_quaternion()
+				q["shin_" + side] = (bt.inverse() * bs).get_rotation_quaternion()
 		# A turn of the whole body (an archer standing side-on); targets stay where they were.
 		var turn := deg_to_rad(_num(keys, sp, "turn")) * wgt
 		var unturn := Basis(Vector3.UP, -turn)
@@ -522,6 +613,7 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 		var hands := {}
 		var arm_rot := {}
 		var frames := {}
+		var eased_weapon := false
 		if keys[0].has("dir"):
 			frames["weapon"] = unturn * _weapon_frame(keys, sp, "dir") * (rig["w_rest"] as Basis).inverse()
 		if keys[0].has("dir_l") and pv.has("weapon_l"):
@@ -549,23 +641,62 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 					var np: Vector3 = Vector3(hands[main]) + (frames["weapon"] as Basis) * at
 					target = target.lerp(np, nock) if have else np
 					have = true
-			if not have:
-				continue
+			var shapes: Array = rig.get("shape", [])
 			var pole := Vector3(sx, -0.4, -0.6)
 			if keys[0].has("pole_" + side):
 				var pk := _vec(keys, sp, "pole_" + side)
 				pole = unturn * Vector3(pk.x * sx, pk.y, pk.z)
+			if not have:
+				if shapes.is_empty():
+					continue
+				# A sculpted hero's idle hand stays where it rests (on a hip, a belt, the reins)
+				# while the torso twists above it, rather than being dragged through the body.
+				target = arm["hand"]
+				pole = arm["pole0"]
+			var blend := wgt
+			if not shapes.is_empty():
+				# Sculpted heroes ease the hand itself from where it rests to its target, so the
+				# arm never short-cuts through the body on the way in or out of a move.
+				target = Vector3(arm["hand"]).lerp(target, wgt)
+				pole = Vector3(arm["pole0"]).lerp(pole, wgt)
+				blend = clampf(wgt * 6.0, 0.0, 1.0)
 			var sol := _solve_arm(arm, sh, target, pole)
+			if not shapes.is_empty():
+				# Keep the forearm, the hand and anything strapped to them out of the body.
+				var probes: Array = rig.get("probe_" + side, [])
+				# What the sculpt's own resting pose sinks into a solid is allowed, less and
+				# less as a keyed hand leaves its rest.
+				var ease_out := (1.0 - wgt) if have else 1.0
+				for pass_i in 4:
+					var el: Vector3 = sol[3]
+					var fr: Basis = sol[1]
+					var worst := Vector3.ZERO
+					for pr: Array in probes:
+						var at: Vector3 = el + fr * (Vector3(pr[0]) - Vector3(arm["el"]))
+						var push := _clear(at, shapes, rt, waist, float(pr[1])) - at
+						var l := push.length()
+						var over: float = l - float(pr[2]) * ease_out
+						if over > worst.length():
+							worst = push * (over / l)
+					if worst.length() < 0.0006:
+						break
+					target += worst * 1.15
+					sol = _solve_arm(arm, sh, target, pole)
 			var gu: Basis = sol[0]
 			var gf: Basis = sol[1]
 			hands[side] = sol[2]
+			if side == main and frames.has("weapon") and rig.has("w_span") and not shapes.is_empty():
+				var eased := gf * Basis(Quaternion.IDENTITY.slerp((gf.inverse() * (frames["weapon"] as Basis)).get_rotation_quaternion(), wgt))
+				frames["weapon"] = _clear_weapon(eased, rig, sol[2], shapes, rt, waist, float(rig.get("w_allow", 0.0)) * (1.0 - wgt), -0.008 * s - Vector3(rig["body_rest"]).y - shift.y)
+				eased_weapon = true
 			arm_rot[side] = gf
-			q["uarm_" + side] = (q["uarm_" + side] as Quaternion).slerp((rt.inverse() * gu).get_rotation_quaternion(), wgt)
-			q["farm_" + side] = (q["farm_" + side] as Quaternion).slerp((gu.inverse() * gf).get_rotation_quaternion(), wgt)
+			q["uarm_" + side] = (q["uarm_" + side] as Quaternion).slerp((rt.inverse() * gu).get_rotation_quaternion(), blend)
+			q["farm_" + side] = (q["farm_" + side] as Quaternion).slerp((gu.inverse() * gf).get_rotation_quaternion(), blend)
 		for wn: String in frames:
 			var side := "l" if wn == "weapon_l" else main
 			if arm_rot.has(side):
-				q[wn] = (q[wn] as Quaternion).slerp(((arm_rot[side] as Basis).inverse() * (frames[wn] as Basis)).get_rotation_quaternion(), wgt)
+				var wq := ((arm_rot[side] as Basis).inverse() * (frames[wn] as Basis)).get_rotation_quaternion()
+				q[wn] = wq if (wn == "weapon" and eased_weapon) else (q[wn] as Quaternion).slerp(wq, wgt)
 		if rig.has("bow"):
 			_string(rig["bow"], _num(keys, sp, "pull"), _num(keys, sp, "arrow"), _num(keys, sp, "fly"))
 	elif rig.has("bow"):
@@ -586,6 +717,12 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 			# Bat wings beat hard on the move and never quite settle.
 			beat = sin(tt * 9.0) * 30.0 - 6.0 if moving else sin(tt * 2.2) * 11.0
 		beat = lerpf(beat, 34.0, clampf(flare, 0.0, 1.0)) + minf(flare, 0.0) * 30.0
+		if m.has("range"):
+			# A sculpted mount's wings stop short of its own flanks and its rider.
+			var rng: Vector2 = m["range"]
+			if beat < 0.0:
+				beat *= clampf(-rng.x / 40.0, 0.0, 1.0)
+			beat = clampf(beat, rng.x, rng.y)
 		for wing: Node3D in m["wings"]:
 			var side: float = wing.get_meta("side", 1.0)
 			wing.rotation.z = side * deg_to_rad(beat)

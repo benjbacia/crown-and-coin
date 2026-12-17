@@ -58,6 +58,9 @@ MOUNT_KIND = {"cavalier": "horse", "troubadour": "horse", "pegasus_knight": "peg
 # Cloth and soft armour that bends with the body under it.
 SOFT = {"tunictop", "tunicskirt", "sleeve", "trousers", "robe", "robetop", "under", "boot", "shoe", "gaunt",
         "skirt", "cowl", "hood", "panel", "ribbon"}
+# Which garment lies over which: only an outer layer hides an inner one.
+RANK = {"under": 1, "trousers": 2, "shoe": 3, "boot": 3, "tunictop": 4, "robetop": 4, "sleeve": 5, "tunicskirt": 5,
+        "skirt": 5, "robe": 5, "gaunt": 6, "panel": 6, "cowl": 7, "hood": 7, "ribbon": 7}
 TO_HEAD = {"hair", "hairlong", "beard", "horn", "plume"}
 TO_TORSO = {"cape"}
 LOWER = ["hips", "torso", "thigh_l", "shin_l", "thigh_r", "shin_r"]
@@ -264,6 +267,27 @@ def smooth_normals(v, f, crease_deg=55.0):
     return np.vstack(new_v), np.vstack(new_n), f
 
 
+def subdivide(v, n, f):
+    """Splits every triangle in four."""
+    edges = {}
+    v, n = list(v), list(n)
+
+    def mid(a, b):
+        key = (min(a, b), max(a, b))
+        if key not in edges:
+            edges[key] = len(v)
+            v.append((v[a] + v[b]) / 2)
+            m = n[a] + n[b]
+            n.append(m / (np.linalg.norm(m) + 1e-12))
+        return edges[key]
+
+    out = []
+    for a, b, c in f:
+        ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+        out += [(a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)]
+    return np.array(v), np.array(n), np.array(out, dtype=np.int64)
+
+
 def axis_of(pts):
     """Principal axis of a point cloud: centre, unit direction, lowest and highest reach."""
     c = pts.mean(0)
@@ -288,6 +312,11 @@ def rig_class(cls, src_dir, lab):
         p["V"] = p["V"] * SCALE
     body = [p for p in parts if p["base"] == "mhbody"][0]
     assert len(body["V"]) == lab["count"], "body mesh differs from the reference"
+    if cls not in MOUNT_OF:
+        # Some sculpts stand a little below the ground plane: lift them onto it.
+        sink = min(p["V"][:, 1].min() for p in parts if p["base"] in ("mhbody", "boot", "shoe"))
+        for p in parts:
+            p["V"] = p["V"] - [0.0, sink, 0.0]
     bv = body["V"]
     bw = lab["w"]
     j = joints({"d": lab["d"], "cuts": lab["cuts"]}, bv / SCALE)
@@ -317,6 +346,15 @@ def rig_class(cls, src_dir, lab):
             bw[:, BI["hips"]] += bw[:, BI[b]]
             bw[:, BI[b]] = 0.0
     tree = cKDTree(bv)
+    # A stiff chest piece sculpted flush with the skin would sink into the thinned body:
+    # lift it just clear.
+    for p in others:
+        if p["base"] == "shell":
+            for _ in range(2):       # finer first, so its flat facets can follow the body's curve
+                p["V"], p["N"], p["F"] = subdivide(p["V"], p["N"], p["F"])
+            dist, idx = tree.query(p["V"])
+            out_by = ((p["V"] - bv[idx]) * body["N"][idx]).sum(1)
+            p["V"] = p["V"] + body["N"][idx] * np.clip(0.017 * SCALE - out_by, 0.0, None)[:, None]
 
     def soft_weights(pts, normals=None, allow=None):
         """Weights for cloth from the body under it. Skin facing the same way as the cloth
@@ -403,6 +441,12 @@ def rig_class(cls, src_dir, lab):
                     taken.add(id(p))
                     grown = True
                     break
+    if "bow" in info:
+        # An arrow sculpted into the draw hand goes: the game nocks and looses its own.
+        for key in [k for k, h in held.items() if h["side"] != main and not k.startswith("shield")]:
+            drop.update(id(p) for p in held[key]["parts"])
+            print("  %s: dropped %s from the draw hand" % (cls, key))
+            del held[key]
     held_ids = {id(p): h for h in held.values() for p in h["parts"]}
     main_held = [h for h in held.values() if h["bone"] == "weapon"]
     if main_held:
@@ -448,9 +492,19 @@ def rig_class(cls, src_dir, lab):
     # garment covers is dropped, so thinning can't make the lower layer poke through.
     soft_parts = [p for p in others if p["base"] in SOFT]
 
+    def outside(q, part):
+        """Whether garment `q` lies over garment `part` where the two overlap (two skirts)."""
+        dist, idx = cKDTree(q["V"]).query(part["V"])
+        near = dist < 0.03 * SCALE
+        if near.sum() < 50:
+            return False
+        return float(np.median(((q["V"][idx] - part["V"]) * part["N"]).sum(1)[near])) > 0.0
+
     def uncovered(part, reach):
-        """Faces of `part` not hidden under some other garment within `reach`."""
-        covers = [q["V"] for q in soft_parts if q is not part]
+        """Faces of `part` not hidden under a garment worn over it within `reach`."""
+        rank = RANK.get(part["base"], 0)
+        covers = [q["V"] for q in soft_parts if q is not part and (RANK.get(q["base"], 0) > rank or
+                  (RANK.get(q["base"], 0) == rank and part is not body and outside(q, part)))]
         f = part["F"]
         if not covers:
             return f
@@ -458,7 +512,8 @@ def rig_class(cls, src_dir, lab):
         v = part["V"]
         dist, idx = ctree.query(v)
         along = ((ctree.data[idx] - v) * part["N"]).sum(1)
-        covered = (dist < reach) & (along > 0.5 * dist)
+        # Under the outer layer, or so close to it that the two would flicker through each other.
+        covered = ((dist < reach) & (along > 0.5 * dist)) | (dist < 0.008 * SCALE)
         # Keep a margin: a vertex only counts as covered if its neighbours are too.
         unc = np.zeros(len(v), bool)
         for k in range(3):
@@ -554,6 +609,95 @@ def rig_class(cls, src_dir, lab):
             add(p, v2, n2, f2, w)
         info["mount_rig"] = mount
 
+    # Solids for the game to keep hands, forearms and weapons out of, measured from the
+    # finished model with its clothes on: the trunk (or the whole robe) and each leg as a
+    # stack of overlapping ellipsoids, the head, and a mount sliced along its length.
+    allv = np.vstack([o[1] for o in out])
+    allw = np.vstack([o[4] for o in out])
+    dom = np.argmax(allw, axis=1)
+    shapes = []
+
+    def stack(mask, axis, lo, hi, step, turns, pad=1.06):
+        """Slices the masked points along `axis` between lo and hi into ellipsoids."""
+        if hi - lo < step * 0.5:
+            return
+        n = max(1, int(round((hi - lo) / step)))
+        h = (hi - lo) / n
+        others = [a for a in range(3) if a != axis]
+        for i in range(n):
+            a0, a1 = lo + i * h, lo + (i + 1) * h
+            pts = allv[mask & (allv[:, axis] >= a0 - h * 0.25) & (allv[:, axis] <= a1 + h * 0.25)]
+            if len(pts) < 12:
+                continue
+            c, r = np.zeros(3), np.zeros(3)
+            c[axis], r[axis] = (a0 + a1) / 2, h * 1.1
+            for o in others:
+                l, u = np.percentile(pts[:, o], 1.5), np.percentile(pts[:, o], 98.5)
+                c[o], r[o] = (l + u) / 2, max((u - l) / 2 * pad, 0.01)
+            shapes.append({"c": c.tolist(), "r": r.tolist(), "torso": bool(turns and c[1] > j["waist"][1])})
+
+    leg_b = [BI[b] for b in ("thigh_l", "shin_l", "thigh_r", "shin_r")]
+    trunk = np.isin(dom, [BI["torso"], BI["hips"]] + (leg_b if robed else []))
+    inner = np.abs(allv[:, 0] - j["waist"][0]) < abs(j["shoulder_l"][0] - j["shoulder_r"][0]) * 0.5
+    step = 0.075 * SCALE
+    crotch = 0.0 if robed else (j["hip_l"][1] - 0.04 * SCALE)
+    stack(trunk & (inner | (allv[:, 1] < j["waist"][1])), 1, crotch, j["neck"][1], step, True)
+    head = (dom == BI["head"]) & (np.linalg.norm(allv - j["head"], axis=1) < 0.16 * SCALE)
+    if head.sum() >= 20:
+        lo, hi = np.percentile(allv[head], 2, axis=0), np.percentile(allv[head], 98, axis=0)
+        shapes.append({"c": ((lo + hi) / 2).tolist(), "r": ((hi - lo) / 2).tolist(), "torso": True})
+    if not robed:
+        for s_ in ["l", "r"]:
+            leg = np.isin(dom, [BI["thigh_" + s_], BI["shin_" + s_]])
+            if leg.any():
+                stack(leg, 1, float(allv[leg][:, 1].min()), crotch + step, step * 1.3, False, 1.0)
+    mnt = dom == BI["mount"]
+    if mnt.sum() > 50:
+        stack(mnt, 2, float(np.percentile(allv[mnt][:, 2], 1)), float(np.percentile(allv[mnt][:, 2], 99)), 0.13 * SCALE, False, 1.0)
+    info["shape"] = shapes
+    # How freely each arm may swing on the walk: an arm resting against the body, or one
+    # carrying a shield, would sweep through it.
+    half = max([sh["r"][0] for sh in shapes if abs(sh["c"][1] - j["waist"][1]) < 0.12 * SCALE] or [0.09])
+    for s_ in ["l", "r"]:
+        # Hanging at the side an arm swings freely; a hand held in front of the body can't.
+        out_by = (abs(j["hand_" + s_][0] - j["waist"][0]) - half) / SCALE
+        swing = float(np.clip(0.15 + out_by / 0.04, 0.15, 1.0))
+        if any(h["bone"] == "farm_" + s_ for h in held.values()):
+            swing = min(swing, 0.25)
+        info["swing_" + s_] = swing
+    # Points on each forearm, hand and whatever is strapped to it (a shield, a second
+    # blade) for the game to keep clear of the solids: [x, y, z, margin].
+    rigid_v = allw.max(axis=1) > 0.999
+    for s_ in ["l", "r"]:
+        el, hd = j["elbow_" + s_], j["hand_" + s_]
+        probes = [list(el + (hd - el) * t) + [r * SCALE] for t, r in ((0.45, 0.034), (0.8, 0.03), (1.08, 0.03))]
+        pv = allv[rigid_v & (dom == BI["farm_" + s_])]
+        if len(pv):
+            ab = hd - el
+            t = np.clip((pv - el) @ ab / (ab @ ab), 0.0, 1.15)
+            far = np.linalg.norm(pv - (el + t[:, None] * ab), axis=1)
+            pv = pv[far > 0.06 * SCALE]
+            if len(pv) > 10:
+                # Farthest-point sampling: a few points spread over the prop.
+                pick = [int(np.argmax(far[far > 0.06 * SCALE]))]
+                dmin = np.linalg.norm(pv - pv[pick[0]], axis=1)
+                for _ in range(9):
+                    pick.append(int(np.argmax(dmin)))
+                    dmin = np.minimum(dmin, np.linalg.norm(pv - pv[pick[-1]], axis=1))
+                pv = pv[pick]
+            probes += [list(q) + [0.006 * SCALE] for q in pv]
+        info["probe_" + s_] = [[float(x) for x in q] for q in probes]
+    if not robed and not seated:
+        # Toe and heel of each foot, so the game can keep the whole sole on the ground.
+        for s_ in ["l", "r"]:
+            fv = allv[dom == BI["shin_" + s_]]
+            if len(fv):
+                low = fv[fv[:, 1] < fv[:, 1].min() + 0.02 * SCALE]
+                info["sole_" + s_] = [low[np.argmax(low[:, 2])].tolist(), low[np.argmin(low[:, 2])].tolist()]
+    if "w_dir" in info:
+        wv = allv[dom == BI["weapon"]]
+        t = (wv - hands[main]) @ np.array(info["w_dir"])
+        info["w_span"] = [float(t.min()), float(t.max())]
     info["joints"] = {k: p.tolist() for k, p in j.items()}
     info["legs"] = not robed
     info["seated"] = seated
@@ -649,6 +793,12 @@ def main():
     rigs = json.load(open(rigs_path)) if os.path.exists(rigs_path) else {}
     for cls in want:
         info, tris = rig_class(cls, src, lab)
+        old = rigs.get(cls, {})
+        if old.get("swing_tuned"):
+            # The arm swing found by tools/check_heroes.py --tune outlives a re-rig.
+            info.update(swing_l=old["swing_l"], swing_r=old["swing_r"], swing_tuned=True)
+        if "wing_range" in old:
+            info["wing_range"] = old["wing_range"]
         rigs[cls] = info
         print("%-15s %6d triangles, %4d KB" % (cls, tris, os.path.getsize(os.path.join(OUT_DIR, cls + ".glb")) // 1024))
 

@@ -1,0 +1,54 @@
+extends SceneTree
+## Writes the bone transforms of every sculpted hero through idle, a walk cycle and an
+## attack, for tools/check_heroes.py to test for collisions. Runs headless:
+## godot --headless --path . -s tools/hero_poses.gd -- --out=/tmp/poses.json [--classes=a,b]
+
+func _init() -> void:
+	var out_path := "/tmp/poses.json"
+	var classes: Array = []
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("--out="):
+			out_path = a.substr(6)
+		elif a.begins_with("--classes="):
+			classes = Array(a.substr(10).split(","))
+	HeroModels.gothic = true
+	if classes.is_empty():
+		for f: String in DirAccess.get_files_at(HeroMeshes.DIR):
+			if f.ends_with(".glb"):
+				classes.append(f.get_basename())
+	var all := {}
+	for cls: String in classes:
+		var m := HeroModels.hero(cls)
+		root.add_child(m)
+		var rig: Dictionary = m.get_meta("rig")
+		if not rig.has("skin"):
+			continue
+		var skel: Skeleton3D = rig["skin"]["skel"]
+		var poses := {}
+		poses["idle"] = _grab(m, skel, false, -1.0, 0.0)
+		for i in 8:
+			poses["walk%d" % i] = _grab(m, skel, true, -1.0, i * TAU / 80.0)
+		for i in range(1, 20):
+			poses["attack%02d" % (i * 5)] = _grab(m, skel, false, i * 0.05, 0.0)
+		all[cls] = {"bones": range(skel.get_bone_count()).map(func(b: int) -> String: return skel.get_bone_name(b)), "poses": poses}
+		m.queue_free()
+	var f := FileAccess.open(out_path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(all))
+	f.close()
+	print("wrote ", out_path, " for ", all.size(), " classes")
+	quit(0)
+
+func _grab(m: Node3D, skel: Skeleton3D, moving: bool, attack: float, t: float) -> Array:
+	var lift := HeroRig.animate(m, moving, attack, t, 0.0)
+	var out: Array = []
+	var skin: Dictionary = (m.get_meta("rig") as Dictionary)["skin"]
+	var nodes: Dictionary = skin["follow"]
+	var rest: Dictionary = skin["rest"]
+	for b in skel.get_bone_count():
+		var x := Transform3D.IDENTITY
+		if nodes.has(b):
+			var rest_inv: Transform3D = rest[b]
+			x = HeroMeshes._rel(nodes[b], m) * rest_inv
+		for v: Vector3 in [x.basis.x, x.basis.y, x.basis.z, x.origin + Vector3(0, lift, 0)]:
+			out.append_array([snappedf(v.x, 0.00001), snappedf(v.y, 0.00001), snappedf(v.z, 0.00001)])
+	return out
