@@ -107,11 +107,61 @@ func _process(_d: float) -> bool:
 		_monarch_checks(w, c)
 		_treasure_checks(w, c)
 		_codex_checks(w, h)
+		_map_checks(w, c)
 		_trade_checks(w, c)
 		print("view checks: %d failures" % failures)
 		quit(1 if failures > 0 else 0)
 	return false
 
+## The map in the corner turns with the camera: W, A, S and D move the view box straight up,
+## left, down and right on it, at any yaw. Clicking it still lands where it points.
+func _map_checks(w: World, c: Building) -> void:
+	var mm: Minimap = null
+	for n in main.hud.find_children("*", "Control", true, false):
+		if n is Minimap:
+			mm = n
+	_check(mm != null, "the HUD has a map")
+	if mm == null:
+		return
+	_check(mm.size.x <= 260.0 and is_equal_approx(mm.size.x, mm.size.y), "the map stays a fixed size however big the world is (%s)" % mm.size)
+	for yaw: float in [45.0, 135.0, 0.0, 270.0]:
+		main.cam_yaw = yaw
+		main.cam_yaw_goal = yaw
+		main.focus(c.pos)
+		var ax: Array = main._cam_axes()
+		var here := Vector2(main.cam_target.x, main.cam_target.z)
+		var fwd := Vector2((ax[1] as Vector3).x, (ax[1] as Vector3).z)
+		var right := Vector2((ax[0] as Vector3).x, (ax[0] as Vector3).z)
+		var xf := mm.xform()
+		var up: Vector2 = xf * (here + fwd * 10.0) - xf * here
+		var side: Vector2 = xf * (here + right * 10.0) - xf * here
+		_check(absf(up.x) < 0.01 and up.y < -1.0, "W moves the view straight up the map at yaw %d (%s)" % [int(yaw), up])
+		_check(absf(side.y) < 0.01 and side.x > 1.0, "D moves the view straight right on the map at yaw %d (%s)" % [int(yaw), side])
+		for corner: Vector2 in [Vector2(0, 0), Vector2(World.W, 0), Vector2(World.W, World.H), Vector2(0, World.H)]:
+			var px: Vector2 = xf * corner
+			_check(px.x >= -0.5 and px.y >= -0.5 and px.x <= mm.size.x + 0.5 and px.y <= mm.size.y + 0.5, "the whole world fits on the map at yaw %d" % int(yaw))
+	main.cam_yaw = 45.0
+	main.cam_yaw_goal = 45.0
+	var target := c.pos + Vector2(40, -25)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = mm.xform() * target
+	mm._gui_input(click)
+	_check(Vector2(main.cam_target.x, main.cam_target.z).distance_to(target) < 0.5, "clicking the map moves the camera to that spot")
+	# The large map opens and closes on its key, and names the country under the camera.
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = Hotkeys.key("map")
+	main._input(key)
+	_check(main.hud.big_map != null and main.hud.big_map.visible, "%s opens the large map" % Hotkeys.name_of(Hotkeys.key("map")))
+	key.keycode = KEY_ESCAPE
+	main._input(key)
+	_check(not main.hud.big_map.visible, "Esc closes the large map")
+	main.focus(c.pos)
+	main.hud._update_region_label()
+	_check(main.hud.region_label.text == "The Fort Commons", "the HUD names the region under the camera (%s)" % main.hud.region_label.text)
+	_check(main.terrain.grounds.size() > 60 and main.terrain.landmark_nodes.size() == w.landmarks.size(), "the ground is built in chunks and every landmark has a model (%d chunks)" % main.terrain.grounds.size())
 ## Trading Posts, Waystations, caravans and wrecks: models, cards and the post's two buttons.
 func _trade_checks(w: World, c: Building) -> void:
 	w.fort_rank = 2
