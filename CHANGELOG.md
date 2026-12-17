@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: weapons with a trait of their own
+
+- **Axes splash.** A hero's ordinary axe swing also hits every other foe within about a tile of the target for 40% of the damage. Side blows always land and never crit, and they wound without earning loot or bounty credit, so a foe killed only by side blows pays no one. Fighters, Pirates, Brigands and Journeymen all swing axes. Cleave still exists as the bigger version.
+- **Lances pierce.** A hero's lance blow lets armour stop only half as much as usual.
+- **Swords bleed.** Each sword hit a hero lands opens a wound, up to five. Each open wound drains the foe for 5% of the hero's attack per second, armour or no armour, and all of them close four seconds after the last cut. Bleeding counts toward kill credit and xp, and shows as small red numbers.
+- The Field Book and the guild descriptions mention each trait. Foes' own weapons are unchanged: only heroes get the traits.
+
 ## Unreleased: a quiet hour, class by class
 
 - **Idle heroes no longer all loiter by the castle.** With nothing posted and nothing in sight, each class now fills the time its own way.
