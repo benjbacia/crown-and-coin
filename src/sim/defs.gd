@@ -155,17 +155,17 @@ const BIOMES := {
 	"commons": {"names": ["the Fort Commons"], "water": -0.5, "mountain": 0.54, "forest": 0.33, "ground": TERRAIN_GRASS,
 		"lairs": [], "landmark": ""},
 	"heath": {"names": ["Bramble Heath", "Dimsby Heath", "Gorse Common", "the Long Furlong"], "water": -0.4, "mountain": 0.47, "forest": 0.24, "ground": TERRAIN_GRASS,
-		"lairs": [["goblin_camp", 3], ["outlaw_hideout", 3], ["poachers_lodge", 2], ["wolf_den", 1], ["old_crypt", 1]], "landmark": "stones"},
+		"lairs": [["goblin_camp", 4], ["outlaw_hideout", 2], ["poachers_lodge", 2], ["wolf_den", 1], ["old_crypt", 1]], "landmark": "stones"},
 	"wood": {"names": ["the Hedgewood", "Thornholt", "Sallow Wood", "the Old Dark"], "water": -0.46, "mountain": 0.54, "forest": -0.2, "ground": TERRAIN_GRASS,
 		"lairs": [["wolf_den", 5], ["poachers_lodge", 4], ["outlaw_hideout", 1]], "landmark": "grove"},
 	"downs": {"names": ["the Barrowdowns", "Tithe Downs", "Lantern Downs", "Reeve's Downs"], "water": -0.5, "mountain": 0.43, "forest": 0.42, "ground": TERRAIN_GRASS,
 		"lairs": [["old_crypt", 6], ["goblin_camp", 1], ["outlaw_hideout", 1]], "landmark": "graveyard"},
 	"fen": {"names": ["the Reedmarsh", "Sallow Fen", "Muckle Mire", "the Soft Ground"], "water": -0.2, "mountain": 0.62, "forest": 0.3, "ground": TERRAIN_MARSH,
-		"lairs": [["outlaw_hideout", 3], ["goblin_camp", 3], ["old_crypt", 2], ["wolf_den", 1]], "landmark": "wreck"},
+		"lairs": [["outlaw_hideout", 2], ["goblin_camp", 4], ["old_crypt", 2], ["wolf_den", 1]], "landmark": "wreck"},
 	"crags": {"names": ["the Blackspire Crags", "the Kharrow Foothills", "Tinker's Teeth", "the Stony Reach"], "water": -0.47, "mountain": 0.14, "forest": 0.12, "ground": TERRAIN_GRASS,
-		"lairs": [["goblin_camp", 5], ["wolf_den", 2], ["outlaw_hideout", 2]], "landmark": "mine"},
+		"lairs": [["goblin_camp", 5], ["wolf_den", 3], ["outlaw_hideout", 1]], "landmark": "mine"},
 	"cinder": {"names": ["the Cinder Fields", "the Smoking Furlongs", "Ashfall", "the Brown Rings"], "water": -0.7, "mountain": 0.32, "forest": 0.44, "ground": TERRAIN_SCORCH,
-		"lairs": [["old_crypt", 4], ["goblin_camp", 2], ["outlaw_hideout", 2]], "landmark": "vent"},
+		"lairs": [["old_crypt", 4], ["goblin_camp", 3], ["outlaw_hideout", 1]], "landmark": "vent"},
 }
 
 ## Each act's country: the regions around the fort (shuffled per map; the first four form the near
@@ -538,6 +538,7 @@ static func common_lairs() -> Array:
 const BOSS_LAIR := "blackspire_hold"
 const BOSS := "warlord"
 const BOSS_MIN_DIST := 78.0       # tiles from the castle
+const VAULT_DIST := [45.0, 78.0]   # the vaults of the marks act stand this far from the fort: three treks, none of them the whole map
 const BOSS_LEASH := 7.0           # the warlord never strays further than this from the hold
 const BOSS_AGGRO := 6.0
 const BOSS_MIN_LEVEL := 4         # heroes below this level won't take a bounty on the warlord or the hold
