@@ -155,17 +155,17 @@ const BIOMES := {
 	"commons": {"names": ["the Fort Commons"], "water": -0.5, "mountain": 0.54, "forest": 0.33, "ground": TERRAIN_GRASS,
 		"lairs": [], "landmark": ""},
 	"heath": {"names": ["Bramble Heath", "Dimsby Heath", "Gorse Common", "the Long Furlong"], "water": -0.4, "mountain": 0.47, "forest": 0.24, "ground": TERRAIN_GRASS,
-		"lairs": [["goblin_camp", 3], ["outlaw_hideout", 3], ["poachers_lodge", 2], ["wolf_den", 1], ["old_crypt", 1]], "landmark": "stones"},
+		"lairs": [["goblin_camp", 4], ["outlaw_hideout", 2], ["poachers_lodge", 2], ["wolf_den", 1], ["old_crypt", 1]], "landmark": "stones"},
 	"wood": {"names": ["the Hedgewood", "Thornholt", "Sallow Wood", "the Old Dark"], "water": -0.46, "mountain": 0.54, "forest": -0.2, "ground": TERRAIN_GRASS,
 		"lairs": [["wolf_den", 5], ["poachers_lodge", 4], ["outlaw_hideout", 1]], "landmark": "grove"},
 	"downs": {"names": ["the Barrowdowns", "Tithe Downs", "Lantern Downs", "Reeve's Downs"], "water": -0.5, "mountain": 0.43, "forest": 0.42, "ground": TERRAIN_GRASS,
 		"lairs": [["old_crypt", 6], ["goblin_camp", 1], ["outlaw_hideout", 1]], "landmark": "graveyard"},
 	"fen": {"names": ["the Reedmarsh", "Sallow Fen", "Muckle Mire", "the Soft Ground"], "water": -0.2, "mountain": 0.62, "forest": 0.3, "ground": TERRAIN_MARSH,
-		"lairs": [["outlaw_hideout", 3], ["goblin_camp", 3], ["old_crypt", 2], ["wolf_den", 1]], "landmark": "wreck"},
+		"lairs": [["outlaw_hideout", 2], ["goblin_camp", 4], ["old_crypt", 2], ["wolf_den", 1]], "landmark": "wreck"},
 	"crags": {"names": ["the Blackspire Crags", "the Kharrow Foothills", "Tinker's Teeth", "the Stony Reach"], "water": -0.47, "mountain": 0.14, "forest": 0.12, "ground": TERRAIN_GRASS,
-		"lairs": [["goblin_camp", 5], ["wolf_den", 2], ["outlaw_hideout", 2]], "landmark": "mine"},
+		"lairs": [["goblin_camp", 5], ["wolf_den", 3], ["outlaw_hideout", 1]], "landmark": "mine"},
 	"cinder": {"names": ["the Cinder Fields", "the Smoking Furlongs", "Ashfall", "the Brown Rings"], "water": -0.7, "mountain": 0.32, "forest": 0.44, "ground": TERRAIN_SCORCH,
-		"lairs": [["old_crypt", 4], ["goblin_camp", 2], ["outlaw_hideout", 2]], "landmark": "vent"},
+		"lairs": [["old_crypt", 4], ["goblin_camp", 3], ["outlaw_hideout", 1]], "landmark": "vent"},
 }
 
 ## Each act's country: the regions around the fort (shuffled per map; the first four form the near
@@ -276,7 +276,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Sniper", "hp": 10, "atk": 3, "def": 2, "acc": 10, "dodge": 3, "crit": 10, "range": 1.0},
 	},
 	"mage": {
-		"temperament": "scholar", "name": "Mage", "weapons": ["anima"], "guild": "mage_tower", "weapon": "anima",
+		"temperament": "scholar", "name": "Mage", "weapons": ["anima"], "guild": "kindlers_hearth", "weapon": "anima",
 		"hp": 42, "atk": 12, "def": 1, "speed": 2.3, "range": 3.5, "cooldown": 1.4, "sight": 6,
 		"acc": 90, "dodge": 8, "crit": 3, "cost": 260,
 		"prefs": {"attack": 1.3, "explore": 0.7, "defend": 1.0, "escort": 0.8},
@@ -284,7 +284,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Sage", "weapons": ["anima", "staff"], "hp": 10, "atk": 4, "def": 2, "acc": 5, "dodge": 3, "crit": 5},
 	},
 	"monk": {
-		"temperament": "zealot", "name": "Monk", "weapons": ["light"], "guild": "temple", "weapon": "light",
+		"temperament": "zealot", "name": "Monk", "weapons": ["light"], "guild": "lamp_chapel", "weapon": "light",
 		"hp": 46, "atk": 10, "def": 2, "speed": 2.4, "range": 3.0, "cooldown": 1.2, "sight": 5,
 		"acc": 95, "dodge": 10, "crit": 2, "cost": 240,
 		"prefs": {"attack": 1.2, "explore": 0.6, "defend": 1.2, "escort": 0.9},
@@ -292,7 +292,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Lightbringer", "weapons": ["light", "staff"], "hp": 12, "atk": 3, "def": 2, "acc": 5, "dodge": 3, "crit": 3},
 	},
 	"shaman": {
-		"temperament": "nightstalker", "name": "Shaman", "weapons": ["dark"], "guild": "hedge_lodge", "weapon": "dark",
+		"temperament": "nightstalker", "name": "Shaman", "weapons": ["dark"], "guild": "hollow_grove", "weapon": "dark",
 		"hp": 48, "atk": 15, "def": 2, "speed": 2.0, "range": 3.0, "cooldown": 1.8, "sight": 5,
 		"acc": 80, "dodge": 3, "crit": 6, "cost": 250,
 		"prefs": {"attack": 1.4, "explore": 0.5, "defend": 0.9, "escort": 0.7},
@@ -538,6 +538,7 @@ static func common_lairs() -> Array:
 const BOSS_LAIR := "blackspire_hold"
 const BOSS := "warlord"
 const BOSS_MIN_DIST := 78.0       # tiles from the castle
+const VAULT_DIST := [45.0, 78.0]   # the vaults of the marks act stand this far from the fort: three treks, none of them the whole map
 const BOSS_LEASH := 7.0           # the warlord never strays further than this from the hold
 const BOSS_AGGRO := 6.0
 const BOSS_MIN_LEVEL := 4         # heroes below this level won't take a bounty on the warlord or the hold
@@ -588,6 +589,13 @@ const ACTS := [
 		"outro": ""},
 ]
 const VETERANS := 4               # heroes who march on with the Captain to the next act (story heroes come too)
+## The Veterans' Roll: heroes left behind at the end of an act wait here, and can be rehired in a later act.
+const ROLL_MAX := 12              # past this, the lowest-level hero on the Roll leaves for good
+const ROLL_FEE_PER_LEVEL := 50    # rehiring costs this much gold per level
+const ROLL_FEE_PROMOTED := 150    # and this much more for a promoted hero
+const MARCH_LOYALTY := 10.0       # loyalty gained by heroes the Captain picks to march on
+const REHIRE_LOYALTY := 50.0      # a rehired hero's loyalty: they noticed being left behind
+const LEFT_BEHIND_COOL := 5.0     # a friend left behind cools this much toward each friend who marched
 const LANCES_POACH_DAYS := 3      # an Attack bounty nobody has taken for this many days goes to the Gilded Lances
 const LANCES_POACH_CHANCE := 0.5  # each morning, once it's that old
 const INTEREST_EVERY := 2         # days between Morvaunt's interest payments
@@ -775,12 +783,14 @@ const BUILDINGS := {
 		"recruits": ["knight"], "sight": 4},
 	"archery_range": {"name": "Archery Range", "desc": "Recruits Archers: they shoot from long range and are deadly to anything that flies. Weak up close.", "cost": 300, "hp": 240, "size": 2, "build_time": 8.0, "buildable": true,
 		"recruits": ["archer"], "sight": 6},
-	"mage_tower": {"name": "Mage Tower", "desc": "Recruits Mages: anima magic from range that shrugs off armour. Anima beats light.", "cost": 380, "hp": 240, "size": 2, "build_time": 10.0, "buildable": true,
-		"recruits": ["mage"], "sight": 6},
-	"temple": {"name": "Temple", "desc": "Recruits Clerics and Troubadours, who heal other heroes, and Monks, whose light magic burns the undead. Light beats dark.", "cost": 400, "hp": 300, "size": 2, "build_time": 10.0, "buildable": true,
-		"recruits": ["cleric", "troubadour", "monk"], "sight": 4},
-	"hedge_lodge": {"name": "Hedge Lodge", "desc": "Recruits Shamans: slow, accurate-ish dark magic that hits very hard. Dark beats anima.", "cost": 340, "hp": 240, "size": 2, "build_time": 9.0, "buildable": true,
-		"recruits": ["shaman"], "sight": 4},
+	"temple": {"name": "Temple", "desc": "Recruits Clerics and Troubadours, who heal other heroes. Heroes rest and pray here. Rivals nobody.", "cost": 400, "hp": 300, "size": 2, "build_time": 10.0, "buildable": true,
+		"recruits": ["cleric", "troubadour"], "sight": 4},
+	"lamp_chapel": {"name": "Lamp Chapel", "desc": "A shrine to Saint Aubrel of the Lamp. Recruits Monks, whose light magic burns the undead. Light beats dark. Only two shrines may stand at once.", "cost": 400, "hp": 280, "size": 2, "build_time": 10.0, "buildable": true,
+		"recruits": ["monk"], "sight": 5, "shrine": "light"},
+	"kindlers_hearth": {"name": "Kindler's Hearth", "desc": "A shrine to Oriel the Kindler. Recruits Mages: anima magic from range that shrugs off armour. Anima beats light. Only two shrines may stand at once.", "cost": 380, "hp": 240, "size": 2, "build_time": 10.0, "buildable": true,
+		"recruits": ["mage"], "sight": 6, "shrine": "anima"},
+	"hollow_grove": {"name": "Hollow Grove", "desc": "A shrine to the Hollow Mother. Recruits Shamans: slow, accurate-ish dark magic that hits very hard. Dark beats anima. Only two shrines may stand at once.", "cost": 340, "hp": 240, "size": 2, "build_time": 9.0, "buildable": true,
+		"recruits": ["shaman"], "sight": 4, "shrine": "dark"},
 	"thieves_den": {"name": "Thieves' Den", "desc": "Recruits Thieves: fast, sharp-eyed scouts who pocket extra loot from lairs and find rare items more often.", "cost": 260, "hp": 200, "size": 2, "build_time": 7.0, "buildable": true,
 		"recruits": ["thief"], "sight": 6},
 	"aerie": {"name": "Aerie", "desc": "Recruits Pegasus Knights: fliers who cross water and mountains. Keep them away from bows.", "cost": 450, "hp": 260, "size": 2, "build_time": 11.0, "buildable": true,
@@ -801,7 +811,7 @@ const BUILDINGS := {
 	"waystation": {"name": "Waystation", "desc": "A roadside house out by the villages, far from the Fort. Heroes rest here as they would at a Tavern and buy potions at the Market's price. Caravans that pass close by are patched up and fetch a better price. Lairs raid it by night.", "cost": 220, "hp": 200, "size": 1, "build_time": 6.0, "buildable": true, "sight": 5},
 }
 const BUILD_ORDER := ["fencing_hall", "cavalry_stable", "fighters_guild", "market", "tavern", "guard_tower",
-	"barracks", "archery_range", "mage_tower", "temple", "hedge_lodge", "thieves_den",
+	"barracks", "archery_range", "temple", "lamp_chapel", "kindlers_hearth", "hollow_grove", "thieves_den",
 	"mercenary_camp", "training_yard", "aerie", "wyvern_roost", "trading_wagon", "trading_post", "waystation"]
 
 const FLAG_TYPES := {
@@ -1029,6 +1039,8 @@ const RESEARCH := {
 		"desc": "The company clerk starts keeping proper records. Shows every hero's growth grades, A to E."},
 	"royal_ledger": {"name": "Paymaster's Ledger", "cost": 700, "days": 4.0, "needs": "muster_rolls",
 		"desc": "Double-entry bookkeeping for heroes. Shows the exact growth numbers behind the grades."},
+	"long_march": {"name": "Long March", "cost": 800, "days": 3.0, "needs": "",
+		"desc": "More wagons, stouter boots and stores for one more sword. One more hero marches on at the end of each act."},
 }
 
 ## Per-class growth: multipliers on the shared per-level gains (hp and atk LEVEL_GROWTH of base,
@@ -1214,6 +1226,90 @@ const FORT_RANKS := [
 		"desc": "Curtain walls, a bell tower and a war room with a very large table. Guilds and towers can upgrade to level 3."},
 ]
 ## Buildings that wait for a Fort rank. Anything not listed can be built from the start.
+## Rival shrines: one per school of magic. Each recruits its caster class and blesses the whole
+## company while it stands. No more than SHRINE_MAX may stand at once; one standing alone for a
+## full day blesses twice as strongly.
+const SHRINES := {
+	"lamp_chapel": {"patron": "Saint Aubrel of the Lamp", "school": "light", "blessing": "Lamplight",
+		"desc": "Every hero sees 1 tile further at night and deals 15% more damage to the undead."},
+	"kindlers_hearth": {"patron": "Oriel the Kindler", "school": "anima", "blessing": "Kindled Hearths",
+		"desc": "Fort research, Fort ranks and building upgrades finish 25% faster."},
+	"hollow_grove": {"patron": "the Hollow Mother", "school": "dark", "blessing": "Hollow Bargain",
+		"desc": "Lairs pay 15% more gold to the heroes who clear them."},
+}
+const SHRINE_MAX := 2
+const SOLE_DEVOTION_DAYS := 1.0     # a shrine standing alone this long doubles its blessing
+const LAMPLIGHT_SIGHT := 1.0
+const LAMPLIGHT_UNDEAD := 0.15
+const KINDLED_SPEED := 0.25
+const HOLLOW_BARGAIN := 0.15
+const SHRINE_SWITCH_LOYALTY := 15.0 # lost by a burned shrine's heroes when the company raises another
+const SHRINE_RIVAL_COOL := 10.0     # heroes of two standing shrines start this much cooler toward each other
+## Old saves: the caster guilds the shrines replaced.
+const OLD_SHRINES := {"mage_tower": "kindlers_hearth", "hedge_lodge": "hollow_grove"}
+
+## Guild powers: one per guild, bought from the guild's card once it reaches POWER_LEVEL. A power
+## sends that guild's own heroes to do something; the Captain's orders stay the Fort's own.
+## "target": none, point, building, monster, lair or friend (a hero or building). "heroes": the
+## classes that answer ([] for powers that need nobody). Paid up front, never refunded.
+const POWERS := {
+	"barracks": {"key": "muster", "name": "Muster at the Gate", "cost": 160, "target": "building", "heroes": ["knight"],
+		"desc": "Every Knight goes to guard the building you pick for one day."},
+	"fencing_hall": {"key": "challenge", "name": "Open Challenge", "cost": 150, "target": "monster", "heroes": ["myrmidon"],
+		"desc": "Every Myrmidon goes after the monster you name. Whoever kills it gets half as much xp again."},
+	"cavalry_stable": {"key": "ride_out", "name": "Ride Out", "cost": 120, "target": "point", "anywhere": true, "heroes": ["cavalier"],
+		"desc": "Every Cavalier rides to the spot you pick and uncovers the fog 10 tiles around it."},
+	"fighters_guild": {"key": "hold_line", "name": "Hold the Line", "cost": 140, "target": "point", "radius": 8.0, "heroes": ["fighter"],
+		"desc": "Fighters within 8 tiles of the spot won't flee for 30 seconds and gain +3 defence."},
+	"archery_range": {"key": "volley", "name": "Volley Call", "cost": 140, "target": "point", "radius": 10.0, "heroes": ["archer"],
+		"desc": "Archers within 10 tiles of the spot turn on it and each loose three arrows."},
+	"temple": {"key": "vigil", "name": "Vigil", "cost": 150, "target": "friend", "heroes": ["cleric", "troubadour"],
+		"desc": "The Temple's healers go to the hero or building you pick and heal everyone there for 30 seconds."},
+	"lamp_chapel": {"key": "consecrate", "name": "Consecrate", "cost": 200, "target": "point", "radius": 4.0, "heroes": ["monk"],
+		"desc": "Monks bless the spot for two days: the undead and dark casters there take 30% more damage, and a crypt or Undercroft there stops spawning."},
+	"kindlers_hearth": {"key": "wildfire", "name": "Wildfire", "cost": 220, "target": "lair", "heroes": ["mage"],
+		"desc": "Mages set a lair they can see alight, burning off 20% of its health."},
+	"hollow_grove": {"key": "wither", "name": "Withering Curse", "cost": 200, "target": "lair", "heroes": ["shaman"],
+		"desc": "Shamans curse a lair: it stops spawning and stops growing for two days."},
+	"thieves_den": {"key": "word", "name": "Word on the Street", "cost": 120, "target": "none", "heroes": ["thief"],
+		"desc": "Every lair within 25 tiles of the Den shows on the map with its level, for good."},
+	"aerie": {"key": "sky_watch", "name": "Sky Watch", "cost": 180, "target": "point", "anywhere": true, "radius": 5.0, "heroes": ["pegasus_knight"],
+		"desc": "Pegasus Knights circle the spot you pick for a day, uncovering it and attacking anything that comes near."},
+	"wyvern_roost": {"key": "strafe", "name": "Strafing Run", "cost": 220, "target": "point", "radius": 3.0, "heroes": ["wyvern_rider"],
+		"desc": "Wyvern Riders dive on the spot, each hitting for twice their damage."},
+	"mercenary_camp": {"key": "press_gang", "name": "Press Gang", "cost": 100, "target": "none", "heroes": [],
+		"desc": "Hire one Pirate or Brigand at once for about half price, even one past the camp's limit."},
+	"training_yard": {"key": "open_drill", "name": "Open Drill", "cost": 150, "target": "none", "heroes": [],
+		"desc": "Every idle hero in town gets a free training session."},
+	"tavern": {"key": "free_round", "name": "Free Round", "cost": 100, "target": "none", "heroes": [],
+		"desc": "Heroes in or near the Tavern gain 25 morale, and friends among them grow 5 points closer."},
+}
+const POWER_LEVEL := 2             # guild level that opens its power
+const POWER_WAIT_DAYS := 1.0       # days before a guild can use its power again
+const POWER_WAIT_L3 := 0.667       # a level 3 guild waits two thirds as long
+const POWER_GUARD_DAYS := 1.0      # Muster at the Gate and Sky Watch last this long
+const POWER_GUARD_RANGE := 5.0     # how far from their post called guards go after monsters
+const POWER_CALL_MAX := 150.0      # seconds a hero keeps walking to a call before giving up
+const CHALLENGE_XP := 0.5
+const RIDE_OUT_REVEAL := 10.0
+const HOLD_SECONDS := 30.0
+const HOLD_DEF := 3.0
+const VOLLEY_ARROWS := 3
+const VIGIL_SECONDS := 30.0
+const VIGIL_RANGE := 4.0
+const VIGIL_HEAL := 0.02           # share of max health healed each second, per healer
+const CONSECRATE_DAYS := 2.0
+const CONSECRATE_DAMAGE := 0.3
+const WILDFIRE_BURN := 0.2
+const WITHER_DAYS := 2.0
+const WORD_RANGE := 25.0
+const STRAFE_MULT := 2.0
+const FREE_ROUND_RANGE := 6.0
+const FREE_ROUND_MORALE := 25.0
+const FREE_ROUND_BOND := 5.0
+## Bounties a called hero finishes first: someone is counting on them.
+const POWER_KEEPS := ["defend", "rescue", "escort"]
+
 const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3, "trading_post": 2}
 
 ## Guild and Guard Tower upgrades, by level. Cost is a share of the building's own price; the level
@@ -1257,7 +1353,10 @@ const SKILLS := {
 	"kindling": {"name": "Kindling", "desc": "+10% attack and +5 crit.", "atk_pct": 0.1, "crit": 5.0},
 	"ember_burst": {"name": "Ember Burst", "active": true, "cd": 12.0, "effect": "strike", "mult": 1.2, "splash": 2.2, "splash_mult": 0.9,
 		"desc": "Every 12 seconds, a blast that burns everything within 2 tiles of the target."},
-	"devotion": {"name": "Devotion", "desc": "Healers heal 25% more; fighters hit the undead and dark casters 30% harder.", "heal_pct": 0.25, "smite": 0.3},
+	"devotion": {"name": "Devotion", "desc": "Healers heal 25% more.", "heal_pct": 0.25},
+	"lamp_oath": {"name": "Lamp-Oath", "desc": "Hits the undead and dark casters 30% harder.", "smite": 0.3},
+	"dawn_litany": {"name": "Dawn Litany", "active": true, "cd": 14.0, "effect": "dim", "radius": 3.0, "seconds": 6.0,
+		"desc": "Every 14 seconds in a fight, a chant like sunrise: foes within 3 tiles lose 20 hit for 6 seconds."},
 	"sanctuary": {"name": "Sanctuary", "active": true, "cd": 18.0, "effect": "mend", "radius": 4.0, "amount": 0.15,
 		"desc": "Every 18 seconds, when friends nearby are hurt, heals every hero within 4 tiles for 15% of their health."},
 	"blood_price": {"name": "Blood Price", "desc": "Heals for a fifth of the damage they deal.", "lifesteal": 0.2},
@@ -1289,9 +1388,10 @@ const GUILD_SKILLS := {
 	"fighters_guild": ["thick_skin", "cleave"],
 	"barracks": ["shield_wall", "challenge"],
 	"archery_range": ["steady_aim", "split_shot"],
-	"mage_tower": ["kindling", "ember_burst"],
 	"temple": ["devotion", "sanctuary"],
-	"hedge_lodge": ["blood_price", "hex"],
+	"lamp_chapel": ["lamp_oath", "dawn_litany"],
+	"kindlers_hearth": ["kindling", "ember_burst"],
+	"hollow_grove": ["blood_price", "hex"],
 	"thieves_den": ["light_fingers", "smoke_bomb"],
 	"aerie": ["tailwind", "diving_strike"],
 	"wyvern_roost": ["scaled_hide", "tail_sweep"],
@@ -1299,6 +1399,7 @@ const GUILD_SKILLS := {
 	"training_yard": ["drilled", "second_wind"],
 	"tavern": ["encore", "rousing_reel"],
 }
+const DIM_HIT := 20.0            # hit lost by foes under Dawn Litany
 const RIPOSTE_MULT := 0.6
 const WARD_RANGE := 3.0
 const HEX_DAMAGE := 0.3

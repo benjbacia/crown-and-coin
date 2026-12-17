@@ -239,6 +239,7 @@ static func _unit_data(u: Unit) -> Dictionary:
 	return {"class": cls, "props": _props(u, []), "meta": metas}
 
 static func _make_unit(ud: Dictionary) -> Unit:
+	_rename_old_shrine(ud)
 	var u: Unit = null
 	match String(ud.get("class", "")):
 		"Hero": u = Hero.new()
@@ -255,6 +256,19 @@ static func _make_unit(ud: Dictionary) -> Unit:
 	for m in metas:
 		u.set_meta(m, metas[m])
 	return u
+
+## Old saves: a Mage Tower becomes the Kindler's Hearth and a Hedge Lodge the Hollow Grove.
+static func _rename_old_shrine(ud: Dictionary) -> void:
+	if String(ud.get("class", "")) != "Building":
+		return
+	var props: Dictionary = ud.get("props", {})
+	var old := String(props.get("type_id", ""))
+	if not Defs.OLD_SHRINES.has(old):
+		return
+	var nt: String = Defs.OLD_SHRINES[old]
+	props["type_id"] = nt
+	if String(props.get("display_name", "")) in ["", "Mage Tower", "Hedge Lodge"]:
+		props["display_name"] = Defs.BUILDINGS[nt]["name"]
 
 static func _props(o: Object, skip: Array) -> Dictionary:
 	var out := {}

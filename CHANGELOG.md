@@ -5,6 +5,51 @@
 - The company has a new name: **the Broken Bell Company**. It replaces the Tin Crown Company in the act briefings, the Chronicle, the endings and the main menu. Old Hask still keeps his battered tin crown; that one is his.
 - **Act I opens with a spoken scene.** Before the briefing, the Crown's envoy Orrin Vell reads out the contract and Hask Tinwright, the quartermaster, explains how the job really works, each with a portrait. Continue steps through it; Skip or Esc jumps to the briefing.
 - For developers: scenes live in `src/sim/scenes.gd`, keyed by act, so later acts can get one by adding lines.
+## Unreleased: guild special powers
+
+- **One power per guild**, bought from the guild's card once it reaches level 2. A power sends that guild's own heroes to do something, where the Captain's orders are the Fort's own.
+- **Paid up front, never refunded.** Each guild can use its power once a day, or every two thirds of a day at level 3.
+- **Who answers.** Living heroes of that guild's classes drop errands such as shopping, drinking, wandering or hunting. Heroes on a Defend, Rescue or Escort bounty finish that first, and a hero running for their life keeps running. The button's tooltip says how many would answer before you pay. A called party leader brings the party.
+- **Aiming.** Powers that need a target wait for a click on the map, like orders; a ring shows the ground a power covers. Consecrated ground keeps a pale ring while the blessing lasts.
+- Word on the Street shows lairs but not the land around them. A lair the company knows about starts to grow, as always.
+
+| Guild | Power | What happens | Cost |
+| --- | --- | --- | --- |
+| Barracks | Muster at the Gate | Every Knight guards the building you pick for one day | 160 |
+| Fencing Hall | Open Challenge | Every Myrmidon goes after the monster you name; the killer gets 50% more xp | 150 |
+| Cavalry Stable | Ride Out | Every Cavalier rides to the spot and uncovers the fog 10 tiles around it | 120 |
+| Fighters' Guild | Hold the Line | Fighters within 8 tiles of the spot won't flee for 30 seconds and gain +3 defence | 140 |
+| Archery Range | Volley Call | Archers within 10 tiles of the spot each loose three arrows at it | 140 |
+| Temple | Vigil | The healers go to a hero or building and heal everyone there for 30 seconds | 150 |
+| Lamp Chapel | Consecrate | Monks bless a spot for two days: the undead and dark casters there take 30% more damage, and a crypt or Undercroft there stops spawning | 200 |
+| Kindler's Hearth | Wildfire | Mages burn off 20% of a lair's health | 220 |
+| Hollow Grove | Withering Curse | Shamans curse a lair: no spawning and no growth for two days | 200 |
+| Thieves' Den | Word on the Street | Every lair within 25 tiles of the Den shows on the map, for good | 120 |
+| Aerie | Sky Watch | Pegasus Knights circle a spot for a day and attack anything that comes near | 180 |
+| Wyvern Roost | Strafing Run | Wyvern Riders dive on a spot, each hitting for twice their damage | 220 |
+| Mercenary Camp | Press Gang | One Pirate or Brigand at once, even one past the camp's limit | 100 |
+| Training Yard | Open Drill | Every idle hero in town gets a free training session | 150 |
+| Tavern | Free Round | Heroes in or near the Tavern gain 25 morale, and friends among them grow 5 closer | 100 |
+
+## Unreleased: the Veterans' Roll
+
+- **You choose who marches on.** When an act is won, the victory screen lists every living hero with level, class, skills and friends (gear on hover). Tick up to four to march with the Captain; the four the game used to pick are ticked to start, so pressing March on keeps the old behaviour. Story heroes always come and don't count. The pick is kept if you save on the victory screen.
+- **The Veterans' Roll.** Everyone left behind waits on the Roll with their level, gear, bag, growth, traits, skills and history. They gain no xp while they wait. The Roll opens in the next act, on the **Fort** tab: **Rehire** costs 50 gold a level, plus 150 if promoted, paid up front, and the hero reaches the Fort at the next dawn. **Release** (press twice) lets a hero go for good. The Roll holds 12; past that, the lowest level leaves and the Chronicle says so.
+- **Moods.** Heroes who march gain 10 loyalty. Rehired heroes come back at 50 loyalty, since they noticed. A friend left behind cools 5 points toward each friend who marched. Friendships now survive across acts by a stable hero id, so a friend rehired in Act IV still knows a friend who marched in Act II.
+- **Legendaries on the Roll** stay with their owner and out of the loot pool. Releasing a hero, or one leaving a full Roll, sends their legendary pieces to the Trading Wagon at the next dawn a Wagon stands.
+- **Long March** (Fort research, 800 gold, 3 days): five heroes march on instead of four. Research carries between acts.
+- A rehire still on the road when the act ends is refunded.
+
+## Unreleased: rival shrines
+
+- **Three shrines replace the caster guilds.** The **Lamp Chapel** (Saint Aubrel of the Lamp, light, 400 gold) recruits Monks, the **Kindler's Hearth** (Oriel the Kindler, anima, 380) recruits Mages, and the **Hollow Grove** (the Hollow Mother, dark, 340) recruits Shamans. The Mage Tower and Hedge Lodge are gone, and Monks have left the Temple, which keeps Clerics, Troubadours and its healing.
+- **Two of three.** Only two shrines may stand at once, so the pair you raise decides which magic your company goes without. If one is destroyed, you may raise the missing one in its place, but the burned shrine's heroes lose 15 loyalty when the company moves on to a different patron.
+- **Blessings while a shrine stands.** Lamplight: every hero sees 1 tile further at night and deals 15% more damage to the undead. Kindled Hearths: Fort research, Fort ranks and building upgrades finish 25% faster. Hollow Bargain: lairs pay 15% more gold to the heroes who clear them.
+- **Sole devotion.** A shrine that stands alone for a full day blesses twice as strongly, and the Chronicle says so.
+- **Rivals.** A hero recruited at one shrine starts 10 points cooler toward heroes of the other standing shrine.
+- **Skills.** The Kindler's Hearth teaches Kindling and Ember Burst, and the Hollow Grove Blood Price and Hex, as the old buildings did. The Lamp Chapel teaches **Lamp-Oath** (+30% damage to the undead and dark casters) and **Dawn Litany** (every 14 seconds, foes within 3 tiles lose 20 hit for 6 seconds). The Temple's Devotion keeps only its healing half.
+- Pupils still graduate into Mages without a Hearth, the Sage's Ring still promotes all three casters, and casters whose shrine is gone stay and fight. Old saves turn a Mage Tower or Hedge Lodge into its shrine on load.
+
 ## Unreleased: bigger maps, regions and a living wilds
 
 - **Maps are four times the size** (288 by 216 tiles, up from 144 by 108), and they're laid out like a place instead of a scatter. The Fort Commons sit in the middle. Around them lie nine named regions, each one kind of country: heath, deep wood, barrow-downs, fen, crags, and from Act IV the cinder fields. Each act draws its own mix: the Bramble Marches are woods and downs, Greywater is mostly fen with the wide Grey running through it, the Kharrow Road is crags.
@@ -19,12 +64,13 @@
   - A lair with nothing of the company's within 48 tiles grows half as fast, the act's stronghold included: it's the ones beside your villages that fatten on neglect.
   - Lairs only raid what they know of: one the company has never seen keeps to itself, and so does one with nothing of the company's within 48 tiles. Warbands ignore villages the company hasn't found, and pass over anything within 30 tiles of the hold when there's a target further off, so there is time to meet them on the road.
 - **Villages take in the wounded.** A hurt or worn-out hero far from the fort now rests at a village the company has found, when it is much nearer than their own bed. On a map this size the walk home was killing more heroes than the lairs were. Finding villages is worth more than the tax.
+- **After trading posts landed:** outlaw hideouts are rarer in every kind of country, and the three vaults of Act IV stand 45 to 78 tiles from the fort instead of up to 105. Heroes were dying in waves on the long treks of the late acts.
 - **Eight villages** instead of six: two by the fort, three a march away and three deep in the wilds.
 - **The map in the corner turns with the camera**, so W, A, S and D move the view box straight up, left, down and right on it (it used to slide along the diagonals). A small N shows where north has got to. It stays the same size however big the world is, shows roads, landmarks and each region's colouring, and names the region under the camera beneath it.
 - **Large map** (F unless you rebind it, or the Map button): the whole map in the middle of the screen, with the regions and landmarks the company has found named on it. Click it to move the camera.
 - **Performance.** The ground and trees are built in chunks so only what's on screen is drawn: a frame at the default zoom now draws about a quarter of the triangles it did on the old, smaller map. The fog no longer costs anything per tile. Monsters share one list of targets a tick, which made their thinking about three times cheaper.
 - Campaigns saved before this keep their old 144 by 108 map and carry on as they were.
-- For developers: the layout is in `src/sim/map_gen.gd`; tuning is in `defs.gd` (`MAP_W`, `MAP_H`, `BIOMES`, `ACT_MAPS`, `LANDMARKS`, `LAIR_LEVEL_DIST`, `RAID_RANGE`, `FAR_LAIR_GROWTH`, `VILLAGE_SHELTER`, `HAUNT_SHARE`, `LAIR_SPREAD_*`, `QUIET_*`, `ROAD_SPEED`). `World.W` and `World.H` are now static variables, since an old save sets them to its own size. New tests: `regions, roads and landmarks` and `the living wilds` in `tests/run_tests.gd`, and map checks in `tests/test_view.gd`. The scripted Captain in `bot.gd` now puts lairs near the fort first and prices their bounties at what the chest can bear, since on the bigger map it was saving for bounties it could never afford.
+- For developers: the layout is in `src/sim/map_gen.gd`; tuning is in `defs.gd` (`MAP_W`, `MAP_H`, `BIOMES`, `ACT_MAPS`, `LANDMARKS`, `LAIR_LEVEL_DIST`, `RAID_RANGE`, `FAR_LAIR_GROWTH`, `VILLAGE_SHELTER`, `HAUNT_SHARE`, `LAIR_SPREAD_*`, `QUIET_*`, `ROAD_SPEED`). `World.W` and `World.H` are now static variables, since an old save sets them to its own size. New tests: `regions, roads and landmarks` and `the living wilds` in `tests/run_tests.gd`, and map checks in `tests/test_view.gd`. The scripted Captain in `bot.gd` now puts lairs near the fort first and prices their bounties at what the chest can bear, since on the bigger map it was saving for bounties it could never afford. The campaign soak plays 2 full campaigns in CI (`-- --campaign-only` still plays 5) and passes when 80% or more of their acts are won; a lost act is printed as a note.
 
 ## Unreleased: Trading Posts and Waystations
 

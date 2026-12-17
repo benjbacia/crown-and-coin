@@ -46,7 +46,7 @@ func _build() -> void:
 	var have := {}
 	for b in w.buildings(false):
 		have[b.type_id] = true
-	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "temple", "archery_range", "trading_wagon", "guard_tower", "tavern", "mage_tower", "training_yard"]:
+	for t in ["fighters_guild", "market", "cavalry_stable", "fencing_hall", "temple", "archery_range", "trading_wagon", "guard_tower", "tavern", "kindlers_hearth", "lamp_chapel", "training_yard"]:
 		if have.has(t):
 			continue
 		if w.gold < Defs.BUILDINGS[t]["cost"] + 250 or (have.size() > 2 and w.heroes().size() < 2):
@@ -226,6 +226,7 @@ func _fort() -> void:
 	if w.dragon_awake and settle_debts:
 		return   # every coin goes to Morvaunt's debt now
 	_orders()
+	_powers()
 	if w.fort_rank < Fort.max_rank() and w.day_number() >= 7 and Fort.can_rank_up(w) == "" \
 			and w.gold >= int(Defs.FORT_RANKS[w.fort_rank]["cost"]) + 600:
 		Fort.rank_up(w)
@@ -243,6 +244,57 @@ func _fort() -> void:
 			best = b
 	if best != null:
 		Fort.upgrade(w, best)
+
+## Guild powers, one at a time and only with gold to spare: the ones that need no aim when they'd
+## reach someone, fire and curses on a lair with a price on it, a vigil for a hero in a bad way,
+## and a muster for a building under attack.
+func _powers() -> void:
+	if w.gold < 1500:
+		return
+	for b: Building in w.buildings():
+		var d := Powers.power_of(b)
+		if d.is_empty() or Powers.can_use(w, b, Vector2(-1, -1), null, false) != "":
+			continue
+		var at := Vector2(-1, -1)
+		var target: Unit = null
+		match String(d["key"]):
+			"free_round":
+				if Powers.round_heroes(w, b).size() < 3:
+					continue
+			"open_drill":
+				if Powers.drill_heroes(w).size() < 3:
+					continue
+			"word", "press_gang":
+				pass
+			"wildfire", "wither":
+				for f in w.bounty_flags():
+					var l := w.get_unit(f.target_id)
+					if f.type == "attack" and l is Lair and l.id != w.hold_id:
+						target = l
+				if target == null:
+					continue
+			"vigil":
+				for h in w.heroes():
+					if h.inside_id == 0 and h.hp_ratio() < 0.4 and h.pos.distance_to(w.castle().pos) < 20.0:
+						target = h
+				if target == null:
+					continue
+			"muster":
+				for o in w.buildings():
+					if o.hp < o.max_hp * 0.8 and w.time - o.last_hit_time < 3.0:
+						target = o
+				if target == null:
+					continue
+			"hold_line", "volley":
+				for h in w.heroes():
+					if h.inside_id == 0 and w.time - h.last_hit_time < 2.0 and Powers.answerers(w, b, h.pos).size() >= 2:
+						at = h.pos
+				if at.x < 0.0:
+					continue
+			_:
+				continue
+		if Powers.use(w, b, at, target):
+			return
 
 func _keep_out() -> void:
 	var hold := w.hold()
