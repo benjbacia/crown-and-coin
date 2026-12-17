@@ -107,6 +107,7 @@ func _process(_d: float) -> bool:
 		_monarch_checks(w, c)
 		_treasure_checks(w, c)
 		_codex_checks(w, h)
+		_inventory_checks(w, h)
 		_power_checks(w, c)
 		_map_checks(w, c)
 		_trade_checks(w, c)
@@ -449,6 +450,62 @@ func _codex_checks(w: World, h: Hero) -> void:
 	tap.position = Vector2(8, 8)
 	(book.get_child(0) as Control).gui_input.emit(tap)
 	_check(not book.visible, "tapping outside the book closes it")
+
+## A hero's pack: opened from their card or the I key, one square per thing they carry.
+func _inventory_checks(w: World, h: Hero) -> void:
+	var pack: InventoryPanel = main.hud.inventory
+	main.set_speed(1.0)
+	h.bag.clear()
+	h.bag_uses.clear()
+	h.level = 3
+	h.potions = 2
+	var silver := "silver_" + String(h.weapons_allowed()[0])   # needs level 5
+	h.bag.append(silver)
+	h.bag.append("iron_hood")
+	h.bag.append("crown_seal")
+	h.recompute_stats()
+	main.select_unit(h.id)
+	main.hud._actions_sig = ""
+	main.hud.refresh()
+	_check(main.hud.press_action("inventory") and pack.visible and pack.hero_id == h.id, "a hero's card has a Pack button that opens their pack")
+	_check(main.speed == 0.0 and main.hud.menu_open(), "the pack pauses the campaign and takes the keyboard")
+	_check(pack.title.text.contains(h.display_name) and pack.figure.texture != null, "the pack names the hero and shows them")
+	var ws: ItemSlot = pack.equip["weapon"]
+	_check(ws.item == h.weapon_item and ws.wear > 0.0, "the weapon slot holds their weapon, with its wear (%s)" % ws.item)
+	var worn := true
+	for slot: String in Defs.GEAR_SLOTS:
+		var s: ItemSlot = pack.equip[slot]
+		worn = worn and s.visible == h.gear_families().has(slot) and s.item == String(h.gear_slots.get(slot, ""))
+	_check(worn, "each gear slot the class has shows what's worn there")
+	_check(pack.pack_slots.size() == Defs.MAX_BAG and pack.pack_slots[0].item == silver and pack.pack_slots[2].item == "crown_seal" and pack.pack_slots[3].item == "", "the pack has a square per item and empty squares for the room left")
+	var belt := pack.belt_slots.filter(func(s: ItemSlot): return s.item == "potion").size()
+	_check(pack.belt_slots.size() == Defs.MAX_POTIONS and belt == 2, "the belt shows their potions (%d of %d loops)" % [belt, pack.belt_slots.size()])
+	_check(pack.purse_label.text == "%d gold" % h.gold, "the purse shows their gold")
+	pack.pick(pack.pack_slots[0])
+	_check(pack.detail.text.contains(Hero.item_name(silver)) and pack.detail.text.contains("Kept for level 5") and pack.pack_slots[0].selected and not ws.selected, "pointing at a pack square describes the item and the hero's plan for it")
+	pack.pick(pack.pack_slots[1])
+	_check(pack.detail.text.contains("Trading Wagon"), "a piece they can't better themselves with is marked for the wagon")
+	pack.pick(pack.pack_slots[2])
+	_check(pack.detail.text.contains("promote"), "a seal is kept for promotion")
+	_check(pack.pack_slots[0].size.x >= 44.0 and pack.get_child(1).get_global_rect().size.x <= main.get_viewport().get_visible_rect().size.x, "squares are finger-sized and the pack fits the screen")
+	var other := w.heroes().filter(func(o: Hero): return o.id != h.id)
+	var key := InputEventKey.new()
+	key.pressed = true
+	if not other.is_empty():
+		key.keycode = Hotkeys.key("next_hero")
+		main._input(key)
+		_check(pack.visible and pack.hero_id != h.id and main.selected_id == pack.hero_id, "Tab flips to the next hero's pack")
+	key.keycode = KEY_ESCAPE
+	main._input(key)
+	_check(not pack.visible and main.speed == 1.0, "Esc closes the pack and the campaign carries on")
+	main.select_unit(h.id)
+	key.keycode = Hotkeys.key("inventory")
+	main._input(key)
+	_check(pack.visible and pack.hero_id == h.id, "%s opens the selected hero's pack" % Hotkeys.name_of(Hotkeys.key("inventory")))
+	main._input(key)
+	_check(not pack.visible, "and closes it again")
+	h.bag.clear()
+	h.recompute_stats()
 
 ## Guild powers from the guild's card: one that needs no aim, and one aimed with a click on the map.
 func _power_checks(w: World, c: Building) -> void:

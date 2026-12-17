@@ -51,6 +51,7 @@ var mission_panel: PanelContainer
 var mission_list: VBoxContainer
 var _mission_sig := ""
 var codex: CodexPanel
+var inventory: InventoryPanel
 var region_label: Label
 var big_map: PanelContainer
 var hud_root: Control
@@ -91,6 +92,8 @@ func build() -> void:
 	root.add_child(story_panel)
 	codex = CodexPanel.new(game)
 	root.add_child(codex)
+	inventory = InventoryPanel.new(game)
+	root.add_child(inventory)
 	show_mode_hint("")
 	show_tab("build")
 
@@ -653,6 +656,8 @@ func toggle_help() -> void:
 func toggle_menu() -> void:
 	if codex.visible:
 		codex.close()
+	elif inventory.visible:
+		inventory.close()
 	elif story_panel.visible:
 		story_panel.close()
 	elif game_menu.visible:
@@ -662,7 +667,7 @@ func toggle_menu() -> void:
 		game_menu.open()
 
 func menu_open() -> bool:
-	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible) or (codex != null and codex.visible)
+	return (game_menu != null and game_menu.visible) or (story_panel != null and story_panel.visible) or (codex != null and codex.visible) or (inventory != null and inventory.visible)
 
 func show_mode_hint(m: String) -> void:
 	var cancel := "Long-press to cancel" if game.touch_used else "Right-click to cancel"
@@ -1208,6 +1213,8 @@ func _update_actions() -> void:
 		_action("rescue", "Rescue bounty  (%s)" % Hotkeys.name_of(Hotkeys.flag_key("rescue")), "Pay heroes to reach %s, patch them up and see them home. Default reward %d gold.%s%s" % [
 			u.display_name, Defs.FLAG_TYPES["rescue"]["default_reward"], _takers_tip("rescue", u), "" if rwhy == "" else "\n\n" + rwhy],
 			func(): game.post_flag("rescue", u, u.pos), rwhy == "")
+		_action("inventory", "Pack  (%s)" % Hotkeys.name_of(Hotkeys.key("inventory")), "Look through %s's pack: what they wield, wear and carry, and what they mean to do with it." % u.display_name,
+			func(): inventory.open(u as Hero), true)
 	var book_key := CodexPanel.key_for(u) if u != null and u.alive else ""
 	if book_key != "":
 		var what := String(Defs.HERO_CLASSES[u.type_id]["name"]) if u is Hero else String(Defs.MONSTERS[u.type_id]["name"])

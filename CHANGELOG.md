@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: every hero has a pack you can open
+
+- **A classic inventory screen for every hero.** Select a hero and press **I**, or the Pack button on their card. The hero stands in the middle with their weapon, head piece, body piece and any shield, quiver, barding or scarves in slots around them. Beside them are the four squares of their pack, their potion belt and their purse.
+- **Every item has a picture**, drawn by weapon type or gear family and tinted by tier, with a rarity-coloured edge. Weapons show how worn they are.
+- **Point at a square to read it**: what the item does, what it's worth, and what the hero means to do with it (in hand, kept for level 5, kept for promotion, or bound for the Trading Wagon).
+- **Look, don't touch.** Heroes still choose, wear and sell their own kit. The screen pauses the campaign; the arrows or Tab flip to the next hero, and Esc, I or Close puts it away. The key can be rebound in Settings > Controls.
+- For developers: `src/view/inventory_panel.gd` and `src/view/item_slot.gd`. No rules changed; `tools/pack_shot.gd` takes a staged screenshot.
+
 ## Unreleased: the Broken Bell Company, and a proper welcome
 
 - The company has a new name: **the Broken Bell Company**. It replaces the Tin Crown Company in the act briefings, the Chronicle, the endings and the main menu. Old Hask still keeps his battered tin crown; that one is his.
