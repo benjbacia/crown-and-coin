@@ -29,6 +29,7 @@ from scipy.sparse import coo_matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hero_extras as extras
+import hero_hands
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
@@ -495,6 +496,12 @@ def rig_class(cls, src_dir, lab):
         info["w_edge"] = edge.tolist()
 
     info.update(extra_info)
+    # Close the hands on what they hold (see hero_hands.py), then measure from the new skin.
+    bw = bw.copy()
+    hero_hands.grip(cls, body, others, bw, BI, j, info, lab["hands"])
+    bv = body["V"]
+    tree = cKDTree(bv)
+    hands = {"l": j["hand_l"], "r": j["hand_r"]}
     out = []     # (material, V, N, F, W)
 
     def add(p, v, n, f, w):
@@ -822,6 +829,10 @@ def main():
     want = sys.argv[2:] or CLASSES
     os.makedirs(OUT_DIR, exist_ok=True)
     lab = body_labels(src)
+    lab["hands"] = {}
+    for side, cls in hero_hands.OPEN.items():
+        ref = [p for p in read_parts(os.path.join(src, cls + ".glb"))[1] if p["base"] == "mhbody"][0]
+        lab["hands"][side] = hero_hands.labels(ref["V"], ref["F"], lab["d"]["hand_" + side], lab["cuts"], side)
     print("cuts", {k: round(v, 3) for k, v in lab["cuts"].items()})
     rigs_path = os.path.join(OUT_DIR, "rigs.json")
     rigs = json.load(open(rigs_path)) if os.path.exists(rigs_path) else {}

@@ -19,6 +19,8 @@ func _init() -> void:
 	var gothic := false
 	var cam_size := 2.4
 	var turn8 := false
+	var pitch := -30.0   # --pitch=0 looks level, for judging poses from the side
+	var lift := -1.0     # --lift=0.6: aim the camera this high, for close views
 	var face := 70.0   # which way the heroes face (degrees; 135 is side-on to the camera)
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--classes="):
@@ -43,6 +45,10 @@ func _init() -> void:
 			fps = float(a.substr(6))
 		elif a.begins_with("--face="):
 			face = float(a.substr(7))
+		elif a.begins_with("--lift="):
+			lift = float(a.substr(7))
+		elif a.begins_with("--pitch="):
+			pitch = float(a.substr(8))
 		elif a.begins_with("--hold="):
 			hold = float(a.substr(7))
 	HeroModels.gothic = gothic
@@ -76,7 +82,7 @@ func _init() -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.size = cam_size
-	cam.rotation_degrees = Vector3(-35 if turn8 else -30, 45, 0)
+	cam.rotation_degrees = Vector3(-35.0 if turn8 else pitch, 45, 0)
 	scene.add_child(cam)
 	var right := cam.transform.basis.x
 	var fwd_flat := Vector3(-cam.transform.basis.z.x, 0, -cam.transform.basis.z.z).normalized()
@@ -103,7 +109,7 @@ func _init() -> void:
 			Models.outline(h, 0.008)
 		scene.add_child(h)
 		heroes.append(h)
-	cam.position = -cam.transform.basis.z * -30.0 + Vector3(0, cam_size * (0.17 if turn8 else 0.24), 0)
+	cam.position = -cam.transform.basis.z * -30.0 + Vector3(0, lift if lift >= 0.0 else cam_size * (0.17 if turn8 else 0.24), 0)
 
 func _process(_d: float) -> bool:
 	# First half walking, second half attacking twice.

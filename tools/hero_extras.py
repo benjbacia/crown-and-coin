@@ -431,7 +431,9 @@ def dress(cls, gj, parts, body, bw, bones, j, smooth_normals, scale):
         # Two axes for the cutlass, a tied bandana for the cap, stripes on the shirt.
         cap = [p for p in parts if p["base"] == "blob" and gj["materials"][p["mat"]].get("name", "").startswith("cloth-")]
         red = cap[0]["mat"] if cap else kit.mat("bandana", (0.25, 0.01, 0.01))
-        parts = [p for p in parts if not p["group"].endswith("root") and not any(p is q for q in cap)]
+        # The sculpt's long coat is three flat panels laid on a slimmer chest: on the burly
+        # build the shirt pushes through them, so he goes in his shirt and sash alone.
+        parts = [p for p in parts if not p["group"].endswith("root") and p["base"] != "panel" and not any(p is q for q in cap)]
         # The game puts an axe of the equipped tier in each hand, along these lines.
         e = np.array([0.0, -0.57, 0.82])
         info.update(w_dir=_unit(np.array([-0.12, 0.8, 0.57])).tolist(), w_edge=e.tolist(),

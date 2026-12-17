@@ -63,6 +63,7 @@ static func build(cls: String, weapon: String, wtype: String) -> Node3D:
 		j["moves"] = String(info["moves"])
 	HeroRig.build(root, body_root, j, layers, "", wtype, cls)
 	var rig: Dictionary = root.get_meta("rig")
+
 	var pv: Dictionary = rig["pivots"]
 	var follow := {}     # bone index -> the node it follows
 	var hips := skel.find_bone("hips")
@@ -72,6 +73,24 @@ static func build(cls: String, weapon: String, wtype: String) -> Node3D:
 		var bi := skel.find_bone(name)
 		if bi >= 0 and pv.has(name):
 			follow[bi] = pv[name]
+	# The hands are skinned to the weapon bones so a fist turns with what it holds. When the
+	# weapon is in the other hand from the one the sculpt was posed for, each hand's skin
+	# goes with whatever that hand holds now, or just with its forearm.
+	var posed := String(info.get("main", "r"))
+	var now := String(rig["main"])
+	if posed != now:
+		var other := skel.find_bone("weapon_l")
+		var mine := skel.find_bone("weapon")
+		if posed == "r":
+			follow[mine] = pv["farm_r"]
+			if other >= 0:
+				follow[other] = pv["weapon"]
+		else:
+			follow[mine] = pv["farm_l"]
+	elif not pv.has("weapon_l"):
+		var other := skel.find_bone("weapon_l")
+		if other >= 0:
+			follow[other] = pv["farm_l"]
 	# The mount's legs and wings swing on pivots of their own.
 	if info.has("mount_rig"):
 		var mr: Dictionary = info["mount_rig"]
@@ -142,6 +161,11 @@ static func build(cls: String, weapon: String, wtype: String) -> Node3D:
 			var at := hand + dir * t
 			rest_in = maxf(rest_in, (HeroRig._clear(at, shapes, Basis.IDENTITY, rig["waist"], 0.012 * float(rig["s"])) - at).length())
 		rig["w_allow"] = rest_in
+	if not layers.is_empty() and String(info.get("main", "r")) == String(rig["main"]):
+		# The class's own stance, when it holds the kind of weapon it was posed for.
+		var native: Array = (Defs.HERO_CLASSES.get(cls, {}) as Dictionary).get("weapons", [])
+		if not native.is_empty() and (String(native[0]) == wtype or (wtype in TOMES and String(native[0]) in TOMES)):
+			HeroRig.stance(rig, HeroMoves.stance(cls))
 	root.set_meta("rig", rig)
 	root.set_meta("head_y", (j["head"] as Vector3).y + 0.02)
 	return root
@@ -151,6 +175,8 @@ const TOMES := ["anima", "light", "dark"]
 
 ## The game's weapons are sized for its assembled heroes; the sculpts carry theirs a little larger.
 const ARM_SCALE := 1.12
+const AXE_SCALE := 0.95     # (as tools/hero_hands.py expects: the fists are closed to these hafts)
+const TWO_HAND_UP := 0.1    # how far above its usual place the main hand holds a two-handed axe
 const POLE_SCALE := 1.0     # lances and staves already reach as far as the sculpts' did
 const TOME_SCALE := 0.82
 
@@ -187,15 +213,20 @@ static func _arm(body_root: Node3D, j: Dictionary, cls: String, weapon: String, 
 	var carry: Array = CARRY.get(kind, CARRY["sword"])
 	var dir: Vector3 = carry[0]
 	var edge: Vector3 = carry[1]
-	if own and info.has("w_dir"):
-		dir = _v(info["w_dir"])
-		edge = _v(info.get("w_edge", [0, 0, 1]))
+	var main := "l" if wtype == "bow" else "r"
+	var theirs := "_l" if main == "l" and info.has("w_dir_l") else ""
+	if info.has("w_dir") and (own or (kind != "tome" and bool(info.get("fist_" + main, false)))):
+		# The sculpt's own line for its weapon, which is also the line through its closed fist.
+		dir = _v(info["w_dir" + theirs])
+		edge = _v(info.get("w_edge" + theirs, [0, 0, 1]))
 	dir = dir.normalized()
 	edge = edge - dir * edge.dot(dir)
 	edge = edge.normalized() if edge.length() > 0.001 else HeroModels._side(dir)
-	var main := "l" if wtype == "bow" else "r"
 	var hand: Vector3 = j["hand_" + main]
 	var riding := bool(def.get("mounted", false)) or bool(def.get("flying", false))
+	var two_handed := own and kind == "axe" and bool(info.get("two_hand", false))
+	if two_handed:
+		j["two_hand"] = true
 	var held := Node3D.new()
 	match kind:
 		"sword":
@@ -217,7 +248,9 @@ static func _arm(body_root: Node3D, j: Dictionary, cls: String, weapon: String, 
 			GothicArms.staff(held, hand, dir, POLE_SCALE, t, legend)
 		"tome":
 			# The book lies on the palm, a little ahead of it and out from the body.
-			GothicArms.tome(held, hand + edge * 0.03 + dir.cross(edge) * 0.015, dir, edge, TOME_SCALE, t, wtype, legend)
+			# A caster's own open palm is measured at its surface, so the book sits down on it.
+			var sink := 0.026 * TOME_SCALE if own and info.has("w_dir") else 0.0
+			GothicArms.tome(held, hand + edge * 0.03 + dir.cross(edge) * 0.015 - dir * sink, dir, edge, TOME_SCALE, t, wtype, legend)
 	j["w_dir"] = dir
 	j["w_edge"] = edge
 	j["w_span"] = _reach(held, hand, dir)
