@@ -59,6 +59,7 @@ func _init() -> void:
 	test_hero_care()
 	test_temperaments()
 	test_idle_habits()
+	test_brawls_and_toil()
 	test_parties()
 	test_monarch()
 	test_seasons_and_villages()
@@ -843,6 +844,89 @@ func test_idle_habits() -> void:
 				by_lair += 1
 		check(by_lair >= 12, "a duelist prowls the doorstep of a lair they know (%d of 20)" % by_lair)
 	check(Chronicle.BARKS.has("prowl"), "prowlers have something to say on the way out")
+
+## Brigands and pirates fill a quiet hour with tavern scraps, and with digging or fishing outside town.
+func test_brawls_and_toil() -> void:
+	print("brawls and toil")
+	var w := new_world(11)
+	w.gold = 100000
+	var camp := force_building(w, "mercenary_camp")   # a rank 2 building: no waiting for the Fort
+	var tavern := place_near_castle(w, "tavern")
+	place_near_castle(w, "market")
+	w.run_for(15.0)
+	camp.built = true; camp.hp = camp.max_hp
+	tavern.built = true
+	var brigand := w.recruit(camp, "brigand")
+	var pirate := w.recruit(camp, "pirate")
+	check(brigand != null and pirate != null, "recruited a brigand and a pirate")
+	if brigand == null or pirate == null:
+		return
+	check(pirate.temperament().get("motive", "") == "Salt and spoils" and brigand.temperament().get("brawls", false), "pirates and brigands have their own temperaments")
+	var c := w.castle().pos
+	for m in w.monsters():
+		m.alive = false
+	for y in World.H:
+		for x in World.W:
+			w.reveal(Vector2(x, y), 1.0)
+	for v in w.buildings_of("village"):
+		v.visited = true
+	for t in w.treasures():
+		t.opened = true
+	for h: Hero in [brigand, pirate]:
+		h.pos = Vector2(w.nearest_passable(Vector2i(c + Vector2(3, 3)))) + Vector2(0.5, 0.5)
+		h.goal = "idle"; h.fatigue = 0.0; h.hp = h.max_hp; h.gold = 0; h.traits.clear(); h.restless = 0.0
+	# A scrap: they walk to the tavern, trade blows, and come out bruised and a little better.
+	for h: Hero in [brigand, pirate]:
+		var xp0 := h.xp + h.level * 1000
+		var hp0 := h.hp
+		h.goal = "brawl"; h.goal_target = tavern.id; h.study_timer = -1.0; h.goal_time = 0.0
+		h.pos = tavern.pos + Vector2(0, tavern.radius + 0.5)
+		for i in int((Defs.BRAWL_TIME + 3.0) / World.STEP):
+			HeroAI._do_brawl(w, h, World.STEP)
+		check(h.xp + h.level * 1000 > xp0 and h.hp < hp0 and h.hp >= h.max_hp * (1.0 - Defs.BRAWL_HP) - 0.01 and h.goal == "idle", "%s comes out of the tavern bruised and better" % h.type_id)
+		check(w.time - h.brawled_at < 1.0 or h.brawled_at > -999.0, "and won't start another straight away")
+		check(h.motive_fed_day == w.day_number(), "a good scrap feeds a %s's motive" % h.type_id)
+	check(int(w.stats.get("brawls", 0)) == 2, "scraps are counted")
+	# They don't start one when hurt, tired, or on cooldown, nor once they're veterans.
+	brigand.goal = "idle"; brigand.hp = brigand.max_hp * 0.4; brigand.brawled_at = -999.0
+	HeroAI.think(w, brigand)
+	check(brigand.goal != "brawl", "a hurt brigand doesn't pick a fight (%s)" % brigand.goal)
+	brigand.hp = brigand.max_hp; brigand.goal = "idle"; brigand.brawled_at = w.time
+	HeroAI.think(w, brigand)
+	check(brigand.goal != "brawl", "nor one who just had one (%s)" % brigand.goal)
+	# Left to themselves they do pick fights, and go out to dig and fish.
+	var picked := {"brawl": 0, "study": 0}
+	for i in 30:
+		for h: Hero in [brigand]:
+			h.goal = "idle"; h.brawled_at = -999.0; h.studied_at = -999.0; h.hp = h.max_hp; h.fatigue = 0.0
+			HeroAI.think(w, h)
+			picked[h.goal] = picked.get(h.goal, 0) + 1
+	check(int(picked["brawl"]) >= 5, "an idle brigand often starts a scrap (%s)" % str(picked))
+	for who: Array in [[brigand, "rock", "mine"], [pirate, "water", "fish"]]:
+		var h: Hero = who[0]
+		h.pos = Vector2(w.nearest_passable(Vector2i(c + Vector2(3, 3)))) + Vector2(0.5, 0.5)
+		var site := HeroAI._field_site(w, h, h.temperament().get("toil", {}))
+		check(not site.is_empty() and site["subject"] == who[2] and (site["pos"] as Vector2).distance_to(c) >= Defs.HOME_RANGE - 1.0, "a %s finds somewhere to %s (%s)" % [h.type_id, who[2], str(site)])
+		if site.is_empty():
+			continue
+		var edge := false
+		var sp: Vector2 = site["pos"]
+		for n: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			edge = edge or w.terrain_at(Vector2i(sp) + n) == (Defs.TERRAIN_MOUNTAIN if who[1] == "rock" else Defs.TERRAIN_WATER)
+		check(edge, "and it really is by the %s" % who[1])
+		h.goal = "study"; h.goal_pos = sp; h.study_timer = -1.0; h.goal_time = 0.0
+		h.set_meta("study_subject", who[2])
+		h.pos = sp
+		var g0 := h.gold
+		var xp0 := h.xp + h.level * 1000
+		for i in int((Defs.FIELDWORK_TIME + 3.0) / World.STEP):
+			HeroAI._do_study(w, h, World.STEP)
+		var pay: Array = Defs.FIELD_STUDIES[who[2]]["pay"]
+		check(h.gold - g0 >= int(pay[0]) and h.gold - g0 <= int(pay[1]) and h.xp + h.level * 1000 > xp0, "%s earns xp and a little coin (%dg)" % [who[2], h.gold - g0])
+		check(h.goal == "idle" and w.stats.get("toil", 0) >= 1 and w.stats.get("toil_gold", 0) > 0, "and it's counted as toil, not science")
+	# A scholar's field trips stay what they were: no pay.
+	check(not Defs.FIELD_STUDIES["forest"].has("pay") and not Defs.FIELD_STUDIES["water"].has("pay"), "science doesn't pay")
+	check(Chronicle.BARKS.has("joy_buccaneer") and Chronicle.BARKS.has("brawl") and Chronicle.BARKS.has("mine") and Chronicle.BARKS.has("fish_done"), "the new barks exist")
 
 func test_parties() -> void:
 	print("parties")

@@ -10,7 +10,7 @@ const CARD_H := 178
 const LOG_W := 506          # the Chronicle's width where there is room for it
 const LOG_MIN_W := 380
 const INFO_MIN_W := 230     # the least width the selection's description keeps beside its buttons
-const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "repair": "at the smithy", "drink": "drinking",
+const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "repair": "at the smithy", "brawl": "brawling at the tavern", "drink": "drinking",
 	"wander": "exploring", "prowl": "looking for a fight", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training", "study": "doing fieldwork",
 	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon", "open": "after a treasure chest", "rob": "digging up a grave"}
 

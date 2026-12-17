@@ -347,7 +347,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Dragoon", "weapons": ["lance", "axe"], "hp": 18, "atk": 4, "def": 4, "acc": 5, "dodge": 2, "crit": 4, "speed": 0.2},
 	},
 	"pirate": {
-		"temperament": "sellsword", "name": "Pirate", "weapons": ["axe"], "guild": "mercenary_camp", "weapon": "axe", "move": "wade",
+		"temperament": "buccaneer", "name": "Pirate", "weapons": ["axe"], "guild": "mercenary_camp", "weapon": "axe", "move": "wade",
 		"hp": 84, "atk": 13, "def": 3, "speed": 2.4, "range": 1.3, "cooldown": 1.2, "sight": 5,
 		"acc": 82, "dodge": 10, "crit": 8, "cost": 190,
 		"prefs": {"attack": 1.2, "explore": 1.0, "defend": 0.7, "escort": 1.0},
@@ -1165,10 +1165,15 @@ const TEMPERAMENTS := {
 		"acts": {"visit": 1.8, "trade": 1.6, "wander": 1.4, "open": 1.8, "rob": 1.0, "hunt": 0.7, "train": 0.5, "patrol": 0.6},
 		"greed": 1.3, "risk": 1.3, "flee": 0.1, "prey": "weakest", "patrol": "market", "thoughts": {"patrol": "Admiring the market stalls. Only admiring.", "visit": "Heard %s keeps a little something for the first hero through the gate.", "trade": "Off to the wagon. Some of this was nearly theirs to begin with.", "wander": "Unexplored means unlooted.", "open": "A chest nobody's opened. Not for long.", "rob": "The dead don't spend it. They do, though."},
 		"joys": ["loot"]},
-	"brute": {"motive": "A good brawl", "desc": "Looks for a fight, then a drink, then another fight.",
-		"acts": {"hunt": 1.6, "drink": 1.5, "rest": 0.7, "train": 0.4, "shop": 0.7, "patrol": 0.5},
-		"greed": 1.1, "risk": 0.7, "flee": -0.05, "prowl": 0.55, "prowl_ground": "lairs", "thoughts": {"drink": "A drink. Then, with luck, a fight.", "patrol": "Looking for someone to arm-wrestle.", "prowl": "Town's too quiet. Gone to find a fight."},
-		"joys": ["kill"]},
+	"brute": {"motive": "A good brawl", "desc": "Looks for a fight, then a drink, then another fight. Starts scraps in the tavern, hunts what lairs near town, and when it's quiet climbs the crags to dig at small mineral seams for xp and a little coin.",
+		"acts": {"hunt": 1.6, "drink": 1.5, "brawl": 1.3, "rest": 0.7, "train": 0.4, "shop": 0.7, "patrol": 0.5},
+		"greed": 1.1, "risk": 0.7, "flee": -0.05, "prowl": 0.45, "prowl_ground": "lairs", "brawls": true, "toil": {"rock": "mine"},
+		"thoughts": {"drink": "A drink. Then, with luck, a fight.", "patrol": "Looking for someone to arm-wrestle.", "prowl": "Town's too quiet. Gone to find a fight.", "brawl": "Somebody in the tavern has an opinion. Going to hear it."},
+		"joys": ["kill", "brawl", "dig"]},
+	"buccaneer": {"motive": "Salt and spoils", "desc": "Works for pay and drinks the pay. Picks fights in the tavern, hunts the open country, and when it's quiet goes down to the water to fish, which is the nearest thing to the sea they can reach.",
+		"acts": {"drink": 1.4, "trade": 1.3, "brawl": 1.3, "hunt": 0.9, "train": 0.7, "wander": 0.6},
+		"greed": 1.25, "risk": 1.0, "prowl": 0.4, "prowl_ground": "wilds", "brawls": true, "toil": {"water": "fish"}, "thoughts": {"drink": "Drinking to the next payday.", "trade": "Turning loot into coin.", "patrol": "Waiting for someone to post a job worth taking.", "prowl": "Nothing posted. Gone to see if anything out there is worth an afternoon.", "brawl": "A tavern full of landlubbers. It'd be rude not to."},
+		"joys": ["paid", "brawl", "catch"], "idle_pain": 2.0},
 	"performer": {"motive": "An audience", "desc": "Goes where the heroes are, and the tavern is where the heroes are.",
 		"acts": {"support": 1.4, "drink": 1.5, "rest": 0.9},
 		"greed": 1.0, "risk": 1.1, "patrol": "crowd", "restless": 0.7, "thoughts": {"drink": "The tavern needs a show, and they need an audience.", "patrol": "Going where the crowd is."},
@@ -1204,6 +1209,20 @@ const FIELDWORK_TIME := 6.0
 const FIELDWORK_COOLDOWN := 60.0  # seconds between field trips
 const FIELDWORK_XP := 0.6         # of a paid training session's xp
 const FIELDWORK_REACH := 24.0     # how far from where they stand they'll look for a site
+## Brawling and toil: "brawls" temperaments start a scrap in the tavern when it's quiet (xp, a few
+## bruises, their motive fed); "toil" ({terrain: study key}) sends them to a rock face to dig or a
+## waterside to fish, for xp and a little coin ("pay" in FIELD_STUDIES). Both stop at TRAIN_MAX_LEVEL.
+const BRAWL_TIME := 6.0
+const BRAWL_COOLDOWN := 50.0      # seconds between scraps
+const BRAWL_XP := 0.5             # of a paid training session's xp
+const BRAWL_HP := 0.10            # of max hp lost to a scrap, and nobody starts one below BRAWL_MIN_HP
+const BRAWL_MIN_HP := 0.6
+const BRAWL_MAX_FATIGUE := 60.0
+const BRAWL_FATIGUE := 6.0
+const BRAWLS := {
+	"why": ["Somebody in the tavern gave them a look. They'd like to discuss the look.", "The tavern's gone quiet, which is an invitation.", "Heard the miners at the tavern say they can't be knocked off a stool. Going to test it.", "A quick brawl before supper. For the circulation."],
+	"doing": ["Trading punches with a very large miner over a spilled drink.", "Standing on a table, inviting the room to try something.", "Wrestling a stranger over who gets the last stool.", "Ducking a flying tankard and throwing a better one."],
+}
 const FIELD_STUDIES := {
 	"forest": {"why": ["Off to the woods to count the rings on a fallen oak.", "Wants to know why moss prefers one side of a tree. Going to ask the moss.", "Collecting leaves, bark and one very reluctant beetle."],
 		"doing": ["Up to the elbows in leaf litter, taking notes.", "Measuring a tree. The tree is being patient about it."]},
@@ -1211,6 +1230,12 @@ const FIELD_STUDIES := {
 		"doing": ["Ankle deep, timing a stick as it goes by.", "Setting fire to small things over the water, carefully."]},
 	"rock": {"why": ["Off to the hills to find out what the rocks are made of.", "Wants to see how loud an echo gets before it's rude.", "Going to chip a bit off the mountain and bring it home."],
 		"doing": ["Tapping rocks and listening closely.", "Sorting pebbles into piles only they understand."]},
+	"mine": {"why": ["Spotted a glint up in the crags. It's probably nothing. It's probably something.", "A little seam of something shiny, up the hill. Going to have a go at it.", "The mountain's hiding a few ounces of ore, and it can't hide them from a brigand."],
+		"doing": ["Hacking at a mineral seam with the back of an axe.", "Prising ore out of a crack and swearing at it kindly.", "Sorting the good rocks from the very good rocks."],
+		"pay": [8, 18], "joy": "dig", "first": "Dug a first little seam in the mountains.", "start": "mine", "done": "mine_done"},
+	"fish": {"why": ["Off to the water with a line, a bent pin and a lot of confidence.", "Going to see what the water will give up. Fish, hopefully.", "Not the sea, but it's wet and it has fish in it. Good enough."],
+		"doing": ["Sitting on the bank with a line in the water, humming a shanty.", "Wrestling something large and silver onto the bank.", "Waist-deep in the shallows, talking the fish round."],
+		"pay": [5, 12], "joy": "catch", "first": "Landed a first catch from the waterside.", "start": "fish", "done": "fish_done"},
 }
 const HOME_RANGE := 16.0         # wardens hunt anything this close to the castle, however far they are
 const WORTHY_FRACTION := 0.5     # a kill is worthy if the foe's level is at least this fraction of the hero's

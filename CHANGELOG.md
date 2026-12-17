@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: bar fights, mountain seams and a spot of fishing
+
+- **Pirates and Brigands start scraps in the tavern when it's quiet.** They walk to the tavern door, trade blows for a few seconds, and come out bruised (a tenth of their health, and they won't start one below 60%) but a little better: idle xp, a boost to morale. They won't start another for about a minute, and veterans past level 15 have outgrown it. Their card reads "brawling at the tavern".
+- **Brigands dig small mineral seams in the mountains.** Out past the fields, on a rock face they can climb to, they spend a few seconds hacking at a seam and come back with xp and 8 to 18 gold of their own.
+- **Pirates go fishing.** At a waterside outside town, they land a few fish and sell them: xp and 5 to 12 gold.
+- **They still hunt.** Brigands still go looking for a fight at lairs near town, and Pirates still prowl the open country. Fighters and Journeymen keep the old sellsword habits.
+- **Pirates have a temperament of their own,** "Salt and spoils": the sellsword's love of pay and drink, plus the scraps and the fishing. Brigands keep "A good brawl", now with the digging.
+- For developers: `"brawls"` and `"toil"` (`{terrain: study key}`) on a temperament in `src/sim/defs.gd` turn these on, tuned by `BRAWL_*` and the `"pay"` ranges in `FIELD_STUDIES` (new studies `mine` and `fish`). The brawl is the `brawl` goal, `HeroAI._do_brawl`; toil reuses the field-trip goal. The seams are the mountain's edge tiles, not map objects, so there is nothing to deplete.
+
 ## Unreleased: a quiet hour, class by class
 
 - **Idle heroes no longer all loiter by the castle.** With nothing posted and nothing in sight, each class now fills the time its own way.
