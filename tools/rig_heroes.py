@@ -26,6 +26,10 @@ import sys
 
 import numpy as np
 from scipy.sparse import coo_matrix
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hero_extras as extras
+import hero_hands
 from scipy.sparse.csgraph import dijkstra
 from scipy.spatial import cKDTree
 
@@ -59,6 +63,8 @@ MOUNT_KIND = {"cavalier": "horse", "troubadour": "horse", "pegasus_knight": "peg
 SOFT = {"tunictop", "tunicskirt", "sleeve", "trousers", "robe", "robetop", "under", "boot", "shoe", "gaunt",
         "skirt", "cowl", "hood", "panel", "ribbon"}
 # Which garment lies over which: only an outer layer hides an inner one.
+# Classes whose held prop is part of the sculpt, not a weapon the game swaps.
+UNARMED = {"dancer"}
 RANK = {"under": 1, "trousers": 2, "shoe": 3, "boot": 3, "tunictop": 4, "robetop": 4, "sleeve": 5, "tunicskirt": 5,
         "skirt": 5, "robe": 5, "gaunt": 6, "panel": 6, "cowl": 7, "hood": 7, "ribbon": 7}
 TO_HEAD = {"hair", "hairlong", "beard", "horn", "plume"}
@@ -71,6 +77,8 @@ ALLOW = {"tunicskirt": LOWER, "skirt": LOWER, "panel": LOWER, "robe": LOWER, "tr
          "sleeve": ARMS, "gaunt": ARMS}
 WING_PARTS = {"wingarm", "feather", "warm", "warm2", "finger", "membrane"}
 LEG_PARTS = {"leg", "hoof"}
+FACETED = {"horsebody", "horsehead", "horseneck", "leg", "ear", "wyvbody", "wyvneck", "skull", "jaw", "wleg", "warm", "warm2",
+           "finger", "membrane", "wingarm"}
 
 # ---------------------------------------------------------------- reading
 
@@ -148,6 +156,41 @@ def _graph(v, f):
     w = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1)
     n = len(v)
     return coo_matrix((np.r_[w, w], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(n, n)).tocsr()
+
+
+def despike(v, f, w):
+    """A lone vertex that follows a different bone from everything around it drags a spike
+    out of the surface when that bone moves. Gives such a vertex its neighbours' weights."""
+    w = np.array(w, dtype=np.float64)
+    if len(f) == 0 or w.ndim != 2:
+        return w
+    # Vertices at one place count as one (normals split them), so seams don't hide a spike.
+    _, weld = np.unique(np.round(v / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    weld = weld.ravel()
+    e = np.vstack([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    a = np.r_[weld[e[:, 0]], weld[e[:, 1]]]
+    b = np.r_[weld[e[:, 1]], weld[e[:, 0]]]
+    nw = weld.max() + 1
+    for _ in range(2):
+        ww = np.zeros((nw, w.shape[1]))
+        np.add.at(ww, weld, w)
+        ww /= np.maximum(ww.sum(1, keepdims=True), 1e-9)
+        dom = ww.argmax(1)
+        same = np.zeros(nw)
+        np.add.at(same, a, (dom[a] == dom[b]).astype(np.float64))
+        count = np.zeros(nw)
+        np.add.at(count, a, 1.0)
+        mean = np.zeros_like(ww)
+        np.add.at(mean, a, ww[b])
+        lone = (count >= 3) & (same == 0)
+        # Only where the neighbours barely know the bone at all: a blend seam is not a spike.
+        share = mean[np.arange(nw), dom] / np.maximum(mean.sum(1), 1e-9)
+        lone &= share < 0.2
+        if not lone.any():
+            break
+        fix = lone[weld]
+        w[fix] = (mean / np.maximum(mean.sum(1, keepdims=True), 1e-9))[weld[fix]]
+    return w
 
 
 def _smooth(a, b, x):
@@ -306,7 +349,9 @@ def samples(pts, n=80):
 # ---------------------------------------------------------------- one class
 
 
-def rig_class(cls, src_dir, lab):
+def load_sculpt(cls, src_dir, lab):
+    """A class's sculpt at game scale, standing on the ground, reshaped and re-posed as the
+    game wears it. Returns the glTF json, every part, the body, its weights and its joints."""
     gj, parts = read_parts(os.path.join(src_dir, cls + ".glb"))
     for p in parts:
         p["V"] = p["V"] * SCALE
@@ -317,12 +362,21 @@ def rig_class(cls, src_dir, lab):
         sink = min(p["V"][:, 1].min() for p in parts if p["base"] in ("mhbody", "boot", "shoe"))
         for p in parts:
             p["V"] = p["V"] - [0.0, sink, 0.0]
-    bv = body["V"]
+    extras.before(cls, parts, SCALE)
     bw = lab["w"]
-    j = joints({"d": lab["d"], "cuts": lab["cuts"]}, bv / SCALE)
+    j = joints({"d": lab["d"], "cuts": lab["cuts"]}, body["V"] / SCALE)
     j = {k: p * SCALE for k, p in j.items()}
+    extras.repose(cls, parts, body, bw, BI, j, SCALE)
+    return gj, parts, body, bw, j
+
+
+def rig_class(cls, src_dir, lab):
+    gj, parts, body, bw, j = load_sculpt(cls, src_dir, lab)
+    bv = body["V"]
     others = [p for p in parts if p is not body]
     info = {"mount": MOUNT_KIND.get(cls, ""), "main": "l" if cls == "archer" else "r"}
+    # Class gear the sculpt didn't come with: tomes, axes, hats (see hero_extras.py).
+    others, extra_info = extras.dress(cls, gj, others, body, bw, BI, j, smooth_normals, SCALE)
 
     # Which parts are the mount: the ones that also appear in the mount's own file.
     mount_parts = []
@@ -386,7 +440,7 @@ def rig_class(cls, src_dir, lab):
     for p in others:
         ext = np.linalg.norm(p["V"].max(0) - p["V"].min(0))
         key = p["group"] or (p["name"] if ext > 0.6 * SCALE and p["base"] in ("tube", "bow", "crook") else "")
-        if key:
+        if key and not p.get("bone"):
             held.setdefault(key, {"parts": []})["parts"].append(p)
     for key in list(held):
         h = held[key]
@@ -429,7 +483,7 @@ def rig_class(cls, src_dir, lab):
     while grown:
         grown = False
         for p in others:
-            if id(p) in taken or id(p) in drop or p["base"] in SOFT or p["base"] in TO_HEAD or p["base"] in TO_TORSO:
+            if id(p) in taken or id(p) in drop or p.get("bone") or p["base"] in SOFT or p["base"] in TO_HEAD or p["base"] in TO_TORSO:
                 continue
             if tree.query(p["V"])[0].mean() < 0.06 * SCALE:
                 continue
@@ -478,10 +532,32 @@ def rig_class(cls, src_dir, lab):
             edge = edge / (np.linalg.norm(edge) + 1e-9)
         info["w_edge"] = edge.tolist()
 
+    info.update(extra_info)
+    # Close the hands on what they hold (see hero_hands.py), then measure from the new skin.
+    bw = bw.copy()
+    hero_hands.grip(cls, body, others, bw, BI, j, info, lab["hands"])
+    bv = body["V"]
+    tree = cKDTree(bv)
+    hands = {"l": j["hand_l"], "r": j["hand_r"]}
     out = []     # (material, V, N, F, W)
 
     def add(p, v, n, f, w):
+        w = despike(v, f, w)
+        if "stripe" in p:
+            # Hoops of a second colour: cut the cloth along level lines and deal the bands out.
+            band, other = p["stripe"]
+            v, n, w, f, which = extras.slice_bands(v, n, w, f, band)
+            for mat, sel in ((p["mat"], which % 2 == 0), (other, which % 2 == 1)):
+                if sel.any():
+                    out.append((mat,) + compact_w(v, n, f[sel], w))
+            return
         out.append((p["mat"], v, n, f, w))
+
+    def compact_w(v, n, f, w):
+        used = np.unique(f)
+        remap = -np.ones(len(v), np.int64)
+        remap[used] = np.arange(len(used))
+        return v[used], n[used], remap[f], w[used]
 
     def one_bone(n_verts, bone):
         w = np.zeros((n_verts, len(BONES)))
@@ -548,11 +624,14 @@ def rig_class(cls, src_dir, lab):
             v, n, f = compact(v, n, f)
         v2, f2, changed = thin(v, f, DENSITY)
         if changed:
-            v2, n2, f2 = smooth_normals(v2, f2, 180.0 if base in SOFT else 55.0)
+            v2, n2, f2 = smooth_normals(v2, f2, 180.0 if base in SOFT or base == "bandana" else 55.0)
         else:
             v2, n2, f2 = v, n, f
-        if id(p) in held_ids:
-            w = one_bone(len(v2), held_ids[id(p)]["bone"])
+        to = p.get("bone") or (held_ids[id(p)]["bone"] if id(p) in held_ids else "")
+        if to in ("weapon", "weapon_l") and cls not in UNARMED:
+            continue     # the game builds the weapon itself, in the tier the hero carries
+        if to:
+            w = one_bone(len(v2), to)
         elif base in TO_HEAD:
             w = one_bone(len(v2), "head")
         elif base in TO_TORSO:
@@ -591,8 +670,12 @@ def rig_class(cls, src_dir, lab):
             if wing_tree is not None and base in ("blob", "ring", "tube") and abs(v[:, 0].mean()) > 0.2 * SCALE \
                     and wing_tree.query(v)[0].min() < 0.03 * SCALE:
                 base = "membrane"     # a knuckle or claw on the wing goes with the wing
-            v2, f2, changed = thin(v, f, DENSITY * 0.6)
-            if changed:
+            # The animal itself is cut to planes, each face its own facet; its tack stays round.
+            facet = p["base"] in FACETED
+            v2, f2, changed = thin(v, f, DENSITY * (0.16 if facet else 0.6))
+            if facet:
+                v2, n2, f2 = smooth_normals(v2, f2, 9.0)
+            elif changed:
                 v2, n2, f2 = smooth_normals(v2, f2)
             else:
                 v2, n2, f2 = v, n, f
@@ -694,7 +777,7 @@ def rig_class(cls, src_dir, lab):
             if len(fv):
                 low = fv[fv[:, 1] < fv[:, 1].min() + 0.02 * SCALE]
                 info["sole_" + s_] = [low[np.argmax(low[:, 2])].tolist(), low[np.argmin(low[:, 2])].tolist()]
-    if "w_dir" in info:
+    if "w_dir" in info and (dom == BI["weapon"]).any():
         wv = allv[dom == BI["weapon"]]
         t = (wv - hands[main]) @ np.array(info["w_dir"])
         info["w_span"] = [float(t.min()), float(t.max())]
@@ -788,6 +871,10 @@ def main():
     want = sys.argv[2:] or CLASSES
     os.makedirs(OUT_DIR, exist_ok=True)
     lab = body_labels(src)
+    lab["hands"] = {}
+    for side, cls in hero_hands.OPEN.items():
+        ref = [p for p in read_parts(os.path.join(src, cls + ".glb"))[1] if p["base"] == "mhbody"][0]
+        lab["hands"][side] = hero_hands.labels(ref["V"], ref["F"], lab["d"]["hand_" + side], lab["cuts"], side)
     print("cuts", {k: round(v, 3) for k, v in lab["cuts"].items()})
     rigs_path = os.path.join(OUT_DIR, "rigs.json")
     rigs = json.load(open(rigs_path)) if os.path.exists(rigs_path) else {}

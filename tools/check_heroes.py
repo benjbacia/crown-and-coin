@@ -85,9 +85,8 @@ _BODY = {}
 def solid_body(cls, src, lab, legs):
     """The whole body under the clothes, thinned, with its weights: the solid to test against."""
     if cls not in _BODY:
-        _, parts = R.read_parts(os.path.join(src, cls + ".glb"))
-        body = [p for p in parts if p["base"] == "mhbody"][0]
-        v = body["V"] * R.SCALE
+        body = R.load_sculpt(cls, src, lab)[2]
+        v = body["V"]
         v2, f2 = R.fast_simplification.simplify(v.astype(np.float32), body["F"].astype(np.int32), target_reduction=0.975)
         v2 = v2.astype(np.float64)
         w = lab["w"]
@@ -129,6 +128,17 @@ def check(cls, data, src, lab, rigs, verbose=False):
     v, n, jn, w, f, mat, mat_names = load(cls)
     bones = data["bones"]
     order = {b: i for i, b in enumerate(bones)}
+    # The weapons are built by the game, not stored in the model: the pose dump carries them.
+    for bone, flat in data.get("arms", {}).items():
+        tri = np.array(flat, np.float64).reshape(-1, 3, 3)
+        tri = tri[::max(1, len(tri) // 2500)]
+        pts = tri.reshape(-1, 3)
+        f = np.vstack([f, np.arange(len(pts)).reshape(-1, 3) + len(v)])
+        v = np.vstack([v, pts])
+        n = np.vstack([n, np.tile([0.0, 1.0, 0.0], (len(pts), 1))])
+        jn = np.vstack([jn, np.tile([order[bone], 0, 0, 0], (len(pts), 1))])
+        w = np.vstack([w, np.tile([1.0, 0, 0, 0], (len(pts), 1))])
+        mat = np.concatenate([mat, np.zeros(len(pts), mat.dtype)])
     dom = jn[np.arange(len(v)), np.argmax(w, axis=1)]
     name = np.array(bones)[dom]
     fdom = name[f[:, 0]]
