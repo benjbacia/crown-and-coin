@@ -268,13 +268,15 @@ static func make() -> Theme:
 	t.set_constant("separation", "HSeparator", 10)
 	t.set_stylebox("separator", "VSeparator", box(Color(INK_DIM, 0.6), Color(INK_DIM, 0.6), 0, 0, 0, 0))
 
-	var track := box(Color(INK_DIM, 0.25), Color(0, 0, 0, 0), 0, 3, 0, 0)
-	var grab := box(Color("3b2a16"), Color(0, 0, 0, 0), 0, 3, 0, 0)
+	# The margin is what gives a scroll bar its width: without one it has none and a list that
+	# scrolls looks like a list that was cut off.
+	var track := box(Color(INK_DIM, 0.25), Color(0, 0, 0, 0), 0, 3, 0, 4)
+	var grab := box(Color("3b2a16"), Color(0, 0, 0, 0), 0, 3, 0, 4)
 	for sb in ["VScrollBar", "HScrollBar"]:
 		t.set_stylebox("scroll", sb, track)
 		t.set_stylebox("grabber", sb, grab)
-		t.set_stylebox("grabber_highlight", sb, box(RUBRIC, Color(0, 0, 0, 0), 0, 3, 0, 0))
-		t.set_stylebox("grabber_pressed", sb, box(RUBRIC, Color(0, 0, 0, 0), 0, 3, 0, 0))
+		t.set_stylebox("grabber_highlight", sb, box(RUBRIC, Color(0, 0, 0, 0), 0, 3, 0, 4))
+		t.set_stylebox("grabber_pressed", sb, box(RUBRIC, Color(0, 0, 0, 0), 0, 3, 0, 4))
 	return t
 
 static var _icons := {}
