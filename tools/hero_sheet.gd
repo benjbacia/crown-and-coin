@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders every hero class in Iron, Steel and Silver kits from the game's camera, close up
 ## and at game size, for checking the art. Needs a display (or xvfb):
-## godot --path . --rendering-driver opengl3 --resolution 1920x1080 -s tools/hero_sheet.gd -- --out=/tmp/heroes.png [--size=9] [--dusk] [--gothic]
+## godot --path . --rendering-driver opengl3 --resolution 1920x1080 -s tools/hero_sheet.gd -- --out=/tmp/heroes.png [--size=9] [--dusk] [--gothic] [--promoted]
 ## --gothic: the prototype gothic look (GothicHeroes), with no ink outlines, on a dark earth ground.
 
 const CLASSES := ["knight", "myrmidon", "fighter", "brigand", "pirate", "archer", "thief", "dancer",
@@ -18,6 +18,7 @@ func _init() -> void:
 	var dusk := false
 	var only := ""
 	var gothic := false
+	var promoted := false
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out_path = a.substr(6)
@@ -25,6 +26,8 @@ func _init() -> void:
 			cam_size = float(a.substr(7))
 		elif a == "--dusk":
 			dusk = true
+		elif a == "--promoted":
+			promoted = true
 		elif a == "--gothic":
 			gothic = true
 		elif a.begins_with("--only="):
@@ -90,7 +93,7 @@ func _init() -> void:
 				gear[slot] = "%s_%s" % [TIERS[ti], fams[slot]]
 			var ws: Array = Defs.HERO_CLASSES[cls]["weapons"] if Defs.HERO_CLASSES.has(cls) else []   # "monarch" = the Captain
 			var weapon := "%s_%s" % [TIERS[ti], ws[0]] if not ws.is_empty() else ""
-			var h := Models.hero(cls, false, gear, weapon, 7 + ci * 13)
+			var h := Models.hero(cls, promoted, gear, weapon, 7 + ci * 13)
 			var col := (ci - (n - 1) * 0.5) * spacing
 			var row := (ti - 1) * cam_size * 0.3 / sin(deg_to_rad(35.0))
 			h.position = right * col - fwd_flat * row

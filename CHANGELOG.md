@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: gear and promotion show on the sculpted heroes
+
+- **Armour tiers read again.** Plate and mail go from dull iron to bright steel to polished silver, cloth robes and garb are dyed richer as the body piece improves, and the gold trim follows the helm and shield (dull brass at Iron, gleaming at Silver). A legendary piece tints the hero in its own colour.
+- **Promotion shows.** A promoted hero gets the class's promotion touches back (cape, halo, horns, and so on) and always gleaming trim.
+- Helms and shields are not separate pieces on the sculpts, so their tier shows in the trim rather than as a new helmet.
+- For developers: `HeroMeshes._dress` and `_retint`; `tools/hero_sheet.gd` takes `--promoted`.
+
 ## Unreleased: a proper walk
 
 - **Heroes stride instead of shuffle.** Longer steps, knees that fold as the foot lifts and plant as it lands, shoulders that twist against the hips, a head that stays level, and a bounce on each footfall.
