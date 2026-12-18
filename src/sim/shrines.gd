@@ -125,9 +125,9 @@ static func lair_gold_mult(w: World) -> float:
 static func card_line(w: World, b: Building) -> String:
 	var d: Dictionary = Defs.SHRINES[b.type_id]
 	var mult := blessing(w, b.type_id)
-	var state := "[color=#6b5232](blesses once finished)[/color]" if mult == 0.0 else ("[color=#8a5a00](doubled: sole devotion)[/color]" if mult >= 2.0 else "")
-	var t := "Patron: %s\nBlessing: [b]%s[/b] %s\n[color=#6b5232]%s[/color]\n" % [d["patron"], d["blessing"], state, d["desc"]]
+	var state := "[color=#a09a8c](blesses once finished)[/color]" if mult == 0.0 else ("[color=#e3bd62](doubled: sole devotion)[/color]" if mult >= 2.0 else "")
+	var t := "Patron: %s\nBlessing: [b]%s[/b] %s\n[color=#a09a8c]%s[/color]\n" % [d["patron"], d["blessing"], state, d["desc"]]
 	if mult > 0.0 and mult < 2.0 and w.shrine_alone_type == b.type_id:
 		var left := Defs.SOLE_DEVOTION_DAYS * Defs.DAY_LENGTH - (w.time - w.shrine_alone_since)
-		t += "[color=#6b5232]Standing alone: the blessing doubles in %.1f days.[/color]\n" % maxf(0.0, left / Defs.DAY_LENGTH)
+		t += "[color=#a09a8c]Standing alone: the blessing doubles in %.1f days.[/color]\n" % maxf(0.0, left / Defs.DAY_LENGTH)
 	return t

@@ -56,11 +56,11 @@ func _init(p_game) -> void:
 
 func refresh() -> void:
 	var w: World = game.world
-	var t := "[b]%s[/b]  [color=#6b5232](rank %d of %d)[/color]\n" % [Fort.rank_name(w), w.fort_rank, Fort.max_rank()]
+	var t := "[b]%s[/b]  [color=#a09a8c](rank %d of %d)[/color]\n" % [Fort.rank_name(w), w.fort_rank, Fort.max_rank()]
 	if w.rank_left > 0.0:
-		t += "[color=#8a5a00]Building the %s: %.1f days left[/color]" % [Fort.rank_name(w, w.fort_rank + 1), w.rank_left]
+		t += "[color=#e3bd62]Building the %s: %.1f days left[/color]" % [Fort.rank_name(w, w.fort_rank + 1), w.rank_left]
 	else:
-		t += "[color=#6b5232]%s[/color]" % Defs.FORT_RANKS[w.fort_rank - 1]["desc"]
+		t += "[color=#a09a8c]%s[/color]" % Defs.FORT_RANKS[w.fort_rank - 1]["desc"]
 	rank_label.text = t
 	if w.fort_rank >= Fort.max_rank():
 		rank_btn.visible = false
@@ -175,12 +175,12 @@ static func rank_tip(w: World) -> String:
 static func building_line(w: World, b: Building) -> String:
 	var t := "Level %d of %d" % [b.level, Defs.MAX_BUILDING_LEVEL]
 	if b.upgrade_left > 0.0:
-		t += "  [color=#8a5a00](upgrading: %.1f days left)[/color]" % b.upgrade_left
+		t += "  [color=#e3bd62](upgrading: %.1f days left)[/color]" % b.upgrade_left
 	t += "\n"
 	var pd := Powers.power_of(b)
 	if not pd.is_empty():
 		var state := "opens at level %d" % Defs.POWER_LEVEL if b.level < Defs.POWER_LEVEL else ("ready" if Powers.wait(w, b) <= 0.0 else "ready in %.1f days" % (Powers.wait(w, b) / Defs.DAY_LENGTH))
-		t += "Power: [hint=\"%s\"][color=#2f4f7a]%s[/color][/hint] [color=#6b5232](%s)[/color]\n" % [String(pd["desc"]).replace("\"", "'"), pd["name"], state]
+		t += "Power: [hint=\"%s\"][color=#7fb2ea]%s[/color][/hint] [color=#a09a8c](%s)[/color]\n" % [String(pd["desc"]).replace("\"", "'"), pd["name"], state]
 	if b.is_guild():
 		var taught: Array[String] = []
 		for l in range(2, b.level + 1):
@@ -190,13 +190,13 @@ static func building_line(w: World, b: Building) -> String:
 		if not taught.is_empty():
 			t += "Teaches: %s\n" % ", ".join(taught)
 	elif b.type_id == "guard_tower" and b.level > 1:
-		t += "[color=#8a5a00]%s[/color]\n" % Defs.TOWER_LEVELS[b.level]["name"]
+		t += "[color=#e3bd62]%s[/color]\n" % Defs.TOWER_LEVELS[b.level]["name"]
 	return t
 
 ## A skill's name with its description on hover.
 static func skill_bb(key: String) -> String:
 	var d: Dictionary = Defs.SKILLS[key]
-	return "[hint=\"%s\"][color=#2f4f7a]%s[/color][/hint]" % [String(d["desc"]).replace("\"", "'"), d["name"]]
+	return "[hint=\"%s\"][color=#7fb2ea]%s[/color][/hint]" % [String(d["desc"]).replace("\"", "'"), d["name"]]
 
 ## The hero's skills, for the end of the hero card's first line ("" if they know none).
 static func skills_line(h: Hero) -> String:
@@ -210,4 +210,4 @@ static func skills_line(h: Hero) -> String:
 ## The flag card's line on who is likely to take a bounty.
 static func takers_line(f: RewardFlag) -> String:
 	var on := f.assigned.size()
-	return "Likely takers: [color=#8a5a00]%d[/color] hero%s interested, %d on it now\n" % [f.takers, "" if f.takers == 1 else "es", on]
+	return "Likely takers: [color=#e3bd62]%d[/color] hero%s interested, %d on it now\n" % [f.takers, "" if f.takers == 1 else "es", on]

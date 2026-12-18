@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: a new interface, a sortable Heroes tab, go-to-hero alerts
+
+- **A new look for the whole interface.** Dark slate panels with gold headings and warm off-white text replace the parchment and iron. It covers the HUD, the Fort tab, the hero pack, the field book, settings, menus, story scenes and tooltips.
+- **Readable type.** Body text is Inter, headings and the logo are Cinzel capitals. The old-style faces are gone.
+- **Heroes tab rows** show each hero's portrait, a health bar, their level, class and what they are doing, and the gold they carry.
+- **Sort the roster.** A Sort menu above the Heroes list orders it by level, class, gold carried, health or kills, and a button flips high-first and low-first. The default stays the order hired.
+- **Go to the hero in trouble.** When a hero is badly hurt far from town, a red "Go to hero" button appears above the bottom bar for 15 seconds. Click it to select them and jump the camera.
+- **Speech cards** over heroes match the new look: portrait, name in gold, then the line.
+- For developers: the palette and styles are in `ui_theme.gd` (`PANEL`, `ACCENT`, the `BB_*` colours); fonts are `assets/fonts/Inter-*.woff2` and `Cinzel-Bold.woff2` (OFL). `_sort_roster` in `hud.gd`, `Main.show_hero_alert`, `tools/roster_shot.gd` (`--sort=level`, `--alert`). `tools/fort_shot.gd` has an older script error (a recruit returns null) that this change does not touch.
+
 ## Unreleased: kills pay everyone at the scene equally
 
 - **Kill gold and xp are split equally, not by damage.** Every hero within about six tiles of the kill gets the same share, whether they landed the last blow, did most of the damage, or just stood by. A hero who hurt the foe from further off (an archer) is counted too. The crown still takes its tax from each share.
