@@ -48,7 +48,7 @@ static func build(cls: String, weapon: String, wtype: String, gear: Dictionary =
 	root.add_child(body_root)
 	var model: Node3D = (_scenes[cls] as PackedScene).instantiate()
 	root.add_child(model)
-	_dress(model, cls, gear, promoted)
+	HeroKit.tint(model, cls, gear, promoted)
 	var found := model.find_children("*", "Skeleton3D", true, false)
 	if found.is_empty():
 		return root
@@ -60,14 +60,22 @@ static func build(cls: String, weapon: String, wtype: String, gear: Dictionary =
 			continue
 		j[k] = _v(joints[k])
 	var layers := _arm(body_root, j, cls, weapon, wtype, info)
-	if promoted:
-		# The promoted touches (a cape, a halo, horns...) ride the sculpt's bones like any piece.
-		j["chest"] = j["waist"]
-		HeroModels._promoted(body_root, j, {"cls": cls, "promoted": true, "trainee": false, "pose": ""})
+	# Gear and rank: pieces fitted to the sculpt, each riding the bone it was made for.
+	var kit := HeroKit.build(cls, gear, promoted, j)
+	for bone: String in kit:
+		if bone in HeroRig.BONES and (bone in ["torso", "head"] or bone.begins_with("uarm") or bone.begins_with("farm") or j.has("knee_l")):
+			body_root.add_child(kit[bone] as Node3D)
 	if info.has("moves") and wtype in TOMES:
 		j["moves"] = String(info["moves"])
 	HeroRig.build(root, body_root, j, layers, "", wtype, cls)
 	var rig: Dictionary = root.get_meta("rig")
+	if kit.has("hips"):
+		body_root.add_child(kit["hips"] as Node3D)
+	if kit.has("mount"):
+		root.add_child(kit["mount"] as Node3D)   # the animal stands still under its rider
+	for bone: String in kit:
+		if (kit[bone] as Node3D).get_parent() == null:
+			(kit[bone] as Node3D).free()
 
 	var pv: Dictionary = rig["pivots"]
 	var follow := {}     # bone index -> the node it follows
@@ -174,99 +182,6 @@ static func build(cls: String, weapon: String, wtype: String, gear: Dictionary =
 	root.set_meta("rig", rig)
 	root.set_meta("head_y", (j["head"] as Vector3).y + 0.02)
 	return root
-
-## The tier of a gear piece, 0 iron, 1 steel, 2 silver, 3 legendary (a missing piece is iron).
-static func _tier_of(gear: Dictionary, slot: String) -> int:
-	var key: String = gear.get(slot, "")
-	if key == "":
-		return 0
-	var tier: String = Defs.GEAR.get(key, {}).get("tier", "iron")
-	return {"iron": 0, "steel": 1, "silver": 2, "legendary": 3}.get(tier, 0)
-
-static var _dressed: Dictionary = {}
-
-## Shows the gear a hero wears on the sculpt, which has no separate pieces: the plate and
-## mail take the body piece's tier (dull iron, bright steel, polished silver), a cloth
-## body (robe, garb) is dyed richer as it improves, and the gold trim follows the head
-## and extra pieces (and always gleams on a promoted hero). A legendary piece tints the whole figure in its own colour.
-static func _dress(model: Node3D, cls: String, gear: Dictionary, promoted := false) -> void:
-	var body := _tier_of(gear, "body")
-	var trim := maxi(_tier_of(gear, "head"), _tier_of(gear, "extra"))
-	if promoted:
-		trim = maxi(trim, 2)   # a promoted hero's trim always gleams
-	var legend := Color.WHITE
-	var has_legend := false
-	for slot: String in gear:
-		var d: Dictionary = Defs.GEAR.get(String(gear[slot]), {})
-		if d.get("tier", "") == "legendary":
-			var info: Dictionary = Defs.LEGENDARY_GEAR.get(String(gear[slot]), {})
-			legend = Color(String(info.get("color", "ffffff")))
-			has_legend = true
-	var fams := Defs.class_gear(cls)
-	var armoured: bool = String(fams.get("body", "")) == "armor"
-	var tag := "%d%d%s" % [body, trim, legend.to_html() if has_legend else ""]
-	for n in model.find_children("*", "MeshInstance3D", true, false):
-		var mi := n as MeshInstance3D
-		if mi.mesh == null:
-			continue
-		for i in mi.mesh.get_surface_count():
-			var mat := mi.mesh.surface_get_material(i) as StandardMaterial3D
-			if mat == null:
-				continue
-			var nm := mat.resource_name
-			var kind := ""
-			if nm.begins_with("metal-#d8dde4") or nm.begins_with("mail-"):
-				kind = "plate"
-			elif nm.begins_with("metal-#a8823a"):
-				kind = "trim"
-			elif nm.begins_with("cloth-") or nm in ["navy", "navyhood", "hoodgreen", "green"]:
-				kind = "cloth"
-			if kind == "":
-				continue
-			var key := "%d|%s|%s" % [mat.get_instance_id(), kind, tag]
-			if not _dressed.has(key):
-				var dup := mat.duplicate() as StandardMaterial3D
-				_retint(dup, kind, body, trim, armoured, legend if has_legend else Color.TRANSPARENT)
-				if mat.next_pass is StandardMaterial3D:
-					var lin := (mat.next_pass as StandardMaterial3D).duplicate() as StandardMaterial3D
-					_retint(lin, kind, body, trim, armoured, legend if has_legend else Color.TRANSPARENT)
-					dup.next_pass = lin
-				_dressed[key] = dup
-			mi.set_surface_override_material(i, _dressed[key] as Material)
-
-static func _retint(m: StandardMaterial3D, kind: String, body: int, trim: int, armoured: bool, legend: Color) -> void:
-	var c := m.albedo_color
-	var g := (c.r + c.g + c.b) / 3.0
-	match kind:
-		"plate":
-			var tier := mini(body, 2)
-			# Studio-lit metal goes black under the game's sky: lean on albedo, not reflection.
-			var shade := Color(0.4, 0.41, 0.45) if tier == 0 else (Color(0.66, 0.71, 0.79) if tier == 1 else Color(0.88, 0.9, 0.96))
-			c = Color(shade.r * (0.85 + 0.3 * g), shade.g * (0.85 + 0.3 * g), shade.b * (0.85 + 0.3 * g))
-			m.metallic = 0.25 + 0.1 * tier
-			m.roughness = 0.7 if tier == 0 else (0.5 if tier == 1 else 0.32)
-			if body >= 3 and legend.a > 0.0:
-				c = c.lerp(legend, 0.25)
-		"trim":
-			if trim == 0:
-				c = Color(g, g * 0.85, g * 0.6) * 0.6      # dull brass
-			elif trim >= 2:
-				c = c.lerp(Color("ffd56a"), 0.5)
-				m.emission_enabled = true
-				m.emission = Color("ffb938")
-				m.emission_energy_multiplier = 0.35 if trim == 2 else 0.8
-		"cloth":
-			if armoured:
-				if body >= 3 and legend.a > 0.0:
-					c = c.lerp(legend, 0.4)
-			elif body == 0:
-				c = Color(lerpf(c.r, g, 0.45), lerpf(c.g, g, 0.45), lerpf(c.b, g, 0.45)) * 0.85
-			elif body >= 2:
-				c = Color(lerpf(g, c.r, 1.3), lerpf(g, c.g, 1.3), lerpf(g, c.b, 1.3)) * 1.12
-				if body >= 3 and legend.a > 0.0:
-					c = c.lerp(legend, 0.45)
-	c.a = m.albedo_color.a
-	m.albedo_color = c
 
 ## The schools of magic, which share the tome.
 const TOMES := ["anima", "light", "dark"]

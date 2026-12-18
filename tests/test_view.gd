@@ -106,6 +106,7 @@ func _process(_d: float) -> bool:
 		_touch_checks(w, c, lair)
 		_monarch_checks(w, c)
 		_treasure_checks(w, c)
+		_kit_checks()
 		_codex_checks(w, h)
 		_inventory_checks(w, h)
 		_power_checks(w, c)
@@ -558,3 +559,36 @@ func _check(ok: bool, msg: String) -> void:
 		print("  FAIL: ", msg)
 	else:
 		print("  ok: ", msg)
+
+## Gear and rank show on every sculpted hero: better kit adds pieces, and so does a promotion.
+func _kit_checks() -> void:
+	var legends := {}
+	for k: String in Defs.LEGENDARY_GEAR:
+		legends[String(Defs.LEGENDARY_GEAR[k]["family"])] = k
+	var thin: Array = []
+	var plain: Array = []
+	for cls: String in Defs.HERO_CLASSES:
+		var fams := Defs.class_gear(cls)
+		var counts: Array = []
+		for tier: String in ["iron", "steel", "silver", "legendary"]:
+			var gear := {}
+			for slot: String in fams:
+				gear[slot] = legends.get(fams[slot], "silver_%s" % fams[slot]) if tier == "legendary" else "%s_%s" % [tier, fams[slot]]
+			var m: Node3D = Models.hero(cls, false, gear, "", 7)
+			counts.append(_mesh_count(m))
+			if tier == "silver" and (Defs.HERO_CLASSES[cls] as Dictionary).has("promotion"):
+				var p: Node3D = Models.hero(cls, true, gear, "", 7)
+				if _mesh_count(p) <= int(counts[-1]):
+					plain.append(cls)
+				p.free()
+			m.free()
+		if not (int(counts[0]) < int(counts[1]) and int(counts[1]) < int(counts[2]) and int(counts[3]) >= int(counts[2])):
+			thin.append("%s %s" % [cls, counts])
+	_check(thin.is_empty(), "every class wears more pieces in Steel than Iron, and more again in Silver (%s)" % [thin])
+	_check(plain.is_empty(), "a promoted hero of every class wears the cape of rank (%s)" % [plain])
+
+func _mesh_count(n: Node) -> int:
+	var c := 1 if n is MeshInstance3D else 0
+	for k in n.get_children():
+		c += _mesh_count(k)
+	return c

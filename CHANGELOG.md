@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased: gear and promotion show on the sculpted heroes
+## Unreleased: gear and rank you can see on every hero
 
-- **Armour tiers read again.** Plate and mail go from dull iron to bright steel to polished silver, cloth robes and garb are dyed richer as the body piece improves, and the gold trim follows the helm and shield (dull brass at Iron, gleaming at Silver). A legendary piece tints the hero in its own colour.
-- **Promotion shows.** A promoted hero gets the class's promotion touches back (cape, halo, horns, and so on) and always gleaming trim.
-- Helms and shields are not separate pieces on the sculpts, so their tier shows in the trim rather than as a new helmet.
-- For developers: `HeroMeshes._dress` and `_retint`; `tools/hero_sheet.gd` takes `--promoted`.
+- **Better kit is new kit, not a new colour.** Each of the sixteen classes now wears real pieces that change with its helm, armour and extra slot. A Knight's Iron helm is bare, Steel adds a red plume and pauldrons, Silver adds a taller two-colour plume, a gold crown band, wings, a gorget and a gold belt. A Brigand's fur becomes a white pelt with gold arm rings, a Pirate earns a captain's tricorn, an Archer gets a feathered cap and a fuller quiver, casters get mantles, hat bands, tiaras and halos, and riders get barding on their mounts: a chamfron and breastplate at Steel, gold edging, a plume and a crupper at Silver.
+- **The metal and cloth follow too.** Plate goes from dull iron to steel to bright silver, robes and garb are dyed richer, shields gain a boss and then a gold spike, and a legendary piece shows in its own colour.
+- **Promotion is unmistakable.** A promoted hero wears a wide purple cape with a gold border and a standing collar, a gold chain across the chest, and stands a little taller. It shows from the front as well as from behind, at the normal play zoom.
+- Every piece is fitted to the measured shape of that class's model, and follows the body as it walks and fights.
+- For developers: `src/view/hero_kit.gd` (`HeroKit`) builds the pieces and tints the sculpt; `tools/fit_heroes.py` measures the `.glb` files into `assets/heroes/fit.json` (rerun it when a sculpt changes). `tools/rank_shot.gd` stages every tier and a promoted row in the real game view; `tools/hero_sheet.gd` takes `--promoted`, `--turn=` and `--tiers=`, `tools/hero_anim.gd` takes `--promoted`. `tests/test_view.gd` checks that each tier adds pieces on every class.
 
 ## Unreleased: a proper walk
 
