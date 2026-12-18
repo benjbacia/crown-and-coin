@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: sort the Heroes tab
+
+- **Sort the roster.** A Sort menu above the Heroes list orders it by level, class, gold carried, health or kills, and a button flips high-first and low-first. The default stays the order hired.
+- **Roster rows show health and gold** next to each hero's goal, so you can see why the list is in the order it is.
+- For developers: `_sort_roster` in `hud.gd`; `tools/roster_shot.gd` stages the tab (`--sort=level`).
+
 ## Unreleased: kills pay everyone at the scene equally
 
 - **Kill gold and xp are split equally, not by damage.** Every hero within about six tiles of the kill gets the same share, whether they landed the last blow, did most of the damage, or just stood by. A hero who hurt the foe from further off (an archer) is counted too. The crown still takes its tax from each share.

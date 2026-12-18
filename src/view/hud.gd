@@ -70,6 +70,9 @@ var region_timer := 0.0
 var _settle_armed := ""
 
 var _roster_sig := ""
+var roster_sort: String = "default"
+var roster_sort_desc: bool = true
+const ROSTER_SORTS := [["default", "Order hired"], ["level", "Level"], ["class", "Class"], ["gold", "Gold carried"], ["health", "Health"], ["kills", "Kills"]]
 var _bounty_sig := ""
 var _actions_sig := ""
 var _portrait_key := ""
@@ -380,7 +383,31 @@ func _build_sidebar(root: Control) -> void:
 	roster_box = VBoxContainer.new()
 	roster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hscroll.add_child(roster_box)
-	pages["heroes"] = _page(stack, hscroll)
+	var hcol := VBoxContainer.new()
+	var sort_row := HBoxContainer.new()
+	var sort_label := Label.new()
+	sort_label.text = "Sort"
+	sort_label.add_theme_color_override("font_color", UITheme.INK_DIM)
+	sort_row.add_child(sort_label)
+	var sort_pick := OptionButton.new()
+	sort_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sort_pick.tooltip_text = "Order the roster by level, class, gold, health or kills."
+	for sd: Array in ROSTER_SORTS:
+		sort_pick.add_item(sd[1])
+	sort_pick.item_selected.connect(func(i: int): roster_sort = ROSTER_SORTS[i][0]; _roster_sig = "")
+	sort_row.add_child(sort_pick)
+	var sort_dir := Button.new()
+	sort_dir.text = "High first"
+	sort_dir.tooltip_text = "Flip between highest-first and lowest-first (A to Z for class)."
+	sort_dir.pressed.connect(func():
+		roster_sort_desc = not roster_sort_desc
+		sort_dir.text = "High first" if roster_sort_desc else "Low first"
+		_roster_sig = "")
+	sort_row.add_child(sort_dir)
+	hcol.add_child(sort_row)
+	hscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hcol.add_child(hscroll)
+	pages["heroes"] = _page(stack, hcol)
 
 	# Fort page
 	var fscroll := ScrollContainer.new()
@@ -1517,13 +1544,35 @@ func _action(id: String, text: String, tip: String, cb: Callable, enabled: bool)
 	b.pressed.connect(cb)
 	action_box.add_child(b)
 
+func _sort_roster(hs: Array) -> void:
+	if roster_sort == "default":
+		return
+	var key := func(h: Hero) -> Variant:
+		match roster_sort:
+			"level": return h.level
+			"class": return h.class_title()
+			"gold": return h.gold
+			"health": return h.hp_ratio()
+			"kills": return h.kills
+		return h.id
+	var desc := roster_sort_desc and roster_sort != "class"
+	if roster_sort == "class":
+		desc = not roster_sort_desc  # "High first" reads Z to A for text
+	hs.sort_custom(func(a: Hero, b: Hero) -> bool:
+		var ka: Variant = key.call(a)
+		var kb: Variant = key.call(b)
+		if ka == kb:
+			return a.id < b.id
+		return ka > kb if desc else ka < kb)
+
 func _update_roster() -> void:
 	if not pages["heroes"].visible:
 		return
-	var hs := world.heroes()
-	var sig := ""
+	var hs: Array = world.heroes().duplicate()
+	_sort_roster(hs)
+	var sig := roster_sort + str(roster_sort_desc) + ";"
 	for h in hs:
-		sig += "%d:%d:%s:%d:%d:%d;" % [h.id, h.level, h.goal, int(h.hp_ratio() * 10), game.selected_id, h.history.size()]
+		sig += "%d:%d:%s:%d:%d:%d:%d;" % [h.id, h.level, h.goal, int(h.hp_ratio() * 10), game.selected_id, h.history.size(), h.gold]
 	sig += "f%d r%d" % [world.fallen.size(), world.research_done.size()]
 	if sig == _roster_sig:
 		return
@@ -1542,7 +1591,7 @@ func _update_roster() -> void:
 		b.expand_icon = true
 		b.custom_minimum_size = Vector2(0, 44)
 		b.add_theme_constant_override("icon_max_width", 36)
-		b.text = "%s\nLv %d %s, %s" % [h.display_name, h.level, h.class_title(), goal_words(h)]
+		b.text = "%s\nLv %d %s, %s  ·  %d%% HP  ·  %dg" % [h.display_name, h.level, h.class_title(), goal_words(h), int(h.hp_ratio() * 100), h.gold]
 		b.add_theme_font_size_override("font_size", 13)
 		b.tooltip_text = h.thought + ("\n\n" + "\n".join(h.history.slice(maxi(0, h.history.size() - 8))) if not h.history.is_empty() else "")
 		var gp := _growth_plain(h)
