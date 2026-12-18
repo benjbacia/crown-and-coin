@@ -38,7 +38,7 @@ static func _v(a: Variant) -> Vector3:
 
 ## The class's model, rigged and ready for HeroRig.animate, holding the weapon given (a key
 ## of Defs.WEAPONS; "" for the plain iron one of its kind).
-static func build(cls: String, weapon: String, wtype: String) -> Node3D:
+static func build(cls: String, weapon: String, wtype: String, gear: Dictionary = {}, promoted := false) -> Node3D:
 	var info := _info(cls)
 	if not _scenes.has(cls):
 		_scenes[cls] = load(DIR + cls + ".glb")
@@ -48,6 +48,7 @@ static func build(cls: String, weapon: String, wtype: String) -> Node3D:
 	root.add_child(body_root)
 	var model: Node3D = (_scenes[cls] as PackedScene).instantiate()
 	root.add_child(model)
+	HeroKit.tint(model, cls, gear, promoted)
 	var found := model.find_children("*", "Skeleton3D", true, false)
 	if found.is_empty():
 		return root
@@ -59,10 +60,22 @@ static func build(cls: String, weapon: String, wtype: String) -> Node3D:
 			continue
 		j[k] = _v(joints[k])
 	var layers := _arm(body_root, j, cls, weapon, wtype, info)
+	# Gear and rank: pieces fitted to the sculpt, each riding the bone it was made for.
+	var kit := HeroKit.build(cls, gear, promoted, j)
+	for bone: String in kit:
+		if bone in HeroRig.BONES and (bone in ["torso", "head"] or bone.begins_with("uarm") or bone.begins_with("farm") or j.has("knee_l")):
+			body_root.add_child(kit[bone] as Node3D)
 	if info.has("moves") and wtype in TOMES:
 		j["moves"] = String(info["moves"])
 	HeroRig.build(root, body_root, j, layers, "", wtype, cls)
 	var rig: Dictionary = root.get_meta("rig")
+	if kit.has("hips"):
+		body_root.add_child(kit["hips"] as Node3D)
+	if kit.has("mount"):
+		root.add_child(kit["mount"] as Node3D)   # the animal stands still under its rider
+	for bone: String in kit:
+		if (kit[bone] as Node3D).get_parent() == null:
+			(kit[bone] as Node3D).free()
 
 	var pv: Dictionary = rig["pivots"]
 	var follow := {}     # bone index -> the node it follows
@@ -164,7 +177,7 @@ static func build(cls: String, weapon: String, wtype: String) -> Node3D:
 	if not layers.is_empty() and String(info.get("main", "r")) == String(rig["main"]):
 		# The class's own stance, when it holds the kind of weapon it was posed for.
 		var native: Array = (Defs.HERO_CLASSES.get(cls, {}) as Dictionary).get("weapons", [])
-		if not native.is_empty() and (String(native[0]) == wtype or (wtype in TOMES and String(native[0]) in TOMES)):
+		if native.is_empty() or (String(native[0]) == wtype or (wtype in TOMES and String(native[0]) in TOMES)):
 			HeroRig.stance(rig, HeroMoves.stance(cls))
 	root.set_meta("rig", rig)
 	root.set_meta("head_y", (j["head"] as Vector3).y + 0.02)
