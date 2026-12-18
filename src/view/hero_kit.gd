@@ -11,13 +11,12 @@ class_name HeroKit
 ##          pauldrons, mantles, belts and hems
 ##   extra  the shield's face and boss, the quiver's arrows, the dancer's streamers, the
 ##          mount's barding
-##   promotion  a gold-bordered cape, a standing collar and a chain of office
+##   promotion  each class's own look for its promoted rank (a Paladin's white charger,
+##          a Marauder's war banner, a Bishop's mitre...): new colours and its own pieces
 ## Pieces ride the rig's bones like any other (HeroRig reads each holder's "bone").
 
 const DIR := "res://assets/heroes/"
 
-const PURPLE := Color("5b2a86")        # the promoted cape
-const PURPLE_DARK := Color("3a1a5c")
 const IVORY := Color("e8dcc0")
 const WHITE := Color("f4f1ea")
 
@@ -81,6 +80,24 @@ const SILVER_DYE := {
 	"dancer": Color("d21f3c"), "mage": Color("3a4fd0"), "monk": Color("f0c060"), "shaman": Color("4a2f66"),
 	"fighter": Color("7a4a2a"), "brigand": Color("6a4630"),
 }
+## What a promotion re-dyes, by the sculpt's material name: each rank has its own livery.
+const PROMO_DYE := {
+	"myrmidon": {"cloth-#3a3438": "ebe5d6", "cloth-#2c2a30": "8a1a1a", "sash": "c89a30"},                       # Swordmaster: white and crimson
+	"cavalier": {"bay": "ece8e0", "black": "d8c890", "cloth-#8a1c18": "1e4aa8", "cloth-#5a120f": "c89a30", "shieldface": "1e4aa8"},   # Paladin: a white charger in blue and gold
+	"fighter": {"leather-#4a3020": "6e1c16", "fur-#4a3a2c": "8c8c8a", "metal-#9aa2ac-0.3": "c08238", "mail-#6a6c70": "9a6a30"},   # Warrior: bronze and oxblood
+	"knight": {"cloth-#8a1c18": "20305e", "cloth-#5a120f": "ece6da", "shieldface": "20305e"},                   # General: midnight and gold
+	"archer": {"green": "3a4f6e", "hoodgreen": "2c3c56", "cloth-#2e3226": "6a5a44"},                            # Sniper: dusk blue
+	"mage": {"navy": "ece6d8", "navyhood": "ece6d8", "hat-felt": "ece6d8", "cloth-#8a1c18": "1f8a8a"},          # Sage: white and teal
+	"monk": {"ochre": "f4efe2", "wrap": "d8a830", "wraps": "d8a830", "rope": "d8a830"},                         # Lightbringer: white and gold
+	"shaman": {"umber": "1a2a20", "fur-#3a3026": "141418", "fur-#4a3e30": "1c1c22", "antler": "e8e0cc"},        # Druid: black and moss
+	"cleric": {"cloth-#8a1c18": "6a2a8a", "coif": "f4efe2"},                                                    # Bishop: white with violet
+	"troubadour": {"ivory": "2a7f8f", "greymane": "e0c070", "cloth-#8a1c18": "e0c070"},                         # Valkyrie: teal and gold
+	"thief": {"hoodblack": "6a0f14", "cloth-#1e1e22": "17171b", "cloth-#141416": "101014"},                     # Assassin: black and blood
+	"pegasus_knight": {"cloth-#8a1c18": "3a8ad8", "saddlecloth": "3a8ad8", "feather": "f2d27a", "whitemane": "f2d27a"},   # Sky Knight: sky blue, golden wings
+	"wyvern_rider": {"wyvernscale": "8e1c16", "wyvernbelly": "c8a040", "membrane": "2a1014", "cloth-#8a1c18": "1a1a20", "cloth-#5a120f": "101014", "saddlecloth": "1a1a20"},   # Dragoon: a red wyvern
+	"pirate": {"shirt-stripe": "8a1410", "cloth-#3a3c44": "18181c", "sash": "18181c"},                          # Berserker: blood stripes
+	"brigand": {"fur-#3a2e24": "151416", "leather-#2e2218": "5a1a14"},                                          # Marauder: black hide
+}
 const HEAD_CLOTH := {"mage": ["hat-felt"], "cleric": ["coif"], "pirate": ["cloth-#8a1c18"]}
 const HEAD_TRIM := {"mage": ["hat-band"], "monk": ["halo-gold"]}
 
@@ -120,12 +137,19 @@ static func tint(model: Node3D, cls: String, gear: Dictionary, promoted: bool) -
 			if mat == null:
 				continue
 			var role := _role(cls, mat.resource_name, armoured, helmed)
-			if role == "":
+			var livery: Dictionary = PROMO_DYE.get(cls, {}) if promoted else {}
+			if role == "" and not livery.has(mat.resource_name):
 				continue
 			var key := "%d|%s" % [mat.get_instance_id(), tag]
 			if not _dyed.has(key):
 				var dup := mat.duplicate() as StandardMaterial3D
-				_dye(dup, cls, role, body, head, extra, promoted, hues)
+				if role != "":
+					_dye(dup, cls, role, body, head, extra, promoted, hues)
+				if livery.has(mat.resource_name):
+					# The promoted rank's own colours, over whatever the gear dyed.
+					var to := Color(String(livery[mat.resource_name]))
+					to.a = dup.albedo_color.a
+					dup.albedo_color = to
 				if mat.next_pass is StandardMaterial3D:
 					var lin := (mat.next_pass as StandardMaterial3D).duplicate() as StandardMaterial3D
 					_dye(lin, cls, role, body, head, extra, promoted, hues)
@@ -202,7 +226,7 @@ static func build(cls: String, gear: Dictionary, promoted: bool, j: Dictionary) 
 	var fit := _data(cls)
 	if fit.is_empty():
 		return {}
-	var ctx := {"cls": cls, "j": j, "fit": fit, "h": {}, "gear": gear}
+	var ctx := {"cls": cls, "j": j, "fit": fit, "h": {}, "gear": gear, "promoted": promoted}
 	ctx["cap"] = _cap(ctx)
 	var fams := Defs.class_gear(cls)
 	_head(ctx, String(fams.get("head", "")), tier_of(gear, "head"))
@@ -210,7 +234,7 @@ static func build(cls: String, gear: Dictionary, promoted: bool, j: Dictionary) 
 	if fams.has("extra"):
 		_extra(ctx, String(fams["extra"]), tier_of(gear, "extra"))
 	if promoted:
-		_rank(ctx)
+		_promo(ctx)
 	var out: Dictionary = ctx["h"]
 	return out
 
@@ -528,7 +552,8 @@ static func _head(ctx: Dictionary, fam: String, ti: int) -> void:
 				_band(h, crown, crx, crz, 0.007, gold)
 				_wings(h, cap, 0.095, gold)
 		"pegasus_knight":
-			_wings(h, cap, 0.085 if hi else 0.065, gold if hi else steel)
+			if not ctx["promoted"]:
+				_wings(h, cap, 0.085 if hi else 0.065, gold if hi else steel)
 			if hi:
 				_band(h, crown, crx, crz, 0.006, gold)
 				_plume(h, top, 0.12, white, red)
@@ -539,11 +564,12 @@ static func _head(ctx: Dictionary, fam: String, ti: int) -> void:
 				_plume(h, top, 0.11, red)
 		"fighter":
 			# A brush crest; at Silver it stands tall over a gold band.
-			_crest(h, cap, 0.05 if hi else 0.03, red)
+			if not ctx["promoted"]:
+				_crest(h, cap, 0.05 if hi else 0.03, red)
 			if hi:
 				_band(h, crown, crx, crz, 0.007, gold)
 		"brigand":
-			_horns(h, cap, 0.1 if hi else 0.075, _cloth(IVORY, 0.5), gold if hi else null)
+			_horns(h, cap, (0.1 if hi else 0.075) * (1.45 if ctx["promoted"] else 1.0), _cloth(IVORY, 0.5), gold if hi else null)
 			if hi:
 				_band(h, crown, crx, crz, 0.007, gold)
 		"myrmidon":
@@ -553,12 +579,14 @@ static func _head(ctx: Dictionary, fam: String, ti: int) -> void:
 				HeroModels.blob(h, Vector3(cap["x"], cap["brow"], float(cap["z1"]) + 0.004), Vector3(0.009, 0.009, 0.006), HeroModels.glow(gem, 1.6))
 				_feather(h, cap, -1.0, 0.09, white, 0.8)
 		"pirate":
-			if hi:
+			if hi and not ctx["promoted"]:
 				_tricorn(h, cap, gold, red)
 			else:
 				_tails(h, cap, 0.13, red)
 				GothicHeroes._ring(h, Vector3(float(cap["x"]) - rx, float(cap["brow"]) - 0.045, float(cap["zc"])), Vector3(0, 0, 1), 0.012, 0.003, gold)
 		"archer":
+			if ctx["promoted"]:
+				return   # the Sniper's hat carries its own feather
 			_feather(h, cap, -1.0, 0.13 if hi else 0.1, red if hi else white)
 			if hi:
 				_feather(h, cap, -1.0, 0.1, white, 0.9)
@@ -695,6 +723,8 @@ static func _body(ctx: Dictionary, fam: String, ti: int) -> void:
 			var over := {"mage": Color("27337e"), "cleric": WHITE, "troubadour": WHITE, "monk": Color("b5552a"), "shaman": Color("5a4a38")}
 			var over_hi := {"mage": Color("3a4fd0"), "cleric": WHITE, "troubadour": WHITE, "monk": Color("e6a030"), "shaman": Color("ece6da")}
 			var c: Color = over_hi[cls] if hi else over[cls]
+			if ctx["promoted"]:
+				c = {"mage": Color("1f8a8a"), "cleric": WHITE, "troubadour": WHITE, "monk": Color("e6a030"), "shaman": Color("1c1c22")}[cls]
 			if legend:
 				c = c.lerp(gem, 0.5)
 			_mantle(ctx, _cloth(c, 0.85), 0.07 if hi else 0.05, 0.004 if hi else -0.004, gold if hi else (_cloth(house, 0.7) if cls in ["cleric", "troubadour"] else null))
@@ -854,94 +884,535 @@ static func _barding(ctx: Dictionary, ti: int, house: Color) -> void:
 
 # ---------------------------------------------------------------- promotion
 
-## A promoted hero: a gold-bordered cape of rank, a collar standing behind the head and a
-## chain of office across the chest.
-static func _rank(ctx: Dictionary) -> void:
+## A promoted hero looks like the new rank, and no two ranks alike: the livery comes from
+## PROMO_DYE, the pieces from here.
+static func _promo(ctx: Dictionary) -> void:
+	var cls: String = ctx["cls"]
 	var j: Dictionary = ctx["j"]
-	var fit: Dictionary = ctx["fit"]
-	var h := _h(ctx, "torso")
+	var cap: Dictionary = ctx["cap"]
+	var head := _h(ctx, "head")
+	var torso := _h(ctx, "torso")
+	var gold := _gold()
 	var neck: Vector3 = j["neck"]
 	var sl: Vector3 = j["shoulder_l"]
 	var sr: Vector3 = j["shoulder_r"]
 	var shy := (sl.y + sr.y) * 0.5
 	var half := (absf(sl.x) + absf(sr.x)) * 0.5
-	var seated: bool = j.get("seated", false)
-	var gold := _gold()
-	var cloth := _cloth(PURPLE, 0.75)
-	# A little of its own light, so the cape stays purple on its shaded side.
-	cloth.emission_enabled = true
-	cloth.emission = PURPLE
-	cloth.emission_energy_multiplier = 0.45
-	var lining := _cloth(PURPLE_DARK, 0.85)
-	# The cape hangs outside whatever the sculpt already wears on its back.
-	var back := neck.z - 0.075
-	var low := back - 0.06
-	var hem := maxf(0.15, neck.y - 0.5) if not seated else neck.y - 0.4
-	if fit.has("cape"):
-		var cb: Array = fit["cape"]
-		low = minf(low, _v(cb[0]).z - 0.018)
-		back = minf(back, _v(cb[0]).z * 0.5 + back * 0.5)
-		hem = minf(hem, _v(cb[0]).y - 0.02) if not seated else hem
-		half = maxf(half, _v(cb[1]).x * 0.68)
+	var back := _back(ctx)
+	var top := Vector3(cap["x"], float(cap["top"]) - 0.008, float(cap["zc"]) - 0.004)
+	var crown := Vector3(cap["x"], cap["crown"], cap["czc"])
+	var crx: float = float(cap["crx"]) + 0.002
+	var crz: float = float(cap["crz"]) + 0.002
+	var white := _cloth(WHITE, 0.7)
+	match cls:
+		"knight":
+			# General: a crowned helm, great winged pauldrons and a skirt of plates.
+			var dark := HeroModels.metal(Color("3a4258"), 0.55)
+			_shoulders(ctx, "lr", dark, 1.5, 4, gold)
+			for side: float in [-1.0, 1.0]:
+				var sh := (sl if side < 0.0 else sr) + Vector3(side * 0.03, 0.03, 0)
+				_leaf(torso, sh, sh + Vector3(side * 0.035, 0.085, -0.01), 0.04, 0.006, Vector3(side, 0.3, 0), dark)
+				_leaf(torso, sh + Vector3(side * 0.005, 0, 0), sh + Vector3(side * 0.042, 0.092, -0.01), 0.008, 0.007, Vector3(side, 0.3, 0), gold)
+			_spikes(head, crown + Vector3(0, 0.004, 0), crx, crz, 8, 0.05, gold)
+			_band(head, crown, crx, crz, 0.008, gold)
+			_tassets(ctx, dark, gold)
+		"cavalier":
+			# Paladin: a sun crest across the helm, gold shoulders, a horned gold chamfron.
+			_fan(head, top + Vector3(0, -0.004, 0), 0.085, 9, gold)
+			_band(head, crown, crx, crz, 0.007, gold)
+			_shoulders(ctx, "lr", gold, 1.15, 3, gold)
+			_brow_horn(ctx, 0.07, gold, true)
+		"fighter":
+			# Warrior: bronze armour, a tall crest, spiked shoulders, and the bow the rank brings on the back.
+			_mohawk(head, cap, 0.085, _cloth(Color("c8281e"), 0.7), 0.016)
+			var bronze := HeroModels.metal(Color("c08238"), 0.5)
+			_shoulders(ctx, "lr", bronze, 1.25, 3, gold)
+			for side: float in [-1.0, 1.0]:
+				var sh := (sl if side < 0.0 else sr) + Vector3(side * 0.045, 0.03, 0)
+				_spike(torso, sh, Vector3(side, 0.55, 0).normalized(), 0.06, 0.012, bronze)
+			_back_bow(ctx, back)
+		"myrmidon":
+			# Swordmaster: a long coat, a high tail of hair, a second blade across the back.
+			_coat(ctx, _cloth(Color("ebe5d6"), 0.8), _cloth(Color("8a1a1a"), 0.75), 0.2)
+			var knot := Vector3(cap["x"], float(cap["top"]) - 0.01, float(cap["z0"]) + 0.01)
+			HeroModels.blob(head, knot, Vector3(0.016, 0.016, 0.016), _cloth(Color("8a1a1a"), 0.7))
+			_ribbon(head, _curve(knot, knot + Vector3(0, 0.03, -0.1), knot + Vector3(0, -0.2, -0.13), 7), 0.02, Vector3(0, 0.3, -1), _cloth(Color("1a120c"), 0.6), 0.35)
+			_back_blade(ctx, back, 1.0, HeroModels.metal(Color("1c1a22"), 0.4), gold, 0.36)
+		"archer":
+			# Sniper: a ranger's hat with a long feather and a full war quiver.
+			_ranger_hat(head, cap, _cloth(Color("2c3c56"), 0.85), gold, white)
+			_war_quiver(ctx, back)
+		"mage":
+			# Sage: three lights circle the shoulders and a moon rides the hat.
+			var cols := [Color("58e0ff"), Color("ffd060"), Color("b080ff")]
+			for k in 3:
+				var ang := deg_to_rad(40.0 + 120.0 * k)
+				var at := Vector3(sin(ang) * 0.2, shy + 0.07 + 0.04 * k, neck.z + cos(ang) * 0.2)
+				HeroModels.blob(torso, at, Vector3(0.024, 0.024, 0.024), HeroModels.glow(cols[k], 0.9))
+				GothicHeroes._ring(torso, at, Vector3(0.3, 1, 0.2).normalized(), 0.034, 0.003, gold)
+			var felt := _part(ctx, "head", "hat-felt")
+			var tip := _v(felt["top"]) if not felt.is_empty() else top + Vector3(0, 0.1, 0)
+			_moon(head, tip + Vector3(0, 0.035, 0), 0.032, HeroModels.glow(Color("ffe9a0"), 1.2))
+			_stole(ctx, _cloth(Color("1f8a8a"), 0.75), gold, 0.03)
+		"monk":
+			# Lightbringer: a blazing sun behind the head and heavy beads of gold.
+			var sun := HeroModels.glow(Color("ffc840"), 1.3)
+			var c := Vector3(cap["x"], float(cap["brow"]) + 0.015, float(cap["z0"]) - 0.02)
+			_rays(head, c, 0.075, 0.17, 12, sun)
+			GothicHeroes._ring(head, c, Vector3(0, 0, 1), 0.085, 0.008, sun)
+			_beads(ctx, 12, 0.014, gold)
+		"shaman":
+			# Druid: a stag's full antlers, a ruff of raven feathers, a green witch-light.
+			_antlers(head, cap, 0.15, _cloth(Color("e8e0cc"), 0.55))
+			_ruff(ctx, 13, 0.11, _cloth(Color("15151c"), 0.7), _cloth(Color("2a4a3a"), 0.7))
+			HeroModels.blob(torso, Vector3(0, neck.y - 0.05, neck.z + 0.085), Vector3(0.02, 0.024, 0.014), HeroModels.glow(Color("6aff8a"), 2.2))
+		"cleric":
+			# Bishop: a tall mitre with lappets and a long stole of office.
+			_mitre(head, cap, 0.145, _cloth(Color("f4efe2"), 0.7), gold, _cloth(Color("6a2a8a"), 0.75))
+			_stole(ctx, _cloth(Color("6a2a8a"), 0.75), gold, 0.034)
+			HeroModels.blob(torso, Vector3(0, neck.y - 0.075, neck.z + 0.09), Vector3(0.008, 0.03, 0.006), HeroModels.glow(Color("ffd060"), 1.4))
+			HeroModels.blob(torso, Vector3(0, neck.y - 0.068, neck.z + 0.09), Vector3(0.02, 0.008, 0.006), HeroModels.glow(Color("ffd060"), 1.4))
+		"troubadour":
+			# Valkyrie: a swan-winged helm, a gold breast and shoulders, a plumed mount.
+			var hx := float(cap["rx"]) + 0.002
+			for side: float in [-1.0, 1.0]:
+				var at := Vector3(float(cap["x"]) + side * hx, float(cap["brow"]) + 0.01, float(cap["zc"]) - 0.004)
+				for k in 4:
+					var ang := deg_to_rad(8.0 + 20.0 * k)
+					var dir := Vector3(side * 0.45, cos(ang), -sin(ang)).normalized()
+					var l := 0.15 * (1.0 - 0.17 * k)
+					_leaf(head, at, at + dir * l, l * 0.2, 0.005, Vector3(side, 0, 0), white)
+			_band(head, crown, crx, crz, 0.007, gold)
+			_shoulders(ctx, "lr", gold, 0.95, 2, gold)
+			_gorget(ctx, gold)
+			_brow_horn(ctx, 0.0, gold, true)
+		"thief":
+			# Assassin: a mask, a long red scarf flying behind, twin blades crossed on the back.
+			var red := _cloth(Color("b01a1a"), 0.75)
+			HeroModels.blob(head, Vector3(cap["x"], float(cap["brow"]) - 0.05, float(cap["z1"]) - 0.02), Vector3(float(cap["rx"]) * 0.82, 0.03, 0.03), _cloth(Color("101014"), 0.8))
+			_scarf(ctx, red, 0.016, 0.004)
+			for side: float in [-1.0, 1.0]:
+				var a := Vector3(side * 0.02, neck.y - 0.005, neck.z - 0.045)
+				_ribbon(torso, _curve(a, a + Vector3(side * 0.06, 0.02, -0.16), a + Vector3(side * 0.11, -0.2, -0.3), 7), 0.026, Vector3(0, 1, -0.2), red, 0.5)
+			_back_blade(ctx, back, 1.0, HeroModels.metal(Color("2a2a32"), 0.5), gold, 0.3)
+			_back_blade(ctx, back, -1.0, HeroModels.metal(Color("2a2a32"), 0.5), gold, 0.3)
+		"pegasus_knight":
+			# Sky Knight: great gold wings on the helm, a sky plume, a horned chamfron.
+			_wings(head, cap, 0.14, gold)
+			_plume(head, top, 0.15, _cloth(Color("3a8ad8"), 0.7), white)
+			_band(head, crown, crx, crz, 0.007, gold)
+			_shoulders(ctx, "lr", gold, 0.95, 2, gold)
+			_brow_horn(ctx, 0.13, gold, false)
+		"wyvern_rider":
+			# Dragoon: a dragon-crested helm and spines; the wyvern grows a crown of horns.
+			var black := HeroModels.metal(Color("1c1a20"), 0.5)
+			for side: float in [-1.0, 1.0]:
+				var b0 := Vector3(float(cap["x"]) + side * float(cap["rx"]) * 0.7, float(cap["top"]) - 0.03, float(cap["zc"]) - 0.01)
+				var b1 := b0 + Vector3(side * 0.05, 0.05, -0.07)
+				HeroModels.tube(head, b0, b1, 0.016, 0.011, black)
+				HeroModels.tube(head, b1, b1 + Vector3(side * 0.015, 0.02, -0.09), 0.011, 0.001, gold)
+			_mohawk(head, cap, 0.05, _cloth(Color("c8281e"), 0.7), 0.012)
+			for k in 4:
+				var p := Vector3(0, lerpf(shy + 0.01, shy - 0.16, k / 3.0), back - 0.004)
+				_spike(torso, p, Vector3(0, 0.45, -1).normalized(), 0.06 - k * 0.008, 0.012, gold)
+			_shoulders(ctx, "lr", black, 1.25, 3, gold)
+			_beast_crown(ctx, gold)
+		"pirate":
+			# Berserker: a wild red crest, chains crossed over the chest, a spiked shoulder.
+			_mohawk(head, cap, 0.1, _cloth(Color("d83018"), 0.7), 0.02)
+			_chains(ctx, HeroModels.metal(Color("8a8e98"), 0.5))
+			_shoulders(ctx, "l", _plate(1), 1.3, 3, null)
+			for k in 3:
+				var sh := sl + Vector3(-0.04, 0.03, (k - 1) * 0.03)
+				_spike(torso, sh, Vector3(-1, 0.8, (k - 1) * 0.3).normalized(), 0.055, 0.011, _plate(2))
+		"brigand":
+			# Marauder: a tattered war banner on the back and trophies at the belt.
+			_banner(ctx, back)
+			_trophies(ctx)
+
+## The z just behind the back: behind the collar, and behind any cape the sculpt wears.
+static func _back(ctx: Dictionary) -> float:
+	var j: Dictionary = ctx["j"]
+	var neck: Vector3 = j["neck"]
+	var z := neck.z - 0.075
 	var g := _girth(ctx, "collar")
 	if g.size() >= 4:
-		back = minf(back, float(g[2]) - 0.014)
-	hem = maxf(hem, 0.04)
+		z = minf(z, float(g[2]) - 0.012)
+	var fit: Dictionary = ctx["fit"]
+	if fit.has("cape"):
+		z = minf(z, _v((fit["cape"] as Array)[0]).z * 0.6 + z * 0.4 - 0.01)
+	return z
+
+static func _spike(h: Node3D, base: Vector3, dir: Vector3, length: float, r: float, look: Material) -> void:
+	HeroModels.tube(h, base, base + dir * length, r, r * 0.08, look)
+
+## Points standing round a band, like a crown.
+static func _spikes(h: Node3D, at: Vector3, rx: float, rz: float, n: int, tall: float, look: Material) -> void:
+	for k in n:
+		var a := TAU * k / n
+		var p := at + Vector3(sin(a) * rx, 0, cos(a) * rz)
+		_spike(h, p, Vector3(sin(a) * 0.25, 1, cos(a) * 0.25).normalized(), tall * (1.25 if k % 2 == 0 else 0.85), 0.0085, look)
+
+## A fan of blades standing across the top of a helm, ear to ear.
+static func _fan(h: Node3D, at: Vector3, r: float, n: int, look: Material) -> void:
+	for k in n:
+		var a := deg_to_rad(-78.0 + 156.0 * k / (n - 1))
+		var dir := Vector3(sin(a), cos(a), 0)
+		_leaf(h, at + dir * 0.012, at + dir * r * (1.0 if k % 2 == 0 else 0.8), r * 0.16, 0.004, Vector3(0, 0, 1), look)
+	HeroModels.blob(h, at + Vector3(0, 0.014, 0.004), Vector3(0.02, 0.02, 0.008), look)
+
+## A tall strip of hair or horsehair from the brow over to the nape.
+static func _mohawk(h: Node3D, cap: Dictionary, tall: float, look: Material, wide: float) -> void:
+	var n := 7
+	for k in n:
+		var t := float(k) / (n - 1)
+		var a := deg_to_rad(-55.0 + 125.0 * t)                   # from over the brow to behind the crown
+		var rz: float = cap["rz"]
+		var base := Vector3(cap["x"], float(cap["top"]) - 0.02 - (1.0 - cos(a)) * 0.03, float(cap["zc"]) - sin(a) * rz * 0.9)
+		var dir := Vector3(0, cos(a * 0.6), -sin(a * 0.6)).normalized()
+		_leaf(h, base, base + dir * tall * (0.75 + 0.25 * sin(t * PI)), tall * 0.24, wide * 0.5, Vector3(1, 0, 0), look)
+
+## Rays round a centre, in the plane behind a head.
+static func _rays(h: Node3D, c: Vector3, r0: float, r1: float, n: int, look: Material) -> void:
+	for k in n:
+		var a := TAU * k / n
+		var dir := Vector3(sin(a), cos(a), 0)
+		var l := r1 if k % 2 == 0 else lerpf(r0, r1, 0.55)
+		_leaf(h, c + dir * r0, c + dir * l, 0.011, 0.004, Vector3(0, 0, 1), look)
+
+## A crescent, horns up.
+static func _moon(h: Node3D, c: Vector3, r: float, look: Material) -> void:
+	var n := 7
+	var prev := Vector3.ZERO
+	for k in n + 1:
+		var a := deg_to_rad(125.0 + 290.0 * k / n)
+		var p := c + Vector3(sin(a) * r, cos(a) * r, 0)
+		if k > 0:
+			HeroModels.limb(h, prev, p, r * lerpf(0.1, 0.3, sin(PI * (k - 0.5) / n)), look)
+		prev = p
+
+## Branching antlers.
+static func _antlers(h: Node3D, cap: Dictionary, size: float, look: Material) -> void:
+	for side: float in [-1.0, 1.0]:
+		var b0 := Vector3(float(cap["x"]) + side * float(cap["rx"]) * 0.6, float(cap["top"]) - 0.02, float(cap["zc"]) - 0.005)
+		var b1 := b0 + Vector3(side * size * 0.45, size * 0.45, -size * 0.1)
+		var b2 := b1 + Vector3(side * size * 0.2, size * 0.5, size * 0.1)
+		HeroModels.tube(h, b0, b1, size * 0.085, size * 0.065, look)
+		HeroModels.tube(h, b1, b2, size * 0.065, size * 0.02, look)
+		_spike(h, b0.lerp(b1, 0.55), Vector3(side * 0.2, 0.7, 0.7).normalized(), size * 0.38, size * 0.05, look)
+		_spike(h, b1, Vector3(side * 0.9, 0.45, 0.1).normalized(), size * 0.4, size * 0.05, look)
+		_spike(h, b1.lerp(b2, 0.5), Vector3(-side * 0.3, 0.9, -0.3).normalized(), size * 0.34, size * 0.045, look)
+
+## A bishop's mitre: two tall leaves front and back, a band, a cross, lappets down the back.
+static func _mitre(h: Node3D, cap: Dictionary, tall: float, look: Material, trim: Material, lining: Material) -> void:
+	var rx: float = float(cap["crx"]) * 1.2 + 0.006
+	var rz: float = float(cap["crz"]) + 0.006
+	var c := Vector3(cap["x"], float(cap["crown"]) + 0.004, cap["czc"])
+	for face: float in [-1.0, 1.0]:
+		var rows: Array = []
+		for i in 4:
+			var t := i / 3.0
+			var w := rx * (1.0 - t * t)
+			var row := PackedVector3Array()
+			for k in 5:
+				var u := (k - 2) / 2.0
+				row.append(c + Vector3(u * w, t * tall, face * (rz * (1.0 - 0.45 * t)) * (1.0 - 0.35 * u * u)))
+			rows.append(row)
+		GothicForms.shell(h, rows, look)
+		HeroModels.limb(h, c + Vector3(0, 0.012, face * rz), c + Vector3(0, tall * 0.95, face * rz * 0.57), 0.006, trim)
+	HeroModels.blob(h, c + Vector3(0, tall * 0.45, 0), Vector3(rx * 0.55, tall * 0.42, rz * 0.5), lining)
+	_band(h, c + Vector3(0, 0.006, 0), rx, rz, 0.009, trim)
+	HeroModels.limb(h, c + Vector3(-0.022, tall * 0.5, rz * 0.8), c + Vector3(0.022, tall * 0.5, rz * 0.8), 0.005, trim)
+	for side: float in [-1.0, 1.0]:
+		var a := c + Vector3(side * 0.018, 0.0, -rz)
+		_ribbon(h, _curve(a, a + Vector3(side * 0.01, -0.06, -0.04), a + Vector3(side * 0.02, -0.17, -0.03)), 0.014, Vector3(0, 0.2, -1), look, 1.0)
+
+## A wide-brimmed hat pinned up on one side, with a long feather.
+static func _ranger_hat(h: Node3D, cap: Dictionary, felt: Material, braid: Material, feather: Material) -> void:
+	var rx: float = cap["rx"]
+	var rz: float = cap["rz"]
+	var c := Vector3(cap["x"], float(cap["top"]) - 0.014, cap["zc"])
+	HeroModels.blob(h, c + Vector3(0, -0.002, 0.004), Vector3(rx * 2.0, 0.008, rz * 1.9), felt)
+	HeroModels.blob(h, c + Vector3(0, 0.016, 0), Vector3(rx * 1.02, 0.04, rz * 1.02), felt)
+	_band(h, c + Vector3(0, 0.006, 0), rx * 1.03, rz * 1.03, 0.006, braid)
+	_leaf(h, c + Vector3(-rx * 1.1, 0.0, rz * 1.2), c + Vector3(-rx * 1.1, 0.0, -rz * 1.2), 0.034, 0.006, Vector3(-1, 0.25, 0), felt)
+	_leaf(h, c + Vector3(-rx * 1.0, 0.02, 0.0), c + Vector3(-rx * 1.5, 0.15, -rz * 2.2), 0.024, 0.005, Vector3(-1, 0.4, 0), feather)
+
+## A skirt of plates hanging from the waist.
+static func _tassets(ctx: Dictionary, look: Material, edge: Material) -> void:
+	var g := _girth(ctx, "waist")
+	if g.size() < 5:
+		return
+	var h := _h(ctx, "hips")
+	var rx := minf((float(g[1]) - float(g[0])) * 0.5, 0.14) + 0.012
+	var rz := minf((float(g[3]) - float(g[2])) * 0.5, 0.12) + 0.012
+	var zc := (float(g[2]) + float(g[3])) * 0.5
+	var y: float = g[4]
+	GothicForms.loft(h, Transform3D.IDENTITY, [[y - 0.115, rx * 1.3, rz * 1.3, 0.0, zc], [y - 0.05, rx * 1.16, rz * 1.16, 0.0, zc], [y + 0.01, rx, rz, 0.0, zc]], look, 10, 2.6)
+	GothicForms.loft(h, Transform3D.IDENTITY, [[y - 0.125, rx * 1.33, rz * 1.33, 0.0, zc], [y - 0.108, rx * 1.31, rz * 1.31, 0.0, zc]], edge, 10, 2.6)
+
+## A long coat from the waist to the shins, open at the front, with a coloured edge.
+static func _coat(ctx: Dictionary, look: Material, edge: Material, hem: float) -> void:
+	var g := _girth(ctx, "waist")
+	if g.size() < 5:
+		return
+	var h := _h(ctx, "hips")
+	var rx := minf((float(g[1]) - float(g[0])) * 0.5, 0.13) + 0.012
+	var rz := minf((float(g[3]) - float(g[2])) * 0.5, 0.11) + 0.012
+	var zc := (float(g[2]) + float(g[3])) * 0.5
 	var rows: Array = []
-	var steps := 6
-	var cols := 9
+	var steps := 5
+	var cols := 11
 	for i in steps:
 		var t := float(i) / (steps - 1)
-		var y := lerpf(shy + 0.035, hem, t)
-		var z := lerpf(back, low, pow(t, 0.8)) - sin(t * PI) * 0.012
-		var w := half * lerpf(1.25, 1.85, t)
+		var y := lerpf(float(g[4]) + 0.01, hem, t)
 		var row := PackedVector3Array()
 		for k in cols:
-			var u := (k - (cols - 1) * 0.5) / ((cols - 1) * 0.5)
-			# Wrapped a little round the body, with folds that deepen toward the hem.
-			var wrap := u * u * lerpf(0.05, 0.03, t)
-			var fold := (0.011 * t) * (1.0 if k % 2 == 0 else -1.0)
-			row.append(Vector3(u * w, y + u * u * 0.012 * (1.0 - t), z + wrap + fold))
+			var a := deg_to_rad(50.0 + 260.0 * k / (cols - 1))    # open across the front
+			var fold := 0.012 * t * (1.0 if k % 2 == 0 else -1.0)
+			var grow := 1.0 + t * 0.55
+			row.append(Vector3(sin(a) * (rx * grow + fold), y, zc + cos(a) * (rz * grow + fold) - t * 0.03))
 		rows.append(row)
-	GothicForms.shell(h, rows, cloth)
-	# A gold border along the hem and down both edges.
+	GothicForms.shell(h, rows, look)
 	var last: PackedVector3Array = rows[steps - 1]
-	for k in last.size() - 1:
-		HeroModels.limb(h, last[k] + Vector3(0, 0, -0.002), last[k + 1] + Vector3(0, 0, -0.002), 0.007, gold)
+	for k in cols - 1:
+		HeroModels.limb(h, last[k], last[k + 1], 0.008, edge)
 	for i in steps - 1:
-		var r0: PackedVector3Array = rows[i]
-		var r1: PackedVector3Array = rows[i + 1]
-		HeroModels.limb(h, r0[0], r1[0], 0.0055, gold)
-		HeroModels.limb(h, r0[cols - 1], r1[cols - 1], 0.0055, gold)
-	# The collar: a half ring standing behind the neck, up beside the head.
-	var crow: Array = []
-	for step in 3:
-		var y := shy + 0.03 + step * 0.045
-		var r := half * (0.86 + 0.07 * step)
+		HeroModels.limb(h, (rows[i] as PackedVector3Array)[0], (rows[i + 1] as PackedVector3Array)[0], 0.007, edge)
+		HeroModels.limb(h, (rows[i] as PackedVector3Array)[cols - 1], (rows[i + 1] as PackedVector3Array)[cols - 1], 0.007, edge)
+
+## A stole: two long bands from the shoulders down the front, fringed in gold.
+static func _stole(ctx: Dictionary, look: Material, edge: Material, half: float) -> void:
+	var j: Dictionary = ctx["j"]
+	var neck: Vector3 = j["neck"]
+	var h := _h(ctx, "torso")
+	var hem := _girth(ctx, "hem")
+	var low := neck.y - 0.36
+	for side: float in [-1.0, 1.0]:
+		var pts: Array = []
+		for i in 7:
+			var t := i / 6.0
+			var y := lerpf(neck.y + 0.01, low, t)
+			pts.append(Vector3(side * lerpf(0.05, 0.04, t), y, _front(ctx, y) + 0.01))
+		_ribbon(h, pts, half * 0.5, Vector3(0, 0, 1), look, 1.0)
+		var end: Vector3 = pts[6]
+		HeroModels.limb(h, end + Vector3(-half * 0.5, 0, 0.002), end + Vector3(half * 0.5, 0, 0.002), 0.007, edge)
+	if hem.is_empty():
+		return
+
+## The z of the front of the trunk at height y, from the measured cross-sections.
+static func _front(ctx: Dictionary, y: float) -> float:
+	var levels: Array = []
+	for name: String in ["hem", "waist", "chest", "collar"]:
+		var g := _girth(ctx, name)
+		if g.size() >= 5:
+			levels.append(Vector2(float(g[4]), float(g[3])))
+	if levels.is_empty():
+		var j: Dictionary = ctx["j"]
+		return (j["neck"] as Vector3).z + 0.08
+	if y >= (levels[-1] as Vector2).x:
+		return (levels[-1] as Vector2).y
+	if y <= (levels[0] as Vector2).x:
+		return (levels[0] as Vector2).y
+	for i in levels.size() - 1:
+		var a: Vector2 = levels[i]
+		var b: Vector2 = levels[i + 1]
+		if y <= b.x:
+			return maxf(a.y, b.y) if absf(b.x - a.x) < 0.001 else maxf(lerpf(a.y, b.y, (y - a.x) / (b.x - a.x)), minf(a.y, b.y))
+	return (levels[-1] as Vector2).y
+
+## Heavy beads round the neck.
+static func _beads(ctx: Dictionary, n: int, r: float, look: Material) -> void:
+	var j: Dictionary = ctx["j"]
+	var neck: Vector3 = j["neck"]
+	var h := _h(ctx, "torso")
+	for k in n:
+		var a := TAU * k / n
+		var fwd := cos(a)
+		var y := neck.y - 0.02 - (fwd + 1.0) * 0.035
+		var p := Vector3(sin(a) * 0.075, y, neck.z + fwd * 0.07)
+		if fwd > 0.0:
+			p.z = maxf(p.z, _front(ctx, y) + r * 0.6)
+		HeroModels.blob(h, p, Vector3(r, r, r), look)
+
+## A ruff of feathers standing out round the shoulders.
+static func _ruff(ctx: Dictionary, n: int, length: float, look: Material, tip: Material) -> void:
+	var j: Dictionary = ctx["j"]
+	var neck: Vector3 = j["neck"]
+	var sl: Vector3 = j["shoulder_l"]
+	var sr: Vector3 = j["shoulder_r"]
+	var half := (absf(sl.x) + absf(sr.x)) * 0.5
+	var h := _h(ctx, "torso")
+	for k in n:
+		var a := deg_to_rad(50.0 + 260.0 * k / (n - 1))           # round the back, open at the chest
+		var out := Vector3(sin(a), 0, cos(a))
+		var base := Vector3(out.x * half * 0.75, sl.y + 0.03, neck.z + out.z * 0.07)
+		var end := base + (out + Vector3(0, -0.35, 0)).normalized() * length * (1.0 if k % 2 == 0 else 0.8)
+		_leaf(h, base, end, length * 0.2, 0.005, Vector3.UP, look if k % 2 == 0 else tip)
+
+## Chains crossed over the chest and back.
+static func _chains(ctx: Dictionary, look: Material) -> void:
+	var j: Dictionary = ctx["j"]
+	var sl: Vector3 = j["shoulder_l"]
+	var sr: Vector3 = j["shoulder_r"]
+	var h := _h(ctx, "torso")
+	var w := _girth(ctx, "waist")
+	if w.size() < 5:
+		return
+	var back := _back(ctx)
+	for side: float in [-1.0, 1.0]:
+		var top := (sl if side < 0.0 else sr) * Vector3(0.75, 1, 1) + Vector3(0, 0.025, 0)
+		var low_x := -side * minf(absf(float(w[0])), absf(float(w[1]))) * 0.85
+		for face: float in [-1.0, 1.0]:
+			var prev := top
+			for i in range(1, 8):
+				var t := i / 7.0
+				var y := lerpf(top.y, float(w[4]) + 0.01, t)
+				var bow := sin(t * PI) * 0.012
+				var z := (_front(ctx, y) + 0.01 + bow) if face > 0.0 else (lerpf(back + 0.012, float(w[2]) - 0.008, t) - bow)
+				var p := Vector3(lerpf(top.x, low_x, t), y, z)
+				HeroModels.limb(h, prev, p, 0.0085, look)
+				HeroModels.blob(h, p, Vector3(0.012, 0.012, 0.012), look)
+				prev = p
+
+## A sheathed blade slung across the back, hilt over the given shoulder.
+static func _back_blade(ctx: Dictionary, back: float, side: float, sheath: Material, trim: Material, length := 0.5) -> void:
+	var j: Dictionary = ctx["j"]
+	var sh: Vector3 = j["shoulder_r"] if side > 0.0 else j["shoulder_l"]
+	var h := _h(ctx, "torso")
+	var hilt := Vector3(sh.x * 0.95, sh.y + 0.1, back - 0.012)
+	var dir := Vector3(-side * 0.55, -1, 0).normalized()
+	var guard := hilt + dir * 0.09
+	HeroModels.limb(h, hilt, guard, 0.0085, _cloth(Color("3a2418"), 0.7))
+	HeroModels.blob(h, hilt, Vector3(0.013, 0.013, 0.013), trim)
+	HeroModels.limb(h, guard + Vector3(-0.03, 0, 0), guard + Vector3(0.03, 0, 0), 0.007, trim)
+	_leaf(h, guard, guard + dir * length, 0.016, 0.007, Vector3(0, 0, -1), sheath)
+	HeroModels.blob(h, guard + dir * length, Vector3(0.012, 0.016, 0.009), trim)
+
+## A bow and a quiver of arrows on the back.
+static func _back_bow(ctx: Dictionary, back: float) -> void:
+	var j: Dictionary = ctx["j"]
+	var sl: Vector3 = j["shoulder_l"]
+	var sr: Vector3 = j["shoulder_r"]
+	var h := _h(ctx, "torso")
+	var wood := _cloth(Color("5a3a1e"), 0.6)
+	var c := Vector3(0, (sl.y + sr.y) * 0.5 - 0.09, back - 0.02)
+	var axis := Vector3(0.5, 1, 0).normalized()
+	var across := Vector3(1, -0.5, 0).normalized()
+	var prev := Vector3.ZERO
+	for i in 9:
+		var t := (i - 4) / 4.0
+		var p := c + axis * t * 0.3 - across * (1.0 - t * t) * 0.07 + Vector3(0, 0, -0.004)
+		if i > 0:
+			HeroModels.limb(h, prev, p, 0.009 * (1.0 - 0.45 * absf(t)), wood)
+		prev = p
+	HeroModels.limb(h, c + axis * 0.3, c - axis * 0.3, 0.002, _cloth(Color("e8e0cc"), 0.6))
+	# The quiver crosses the bow, fletchings over the other shoulder.
+	var q0 := Vector3(sl.x * 0.9, sl.y + 0.05, back - 0.03)
+	var qdir := Vector3(0.5, -1, 0).normalized()
+	HeroModels.tube(h, q0, q0 + qdir * 0.26, 0.03, 0.024, _cloth(Color("3a2418"), 0.75))
+	for k in 4:
+		var a := q0 + Vector3((k - 1.5) * 0.012, 0, (k % 2) * 0.012 - 0.006)
+		HeroModels.limb(h, a, a - qdir * 0.07, 0.003, wood)
+		_leaf(h, a - qdir * 0.05, a - qdir * 0.1, 0.008, 0.002, Vector3(0, 0, 1), _cloth(Color("c8281e"), 0.6))
+
+## A big quiver across the back, bristling with red-fletched arrows over the shoulder.
+static func _war_quiver(ctx: Dictionary, back: float) -> void:
+	var j: Dictionary = ctx["j"]
+	var sr: Vector3 = j["shoulder_r"]
+	var h := _h(ctx, "torso")
+	var q0 := Vector3(sr.x * 1.0, sr.y + 0.06, back - 0.035)
+	var qdir := Vector3(-0.5, -1, 0).normalized()
+	HeroModels.tube(h, q0, q0 + qdir * 0.3, 0.036, 0.028, _cloth(Color("4a2c18"), 0.75))
+	GothicHeroes._ring(h, q0 + qdir * 0.01, qdir, 0.037, 0.005, _gold())
+	GothicHeroes._ring(h, q0 + qdir * 0.2, qdir, 0.033, 0.005, _gold())
+	for k in 7:
+		var a := q0 + Vector3(sin(k * 2.4) * 0.018, 0, cos(k * 2.4) * 0.018)
+		var tip := a - qdir * (0.09 + 0.012 * (k % 3))
+		HeroModels.limb(h, a, tip, 0.003, _cloth(Color("d8ccaa"), 0.6))
+		_leaf(h, tip + qdir * 0.045, tip, 0.01, 0.002, Vector3(0, 0, 1) if k % 2 == 0 else Vector3(1, 0, 0), _cloth(Color("c8281e"), 0.6))
+
+## A war banner on a pole strapped to the back: tattered black, with a skull.
+static func _banner(ctx: Dictionary, back: float) -> void:
+	var j: Dictionary = ctx["j"]
+	var neck: Vector3 = j["neck"]
+	var h := _h(ctx, "torso")
+	var foot := Vector3(0.03, neck.y - 0.28, back - 0.02)
+	var tip := Vector3(0.03, neck.y + 0.5, back - 0.06)
+	HeroModels.limb(h, foot, tip, 0.01, _cloth(Color("3a2418"), 0.7))
+	_spike(h, tip, Vector3.UP, 0.06, 0.014, _plate(1))
+	var bar := tip + Vector3(0, -0.02, 0)
+	HeroModels.limb(h, bar + Vector3(-0.115, 0, 0), bar + Vector3(0.115, 0, 0), 0.007, _cloth(Color("3a2418"), 0.7))
+	var rows: Array = []
+	var drops := [0.26, 0.2, 0.28, 0.22, 0.3, 0.21, 0.27]
+	for i in 4:
+		var t := i / 3.0
 		var row := PackedVector3Array()
 		for k in 7:
-			var ang := deg_to_rad(110.0 + 140.0 * k / 6.0)       # round the back, shoulder to shoulder
-			row.append(Vector3(sin(ang) * r, y - absf(sin(ang)) * 0.02 * step, neck.z - 0.005 + cos(ang) * r * 0.8))
-		crow.append(row)
-	GothicForms.shell(h, crow, cloth)
-	var toprow: PackedVector3Array = crow[2]
-	for k in toprow.size() - 1:
-		HeroModels.limb(h, toprow[k], toprow[k + 1], 0.006, gold)
-	# Clasps on the shoulders and a chain between them.
-	var z1 := neck.z + 0.07
-	if g.size() >= 4:
-		z1 = minf(float(g[3]), neck.z + 0.1) + 0.008
-	var ca := Vector3(-half * 0.8, shy + 0.012, z1 - 0.012)
-	var cb2 := Vector3(half * 0.8, shy + 0.012, z1 - 0.012)
-	for p: Vector3 in [ca, cb2]:
-		HeroModels.blob(h, p, Vector3(0.015, 0.015, 0.011), gold)
-	if Defs.class_gear(String(ctx["cls"])).get("body", "") == "robe":
-		return   # a robe's mantle already carries a brooch
-	var prev := ca
-	for i in range(1, 9):
-		var t := i / 8.0
-		var p := ca.lerp(cb2, t) + Vector3(0, -sin(t * PI) * 0.06, sin(t * PI) * 0.016)
-		HeroModels.limb(h, prev, p, 0.0055, gold)
-		prev = p
-	HeroModels.blob(h, ca.lerp(cb2, 0.5) + Vector3(0, -0.066, 0.02), Vector3(0.016, 0.02, 0.01), HeroModels.glow(Color("ffd060"), 1.6))
+			var x := (k - 3) / 3.0 * 0.11
+			row.append(bar + Vector3(x, -0.006 - t * float(drops[k]), -0.004 + sin(k * 1.7 + t * 2.0) * 0.012 * t))
+		rows.append(row)
+	GothicForms.shell(h, rows, _cloth(Color("17151a"), 0.9))
+	for face: float in [-1.0, 1.0]:
+		var c := bar + Vector3(0, -0.1, -0.004 + face * 0.012)
+		var bone := _cloth(Color("ece6da"), 0.6)
+		HeroModels.blob(h, c, Vector3(0.036, 0.034, 0.006), bone)
+		HeroModels.blob(h, c + Vector3(0, -0.032, 0), Vector3(0.022, 0.016, 0.006), bone)
+		for sx: float in [-1.0, 1.0]:
+			HeroModels.blob(h, c + Vector3(sx * 0.014, 0.002, face * 0.004), Vector3(0.009, 0.011, 0.004), _cloth(Color("17151a"), 0.9))
 
+## Skulls hung at the belt.
+static func _trophies(ctx: Dictionary) -> void:
+	var g := _girth(ctx, "waist")
+	if g.size() < 5:
+		return
+	var h := _h(ctx, "hips")
+	var bone := _cloth(Color("e6dfcc"), 0.6)
+	var dark := _cloth(Color("17151a"), 0.9)
+	for side: float in [-1.0, 1.0]:
+		var at := Vector3(side * (float(g[1]) - float(g[0])) * 0.36, float(g[4]) - 0.05, float(g[3]) + 0.012)
+		HeroModels.blob(h, at, Vector3(0.026, 0.026, 0.024), bone)
+		HeroModels.blob(h, at + Vector3(0, -0.02, 0.006), Vector3(0.016, 0.012, 0.014), bone)
+		for sx: float in [-1.0, 1.0]:
+			HeroModels.blob(h, at + Vector3(sx * 0.01, 0.002, 0.02), Vector3(0.007, 0.008, 0.005), dark)
+
+## Gold on the mount's face: a chamfron, with a horn `horn` long (0 for none) and, for a
+## charger, a plume at the poll.
+static func _brow_horn(ctx: Dictionary, horn: float, look: Material, plume: bool) -> void:
+	var m: Dictionary = (ctx["fit"] as Dictionary).get("mount", {})
+	if m.is_empty():
+		return
+	var h := _h(ctx, "mount")
+	var eye := _v(m["eye"])
+	var nose := _v(m["nose"])
+	var along := (nose - eye).normalized()
+	var face := Vector3(0, along.z, -along.y).normalized()
+	if face.y < 0.0:
+		face = -face
+	var ridge: float = m["ridge"]
+	var a := eye - along * 0.055 + face * (ridge + 0.012)
+	var b := nose - along * 0.03 + face * (ridge * 0.55 + 0.012)
+	_leaf(h, a, b, float(m["face_w"]) * 0.9, 0.009, face, look)
+	if horn > 0.0:
+		_spike(h, a.lerp(b, 0.12), (face * 1.0 - along * 0.25).normalized(), horn, 0.014, look)
+	if plume:
+		_plume(h, _v(m["poll"]) + Vector3(0, 0.0, -0.01), 0.13, _cloth(WHITE, 0.7), _cloth(Color("e0c070"), 0.7))
+
+## A crown of horns on the wyvern's head and spines down its neck.
+static func _beast_crown(ctx: Dictionary, look: Material) -> void:
+	var m: Dictionary = (ctx["fit"] as Dictionary).get("mount", {})
+	if m.is_empty():
+		return
+	var h := _h(ctx, "mount")
+	var eye := _v(m["eye"])
+	var nose := _v(m["nose"])
+	var poll := _v(m["poll"])
+	var along := (nose - eye).normalized()
+	var fw: float = m["face_w"]
+	for side: float in [-1.0, 1.0]:
+		for k in 2:
+			var base := eye - along * (0.03 + 0.04 * k) + Vector3(side * fw * (0.9 - 0.2 * k), 0.02, 0)
+			_spike(h, base, (Vector3(side * (0.7 - 0.3 * k), 0.75, 0) - along * 0.9).normalized(), 0.13 - 0.03 * k, 0.016, look)
+	_spike(h, nose - along * 0.05 + Vector3(0, float(m["ridge"]) * 0.6, 0), (Vector3.UP - along * 0.2).normalized(), 0.05, 0.012, look)
+	for k in 3:
+		_spike(h, poll.lerp(_v(m["chest"]) + Vector3(0, 0.12, -0.08), 0.2 + 0.25 * k) + Vector3(0, 0.02, -0.02), Vector3(0, 0.8, -0.6).normalized(), 0.06, 0.014, look)

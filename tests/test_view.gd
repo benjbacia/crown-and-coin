@@ -585,7 +585,7 @@ func _kit_checks() -> void:
 		if not (int(counts[0]) < int(counts[1]) and int(counts[1]) < int(counts[2]) and int(counts[3]) >= int(counts[2])):
 			thin.append("%s %s" % [cls, counts])
 	_check(thin.is_empty(), "every class wears more pieces in Steel than Iron, and more again in Silver (%s)" % [thin])
-	_check(plain.is_empty(), "a promoted hero of every class wears the cape of rank (%s)" % [plain])
+	_check(plain.is_empty(), "a promoted hero of every class wears the pieces of its new rank (%s)" % [plain])
 
 func _mesh_count(n: Node) -> int:
 	var c := 1 if n is MeshInstance3D else 0

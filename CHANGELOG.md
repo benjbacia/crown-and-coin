@@ -4,9 +4,25 @@
 
 - **Better kit is new kit, not a new colour.** Each of the sixteen classes now wears real pieces that change with its helm, armour and extra slot. A Knight's Iron helm is bare, Steel adds a red plume and pauldrons, Silver adds a taller two-colour plume, a gold crown band, wings, a gorget and a gold belt. A Brigand's fur becomes a white pelt with gold arm rings, a Pirate earns a captain's tricorn, an Archer gets a feathered cap and a fuller quiver, casters get mantles, hat bands, tiaras and halos, and riders get barding on their mounts: a chamfron and breastplate at Steel, gold edging, a plume and a crupper at Silver.
 - **The metal and cloth follow too.** Plate goes from dull iron to steel to bright silver, robes and garb are dyed richer, shields gain a boss and then a gold spike, and a legendary piece shows in its own colour.
-- **Promotion is unmistakable.** A promoted hero wears a wide purple cape with a gold border and a standing collar, a gold chain across the chest, and stands a little taller. It shows from the front as well as from behind, at the normal play zoom.
+- **Every promotion has its own look.** A promoted hero takes on the livery and trappings of the new rank, and no two are alike:
+  - Knight to **General**: midnight-blue surcoat and an ermine cape, a crowned helm, great winged pauldrons.
+  - Cavalier to **Paladin**: a white charger in blue and gold, a sun crest across the helm, a horned gold chamfron.
+  - Fighter to **Warrior**: bronze armour, a tall red crest, spiked shoulders, and a bow and quiver on the back.
+  - Myrmidon to **Swordmaster**: a long white coat edged in crimson, a high tail of hair, a second blade across the back.
+  - Archer to **Sniper**: dusk-blue garb, a wide ranger's hat with a long feather, a full war quiver.
+  - Thief to **Assassin**: a blood-red hood and cloak, a mask, a long scarf, twin blades crossed on the back.
+  - Pirate to **Berserker**: blood-red stripes, a wild red crest, chains crossed over the chest, a spiked shoulder.
+  - Brigand to **Marauder**: black hide, great horns, skulls at the belt, and a tattered war banner on the back.
+  - Mage to **Sage**: white robes with a teal stole, three lights circling the shoulders, a moon on the hat.
+  - Monk to **Lightbringer**: white and gold, a blazing sun behind the head, heavy gold beads.
+  - Shaman to **Druid**: black and moss, a stag's full antlers, a ruff of raven feathers, a green witch-light.
+  - Cleric to **Bishop**: a tall mitre with lappets and a long violet stole.
+  - Troubadour to **Valkyrie**: teal and gold, a swan-winged helm, gold shoulders, a plumed mount.
+  - Pegasus Knight to **Sky Knight**: sky blue, a pegasus with golden wings and a horned chamfron, great gold wings on the helm.
+  - Wyvern Rider to **Dragoon**: a red wyvern with a crown of gold horns, a dragon-crested helm and spines down the back.
+- Promoted heroes also stand a little taller.
 - Every piece is fitted to the measured shape of that class's model, and follows the body as it walks and fights.
-- For developers: `src/view/hero_kit.gd` (`HeroKit`) builds the pieces and tints the sculpt; `tools/fit_heroes.py` measures the `.glb` files into `assets/heroes/fit.json` (rerun it when a sculpt changes). `tools/rank_shot.gd` stages every tier and a promoted row in the real game view; `tools/hero_sheet.gd` takes `--promoted`, `--turn=` and `--tiers=`, `tools/hero_anim.gd` takes `--promoted`. `tests/test_view.gd` checks that each tier adds pieces on every class.
+- For developers: `src/view/hero_kit.gd` (`HeroKit`) builds the pieces and tints the sculpt (`_promo` and `PROMO_DYE` hold the promotions); `tools/fit_heroes.py` measures the `.glb` files into `assets/heroes/fit.json` (rerun it when a sculpt changes). `tools/rank_shot.gd` stages every tier and a promoted row in the real game view; `tools/hero_sheet.gd` takes `--promoted`, `--turn=` and `--tiers=`, `tools/hero_anim.gd` takes `--promoted`. `tests/test_view.gd` checks that each tier adds pieces on every class.
 
 ## Unreleased: a proper walk
 
