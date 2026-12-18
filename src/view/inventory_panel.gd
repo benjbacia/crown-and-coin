@@ -151,7 +151,7 @@ func _ready() -> void:
 	purse_label.add_theme_color_override("font_color", UITheme.INK)
 	purse_row.add_child(purse_label)
 	var note := PanelContainer.new()
-	note.add_theme_stylebox_override("panel", UITheme.box(Color(0.17, 0.11, 0.06, 0.1), Color(0.17, 0.11, 0.06, 0.35), 1, 3, 0, 10))
+	note.add_theme_stylebox_override("panel", UITheme.box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.12), 1, 6, 0, 10))
 	note.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	note.custom_minimum_size = Vector2(0, 118)
 	right.add_child(note)

@@ -1,35 +1,39 @@
 class_name UITheme
-## The interface look, "Iron & Parchment", in a flat modern cut: warm paper cards with a thin
-## border and soft shadow, dark slate buttons with rounded corners, and Inter for every
-## word so small text stays readable. Blackletter is kept for the logo only.
-## Built in code so there are no theme files; only the fonts live on disk.
+## The interface look, "Slate & Gilt": dark translucent slate panels with a hairline border,
+## warm off-white text, gold headings and accents. Inter for every word of body text so small
+## sizes stay readable; Cinzel capitals for headings and the logo. Built in code so there are
+## no theme files; only the fonts live on disk.
 
-# Ink on parchment
-const INK := Color("2b1d10")
-const INK_DIM := Color("6b5232")
-const RUBRIC := Color("7a120c")         # oxblood headings and accents
-const GILT := Color("e7c67a")           # gold lettering on dark iron
-const GOOD := Color("2f6b2a")
-const BAD := Color("a3160d")
-# Iron
-const IRON := Color("141313")
-const IRON_FACE := Color("262422")
-const IRON_EDGE := Color("5d5750")
-const PARCH_TEXT := Color("e9dcbc")     # lettering on iron
-const PARCH_DIM := Color("a89a83")
-const PARCHMENT := Color("dcc89c")
+# Text on slate
+const INK := Color("ebe6d8")
+const INK_DIM := Color("a09a8c")
+const RUBRIC := Color("e3bd62")         # gold headings and accents
+const GILT := Color("e7c67a")
+const GOOD := Color("86cf72")
+const BAD := Color("ef7a66")
+# Slate
+const IRON := Color("0d0f12")
+const IRON_FACE := Color("262b33")
+const IRON_EDGE := Color("444b57")
+const PARCH_TEXT := Color("ebe6d8")     # lettering on buttons
+const PARCH_DIM := Color("a09a8c")
+const PARCHMENT := Color("1b1e24")      # tooltips and pop-up lists
+const PANEL := Color(0.075, 0.085, 0.105, 0.94)
+const PANEL_EDGE := Color("3a404a")
+const ACCENT := Color("d2a94f")         # the selected tab, a pressed toggle
+const ON_ACCENT := Color("16181c")
 
-## The same colours as BBCode hex, for rich text on parchment.
-const BB_INK := "#2b1d10"
-const BB_MUTED := "#6b5232"
-const BB_RUBRIC := "#7a120c"
-const BB_GOLD := "#8a5a00"
-const BB_GOOD := "#2f6b2a"
-const BB_BAD := "#a3160d"
-const BB_TRACK := "#bfa77a"
-const BB_HP := "#3d7a2a"
-const BB_HP_FOE := "#a3160d"
-const BB_XP := "#2c5a8a"
+## The same colours as BBCode hex, for rich text on slate.
+const BB_INK := "#ebe6d8"
+const BB_MUTED := "#a09a8c"
+const BB_RUBRIC := "#e3bd62"
+const BB_GOLD := "#e3bd62"
+const BB_GOOD := "#86cf72"
+const BB_BAD := "#ef7a66"
+const BB_TRACK := "#3a404a"
+const BB_HP := "#6cc24a"
+const BB_HP_FOE := "#ef7a66"
+const BB_XP := "#5b9fe0"
 
 const FONT_DIR := "res://assets/fonts/"
 const BASE_FONT_SIZE := 15
@@ -45,13 +49,12 @@ static func _font(file: String) -> Font:
 		_fonts[file] = f
 	return _fonts[file]
 
-## Blackletter, for the logo only.
+## Cinzel capitals, for the logo and headings.
 static func logo_font() -> Font:
-	return _font("UnifrakturCook-Bold.woff2")
+	return _font("Cinzel-Bold.woff2")
 
-## Semibold, for headings, buttons and labels.
 static func title_font() -> Font:
-	return _font("Inter-SemiBold.woff2")
+	return _font("Cinzel-Bold.woff2")
 
 static func caps_font() -> Font:
 	return _font("Inter-SemiBold.woff2")
@@ -83,19 +86,21 @@ static func bevel(bg: Color, edge: Color, margin := 6) -> StyleBoxFlat:
 
 ## A sunken iron frame, for portraits, the minimap and picture slots.
 static func iron_frame(margin := 4) -> StyleBoxFlat:
-	return box(Color("1d1c1b"), IRON_EDGE, 1, 6, 0, margin)
+	return box(Color("0f1114"), PANEL_EDGE, 1, 6, 0, margin)
 
 
-## A flat warm-paper card with a thin border and a soft drop shadow.
+## A dark translucent slate card with a hairline border and a soft drop shadow.
 static func parchment_panel(margin := 13) -> StyleBoxFlat:
-	var s := box(Color("e6d7b4"), Color("8c7448"), 1, 10, 10, margin + 2)
-	s.shadow_color = Color(0, 0, 0, 0.35)
-	s.shadow_offset = Vector2(0, 3)
+	# Wide margins mean a dialog over the game (menus, the pack, the field book): those are solid,
+	# so the HUD behind never shows through the words. HUD panels stay a touch see-through.
+	var s := box(Color(PANEL, 1.0) if margin >= 18 else PANEL, PANEL_EDGE, 1, 8, 8, margin + 2)
+	s.shadow_color = Color(0, 0, 0, 0.4)
+	s.shadow_offset = Vector2(0, 2)
 	return s
 
 static var _seal_tex: ImageTexture
 
-## A red wax seal, pressed with a ring, for the treasury.
+## A gold coin for the treasury.
 static func wax_seal() -> Texture2D:
 	if _seal_tex == null:
 		var n := 44
@@ -111,7 +116,7 @@ static func wax_seal() -> Texture2D:
 				if r > wobble:
 					continue
 				var shade := clampf(0.5 - (p.x + p.y) / 60.0, 0.0, 1.0)
-				var col := Color("6e0c07").lerp(Color("c2281c"), shade)
+				var col := Color("8a6a1e").lerp(Color("f0d27a"), shade)
 				if absf(r - 13.0) < 1.2:
 					col = col.darkened(0.35)
 				elif absf(r - 11.8) < 0.8:
@@ -133,21 +138,21 @@ static func make() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", parchment_panel())
 	t.set_stylebox("panel", "Panel", parchment_panel())
 
-	t.set_stylebox("normal", "Button", bevel(Color("2c2a28"), Color("4a4540")))
-	t.set_stylebox("hover", "Button", bevel(Color("3a3633"), GILT.darkened(0.35)))
-	t.set_stylebox("pressed", "Button", bevel(Color("6e0f0a"), GILT.darkened(0.1)))
-	t.set_stylebox("hover_pressed", "Button", bevel(Color("8a1a12"), GILT))
-	t.set_stylebox("disabled", "Button", bevel(Color("1a1918"), Color("2f2c29")))
+	t.set_stylebox("normal", "Button", bevel(IRON_FACE, Color("3d4450")))
+	t.set_stylebox("hover", "Button", bevel(Color("323946"), GILT.darkened(0.3)))
+	t.set_stylebox("pressed", "Button", bevel(ACCENT, GILT))
+	t.set_stylebox("hover_pressed", "Button", bevel(ACCENT.lightened(0.12), GILT))
+	t.set_stylebox("disabled", "Button", bevel(Color("1a1d22"), Color("272b32")))
 	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 	t.set_font("font", "Button", caps_font())
 	t.set_color("font_color", "Button", PARCH_TEXT)
-	t.set_color("font_hover_color", "Button", Color("fff3d6"))
-	t.set_color("font_pressed_color", "Button", Color("f7e2b5"))
-	t.set_color("font_hover_pressed_color", "Button", Color("fff3d6"))
+	t.set_color("font_hover_color", "Button", Color("ffffff"))
+	t.set_color("font_pressed_color", "Button", ON_ACCENT)
+	t.set_color("font_hover_pressed_color", "Button", ON_ACCENT)
 	t.set_color("font_focus_color", "Button", PARCH_TEXT)
-	t.set_color("font_disabled_color", "Button", Color("6a635a"))
+	t.set_color("font_disabled_color", "Button", Color("5c6068"))
 
-	var tip := box(PARCHMENT, Color("8c7448"), 1, 6, 6, 9)
+	var tip := box(PARCHMENT, IRON_EDGE, 1, 6, 6, 9)
 	t.set_stylebox("panel", "TooltipPanel", tip)
 	t.set_color("font_color", "TooltipLabel", INK)
 	t.set_font("font", "TooltipLabel", body_font())
@@ -160,11 +165,11 @@ static func make() -> Theme:
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
 		t.set_color(c, "OptionButton", t.get_color(c, "Button"))
 	t.set_icon("arrow", "OptionButton", _arrow_icon())
-	t.set_stylebox("panel", "PopupMenu", box(PARCHMENT, Color("8c7448"), 1, 6, 6, 6))
-	t.set_stylebox("hover", "PopupMenu", box(Color(RUBRIC, 0.85), Color(0, 0, 0, 0), 0, 4, 0, 4))
+	t.set_stylebox("panel", "PopupMenu", box(PARCHMENT, IRON_EDGE, 1, 6, 6, 6))
+	t.set_stylebox("hover", "PopupMenu", box(Color(ACCENT, 0.9), Color(0, 0, 0, 0), 0, 4, 0, 4))
 	t.set_font("font", "PopupMenu", body_font())
 	t.set_color("font_color", "PopupMenu", INK)
-	t.set_color("font_hover_color", "PopupMenu", Color("fff3d6"))
+	t.set_color("font_hover_color", "PopupMenu", ON_ACCENT)
 	t.set_icon("radio_checked", "PopupMenu", _check_icon(true, true))
 	t.set_icon("radio_unchecked", "PopupMenu", _check_icon(false, true))
 
@@ -182,9 +187,9 @@ static func make() -> Theme:
 	t.set_icon("grabber", "HSlider", _knob_icon(false))
 	t.set_icon("grabber_highlight", "HSlider", _knob_icon(true))
 
-	t.set_stylebox("slider", "HSlider", box(Color("2b1d10"), Color("2b1d10"), 0, 1, 0, 2))
-	t.set_stylebox("grabber_area", "HSlider", box(RUBRIC, RUBRIC, 0, 1, 0, 2))
-	t.set_stylebox("grabber_area_highlight", "HSlider", box(BAD, BAD, 0, 1, 0, 2))
+	t.set_stylebox("slider", "HSlider", box(Color("3a404a"), Color("3a404a"), 0, 2, 0, 2))
+	t.set_stylebox("grabber_area", "HSlider", box(ACCENT, ACCENT, 0, 2, 0, 2))
+	t.set_stylebox("grabber_area_highlight", "HSlider", box(GILT, GILT, 0, 2, 0, 2))
 	t.set_stylebox("separator", "HSeparator", box(Color(INK_DIM, 0.6), Color(INK_DIM, 0.6), 0, 0, 0, 0))
 	t.set_constant("separation", "HSeparator", 10)
 	t.set_stylebox("separator", "VSeparator", box(Color(INK_DIM, 0.6), Color(INK_DIM, 0.6), 0, 0, 0, 0))
@@ -192,7 +197,7 @@ static func make() -> Theme:
 	# The margin is what gives a scroll bar its width: without one it has none and a list that
 	# scrolls looks like a list that was cut off.
 	var track := box(Color(INK_DIM, 0.25), Color(0, 0, 0, 0), 0, 3, 0, 4)
-	var grab := box(Color("3b2a16"), Color(0, 0, 0, 0), 0, 3, 0, 4)
+	var grab := box(Color("59616e"), Color(0, 0, 0, 0), 0, 3, 0, 4)
 	for sb in ["VScrollBar", "HScrollBar"]:
 		t.set_stylebox("scroll", sb, track)
 		t.set_stylebox("grabber", sb, grab)
@@ -238,7 +243,7 @@ static func _knob_icon(hot: bool) -> Texture2D:
 			for x in n:
 				var d := Vector2(x, y).distance_to(c)
 				if d <= 8.5:
-					var col := IRON if d > 6.8 else (RUBRIC.lightened(0.15) if hot else IRON_FACE)
+					var col := IRON if d > 6.8 else (ACCENT if hot else IRON_FACE)
 					if d <= 2.4:
 						col = GILT
 					img.set_pixel(x, y, col)

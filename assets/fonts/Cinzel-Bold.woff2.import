@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://cgvskrpp1apq8"
-path="res://.godot/imported/UnifrakturCook-Bold.woff2-6a453504c8048a24b49c6c6b4a465c74.fontdata"
+uid="uid://mg35i7iixan2"
+path="res://.godot/imported/Cinzel-Bold.woff2-09b2ce17db6d9f88f73cc3690113e55f.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/UnifrakturCook-Bold.woff2"
-dest_files=["res://.godot/imported/UnifrakturCook-Bold.woff2-6a453504c8048a24b49c6c6b4a465c74.fontdata"]
+source_file="res://assets/fonts/Cinzel-Bold.woff2"
+dest_files=["res://.godot/imported/Cinzel-Bold.woff2-09b2ce17db6d9f88f73cc3690113e55f.fontdata"]
 
 [params]
 
