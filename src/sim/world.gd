@@ -1546,8 +1546,7 @@ func strike(a: Unit, target: Unit, amount: float, glancing := false) -> void:
 		target.last_attacker_id = a.id
 		target.last_hit_time = time
 	if a is Hero:
-		# Side blows of an axe swing wound but earn no share of the loot or bounty: that goes to
-		# whoever fought the foe directly.
+		# Side blows of an axe swing wound but earn no bounty credit (loot goes to everyone at the kill).
 		if not glancing:
 			target.damage_by[a.id] = target.damage_by.get(a.id, 0.0) + dmg
 		# Every hit on a monster teaches something, not only the killing blow.
@@ -1583,31 +1582,37 @@ func _kill(target: Unit, killer: Unit) -> void:
 		Trade.on_lost(self, target, killer)
 	for f in active_flags():
 		if f.target_id == target.id and f.type == "attack":
-			_pay_flag(f, target.damage_by)
+			var scene := {}
+			for h in heroes_at_kill(target):
+				scene[h.id] = 1.0
+			_pay_flag(f, scene)
 		elif f.target_id == target.id and f.type == "defend":
 			_finish_defend(f)
 
-## Splits loot and xp among heroes by damage dealt; the crown taxes the loot.
-func _share_spoils(target: Unit, gold_amount: int, xp_amount: int) -> Array[Hero]:
-	var weights := Party.pool_weights(self, target.damage_by, target.pos)
-	var total := 0.0
-	for hid in weights:
-		total += weights[hid]
+## Heroes who share a kill: everyone alive outside a building within SPOILS_RANGE of the target,
+## plus anyone who hurt it directly.
+func heroes_at_kill(target: Unit) -> Array[Hero]:
 	var out: Array[Hero] = []
-	if total <= 0.0:
+	for h: Hero in heroes():
+		if h.inside_id == 0 and h.pos.distance_to(target.pos) <= Defs.SPOILS_RANGE or target.damage_by.get(h.id, 0.0) > 0.0:
+			out.append(h)
+	return out
+
+## Splits loot and xp equally among the heroes at the kill: everyone alive within SPOILS_RANGE of
+## the target, plus anyone who hurt it directly (an archer shooting from afar). Damage doesn't
+## matter and neither does the killing blow. The crown taxes the loot.
+func _share_spoils(target: Unit, gold_amount: int, xp_amount: int) -> Array[Hero]:
+	var out := heroes_at_kill(target)
+	if out.is_empty():
 		return out
-	for hid in weights:
-		var h: Hero = units.get(hid)
-		if h == null or not h.alive:
-			continue
-		var w: float = weights[hid] / total
+	var w := 1.0 / out.size()
+	for h in out:
 		var g := int(round(gold_amount * w * (1.0 + h.skill_bonus("gold_pct"))))
 		var crown := int(round(g * tax_rate))
 		earn("loot_cut", crown)
 		h.gold += g - crown
 		h.gold_earned += g - crown
 		HeroAI.gain_xp(self, h, int(ceil(xp_amount * (0.5 + 0.5 * w))))
-		out.append(h)
 	for i in out.size():
 		for j in range(i + 1, out.size()):
 			_change_relation(out[i].id, out[j].id, 7.0)

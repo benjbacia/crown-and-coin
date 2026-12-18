@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: kills pay everyone at the scene equally
+
+- **Kill gold and xp are split equally, not by damage.** Every hero within about six tiles of the kill gets the same share, whether they landed the last blow, did most of the damage, or just stood by. A hero who hurt the foe from further off (an archer) is counted too. The crown still takes its tax from each share.
+- **Splash kills pay now.** A foe finished only by axe side blows pays the heroes standing there. Attack bounties split the same way: equally among the heroes at the kill, so a foe killed only by splash pays its bounty too.
+- For developers: `_share_spoils` and `heroes_at_kill` in `world.gd`, range is `Defs.SPOILS_RANGE`.
+
 ## Unreleased: heroes mind the weapon triangle
 
 - **Heroes are wary of a foe whose weapon beats theirs.** An axe-wielder thinks twice about a swordsman, a swordsman about a lance, and a mage about whichever magic has the edge on theirs.
