@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased: a proper walk
+
+- **Heroes stride instead of shuffle.** Longer steps, knees that fold as the foot lifts and plant as it lands, shoulders that twist against the hips, a head that stays level, and a bounce on each footfall.
+- **Robed heroes sway.** Mages and clerics have no visible legs, so they rock side to side and bob as they go.
+- For developers: the walk block of `HeroRig.animate` in `src/view/hero_rig.gd`; check with `tools/hero_anim.gd`.
+
 ## Unreleased: kills pay everyone at the scene equally
 
 - **Kill gold and xp are split equally, not by damage.** Every hero within about six tiles of the kill gets the same share, whether they landed the last blow, did most of the damage, or just stood by. A hero who hurt the foe from further off (an archer) is counted too. The crown still takes its tax from each share.

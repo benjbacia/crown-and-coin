@@ -757,25 +757,36 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 	pose["uarm_l"] = Vector3(deg_to_rad(sin(tt * 1.6) * 2.0), 0, 0)
 	pose["uarm_r"] = Vector3(deg_to_rad(sin(tt * 1.6 + 0.5) * 2.0), 0, 0)
 	if moving:
-		var w := tt * 10.0
+		var w := tt * 9.0
 		var sw := sin(w)
 		if not seated:
-			pose["thigh_l"] = Vector3(deg_to_rad(-sw * 28.0), 0, 0)
-			pose["thigh_r"] = Vector3(deg_to_rad(sw * 28.0), 0, 0)
-			pose["shin_l"] = Vector3(deg_to_rad(maxf(0.0, sw) * 45.0), 0, 0)
-			pose["shin_r"] = Vector3(deg_to_rad(maxf(0.0, -sw) * 45.0), 0, 0)
+			# A fuller stride: the thigh swings a little further forward than back, the
+			# trailing knee folds as the foot lifts, and the leading leg straightens to plant.
+			var fwd_l := -sw * 34.0 + 3.0
+			var fwd_r := sw * 34.0 + 3.0
+			pose["thigh_l"] = Vector3(deg_to_rad(fwd_l), 0, 0)
+			pose["thigh_r"] = Vector3(deg_to_rad(fwd_r), 0, 0)
+			pose["shin_l"] = Vector3(deg_to_rad(maxf(0.0, sin(w + 1.1)) * 62.0 + 4.0), 0, 0)
+			pose["shin_r"] = Vector3(deg_to_rad(maxf(0.0, sin(w + 1.1 + PI)) * 62.0 + 4.0), 0, 0)
 			# A sculpted hero's arm may rest against the body or carry a shield: it swings less.
 			var swl: float = rig.get("swing_l", 1.0)
 			var swr: float = rig.get("swing_r", 1.0)
-			pose["uarm_l"] = Vector3(deg_to_rad(sw * 22.0 * swl), 0, 0)
-			pose["uarm_r"] = Vector3(deg_to_rad(-sw * 10.0 * swr), 0, 0)
-			pose["farm_l"] = Vector3(deg_to_rad((-12.0 - maxf(0.0, -sw) * 15.0) * swl), 0, 0)
+			pose["uarm_l"] = Vector3(deg_to_rad(sw * 28.0 * swl), 0, 0)
+			pose["uarm_r"] = Vector3(deg_to_rad(-sw * 14.0 * swr), 0, 0)
+			pose["farm_l"] = Vector3(deg_to_rad((-14.0 - maxf(0.0, -sw) * 22.0) * swl), 0, 0)
 			if pv.has("weapon_l"):
 				# A hand with a weapon in it swings as little as the other one does.
 				pose["uarm_l"] = Vector3(deg_to_rad(sw * 10.0 * swl), 0, 0)
 				pose["farm_l"] = Vector3.ZERO
-			pose["torso"] = Vector3(deg_to_rad(4.0), deg_to_rad(sw * 5.0), 0)
-			lift = absf(cos(w)) * 0.02
+			# Shoulders counter-twist against the hips, and the body rolls over the planted foot.
+			pose["torso"] = Vector3(deg_to_rad(5.0), deg_to_rad(sw * 8.0), deg_to_rad(cos(w) * 2.5))
+			pose["head"] = Vector3(deg_to_rad(-3.0), deg_to_rad(-sw * 4.0), deg_to_rad(-cos(w) * 1.5))
+			# Two bounces a stride, lowest as the foot lands, so the body rises over each leg.
+			lift = (0.5 - 0.5 * cos(2.0 * w)) * 0.03 if pv.has("thigh_l") else 0.0
+			if not pv.has("thigh_l"):
+				# A robe hides its feet: rock the hem and bob instead.
+				pose["torso"] = Vector3(deg_to_rad(5.0), deg_to_rad(sw * 5.0), deg_to_rad(sw * 3.5))
+				lift = absf(cos(w)) * 0.035
 		else:
 			lift = absf(sin(w * 0.8)) * 0.03
 			pose["torso"] = Vector3(deg_to_rad(sin(w * 0.8) * 4.0), 0, 0)
