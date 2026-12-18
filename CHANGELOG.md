@@ -1,10 +1,14 @@
 # Changelog
 
-## Unreleased: sort the Heroes tab
+## Unreleased: sort the Heroes tab, a cleaner readable UI
+
+- **Readable type.** All interface text is now Inter instead of the old-style IM Fell face, which was hard to read at small sizes. Blackletter stays only on the Crown & Coin logo.
+- **A flatter look.** Panels are flat warm-paper cards with rounded corners and a soft shadow instead of textured parchment with riveted iron brackets. Buttons, slots and tooltips are flat and rounded to match.
+- **Go to the hero in trouble.** When a hero is badly hurt far from town, a red "Go to hero" button appears above the bottom bar for 15 seconds. Click it to select them and jump the camera.
 
 - **Sort the roster.** A Sort menu above the Heroes list orders it by level, class, gold carried, health or kills, and a button flips high-first and low-first. The default stays the order hired.
 - **Roster rows show health and gold** next to each hero's goal, so you can see why the list is in the order it is.
-- For developers: `_sort_roster` in `hud.gd`; `tools/roster_shot.gd` stages the tab (`--sort=level`).
+- For developers: `_sort_roster` in `hud.gd`; `tools/roster_shot.gd` stages the tab (`--sort=level`, `--alert`). Fonts in `assets/fonts/Inter-*.woff2` (OFL); `UITheme.logo_font()` is the blackletter, `title_font()`/`caps_font()` are now Inter SemiBold; `Main.show_hero_alert`.
 
 ## Unreleased: kills pay everyone at the scene equally
 

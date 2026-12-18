@@ -25,6 +25,7 @@ func _process(delta: float) -> void:
 			game.sfx.on_event(e)
 		if e["kind"] == "trouble":
 			game.show_toast("%s Select them and post a Rescue bounty (%s)." % [e["text"], Hotkeys.name_of(Hotkeys.flag_key("rescue"))])
+			game.show_hero_alert(int(e["id"]), String(e["text"]))
 			continue
 		if e["kind"] == "alert":
 			game.show_toast(String(e["text"]))

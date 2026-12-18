@@ -47,6 +47,7 @@ var help_scroll: ScrollContainer
 var help_body: VBoxContainer
 var log_label: RichTextLabel
 var hint_label: Label
+var alert_button: Button
 var help_panel: PanelContainer
 var game_over_panel: PanelContainer
 var game_over_label: Label
@@ -270,7 +271,7 @@ func _build_sidebar(root: Control) -> void:
 	var title := Label.new()
 	title.text = "Crown & Coin"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font", UITheme.title_font())
+	title.add_theme_font_override("font", UITheme.logo_font())
 	title.add_theme_font_size_override("font_size", 32)
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
@@ -547,6 +548,20 @@ func _build_card(root: Control) -> void:
 	hint_label.add_theme_constant_override("outline_size", 5)
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hint_label)
+
+	alert_button = Button.new()
+	alert_button.anchor_top = 1.0
+	alert_button.anchor_bottom = 1.0
+	alert_button.anchor_left = 0.5
+	alert_button.anchor_right = 0.5
+	alert_button.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	alert_button.add_theme_stylebox_override("normal", UITheme.bevel(Color("7a120c"), Color("e7c67a")))
+	alert_button.add_theme_stylebox_override("hover", UITheme.bevel(Color("a3160d"), Color("fff3d6")))
+	alert_button.add_theme_stylebox_override("pressed", UITheme.bevel(Color("a3160d"), Color("fff3d6")))
+	alert_button.tooltip_text = "Select this hero and jump the camera to them."
+	alert_button.pressed.connect(func(): game.go_to_alert())
+	alert_button.visible = false
+	root.add_child(alert_button)
 
 ## Open side missions, under the top bar: what each asks and how long is left. Click one to read
 ## its letter and look at where it is. Hidden when there are none.
@@ -856,6 +871,14 @@ func refresh() -> void:
 	gold_label.text = "%s gold" % _thousands(world.gold)
 	gold_label.get_parent().tooltip_text = "The company war chest.\n%s gold is waiting in strongboxes around the map for the tax collectors." % _thousands(world.uncollected())
 	tax_label.text = "Tax %d%%" % int(world.tax_rate * 100)
+	var alert_hero := world.get_unit(game.alert_hero_id) if game.alert_hero_id != 0 else null
+	alert_button.visible = game.alert_timer > 0.0 and alert_hero != null and alert_hero.alive
+	if alert_button.visible:
+		alert_button.text = "%s  ·  Go to hero" % game.alert_text
+		alert_button.offset_top = hint_label.offset_top - 44
+		alert_button.offset_bottom = hint_label.offset_top - 6
+		alert_button.offset_left = -170
+		alert_button.offset_right = 170
 	if game.toast_timer > 0.0:
 		hint_label.text = game.toast
 	elif hint_label.text == game.toast:

@@ -1,6 +1,6 @@
 extends SceneTree
 ## The Heroes tab with a staged company, optionally sorted. Needs a display (or xvfb):
-## godot --path . --rendering-driver opengl3 --resolution 1600x900 -s tools/roster_shot.gd -- --out=/tmp/roster.png [--sort=level|class|gold|health|kills]
+## godot --path . --rendering-driver opengl3 --resolution 1600x900 -s tools/roster_shot.gd -- --out=/tmp/roster.png [--alert] [--sort=level|class|gold|health|kills]
 
 const LINEUP := [
 	["knight", "silver", "silver", "silver"], ["myrmidon", "silver", "silver", ""], ["mage", "silver", "steel", ""],
@@ -11,6 +11,7 @@ const LINEUP := [
 
 var main
 var frames := 0
+var alert := false
 var sort_by := "default"
 var out_path := "/tmp/roster.png"
 
@@ -18,6 +19,8 @@ func _init() -> void:
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out_path = a.substr(6)
+		if a == "--alert":
+			alert = true
 		if a.begins_with("--sort="):
 			sort_by = a.substr(7)
 	main = load("res://src/view/main.tscn").instantiate()
@@ -65,6 +68,9 @@ func _process(_d: float) -> bool:
 	if frames == 4:
 		main.hud.show_tab("heroes")
 		main.hud.roster_sort = sort_by
+		if alert:
+			var hero: Hero = main.world.heroes()[0]
+			main.show_hero_alert(hero.id, "%s is in trouble!" % hero.display_name)
 	if frames == 12:
 		root.get_texture().get_image().save_png(out_path)
 		print("saved ", out_path)

@@ -1,7 +1,7 @@
 class_name UITheme
-## The interface look, "Iron & Parchment": stained parchment panels held in blackened
-## wrought-iron frames with riveted corner brackets, oxblood blackletter headings and
-## dark ink text. Buttons, slots and portraits are dark iron with parchment lettering.
+## The interface look, "Iron & Parchment", in a flat modern cut: warm paper cards with a thin
+## border and soft shadow, dark slate buttons with rounded corners, and Inter for every
+## word so small text stays readable. Blackletter is kept for the logo only.
 ## Built in code so there are no theme files; only the fonts live on disk.
 
 # Ink on parchment
@@ -32,8 +32,8 @@ const BB_HP_FOE := "#a3160d"
 const BB_XP := "#2c5a8a"
 
 const FONT_DIR := "res://assets/fonts/"
-const BASE_FONT_SIZE := 16
-const TOOLTIP_FONT_SIZE := 15
+const BASE_FONT_SIZE := 15
+const TOOLTIP_FONT_SIZE := 14
 
 static var _fonts := {}
 
@@ -45,19 +45,22 @@ static func _font(file: String) -> Font:
 		_fonts[file] = f
 	return _fonts[file]
 
-## Blackletter, for titles and headings.
-static func title_font() -> Font:
+## Blackletter, for the logo only.
+static func logo_font() -> Font:
 	return _font("UnifrakturCook-Bold.woff2")
 
-## Small capitals, for labels, buttons and the status line.
+## Semibold, for headings, buttons and labels.
+static func title_font() -> Font:
+	return _font("Inter-SemiBold.woff2")
+
 static func caps_font() -> Font:
-	return _font("IMFellEnglishSC-Regular.woff2")
+	return _font("Inter-SemiBold.woff2")
 
 static func body_font() -> Font:
-	return _font("IMFellEnglish-Regular.woff2")
+	return _font("Inter-Regular.woff2")
 
 static func italic_font() -> Font:
-	return _font("IMFellEnglish-Italic.woff2")
+	return _font("Inter-Italic.woff2")
 
 static func box(bg: Color, border: Color, width := 2, radius := 4, shadow := 0, margin := 8) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -71,106 +74,24 @@ static func box(bg: Color, border: Color, width := 2, radius := 4, shadow := 0, 
 		s.shadow_size = shadow
 	return s
 
-## A dark iron button face: a lighter top edge and a drop shadow read as a bevel.
+## A flat slate button face with rounded corners and a hairline edge.
 static func bevel(bg: Color, edge: Color, margin := 6) -> StyleBoxFlat:
-	var s := box(bg, IRON, 1, 2, 0, margin)
-	s.border_width_top = 2
-	s.border_color = edge
-	s.border_blend = true
-	s.shadow_color = Color(0, 0, 0, 0.6)
-	s.shadow_size = 1
-	s.shadow_offset = Vector2(0, 2)
+	var s := box(bg, edge, 1, 6, 0, margin)
+	s.content_margin_left = margin + 4
+	s.content_margin_right = margin + 4
 	return s
 
 ## A sunken iron frame, for portraits, the minimap and picture slots.
 static func iron_frame(margin := 4) -> StyleBoxFlat:
-	var s := box(Color("211f1d"), IRON, 4, 1, 0, margin)
-	s.shadow_color = Color(IRON_EDGE, 0.9)
-	s.shadow_size = 1
+	return box(Color("1d1c1b"), IRON_EDGE, 1, 6, 0, margin)
+
+
+## A flat warm-paper card with a thin border and a soft drop shadow.
+static func parchment_panel(margin := 13) -> StyleBoxFlat:
+	var s := box(Color("e6d7b4"), Color("8c7448"), 1, 10, 10, margin + 2)
+	s.shadow_color = Color(0, 0, 0, 0.35)
+	s.shadow_offset = Vector2(0, 3)
 	return s
-
-static var _parch_tex: ImageTexture
-const _N := 256
-const _EDGE := 9    # iron rim width in the texture
-
-## Stained parchment in a wrought-iron rim, with an L-shaped bracket and a rivet at
-## each corner. Nine-sliced, so the rim and brackets stay crisp at any panel size.
-static func parchment_panel(margin := 13) -> StyleBoxTexture:
-	if _parch_tex == null:
-		_parch_tex = ImageTexture.create_from_image(_parchment_image())
-	var s := StyleBoxTexture.new()
-	s.texture = _parch_tex
-	s.set_texture_margin_all(32)
-	s.set_content_margin_all(margin)
-	s.set_expand_margin_all(2)
-	return s
-
-static func _parchment_image() -> Image:
-	var noise := FastNoiseLite.new()
-	noise.seed = 9
-	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.018
-	noise.fractal_octaves = 4
-	var grain := FastNoiseLite.new()
-	grain.seed = 2
-	grain.frequency = 0.6
-	var img := Image.create(_N, _N, false, Image.FORMAT_RGBA8)
-	var light := Color("e8d8b0")
-	var dark := Color("a8854f")
-	var c0 := Vector2(_N, _N) * 0.5
-	for y in _N:
-		for x in _N:
-			var edge := mini(mini(x, y), mini(_N - 1 - x, _N - 1 - y))
-			if edge < _EDGE:
-				img.set_pixel(x, y, _rim_colour(edge))
-				continue
-			var n := noise.get_noise_2d(x, y) * 0.5 + 0.5
-			var vig := clampf((Vector2(x, y) - c0).length() / (_N * 0.62), 0.0, 1.0)
-			var c := light.lerp(dark, clampf(n * 0.55 + vig * vig * 0.75 - 0.15, 0.0, 1.0))
-			c = c.darkened(grain.get_noise_2d(x, y) * 0.05 + 0.02)
-			# a soft scorched line just inside the iron
-			if edge < _EDGE + 4:
-				c = c.darkened(0.28 * (1.0 - float(edge - _EDGE) / 4.0))
-			img.set_pixel(x, y, c)
-	for corner: Vector2i in [Vector2i(0, 0), Vector2i(_N - 1, 0), Vector2i(0, _N - 1), Vector2i(_N - 1, _N - 1)]:
-		_bracket(img, corner)
-	return img
-
-static func _rim_colour(edge: int) -> Color:
-	match edge:
-		0: return Color("000000")
-		1, 2: return IRON
-		3: return Color("3b3836")
-		4, 5, 6: return Color("1b1a19")
-		7: return Color("4a3a24")
-		_: return Color("5c4527")
-
-## An iron corner bracket: two tapering arms laid over the parchment along the rim,
-## with a rivet where they meet. Kept inside the 32px corner so nine-slicing never stretches it.
-static func _bracket(img: Image, corner: Vector2i) -> void:
-	var sx := 1 if corner.x == 0 else -1
-	var sy := 1 if corner.y == 0 else -1
-	for i in range(_EDGE, 31):
-		var w := 7 if i < 18 else (5 if i < 25 else 3)
-		for t in range(_EDGE - 1, _EDGE + w):
-			var col := IRON
-			if t == _EDGE + w - 1:
-				# a hard shadow edge on the parchment
-				var under := img.get_pixel(corner.x + sx * i, corner.y + sy * t)
-				col = under.darkened(0.6) if under.a > 0.5 else Color("000000")
-			elif t == _EDGE - 1 or i == 30:
-				col = IRON_EDGE
-			img.set_pixel(corner.x + sx * i, corner.y + sy * t, col)
-			img.set_pixel(corner.x + sx * t, corner.y + sy * i, col)
-	var r := Vector2i(corner.x + sx * (_EDGE + 5), corner.y + sy * (_EDGE + 5))
-	for dy in range(-4, 5):
-		for dx in range(-4, 5):
-			var d := Vector2(dx, dy).length()
-			if d <= 4.2:
-				var col := IRON
-				if d <= 2.6:
-					col = Color("9a9086") if dx + dy < -1 else Color("4a4540")
-				img.set_pixel(r.x + dx, r.y + dy, col)
 
 static var _seal_tex: ImageTexture
 
@@ -212,8 +133,8 @@ static func make() -> Theme:
 	t.set_stylebox("panel", "PanelContainer", parchment_panel())
 	t.set_stylebox("panel", "Panel", parchment_panel())
 
-	t.set_stylebox("normal", "Button", bevel(IRON_FACE, IRON_EDGE))
-	t.set_stylebox("hover", "Button", bevel(Color("34302c"), GILT.darkened(0.25)))
+	t.set_stylebox("normal", "Button", bevel(Color("2c2a28"), Color("4a4540")))
+	t.set_stylebox("hover", "Button", bevel(Color("3a3633"), GILT.darkened(0.35)))
 	t.set_stylebox("pressed", "Button", bevel(Color("6e0f0a"), GILT.darkened(0.1)))
 	t.set_stylebox("hover_pressed", "Button", bevel(Color("8a1a12"), GILT))
 	t.set_stylebox("disabled", "Button", bevel(Color("1a1918"), Color("2f2c29")))
@@ -226,7 +147,7 @@ static func make() -> Theme:
 	t.set_color("font_focus_color", "Button", PARCH_TEXT)
 	t.set_color("font_disabled_color", "Button", Color("6a635a"))
 
-	var tip := box(PARCHMENT, IRON, 2, 1, 6, 8)
+	var tip := box(PARCHMENT, Color("8c7448"), 1, 6, 6, 9)
 	t.set_stylebox("panel", "TooltipPanel", tip)
 	t.set_color("font_color", "TooltipLabel", INK)
 	t.set_font("font", "TooltipLabel", body_font())
@@ -239,8 +160,8 @@ static func make() -> Theme:
 	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "font_disabled_color"]:
 		t.set_color(c, "OptionButton", t.get_color(c, "Button"))
 	t.set_icon("arrow", "OptionButton", _arrow_icon())
-	t.set_stylebox("panel", "PopupMenu", box(PARCHMENT, IRON, 2, 1, 6, 6))
-	t.set_stylebox("hover", "PopupMenu", box(Color(RUBRIC, 0.85), Color(0, 0, 0, 0), 0, 1, 0, 4))
+	t.set_stylebox("panel", "PopupMenu", box(PARCHMENT, Color("8c7448"), 1, 6, 6, 6))
+	t.set_stylebox("hover", "PopupMenu", box(Color(RUBRIC, 0.85), Color(0, 0, 0, 0), 0, 4, 0, 4))
 	t.set_font("font", "PopupMenu", body_font())
 	t.set_color("font_color", "PopupMenu", INK)
 	t.set_color("font_hover_color", "PopupMenu", Color("fff3d6"))

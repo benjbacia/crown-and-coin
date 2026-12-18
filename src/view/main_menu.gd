@@ -59,7 +59,7 @@ func _build() -> void:
 	var title := Label.new()
 	title.text = "Crown & Coin"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font", UITheme.title_font())
+	title.add_theme_font_override("font", UITheme.logo_font())
 	title.add_theme_font_size_override("font_size", 58)
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
