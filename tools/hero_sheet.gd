@@ -11,6 +11,7 @@ const TIERS := ["iron", "steel", "silver"]
 const OUTLINE := 0.008   # keep in step with main.gd
 
 var frames := 0
+var rest := false   # --rest: the sculpt's own resting pose, without the class stance
 var out_path := "/tmp/heroes.png"
 var cam: Camera3D
 
@@ -33,6 +34,8 @@ func _init() -> void:
 			tiers = Array(a.substr(8).split(","))
 		elif a.begins_with("--turn="):
 			turn = float(a.substr(7))
+		elif a == "--rest":
+			rest = true
 		elif a == "--promoted":
 			promoted = true
 		elif a == "--gothic":
@@ -113,6 +116,8 @@ func _init() -> void:
 			if not gothic:
 				Models.outline(h, OUTLINE)
 			scene.add_child(h)
+			if not rest:
+				HeroRig.animate(h, false, -1.0, 0.0, 0.0)   # standing as it does in the game
 	cam.position = Vector3.ZERO - cam.transform.basis.z * -60.0 + Vector3(0, 0.5, 0)
 
 func _process(_d: float) -> bool:

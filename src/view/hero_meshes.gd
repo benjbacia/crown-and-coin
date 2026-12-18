@@ -177,7 +177,7 @@ static func build(cls: String, weapon: String, wtype: String, gear: Dictionary =
 	if not layers.is_empty() and String(info.get("main", "r")) == String(rig["main"]):
 		# The class's own stance, when it holds the kind of weapon it was posed for.
 		var native: Array = (Defs.HERO_CLASSES.get(cls, {}) as Dictionary).get("weapons", [])
-		if not native.is_empty() and (String(native[0]) == wtype or (wtype in TOMES and String(native[0]) in TOMES)):
+		if native.is_empty() or (String(native[0]) == wtype or (wtype in TOMES and String(native[0]) in TOMES)):
 			HeroRig.stance(rig, HeroMoves.stance(cls))
 	root.set_meta("rig", rig)
 	root.set_meta("head_y", (j["head"] as Vector3).y + 0.02)

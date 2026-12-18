@@ -552,6 +552,16 @@ static func stance(rig: Dictionary, spec: Dictionary) -> void:
 	var out := {"q": q, "drop": float(spec.get("drop", 0.0)), "still": spec.has("grip")}
 	if spec.has("bounce"):
 		out["bounce"] = float(spec["bounce"])
+	if spec.has("foot_l") or spec.has("foot_r") or spec.has("sway"):
+		# Where the feet stand, from where the sculpt rests them: x out to that foot's own
+		# side, z forward; "toe" turns the knee and toes out; "sway" carries the weight sideways.
+		var feet := {}
+		for side: String in ["l", "r"]:
+			var fv: Vector3 = spec.get("foot_" + side, Vector3.ZERO)
+			var sx := -1.0 if side == "l" else 1.0
+			feet[side] = [Vector3(fv.x * sx, 0, fv.z) * s, deg_to_rad(float(spec.get("toe_" + side, 0.0))) * sx]
+		out["feet"] = feet
+		out["sway"] = float(spec.get("sway", 0.0)) * s
 	var frame := Basis.IDENTITY
 	var main_hand := Vector3.ZERO
 	for side: String in [main, "r" if main == "l" else "l"]:
@@ -994,7 +1004,53 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 			var side: float = wing.get_meta("side", 1.0)
 			wing.rotation.z = side * deg_to_rad(beat)
 		bob = Vector3(0, (absf(sin(tt * 8.0)) * 0.02) if moving else 0.0, 0)
-	if not moving and not seated and float(st.get("drop", 0.0)) < 0.0:
+	if moving:
+		rig["moved_t"] = t
+	if not seated and st.has("feet") and pv.has("thigh_l") and rig.has("leg_l") and rig.has("sole_l"):
+		# The class's own footing: feet set where the stance wants them, the weight over
+		# them, eased in as the hero comes to a halt and given up to a step or a blow.
+		var settle := 0.0 if moving else smoothstep(0.0, 0.35, t - float(rig.get("moved_t", -100.0)))
+		var keep := 1.0
+		if attack >= 0.0 and not keys.is_empty():
+			keep = 1.0 - smoothstep(0.0, float(keys[0]["p"]), attack) * (1.0 - smoothstep(float(keys[keys.size() - 1]["p"]), 1.0, attack))
+		var w := settle * keep
+		if w > 0.001:
+			var flex := 1.0
+			if attack < 0.0 and st.has("bounce"):
+				flex = lerpf(1.0 - float(st["bounce"]), 1.0, 0.5 + 0.5 * sin(tt * 7.5))
+			# Breathing shifts the weight a little from foot to foot.
+			var idle_sway := sin(tt * 0.9) * 0.004 * float(rig["s"])
+			shift.y += float(st.get("drop", 0.0)) * float(rig["s"]) * flex * w
+			shift.x += (float(st["sway"]) + idle_sway) * w
+			var feet: Dictionary = st["feet"]
+			for side: String in ["l", "r"]:
+				var leg: Dictionary = rig["leg_" + side]
+				var hip: Vector3 = leg["sh"]
+				var knee: Vector3 = leg["el"]
+				var sole: Array = rig["sole_" + side]
+				var f: Array = feet[side]
+				var toe: float = f[1]
+				var floor_y := 1000.0
+				for pt: Vector3 in sole:
+					floor_y = minf(floor_y, pt.y)
+				var target: Vector3 = Vector3(leg["hand"]) + Vector3(f[0]) - Vector3(shift.x, shift.y, 0)
+				var pole := Vector3(sin(toe), 0.0, cos(toe))
+				var sol: Array = []
+				for pass_i in 4:
+					sol = _solve_arm(leg, hip, target, pole)
+					var low := 1000.0
+					for pt: Vector3 in sole:
+						low = minf(low, (Vector3(sol[3]) + (sol[1] as Basis) * (pt - knee)).y)
+					var off := (floor_y - shift.y) - low
+					if absf(off) < 0.0005:
+						break
+					target.y += off
+				var gu: Basis = sol[0]
+				var tq: Quaternion = (pv["thigh_" + side] as Node3D).quaternion
+				var sq: Quaternion = (pv["shin_" + side] as Node3D).quaternion
+				(pv["thigh_" + side] as Node3D).quaternion = tq.slerp(gu.get_rotation_quaternion(), w)
+				(pv["shin_" + side] as Node3D).quaternion = sq.slerp((gu.inverse() * (sol[1] as Basis)).get_rotation_quaternion(), w)
+	elif not moving and not seated and float(st.get("drop", 0.0)) < 0.0:
 		# Standing in a crouch, which an attack rises out of and settles back into.
 		var keep := 1.0
 		if attack >= 0.0 and not keys.is_empty():

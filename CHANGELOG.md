@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased: every class stands like itself
+
+- **A base stance for each class.** Heroes no longer all stand to attention with their feet together. Each class settles into its own stance when it stops, and every attack starts from it and returns to it:
+  - **Knight**: the wall. Shield side leading, rear foot braced and turned out, lance grounded upright.
+  - **Fighter**: a soldier's ready, feet planted wide, the axe across the body in both hands.
+  - **Brigand**: a bully's slouch, legs straddled and weight sunk, shoulders rolled forward.
+  - **Myrmidon**: a duellist's long guard, sword side leading, never quite still on the knees.
+  - **Thief**: a deep crouch on staggered feet, ready to bolt.
+  - **Pirate**: a deck swagger, legs wide, weight on one hip, chin up.
+  - **Archer**: side-on to the mark with the feet in line, eyes down the range.
+  - **Mage** stoops over the book, **Cleric** bows the head with a hand raised in blessing, **Monk** stands straight as a pillar, **Shaman** hunches with the head cocked like a crow, **Dancer** tilts hip against shoulder.
+  - **Riders** carry themselves differently too: the Cavalier sits tall with the lance upright, the Pegasus Knight leans into the wind with the lance levelled, the Wyvern Rider lounges back with the lance over the shoulder, the Troubadour holds the staff like a sceptre.
+- Feet stay on the ground in every stance, the weight shifts gently from foot to foot, and the stance eases in as the hero halts.
+- For developers: `HeroMoves.stance` now takes `foot_l`, `foot_r`, `toe_l`, `toe_r` and `sway`; `HeroRig.stance` and the footing block at the end of `HeroRig.animate` solve the legs. `tools/hero_sheet.gd` now shows heroes in their stance (`--rest` for the sculpt's own pose).
+
 ## Unreleased: gear and rank you can see on every hero
 
 - **Better kit is new kit, not a new colour.** Each of the sixteen classes now wears real pieces that change with its helm, armour and extra slot. A Knight's Iron helm is bare, Steel adds a red plume and pauldrons, Silver adds a taller two-colour plume, a gold crown band, wings, a gorget and a gold belt. A Brigand's fur becomes a white pelt with gold arm rings, a Pirate earns a captain's tricorn, an Archer gets a feathered cap and a fuller quiver, casters get mantles, hat bands, tiaras and halos, and riders get barding on their mounts: a chamfron and breastplate at Steel, gold edging, a plume and a crupper at Silver.
