@@ -87,6 +87,9 @@ var march_pick: Array[int] = []
 var march_picked: bool = false
 ## Legendary pieces from heroes released from the Roll, waiting for this act's Trading Wagon.
 var wagon_pending: Array[String] = []
+## Gold already dug from each mineral seam: "x,y" of the mountain tile -> gold. Whether a mountain
+## tile holds a seam, and how rich it is, comes from the map seed (see `seam_stock`), so nothing else is saved.
+var seams_dug: Dictionary = {}
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
@@ -476,6 +479,29 @@ func terrain_at(t: Vector2i) -> int:
 	if t.x < 0 or t.y < 0 or t.x >= W or t.y >= H:
 		return Defs.TERRAIN_MOUNTAIN
 	return terrain[t.y * W + t.x]
+
+## Gold a mountain tile's mineral seam held to begin with: 0 if it has none. About one rock tile in
+## `Defs.SEAM_ONE_IN` holds a seam, worth `Defs.SEAM_STOCK` gold. Deterministic in the map seed.
+func seam_stock(t: Vector2i) -> int:
+	if terrain_at(t) != Defs.TERRAIN_MOUNTAIN or t.x < 0 or t.y < 0 or t.x >= W or t.y >= H:
+		return 0
+	var hsh: int = absi((t.x * 73856093) ^ (t.y * 19349663) ^ (seed_value * 83492791)) % 1000003
+	if hsh % Defs.SEAM_ONE_IN != 0:
+		return 0
+	var span: int = int(Defs.SEAM_STOCK[1]) - int(Defs.SEAM_STOCK[0]) + 1
+	return int(Defs.SEAM_STOCK[0]) + (hsh / Defs.SEAM_ONE_IN) % span
+
+## Gold still in the seam at this mountain tile (0 if none, or worked out).
+func seam_left(t: Vector2i) -> int:
+	return maxi(0, seam_stock(t) - int(seams_dug.get("%d,%d" % [t.x, t.y], 0)))
+
+## Dig up to `want` gold from a seam. Returns what came out, which is less (down to 0) as it runs dry.
+func dig_seam(t: Vector2i, want: int) -> int:
+	var got := mini(want, seam_left(t))
+	if got > 0:
+		var key := "%d,%d" % [t.x, t.y]
+		seams_dug[key] = int(seams_dug.get(key, 0)) + got
+	return got
 
 func passable(t: Vector2i) -> bool:
 	var k := terrain_at(t)

@@ -1074,6 +1074,7 @@ func test_brawls_and_toil() -> void:
 		check(edge, "and it really is by the %s" % who[1])
 		h.goal = "study"; h.goal_pos = sp; h.study_timer = -1.0; h.goal_time = 0.0
 		h.set_meta("study_subject", who[2])
+		h.set_meta("study_seam", site.get("seam", Vector2i(-1, -1)))
 		h.pos = sp
 		var g0 := h.gold
 		var xp0 := h.xp + h.level * 1000
@@ -1082,6 +1083,33 @@ func test_brawls_and_toil() -> void:
 		var pay: Array = Defs.FIELD_STUDIES[who[2]]["pay"]
 		check(h.gold - g0 >= int(pay[0]) and h.gold - g0 <= int(pay[1]) and h.xp + h.level * 1000 > xp0, "%s earns xp and a little coin (%dg)" % [who[2], h.gold - g0])
 		check(h.goal == "idle" and w.stats.get("toil", 0) >= 1 and w.stats.get("toil_gold", 0) > 0, "and it's counted as toil, not science")
+	# Seams run out: dig one until it's dry.
+	var mh := brigand
+	mh.pos = Vector2(w.nearest_passable(Vector2i(c + Vector2(3, 3)))) + Vector2(0.5, 0.5)
+	var msite := HeroAI._field_site(w, mh, mh.temperament().get("toil", {}))
+	check(not msite.is_empty(), "a brigand finds a seam to work")
+	if not msite.is_empty():
+		var seam: Vector2i = msite["seam"]
+		var stock := w.seam_stock(seam)
+		check(stock >= int(Defs.SEAM_STOCK[0]) and stock <= int(Defs.SEAM_STOCK[1]) and w.seam_left(seam) == stock, "the seam holds %dg" % stock)
+		mh.gold = 0
+		var digs := 0
+		while w.seam_left(seam) > 0 and digs < 50:
+			mh.goal = "study"; mh.goal_pos = msite["pos"]; mh.study_timer = -1.0; mh.goal_time = 0.0
+			mh.set_meta("study_subject", "mine"); mh.set_meta("study_seam", seam)
+			mh.pos = msite["pos"]
+			for i in int((Defs.FIELDWORK_TIME + 3.0) / World.STEP):
+				HeroAI._do_study(w, mh, World.STEP)
+			digs += 1
+		check(w.seam_left(seam) == 0 and mh.gold == stock and digs < 50, "digging pays out exactly what the seam held (%dg in %d digs)" % [mh.gold, digs])
+		check(int(w.stats.get("seams_spent", 0)) == 1, "and the dry seam is counted")
+		var again := HeroAI._field_site(w, mh, mh.temperament().get("toil", {}))
+		check(again.is_empty() or (again["seam"] as Vector2i) != seam, "nobody goes back to a seam that's run dry")
+		mh.gold = 0
+		mh.goal = "study"; mh.study_timer = -1.0; mh.pos = msite["pos"]
+		for i in int((Defs.FIELDWORK_TIME + 3.0) / World.STEP):
+			HeroAI._do_study(w, mh, World.STEP)
+		check(mh.gold == 0, "a worked-out seam pays nothing")
 	# A scholar's field trips stay what they were: no pay.
 	check(not Defs.FIELD_STUDIES["forest"].has("pay") and not Defs.FIELD_STUDIES["water"].has("pay"), "science doesn't pay")
 	check(Chronicle.BARKS.has("joy_buccaneer") and Chronicle.BARKS.has("brawl") and Chronicle.BARKS.has("mine") and Chronicle.BARKS.has("fish_done"), "the new barks exist")
