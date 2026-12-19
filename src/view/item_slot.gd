@@ -63,8 +63,11 @@ func _p(x: float, y: float) -> Vector2:
 
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
-	draw_rect(r, Color("1b1917"))
-	draw_rect(r.grow(-3), Color("2c2926"))
+	# A cell cut into the stone: black at the lip, shadowed along the top and left.
+	draw_rect(r, Color("050404"))
+	draw_rect(r.grow(-3), Color("1a1715"))
+	draw_rect(Rect2(3, 3, size.x - 6, 4), Color(0, 0, 0, 0.45))
+	draw_rect(Rect2(3, 3, 4, size.y - 6), Color(0, 0, 0, 0.45))
 	var edge := Color(RARITY_EDGE["common"])
 	if item != "" and item != "potion" and item != "gold":
 		edge = Color(String(RARITY_EDGE.get(World.item_rarity(item), RARITY_EDGE["common"])))

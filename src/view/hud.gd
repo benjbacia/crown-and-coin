@@ -1662,7 +1662,7 @@ func _update_roster() -> void:
 		what.text = "Lv %d %s  ·  %s" % [h.level, h.class_title(), goal_words(h)]
 		what.clip_text = true
 		what.add_theme_font_size_override("font_size", 14)
-		what.add_theme_color_override("font_color", UITheme.INK_DIM)
+		what.add_theme_color_override("font_color", Color("c4b9a0"))
 		words.add_child(what)
 		var hp := ProgressBar.new()
 		hp.show_percentage = false
