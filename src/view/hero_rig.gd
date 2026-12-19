@@ -745,6 +745,50 @@ static func _plant(rig: Dictionary, q: Dictionary, drop: float) -> void:
 		q["thigh_" + side] = bt.get_rotation_quaternion()
 		q["shin_" + side] = (bt.inverse() * bs).get_rotation_quaternion()
 
+## Last word on a sculpted hero's legs: whatever the walk, a stance or a blow asked of them,
+## a foot that ended up under the ground is drawn up, knee bending, until its sole rests
+## on it. `rise` is how far the whole body sits above (or, crouching, below) its rest.
+static func _floor_feet(rig: Dictionary, pv: Dictionary, rise: float) -> void:
+	var s: float = rig["s"]
+	for side: String in ["l", "r"]:
+		var leg: Dictionary = rig["leg_" + side]
+		var hip: Vector3 = leg["sh"]
+		var knee: Vector3 = leg["el"]
+		var sole: Array = rig["sole_" + side]
+		var thigh: Node3D = pv["thigh_" + side]
+		var shin: Node3D = pv["shin_" + side]
+		var floor_y := 1000.0
+		for pt: Vector3 in sole:
+			floor_y = minf(floor_y, pt.y)
+		var gu := Basis(thigh.quaternion)
+		var gf := gu * Basis(shin.quaternion)
+		var at_knee := hip + gu * (knee - hip)
+		var low := 1000.0
+		for pt: Vector3 in sole:
+			low = minf(low, (at_knee + gf * (pt - knee)).y)
+		var under := (floor_y - rise) - low
+		if under < 0.0003 * s:
+			continue
+		var target: Vector3 = at_knee + gf * (Vector3(leg["hand"]) - knee) + Vector3(0, under, 0)
+		var pole := at_knee - (hip + target) * 0.5
+		if pole.length() < 0.002 * s:
+			pole = Vector3.BACK
+		var sol: Array = []
+		for pass_i in 4:
+			sol = _solve_arm(leg, hip, target, pole)
+			low = 1000.0
+			for pt: Vector3 in sole:
+				low = minf(low, (Vector3(sol[3]) + (sol[1] as Basis) * (pt - knee)).y)
+			var off := (floor_y - rise) - low
+			if absf(off) < 0.0003 * s:
+				break
+			target.y += off
+		# Eased in over the first couple of millimetres so the leg never snaps.
+		var w := clampf(under / (0.002 * s), 0.0, 1.0)
+		var su: Basis = sol[0]
+		thigh.quaternion = thigh.quaternion.slerp(su.get_rotation_quaternion(), w)
+		shin.quaternion = shin.quaternion.slerp((su.inverse() * (sol[1] as Basis)).get_rotation_quaternion(), w)
+
 ## Poses a hero for this frame. moving: walking or riding. attack: -1 when not attacking,
 ## else 0..1 through the move. t: time in seconds. phase: per-unit offset so a crowd
 ## doesn't move in lockstep. Returns how high to lift the whole model (the walk's bounce).
@@ -1080,6 +1124,8 @@ static func animate(root: Node3D, moving: bool, attack: float, t: float, phase: 
 			for i in motes.size():
 				var a := tt * 9.0 + i * TAU / 3.0
 				(motes[i] as Node3D).position = Vector3(cos(a), sin(a * 1.3) * 0.5, sin(a)) * 0.05 * s_
+	if not seated and pv.has("thigh_l") and rig.has("leg_l") and rig.has("sole_l"):
+		_floor_feet(rig, pv, bob.y + shift.y + lift)
 	body.position = Vector3(rig["body_rest"]) + bob + shift
 	body.rotation.y = spin
 	if rig.has("skin"):

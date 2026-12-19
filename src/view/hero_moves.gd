@@ -50,7 +50,7 @@ static func stance(cls: String) -> Dictionary:
 		"pirate":
 			# A deck swagger: legs wide, the weight thrown on one hip, an axe in each fist held
 			# out from the sides, chest out and chin up.
-			return {"r": Vector3(0.06, -0.14, 0.11), "dir": Vector3(0.15, 0.7, 0.7), "l": Vector3(0.06, -0.14, 0.11), "dir_l": Vector3(-0.15, 0.7, 0.7), "torso": Vector3(-5, 6, 4), "head": Vector3(-5, -6, -4),
+			return {"r": Vector3(0.085, -0.14, 0.12), "dir": Vector3(0.15, 0.7, 0.7), "l": Vector3(0.085, -0.14, 0.12), "dir_l": Vector3(-0.15, 0.7, 0.7), "torso": Vector3(-5, 6, 4), "head": Vector3(-5, -6, -4),
 				"foot_l": Vector3(0.07, 0, 0.03), "foot_r": Vector3(0.06, 0, -0.01), "toe_l": 32.0, "toe_r": 20.0, "sway": 0.03, "drop": -0.012}
 		"archer":
 			# Side-on to the mark: feet in line across the shot, back straight, bow held low and
@@ -74,18 +74,20 @@ static func stance(cls: String) -> Dictionary:
 			# Hunched over the book, head cocked like a crow, the free hand clawed out to the side.
 			return {"r": Vector3(-0.02, -0.14, 0.17), "l": Vector3(0.1, -0.1, 0.12), "torso": Vector3(20, 8, -4), "head": Vector3(-10, -12, 8)}
 		"cavalier":
-			# Tall in the saddle, lance upright at the stirrup, on parade.
-			return {"dir": Vector3(0.04, 1, 0.06), "torso": Vector3(-4, 0, 0), "head": Vector3(-3, 0, 0)}
+			# Tall in the saddle, lance upright at the stirrup, on parade; its butt is tipped out to
+			# stand clear of the horse's flank.
+			return {"dir": Vector3(-0.15, 1, 0.1), "torso": Vector3(0, 0, 0), "head": Vector3(-4, 0, 0)}
 		"pegasus_knight":
 			# Light in the seat and leaning into the wind, lance levelled past the pegasus's neck.
 			return {"dir": Vector3(0.05, 0.16, 1), "torso": Vector3(10, 0, 0), "head": Vector3(-8, 10, 0)}
 		"wyvern_rider":
-			# Slouched back at ease on a monster, lance tipped back over the shoulder, head turned
-			# to look down on whoever is below.
-			return {"dir": Vector3(-0.3, 0.85, -0.4), "torso": Vector3(-9, -10, 0), "head": Vector3(10, 16, 0)}
+			# Slouched back at ease on a monster, the lance dipped low past the wyvern's shoulder
+			# at whoever is below, head turned to look down on them. (Carried upright or over
+			# the shoulder it sweeps through the wyvern on its way to the plunge.)
+			return {"dir": Vector3(0.35, -0.3, 1), "torso": Vector3(-9, -10, 0), "head": Vector3(10, 16, 0)}
 		"troubadour":
 			# Side-saddle and graceful: the staff held upright like a sceptre, the head inclined.
-			return {"dir": Vector3(0, 1, 0.03), "torso": Vector3(-2, 8, 0), "head": Vector3(4, -10, 5)}
+			return {"dir": Vector3(-0.14, 1, 0.03), "torso": Vector3(-2, 8, 0), "head": Vector3(4, -10, 5)}
 	return {}
 
 ## c: half the shoulder width, so -c in x is the body's midline.
@@ -259,8 +261,8 @@ static func style(cls: String, kind: String, c: float) -> Array:
 			# Sweeps the staff in a slow arc overhead from one side to the other.
 			return [
 				{"p": 0.26, "r": Vector3(-c * 1.3, 0.1, 0.15), "dir": Vector3(-0.65, 0.75, 0.2), "torso": Vector3(0, -18, 0), "head": Vector3(-6, -10, 0)},
-				{"p": 0.46, "r": Vector3(0.0, 0.2, 0.13), "dir": Vector3(0, 1, 0.3), "torso": Vector3(-4, 0, 0), "head": Vector3(-12, 0, 0)},
-				{"p": 0.64, "r": Vector3(0.17, 0.09, 0.11), "dir": Vector3(0.7, 0.7, 0.25), "torso": Vector3(0, 18, 0), "head": Vector3(-6, 10, 0)},
+				{"p": 0.46, "r": Vector3(0.08, 0.28, 0.2), "dir": Vector3(0, 1, 0.3), "torso": Vector3(-4, 0, 0), "head": Vector3(-12, 0, 0)},
+				{"p": 0.64, "r": Vector3(0.17, 0.16, 0.16), "dir": Vector3(0.7, 0.7, 0.25), "torso": Vector3(0, 18, 0), "head": Vector3(-6, 10, 0)},
 			]
 		"dancer":
 			# A full turn, arms unfurling so the scarves trail.
