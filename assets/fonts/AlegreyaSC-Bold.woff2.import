@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dc4ktlt80fbvy"
-path="res://.godot/imported/Inter-SemiBold.woff2-81f8dceac77756e7c802de962e13567a.fontdata"
+uid="uid://2gemkpkcicqj"
+path="res://.godot/imported/AlegreyaSC-Bold.woff2-d8a970f688bcf27a27d6879c71263f21.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Inter-SemiBold.woff2"
-dest_files=["res://.godot/imported/Inter-SemiBold.woff2-81f8dceac77756e7c802de962e13567a.fontdata"]
+source_file="res://assets/fonts/AlegreyaSC-Bold.woff2"
+dest_files=["res://.godot/imported/AlegreyaSC-Bold.woff2-d8a970f688bcf27a27d6879c71263f21.fontdata"]
 
 [params]
 

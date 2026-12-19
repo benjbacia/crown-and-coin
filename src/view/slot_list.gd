@@ -38,6 +38,7 @@ func rebuild() -> void:
 		title.text = e["name"]
 		title.add_theme_color_override("font_color", UITheme.RUBRIC)
 		title.add_theme_font_override("font", UITheme.title_font())
+		title.uppercase = true
 		text.add_child(title)
 		var detail := Label.new()
 		detail.text = describe(h)

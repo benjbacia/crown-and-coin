@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dgh3aby7hcmmm"
-path="res://.godot/imported/Inter-Regular.woff2-49c5f720682b7816c9ac4cc62b4151f0.fontdata"
+uid="uid://cxa0q6kvq3o5y"
+path="res://.godot/imported/Alegreya-Medium.woff2-c6db1f23ae63ded4d85a97c0f9969c99.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/Inter-Regular.woff2"
-dest_files=["res://.godot/imported/Inter-Regular.woff2-49c5f720682b7816c9ac4cc62b4151f0.fontdata"]
+source_file="res://assets/fonts/Alegreya-Medium.woff2"
+dest_files=["res://.godot/imported/Alegreya-Medium.woff2-c6db1f23ae63ded4d85a97c0f9969c99.fontdata"]
 
 [params]
 

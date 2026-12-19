@@ -1,14 +1,14 @@
 # Changelog
 
-## Unreleased: a new interface, a sortable Heroes tab, go-to-hero alerts
+## Unreleased: a Diablo II style interface, a sortable Heroes tab, go-to-hero alerts
 
-- **A new look for the whole interface.** Dark slate panels with gold headings and warm off-white text replace the parchment and iron. It covers the HUD, the Fort tab, the hero pack, the field book, settings, menus, story scenes and tooltips.
-- **Readable type.** Body text is Inter, headings and the logo are Cinzel capitals. The old-style faces are gone.
-- **Heroes tab rows** show each hero's portrait, a health bar, their level, class and what they are doing, and the gold they carry.
+- **A new look for the whole interface, after Diablo II.** Dark carved-stone panels sit in tarnished bronze frames with a red stud at each corner. Buttons are stone slabs that light up under the mouse and sink blood-red when chosen. It covers the HUD, the Fort tab, the hero pack, the field book, settings, menus, story scenes and tooltips.
+- **Lettering.** Headings and the logo are pale gold Roman capitals (Cinzel), buttons are bold small capitals, and body text is a bone-white serif (Alegreya) set a little larger than before.
+- **Heroes tab rows** show each hero's portrait, a red health bar, their level, class and what they are doing, and the gold they carry.
 - **Sort the roster.** A Sort menu above the Heroes list orders it by level, class, gold carried, health or kills, and a button flips high-first and low-first. The default stays the order hired.
 - **Go to the hero in trouble.** When a hero is badly hurt far from town, a red "Go to hero" button appears above the bottom bar for 15 seconds. Click it to select them and jump the camera.
-- **Speech cards** over heroes match the new look: portrait, name in gold, then the line.
-- For developers: the palette and styles are in `ui_theme.gd` (`PANEL`, `ACCENT`, the `BB_*` colours); fonts are `assets/fonts/Inter-*.woff2` and `Cinzel-Bold.woff2` (OFL). `_sort_roster` in `hud.gd`, `Main.show_hero_alert`, `tools/roster_shot.gd` (`--sort=level`, `--alert`). `tools/fort_shot.gd` has an older script error (a recruit returns null) that this change does not touch.
+- **Speech cards and tooltips** are near-black boxes with the name in gold, like item labels.
+- For developers: the palette, the stone and bronze textures (`parchment_panel`, `slab`) and the fonts are in `ui_theme.gd`; fonts are in `assets/fonts/` (all OFL). `_sort_roster` in `hud.gd`, `Main.show_hero_alert`, `tools/roster_shot.gd` (`--sort=level`, `--alert`). `tools/fort_shot.gd` has an older script error (a recruit returns null) that this change does not touch.
 
 ## Unreleased: kills pay everyone at the scene equally
 

@@ -44,6 +44,7 @@ func _ready() -> void:
 	title = Label.new()
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UITheme.title_font())
+	title.uppercase = true
 	title.add_theme_font_size_override("font_size", 34)
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
@@ -69,6 +70,7 @@ func _ready() -> void:
 	talk.add_child(said)
 	speaker = Label.new()
 	speaker.add_theme_font_override("font", UITheme.title_font())
+	speaker.uppercase = true
 	speaker.add_theme_font_size_override("font_size", 20)
 	speaker.add_theme_color_override("font_color", UITheme.RUBRIC)
 	said.add_child(speaker)

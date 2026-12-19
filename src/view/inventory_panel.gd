@@ -64,6 +64,7 @@ func _ready() -> void:
 	head.add_child(names)
 	title = Label.new()
 	title.add_theme_font_override("font", UITheme.title_font())
+	title.uppercase = true
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	names.add_child(title)
