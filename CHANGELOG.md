@@ -3,12 +3,13 @@
 ## Unreleased: a Diablo II style interface, a sortable Heroes tab, go-to-hero alerts
 
 - **A new look for the whole interface, after Diablo II.** Rough-hewn stone panels sit back inside cast bronze frames with a red jewel at each corner, all lit from the top left like pre-rendered art: highlights on the metal, shadow in the hollows. Buttons are stone slabs that light up under the mouse and sink blood-red when chosen. It covers the HUD, the Fort tab, the hero pack, the field book, settings, menus, story scenes and tooltips.
+- **Item pictures and the hero's pack.** Swords, armour, tomes, potions and the rest are now small rendered objects with highlights and shadows, sitting in cells cut into the stone. The pack is a tight grid, and each cell's rim still shows rarity.
 - **Lettering.** Headings and the logo are pale gold Roman capitals (Cinzel), buttons are bold small capitals, and body text is a bone-white serif (Alegreya) set a little larger than before.
 - **Heroes tab rows** show each hero's portrait, a red health bar, their level, class and what they are doing, and the gold they carry.
 - **Sort the roster.** A Sort menu above the Heroes list orders it by level, class, gold carried, health or kills, and a button flips high-first and low-first. The default stays the order hired.
 - **Go to the hero in trouble.** When a hero is badly hurt far from town, a red "Go to hero" button appears above the bottom bar for 15 seconds. Click it to select them and jump the camera.
 - **Speech cards and tooltips** are near-black boxes with the name in gold, like item labels.
-- For developers: the palette, the lit stone and bronze textures (`Surface`, `_render`, `parchment_panel`, `slab`, `iron_frame`) and the fonts are in `ui_theme.gd`; fonts are in `assets/fonts/` (all OFL). `_sort_roster` in `hud.gd`, `Main.show_hero_alert`, `tools/roster_shot.gd` (`--sort=level`, `--alert`). `tools/fort_shot.gd` has an older script error (a recruit returns null) that this change does not touch.
+- For developers: the palette, the lit stone and bronze textures (`Surface`, `_render`, `parchment_panel`, `slab`, `iron_frame`) and the fonts are in `ui_theme.gd`; fonts are in `assets/fonts/` (all OFL). `_sort_roster` in `hud.gd`, `Main.show_hero_alert`, `tools/roster_shot.gd` (`--sort=level`, `--alert`). Item pictures are built from rods, plates and domes in `item_slot.gd` (`ItemSlot.icon`, `ItemSlot.cell`) and cached; `tools/item_sheet.gd` prints them all (headless). `tools/fort_shot.gd` has an older script error (a recruit returns null) that this change does not touch.
 
 ## Unreleased: kills pay everyone at the scene equally
 

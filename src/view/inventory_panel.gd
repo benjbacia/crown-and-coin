@@ -126,8 +126,8 @@ func _ready() -> void:
 	pack_head = _heading(right)
 	pack_row = GridContainer.new()
 	pack_row.columns = PACK_COLS
-	pack_row.add_theme_constant_override("h_separation", 8)
-	pack_row.add_theme_constant_override("v_separation", 8)
+	pack_row.add_theme_constant_override("h_separation", 2)   # a tight grid, cell against cell
+	pack_row.add_theme_constant_override("v_separation", 2)
 	right.add_child(pack_row)
 	var lower := HBoxContainer.new()
 	lower.add_theme_constant_override("separation", 28)
@@ -152,7 +152,7 @@ func _ready() -> void:
 	purse_label.add_theme_color_override("font_color", UITheme.INK)
 	purse_row.add_child(purse_label)
 	var note := PanelContainer.new()
-	note.add_theme_stylebox_override("panel", UITheme.box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.12), 1, 6, 0, 10))
+	note.add_theme_stylebox_override("panel", UITheme.iron_frame(10))
 	note.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	note.custom_minimum_size = Vector2(0, 118)
 	right.add_child(note)
