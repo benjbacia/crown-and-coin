@@ -373,6 +373,42 @@ static func _glyph(g: String, metal: Color, accent: Color, wood: Color) -> void:
 				_dot(c, 0.17, Color("8a5a00"))
 				_dot(c + Vector2(0, -0.02), 0.15, Color("e7c67a"))
 				_dot(c + Vector2(0, -0.02), 0.09, Color("c9a13a"))
+		"bounty_attack", "bounty_explore", "bounty_defend", "bounty_escort", "bounty_rescue", "bounty_keepout":
+			# A banner in the bounty's colour, hung from a rod, with its device in metal.
+			_poly([Vector2(0.2, 0.2), Vector2(0.8, 0.2), Vector2(0.8, 0.86), Vector2(0.5, 0.72), Vector2(0.2, 0.86)], accent)
+			_line(Vector2(0.12, 0.18), Vector2(0.88, 0.18), wood, 0.07)
+			_dot(Vector2(0.11, 0.18), 0.055, metal)
+			_dot(Vector2(0.89, 0.18), 0.055, metal)
+			var o := Vector2(0.5, 0.47)
+			match g:
+				"bounty_attack":
+					for sx: float in [-1.0, 1.0]:
+						_line(o + Vector2(sx * 0.17, 0.16), o + Vector2(-sx * 0.17, -0.18), metal, 0.055)
+						_line(o + Vector2(sx * 0.2, 0.05), o + Vector2(sx * 0.07, 0.17), dark, 0.04)
+				"bounty_explore":
+					var star: Array = []
+					for i in 8:
+						var a := -PI / 2.0 + i * PI / 4.0
+						star.append(o + Vector2(cos(a), sin(a)) * (0.21 if i % 2 == 0 else 0.06))
+					_poly(star, metal)
+					_dot(o, 0.045, dark)
+				"bounty_defend":
+					_poly([o + Vector2(-0.16, -0.17), o + Vector2(0.16, -0.17), o + Vector2(0.16, 0.02), o + Vector2(0, 0.2), o + Vector2(-0.16, 0.02)], metal)
+					_dot(o + Vector2(0, -0.02), 0.055, dark)
+				"bounty_escort":
+					_arc(o, 0.16, 0.0, TAU, metal, 0.05)
+					for i in 4:
+						var a := i * PI / 4.0
+						_line(o - Vector2(cos(a), sin(a)) * 0.15, o + Vector2(cos(a), sin(a)) * 0.15, dark, 0.03)
+					_dot(o, 0.05, metal)
+				"bounty_rescue":
+					_poly([o + Vector2(-0.06, -0.19), o + Vector2(0.06, -0.19), o + Vector2(0.06, 0.19), o + Vector2(-0.06, 0.19)], metal)
+					_poly([o + Vector2(-0.18, -0.06), o + Vector2(0.18, -0.06), o + Vector2(0.18, 0.06), o + Vector2(-0.18, 0.06)], metal)
+				"bounty_keepout":
+					_dot(o + Vector2(0, -0.05), 0.15, metal)
+					_poly([o + Vector2(-0.08, 0.04), o + Vector2(0.08, 0.04), o + Vector2(0.07, 0.17), o + Vector2(-0.07, 0.17)], metal)
+					_dot(o + Vector2(-0.06, -0.04), 0.04, Color("1b1917"))
+					_dot(o + Vector2(0.06, -0.04), 0.04, Color("1b1917"))
 		"pack":
 			_poly([Vector2(0.26, 0.34), Vector2(0.74, 0.34), Vector2(0.8, 0.84), Vector2(0.2, 0.84)], metal)
 			_poly([Vector2(0.24, 0.3), Vector2(0.76, 0.3), Vector2(0.74, 0.52), Vector2(0.26, 0.52)], accent)
