@@ -165,7 +165,7 @@ static func _thatch(a: Color, b: Color, seed_value: int) -> Image:
 static var _mats: Dictionary = {}
 
 static func mat(name: String, tint := Color.WHITE, scale := 1.0) -> StandardMaterial3D:
-	var key := "%s-%s-%s" % [name, tint.to_html(), scale]
+	var key := "%s-%s-%s" % [name, tint, scale]   # not to_html(): that clamps, so every tint above 1 shared a key
 	if _mats.has(key):
 		return _mats[key]
 	var m := StandardMaterial3D.new()
