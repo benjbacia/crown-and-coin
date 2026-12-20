@@ -15,6 +15,16 @@ deep each of these sinks into the rest of the figure (body, clothes and mount to
     hand_l, hand_r   the forearm and hand, with a shield or a held prop
     wings    a mount's wings
     ground   how far anything goes under the ground
+    worn     every separate piece that lies on the figure (belt, sash, buckle, strap, collar,
+             pouch): how far it parts from what it lay on, named by its material and height
+
+A worn piece is any connected part of up to WORN_MAX vertices that rests within WORN_NEAR of
+another part. Each of its points is paired at rest with the spot of cloth or skin under it,
+and in every pose the two must stay as far apart as they were. A belt bound to the hips over
+a shirt that bends with the chest stays behind as a hoop when the figure leans, or the body
+pushes through it; this is the check for both. Reported is what most of the piece shares
+(the 90th percentile of its points). Over WORN_LIMIT a piece is listed to be looked at; over
+WORN_FAIL it fails the run. tools/fit_worn.py is the fix for a piece that fails.
 
 A point counts as inside when the nearest surface faces away from it and the winding number
 of the whole surface about it agrees; its depth is the distance back out to that surface
@@ -33,6 +43,8 @@ import struct
 import sys
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,6 +57,12 @@ WEAPONS = ("weapon", "weapon_l")
 WINGS = ("wing_l", "wing_r")
 MOUNT_LEGS = ("mleg0", "mleg1", "mleg2", "mleg3")
 REACH = 14 * CM             # points further than this from any surface are not looked at
+WORN_MAX = 1500             # a connected piece with more vertices than this is a garment, not an accessory
+WORN_NEAR = 3.0 * CM        # how close to the rest of the figure a piece must rest to count as worn
+WORN_LIMIT = 2.0            # cm a worn piece may part from what it lies on before it is listed
+WORN_FAIL = 6.0             # cm at which it fails the run: under this are rigid plates riding a joint
+                            # (knee cops, pauldrons, a gorget under a turning head), which are meant to
+WORN_FREE = ("hair", "feather", "browhair", "lash")   # materials that hang free by design
 
 
 def _glb(path):
@@ -84,6 +102,15 @@ def load(cls):
     w = np.vstack(ws)
     w = w / np.maximum(w.sum(1, keepdims=True), 1e-9)
     return np.vstack(vs), np.vstack(ns), np.vstack(js), w, np.vstack(fs)
+
+
+def materials(cls):
+    """The material name of every vertex, in load()'s order."""
+    j, _ = _glb(os.path.join(DIR, cls + ".glb"))
+    out = []
+    for p in j["meshes"][0]["primitives"]:
+        out += [j["materials"][p["material"]]["name"]] * j["accessors"][p["attributes"]["POSITION"]]["count"]
+    return np.array(out)
 
 
 def skin(v, n, jn, w, pose):
@@ -160,6 +187,64 @@ def depths(pts, surf):
         inside = cand[np.abs(wn) > 0.6]
         out[inside] = dist[inside]
     return out, near
+
+
+def pieces(v, f):
+    """The connected parts of the mesh, joining vertices that share a position: a label a vertex."""
+    _, inv = np.unique(np.round(v / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    g = inv[f]
+    m = coo_matrix((np.ones(len(g) * 3), (np.r_[g[:, 0], g[:, 1], g[:, 2]], np.r_[g[:, 1], g[:, 2], g[:, 0]])),
+                   shape=(inv.max() + 1,) * 2)
+    return connected_components(m, directed=False)[1][inv]
+
+
+def worn(cls, v, n, jn, w, f, dom, data, mats, show_all):
+    """Checks every worn piece for parting from what it lies on. Returns True if one does."""
+    lab = pieces(v, f)
+    loose_v = np.isin(dom, ARMS + WEAPONS + WINGS + MOUNT_LEGS + ("mount",))
+    fi, bary = sample_plan(v, f, 0.8 * CM)
+    keep = ~loose_v[f[fi, 0]]                       # samples on the trunk, head and legs
+    fi, bary = fi[keep], bary[keep]
+    slab = lab[f[fi, 0]]
+    sp0 = (v[f[fi]] * bary[:, :, None]).sum(1)
+    cands = []      # piece, its sampled vertices, the surface sample under each, the gap at rest
+    for c in np.unique(lab):
+        sel = np.flatnonzero(lab == c)
+        if not 30 <= len(sel) <= WORN_MAX or loose_v[sel].mean() > 0.2 or mats[sel[0]].startswith(WORN_FREE):
+            continue
+        other = np.flatnonzero(slab != c)
+        if not len(other):
+            continue
+        pick = sel[::max(1, len(sel) // 300)]
+        d0, near = cKDTree(sp0[other]).query(v[pick])
+        if np.median(d0) > WORN_NEAR:
+            continue                                # stands clear of the figure by design
+        cands.append((c, pick, other[near], d0))
+    if not cands:
+        return False
+    worst = {c: (0.0, "") for c, _, _, _ in cands}
+    for pose_name in sorted(data["poses"]):
+        sv, _ = skin(v, n, jn, w, data["poses"][pose_name])
+        sp = (sv[f[fi]] * bary[:, :, None]).sum(1)
+        for c, pick, under, d0 in cands:
+            # The same spot of cloth or skin each point lay on at rest: has it moved away, or through?
+            part = np.percentile(np.abs(np.linalg.norm(sv[pick] - sp[under], axis=1) - d0), 90) / CM
+            if part > worst[c][0]:
+                worst[c] = (float(part), pose_name)
+    bad = False
+    for c, pick, _, d0 in sorted(cands, key=lambda k: -worst[k[0]][0]):
+        part, at = worst[c]
+        if part <= WORN_LIMIT and not (show_all and part > 0.5):
+            continue
+        bad = bad or part > WORN_FAIL
+        y = v[lab == c, 1]
+        print("  %-9s %-22s (%d vertices, %.0f to %.0f cm up) parts %4.1f cm at %-9s%s"
+              % ("worn", mats[np.flatnonzero(lab == c)[0]], (lab == c).sum(), y.min() / CM, y.max() / CM, part, at,
+                 "  <-- comes away from the body" if part > WORN_FAIL else ("  (look)" if part > WORN_LIMIT else "")))
+    print("  %-9s %d pieces checked, worst parts %4.1f cm from what it lies on"
+          % ("worn", len(cands), max(x[0] for x in worst.values())))
+    return bad
 
 
 def check(cls, data, show_all, limit):
@@ -246,6 +331,8 @@ def check(cls, data, show_all, limit):
     flag = "  <-- under the ground" if worst_floor[0] > limit else ""
     bad = bad or worst_floor[0] > limit
     print("  %-9s worst %4.1f cm %s%s" % ("ground", worst_floor[0], ("at " + worst_floor[1]) if worst_floor[1] else "", flag))
+    if worn(cls, v, n, jn, w, f, dom, data, materials(cls), show_all):
+        bad = True
     return bad
 
 

@@ -175,8 +175,8 @@ static func _waist(ctx: Dictionary) -> void:
 	var y: float = g[4]
 	var rings := [
 		[y - 0.05, rx * 0.9, rz * 0.9, cx, cz],
-		[y - 0.012, rx * 1.03, rz * 1.05, cx, cz],
-		[y + 0.02, rx * 1.02, rz * 1.04, cx, cz],
+		[y - 0.012, rx * 0.99, rz * 1.0, cx, cz],
+		[y + 0.02, rx * 0.98, rz * 0.99, cx, cz],
 		[y + 0.06, rx * 0.9, rz * 0.9, cx, cz],
 	]
 	GothicForms.loft(_h(ctx, "torso"), Transform3D.IDENTITY, rings, _garb[cls], 18, 2.0)
@@ -444,7 +444,8 @@ static func _tiara(h: Node3D, cap: Dictionary, points: int, height: float, look:
 		HeroModels.tube(h, front + off, front + off + Vector3(0, tall, -0.004), 0.007, 0.001, look)
 	HeroModels.blob(h, front + Vector3(0, 0.004, 0.004), Vector3(0.008, 0.01, 0.006), HeroModels.glow(gem, 1.6))
 
-## Cloth or fur over the shoulders, from the neck out past the arms.
+## Cloth or fur over the shoulders: a yoke from the neck to the shoulder points. It stays
+## inside the sculpt's own cape; reaching out past the arms made the chest a lampshade.
 static func _mantle(ctx: Dictionary, look: Material, drop := 0.06, pad := 0.0, edge: Material = null) -> void:
 	var j: Dictionary = ctx["j"]
 	var h := _h(ctx, "torso")
@@ -756,7 +757,7 @@ static func _body(ctx: Dictionary, fam: String, ti: int) -> void:
 				_armbands(ctx, gold, true)
 		"brigand":
 			# A heavier fur over the shoulders; at Silver it is a white pelt with gold rings.
-			_mantle(ctx, _cloth(Color("ece6da") if hi else Color("7a6248"), 0.95), 0.075 if hi else 0.055, 0.008 if hi else 0.0)
+			_mantle(ctx, _cloth(Color("ece6da") if hi else Color("7a6248"), 0.95), 0.05 if hi else 0.04, -0.024 if hi else -0.03)
 			if hi:
 				_armbands(ctx, gold)
 				_armbands(ctx, gold, true)
@@ -791,7 +792,7 @@ static func _body(ctx: Dictionary, fam: String, ti: int) -> void:
 				c = {"mage": Color("1f8a8a"), "cleric": WHITE, "troubadour": WHITE, "monk": Color("e6a030"), "shaman": Color("1c1c22")}[cls]
 			if legend:
 				c = c.lerp(gem, 0.5)
-			_mantle(ctx, _cloth(c, 0.85), 0.07 if hi else 0.05, 0.004 if hi else -0.004, gold if hi else (_cloth(house, 0.7) if cls in ["cleric", "troubadour"] else null))
+			_mantle(ctx, _cloth(c, 0.85), 0.045 if hi else 0.035, -0.028 if hi else -0.034, gold if hi else (_cloth(house, 0.7) if cls in ["cleric", "troubadour"] else null))
 			if cls != "troubadour":
 				_hem(ctx, gold if hi else _cloth(house if cls != "shaman" else IVORY, 0.7), 0.008 if hi else 0.007)
 			if hi:
