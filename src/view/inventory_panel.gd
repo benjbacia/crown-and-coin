@@ -64,6 +64,7 @@ func _ready() -> void:
 	head.add_child(names)
 	title = Label.new()
 	title.add_theme_font_override("font", UITheme.title_font())
+	title.uppercase = true
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	names.add_child(title)
@@ -125,8 +126,8 @@ func _ready() -> void:
 	pack_head = _heading(right)
 	pack_row = GridContainer.new()
 	pack_row.columns = PACK_COLS
-	pack_row.add_theme_constant_override("h_separation", 8)
-	pack_row.add_theme_constant_override("v_separation", 8)
+	pack_row.add_theme_constant_override("h_separation", 2)   # a tight grid, cell against cell
+	pack_row.add_theme_constant_override("v_separation", 2)
 	right.add_child(pack_row)
 	var lower := HBoxContainer.new()
 	lower.add_theme_constant_override("separation", 28)
@@ -151,7 +152,7 @@ func _ready() -> void:
 	purse_label.add_theme_color_override("font_color", UITheme.INK)
 	purse_row.add_child(purse_label)
 	var note := PanelContainer.new()
-	note.add_theme_stylebox_override("panel", UITheme.box(Color(0.17, 0.11, 0.06, 0.1), Color(0.17, 0.11, 0.06, 0.35), 1, 3, 0, 10))
+	note.add_theme_stylebox_override("panel", UITheme.iron_frame(10))
 	note.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	note.custom_minimum_size = Vector2(0, 118)
 	right.add_child(note)
@@ -243,7 +244,7 @@ func show_hero(h: Hero) -> void:
 	var allowed := h.weapons_allowed()
 	wslot.ghost = String(allowed[0]) if not allowed.is_empty() else ""
 	var mx := Hero.max_uses(h.weapon_item)
-	wslot.fill(h.weapon_item, float(h.weapon_uses) / mx if h.weapon_item != "" and mx > 0 else -1.0)
+	wslot.fill(h.weapon_item, float(h.weapon_uses) / mx if h.weapon_item != "" and mx > 0 else -1.0, 0, icons.item_icon(h.type_id, h.promoted, h.weapon_item))
 	(captions["weapon"] as Label).text = "Weapon"
 	var fams := h.gear_families()
 	for slot: String in Defs.GEAR_SLOTS:
@@ -252,7 +253,8 @@ func show_hero(h: Hero) -> void:
 		s.visible = fams.has(slot)
 		cap.visible = s.visible
 		s.ghost = String(fams.get(slot, ""))
-		s.fill(String(h.gear_slots.get(slot, "")))
+		var worn := String(h.gear_slots.get(slot, ""))
+		s.fill(worn, -1.0, 0, icons.item_icon(h.type_id, h.promoted, worn, h.gear_slots))
 		cap.text = Defs.gear_noun(h.type_id, slot)
 	# The pack: one square per item, and empty squares up to what they can carry.
 	var n := maxi(Defs.MAX_BAG, h.bag.size())
@@ -267,7 +269,7 @@ func show_hero(h: Hero) -> void:
 			wear = float(h.uses_of(it) if not seen.has(it) else Hero.max_uses(it)) / maxf(1.0, Hero.max_uses(it))
 			seen[it] = true
 		s.set_meta("where", "pack")
-		s.fill(it, wear)
+		s.fill(it, wear, 0, icons.item_icon(h.type_id, h.promoted, it, h.gear_slots))
 	pack_head.text = "Pack  %d / %d" % [h.bag.size(), Defs.MAX_BAG]
 	n = maxi(Defs.MAX_POTIONS, h.potions)
 	_resize(belt_slots, belt_row, n, 56, "potion")
