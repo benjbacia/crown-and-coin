@@ -13,6 +13,15 @@ const SKIN := Color("f1c27d")
 const STEEL := Color("c9d1db")
 const LEATHER := Color("5a3a1e")
 const WOOD := Color("6b4a22")
+# The gothic building palette, matched to the interface: iron, bronze, blood red and pale gold.
+const IRON_DARK := Color("2b2a2e")
+const BRONZE := Color("8a5a2b")
+const BLOOD := Color("7a1712")
+const PALE_GOLD := Color("e7c67a")
+const SLATE := Color("5b6176")         # team roofs: cold slate rather than bright blue
+const SLATE_BLUE := Color("3f4a78")    # the Fort's spires
+const DARK_WOOD := Color("2a1a0e")
+const TIMBER := Color("4b3219")
 const CLASS_ACCENT := {
 	"myrmidon": Color("8fd3ff"),
 	"cavalier": Color("7ee0a0"),
@@ -185,23 +194,23 @@ static var _flora: Dictionary = {}
 
 static func pine_mesh() -> Mesh:
 	if not _flora.has("pine"):
-		var e: Array = [[cyl(0.05, 0.07, 0.3, 6), Color("5b3a1b"), Transform3D(Basis(), Vector3(0, 0.15, 0))]]
+		var e: Array = [[cyl(0.05, 0.07, 0.3, 6), Color("3e2a18"), Transform3D(Basis(), Vector3(0, 0.15, 0))]]
 		var tiers := [[0.38, 0.5, 0.45], [0.3, 0.45, 0.72], [0.2, 0.38, 0.97]]
 		for t: Array in tiers:
 			var tr: float = t[0]
 			var th: float = t[1]
 			var ty: float = t[2]
-			e.append([cyl(0.0, tr, th, 8), Color("23502a"), Transform3D(Basis(), Vector3(0, ty, 0))])
+			e.append([cyl(0.0, tr, th, 8), Color("12281a"), Transform3D(Basis(), Vector3(0, ty, 0))])
 		_flora["pine"] = _merge(e)
 	return _flora["pine"]
 
 static func broadleaf_mesh() -> Mesh:
 	if not _flora.has("broad"):
-		var e: Array = [[cyl(0.05, 0.08, 0.45, 6), Color("5b3a1b"), Transform3D(Basis(), Vector3(0, 0.22, 0))]]
+		var e: Array = [[cyl(0.05, 0.08, 0.45, 6), Color("3e2a18"), Transform3D(Basis(), Vector3(0, 0.22, 0))]]
 		for b: Array in [[Vector3(0, 0.62, 0), 0.3], [Vector3(0.16, 0.55, 0.08), 0.22], [Vector3(-0.14, 0.56, -0.06), 0.23], [Vector3(0.02, 0.78, -0.04), 0.2]]:
 			var bp: Vector3 = b[0]
 			var br: float = b[1]
-			e.append([sphere(br, 8), Color("3f6e26"), Transform3D(Basis(), bp)])
+			e.append([sphere(br, 8), Color("2a4024"), Transform3D(Basis(), bp)])
 		_flora["broad"] = _merge(e)
 	return _flora["broad"]
 
@@ -211,15 +220,15 @@ static func bush_mesh() -> Mesh:
 		for b: Array in [[Vector3(0, 0.06, 0), 0.12], [Vector3(0.1, 0.05, 0.04), 0.09], [Vector3(-0.08, 0.05, -0.03), 0.1]]:
 			var bp: Vector3 = b[0]
 			var br: float = b[1]
-			e.append([sphere(br, 7), Color("4a6a26"), Transform3D(Basis(), bp)])
+			e.append([sphere(br, 7), Color("2e3a1c"), Transform3D(Basis(), bp)])
 		_flora["bush"] = _merge(e)
 	return _flora["bush"]
 
 static func boulder_mesh() -> Mesh:
 	if not _flora.has("rock"):
 		var e: Array = [
-			[sphere(0.16, 6), Color("8a857c"), Transform3D(Basis().scaled(Vector3(1.2, 0.7, 1.0)), Vector3(0, 0.05, 0))],
-			[sphere(0.1, 5), Color("77726a"), Transform3D(Basis().scaled(Vector3(1.0, 0.8, 1.1)), Vector3(0.14, 0.03, 0.06))],
+			[sphere(0.16, 6), Color("5c5852"), Transform3D(Basis().scaled(Vector3(1.2, 0.7, 1.0)), Vector3(0, 0.05, 0))],
+			[sphere(0.1, 5), Color("4a4742"), Transform3D(Basis().scaled(Vector3(1.0, 0.8, 1.1)), Vector3(0.14, 0.03, 0.06))],
 		]
 		_flora["rock"] = _merge(e)
 	return _flora["rock"]
@@ -883,54 +892,133 @@ static func caravan() -> Node3D:
 
 # ---------------------------------------------------------------- buildings
 
-## Timber-framed house: plaster walls, dark beams, windows, door, textured roof and chimney.
+## A pointed (lancet) window: dark glass lit warm from within, in a stone surround. Faces +z, or +x with `side`.
+static func _lancet(root: Node3D, at: Vector3, w: float, h: float, side := false, lit := true) -> void:
+	var n := Node3D.new()
+	n.position = at
+	if side:
+		n.rotation_degrees = Vector3(0, 90, 0)
+	root.add_child(n)
+	var stone := tex("stone", Color(1.3, 1.3, 1.3), 4.0)
+	var glass: Material = glow(Color("ff9f3a"), 0.8) if lit else mat(Color("141c26"))
+	part(n, box(w + 0.04, h + 0.02, 0.02), stone, Vector3.ZERO)
+	part(n, prism(w + 0.04, w * 1.1, 0.02), stone, Vector3(0, h / 2 + w * 0.55, 0))
+	part(n, box(w, h, 0.026), glass, Vector3(0, 0, 0.002))
+	part(n, prism(w, w * 1.0, 0.026), glass, Vector3(0, h / 2 + w * 0.5, 0.002))
+	part(n, box(0.012, h + w, 0.032), metal(IRON_DARK), Vector3(0, w * 0.5, 0.004))   # mullion
+	part(n, box(w, 0.012, 0.032), metal(IRON_DARK), Vector3(0, h * 0.1, 0.004))
+
+## A pointed door with iron straps and a bronze ring. Faces +z, or +x with `side`.
+static func _gothic_door(root: Node3D, at: Vector3, w: float, h: float, side := false) -> void:
+	var n := Node3D.new()
+	n.position = at
+	if side:
+		n.rotation_degrees = Vector3(0, 90, 0)
+	root.add_child(n)
+	var planks := tex("planks", Color(0.75, 0.62, 0.5), 4.0)
+	part(n, box(w + 0.05, h + 0.02, 0.03), tex("stone", Color(1.25, 1.25, 1.25), 4.0), Vector3(0, h / 2, -0.004))
+	part(n, prism(w + 0.05, w * 0.7, 0.03), tex("stone", Color(1.25, 1.25, 1.25), 4.0), Vector3(0, h + w * 0.35, -0.004))
+	part(n, box(w, h, 0.034), planks, Vector3(0, h / 2, 0))
+	part(n, prism(w, w * 0.62, 0.034), planks, Vector3(0, h + w * 0.31, 0))
+	for f: float in [0.25, 0.7]:
+		part(n, box(w + 0.01, 0.022, 0.04), metal(IRON_DARK), Vector3(0, h * f, 0.002))
+	part(n, box(0.012, h, 0.04), metal(IRON_DARK), Vector3(0, h / 2, 0.002))
+	part(n, sphere(0.014, 5), metal(BRONZE), Vector3(w * 0.28, h * 0.5, 0.025))
+
+## An iron fire-bowl on a post: a lit brazier for gates, yards and towers.
+static func _brazier(root: Node3D, at: Vector3, s := 1.0) -> void:
+	part(root, cyl(0.014 * s, 0.02 * s, 0.24 * s, 5), metal(IRON_DARK), at + Vector3(0, 0.12 * s, 0))
+	part(root, cyl(0.06 * s, 0.03 * s, 0.07 * s, 8), metal(IRON_DARK), at + Vector3(0, 0.26 * s, 0))
+	part(root, cyl(0.0, 0.05 * s, 0.12 * s, 6), glow(Color("ff8a2a"), 2.6), at + Vector3(0, 0.33 * s, 0))
+	part(root, cyl(0.0, 0.025 * s, 0.14 * s, 5), glow(Color("ffd070"), 3.0), at + Vector3(0, 0.36 * s, 0))
+
+## A stepped stone buttress against a wall. `yaw` turns it to face +z (0), +x (90), and so on.
+static func _buttress(root: Node3D, at: Vector3, h: float, yaw := 0.0, stone := "stone") -> void:
+	var n := Node3D.new()
+	n.position = at
+	n.rotation_degrees = Vector3(0, yaw, 0)
+	root.add_child(n)
+	part(n, box(0.1, h, 0.08), tex(stone, Color(0.9, 0.9, 0.9), 4.0), Vector3(0, h / 2, 0.04))
+	part(n, box(0.08, h * 0.45, 0.14), tex(stone, Color(0.9, 0.9, 0.9), 4.0), Vector3(0, h * 0.225, 0.07))
+	part(n, prism(0.08, 0.09, 0.14), tex(stone, Color(1.1, 1.1, 1.1), 4.0), Vector3(0, h * 0.45 + 0.045, 0.07), Vector3(0, 0, 0))
+
+## A slim pinnacle: a stone shaft and a spike, topped with a bronze bead.
+static func _pinnacle(root: Node3D, at: Vector3, h: float, stone := "stone") -> void:
+	part(root, box(0.07, h, 0.07), tex(stone, Color.WHITE, 4.0), at + Vector3(0, h / 2, 0))
+	part(root, cyl(0.0, 0.055, h * 0.7, 4), tex(stone, Color(1.1, 1.1, 1.1), 4.0), at + Vector3(0, h + h * 0.35, 0), Vector3(0, 45, 0))
+	part(root, sphere(0.018, 5), metal(BRONZE), at + Vector3(0, h * 1.72, 0))
+
+## Timber-framed house: weathered walls, dark beams, stone corner posts, lancet windows, an iron-strapped door, a steep roof.
 static func _house(root: Node3D, at: Vector3, w: float, h: float, d: float, wall_tex: String, roof: Material, chimney := true) -> void:
 	part(root, box(w, h, d), tex(wall_tex, Color.WHITE, 2.0), at + Vector3(0, h / 2, 0))
-	part(root, box(w + 0.03, 0.06, d + 0.03), tex("stone", Color.WHITE, 3.0), at + Vector3(0, 0.03, 0))  # plinth
-	var beam := Color("3d2814")
+	part(root, box(w + 0.05, 0.1, d + 0.05), tex("stone", Color.WHITE, 3.0), at + Vector3(0, 0.05, 0))  # plinth
+	var beam := DARK_WOOD
 	if wall_tex == "plaster":
 		for x: float in [-w / 2 + 0.02, w / 2 - 0.02]:
 			for z: float in [-d / 2, d / 2]:
-				part(root, box(0.04, h, 0.04), beam, at + Vector3(x, h / 2, z))
-		part(root, box(w + 0.02, 0.035, 0.02), beam, at + Vector3(0, h * 0.55, d / 2 + 0.005))
-		part(root, box(0.02, 0.035, d + 0.02), beam, at + Vector3(w / 2 + 0.005, h * 0.55, 0))
-	# Windows (dark glass with a warm frame) and door, on the two sides the camera sees.
-	var win := Color("1c2a3a")
+				part(root, box(0.045, h, 0.045), beam, at + Vector3(x, h / 2, z))
+		part(root, box(w + 0.02, 0.04, 0.02), beam, at + Vector3(0, h * 0.55, d / 2 + 0.005))
+		part(root, box(0.02, 0.04, d + 0.02), beam, at + Vector3(w / 2 + 0.005, h * 0.55, 0))
+		# Cross-braces, for that half-timbered frown.
+		part(root, box(0.03, h * 0.5, 0.02), beam, at + Vector3(-w * 0.18, h * 0.28, d / 2 + 0.008), Vector3(0, 0, 40))
+		part(root, box(0.03, h * 0.5, 0.02), beam, at + Vector3(w * 0.18, h * 0.28, d / 2 + 0.008), Vector3(0, 0, -40))
+	else:
+		# Dressed stone corner posts, a shade lighter than the walls.
+		for x: float in [-w / 2, w / 2]:
+			for z: float in [-d / 2, d / 2]:
+				part(root, box(0.07, h + 0.02, 0.07), tex("stone", Color(1.25, 1.2, 1.15), 4.0), at + Vector3(x, h / 2, z))
+	# Windows: pointed, lit warm from within, on the two sides the camera sees. Then the door.
+	var wh := minf(h * 0.3, 0.17)
 	for x: float in [-w * 0.3, w * 0.3]:
-		part(root, box(0.09, 0.11, 0.02), win, at + Vector3(x, h * 0.72, d / 2 + 0.012))
-		part(root, box(0.11, 0.02, 0.03), beam, at + Vector3(x, h * 0.64, d / 2 + 0.014))
-	part(root, box(0.02, 0.11, 0.09), win, at + Vector3(w / 2 + 0.012, h * 0.72, 0))
-	part(root, box(w * 0.2, h * 0.45, 0.03), tex("planks", Color(0.8, 0.7, 0.6), 4.0), at + Vector3(0, h * 0.225, d / 2 + 0.012))
-	part(root, prism(w + 0.12, h * 0.65, d + 0.1), roof, at + Vector3(0, h + h * 0.325, 0))
-	part(root, box(0.05, 0.03, d + 0.14), beam, at + Vector3(0, h + h * 0.65, 0))   # ridge beam
+		_lancet(root, at + Vector3(x, h * 0.68, d / 2 + 0.01), 0.075, wh)
+	_lancet(root, at + Vector3(w / 2 + 0.01, h * 0.68, 0), 0.075, wh, true)
+	_gothic_door(root, at + Vector3(0, 0.1, d / 2 + 0.012), minf(w * 0.18, 0.13), h * 0.38)
+	# A wall lantern on an iron bracket by the door.
+	part(root, box(0.02, 0.02, 0.06), metal(IRON_DARK), at + Vector3(w * 0.22, h * 0.52, d / 2 + 0.04))
+	part(root, box(0.04, 0.055, 0.04), glow(Color("ffb347"), 1.8), at + Vector3(w * 0.22, h * 0.47, d / 2 + 0.065))
+	# Steep roof, with iron spikes at the gable ends.
+	part(root, prism(w + 0.14, h * 0.85, d + 0.12), roof, at + Vector3(0, h + h * 0.425, 0))
+	part(root, box(0.05, 0.035, d + 0.16), beam, at + Vector3(0, h + h * 0.85, 0))   # ridge beam
+	for z: float in [-d / 2 - 0.07, d / 2 + 0.07]:
+		part(root, cyl(0.0, 0.016, 0.11, 4), metal(IRON_DARK), at + Vector3(0, h + h * 0.85 + 0.05, z))
 	if chimney:
-		part(root, box(0.1, h * 0.6, 0.1), tex("stone", Color.WHITE, 4.0), at + Vector3(w * 0.28, h + h * 0.45, -d * 0.2))
+		part(root, box(0.11, h * 0.75, 0.11), tex("stone", Color.WHITE, 4.0), at + Vector3(w * 0.28, h + h * 0.5, -d * 0.2))
+		part(root, box(0.15, 0.03, 0.15), tex("stone", Color(1.2, 1.2, 1.2), 4.0), at + Vector3(w * 0.28, h + h * 0.88, -d * 0.2))
+		part(root, cyl(0.03, 0.035, 0.07, 6), mat(Color("3a2a22")), at + Vector3(w * 0.28, h + h * 0.88 + 0.05, -d * 0.2))
 
 static func _round_tower(root: Node3D, at: Vector3, r: float, h: float, roof: Color, crenel := true, stone := "stone", spire := 1.7) -> void:
 	part(root, cyl(r, r * 1.1, h, 14), tex(stone, Color.WHITE, 2.0), at + Vector3(0, h / 2, 0))
-	part(root, cyl(r * 1.12, r * 1.12, 0.06, 14), tex(stone, Color(0.85, 0.85, 0.85), 3.0), at + Vector3(0, h, 0))
+	# Iron bands round the shaft, and a corbelled ring under the parapet.
+	part(root, cyl(r * 1.04, r * 1.04, 0.03, 14), metal(IRON_DARK), at + Vector3(0, h * 0.38, 0))
+	part(root, cyl(r * 1.0, r * 1.0, 0.03, 14), metal(IRON_DARK), at + Vector3(0, h * 0.8, 0))
+	part(root, cyl(r * 1.22, r * 1.02, 0.1, 14), tex(stone, Color(0.85, 0.85, 0.85), 3.0), at + Vector3(0, h - 0.02, 0))
+	part(root, cyl(r * 1.2, r * 1.2, 0.05, 14), tex(stone, Color(0.8, 0.8, 0.8), 3.0), at + Vector3(0, h + 0.03, 0))
 	if crenel:
 		for i in 8:
 			var a := TAU * i / 8.0
-			part(root, box(0.07, 0.09, 0.07), tex(stone, Color.WHITE, 4.0), at + Vector3(cos(a) * r * 1.05, h + 0.07, sin(a) * r * 1.05), Vector3(0, -rad_to_deg(a), 0))
-	part(root, cyl(0.0, r * 1.05, r * spire, 14), tex("roof_neutral", roof, 2.0), at + Vector3(0, h + 0.05 + r * spire / 2.0, 0))
+			part(root, box(0.07, 0.1, 0.07), tex(stone, Color.WHITE, 4.0), at + Vector3(cos(a) * r * 1.14, h + 0.1, sin(a) * r * 1.14), Vector3(0, -rad_to_deg(a), 0))
+	part(root, cyl(0.0, r * 1.18, r * spire, 14), tex("roof_neutral", roof, 2.0), at + Vector3(0, h + 0.06 + r * spire / 2.0, 0))
 	if stone == "marble":
-		# Gilded band and stained glass on the High Kingdom's white towers.
-		part(root, cyl(r * 1.07, r * 1.07, 0.035, 14), metal(GOLD), at + Vector3(0, h + 0.07, 0))
+		# A pale-gold band and stained glass on the High Kingdom's pale towers.
+		part(root, cyl(r * 1.24, r * 1.24, 0.03, 14), metal(PALE_GOLD), at + Vector3(0, h + 0.07, 0))
 		_stained_glass(root, at + Vector3(0, h * 0.62, r * 1.04), 0.07, 0.13)
 	else:
-		part(root, box(0.05, 0.08, 0.02), Color("1c2a3a"), at + Vector3(0, h * 0.65, r * 1.05))
-	part(root, sphere(0.035, 6), metal(GOLD), at + Vector3(0, h + 0.05 + r * spire, 0))
-	part(root, cyl(0.004, 0.012, 0.12, 5), metal(GOLD), at + Vector3(0, h + 0.1 + r * spire, 0))
+		_lancet(root, at + Vector3(0, h * 0.62, r * 1.02), 0.05, 0.12, false, false)
+	for a: float in [-0.5, 0.5]:
+		part(root, box(0.025, 0.1, 0.02), mat(Color("0e0e10")), at + Vector3(sin(a) * r * 1.0, h * 0.88, cos(a) * r * 1.0), Vector3(0, rad_to_deg(a), 0))   # arrow slits
+	part(root, sphere(0.035, 6), metal(BRONZE), at + Vector3(0, h + 0.06 + r * spire, 0))
+	part(root, cyl(0.004, 0.012, 0.12, 5), metal(IRON_DARK), at + Vector3(0, h + 0.11 + r * spire, 0))
 
-## A glowing stained-glass window: jewel-coloured panes in a gold frame.
+## A glowing stained-glass window: jewel-coloured panes in a pale-gold frame.
 static func _stained_glass(root: Node3D, at: Vector3, w: float, h: float) -> void:
-	part(root, box(w + 0.02, h + 0.02, 0.012), metal(GOLD), at)
-	var cols := [Color("3a7bff"), Color("e8344a"), Color("f6c445"), Color("3fd18a")]
+	part(root, box(w + 0.02, h + 0.02, 0.012), metal(PALE_GOLD), at)
+	part(root, prism(w + 0.02, w * 0.9, 0.012), metal(PALE_GOLD), at + Vector3(0, h / 2 + w * 0.45, 0))
+	var cols := [Color("2a4fa8"), Color("a01a2a"), Color("d8a830"), Color("2a8a5a")]
 	for i in 4:
 		var x := (i % 2 - 0.5) * w * 0.5
 		var y := (i / 2 - 0.5) * h * 0.5
 		part(root, box(w * 0.46, h * 0.46, 0.014), glow(cols[i], 0.7), at + Vector3(x, y, 0.004))
+	part(root, prism(w * 0.9, w * 0.8, 0.014), glow(cols[1], 0.7), at + Vector3(0, h / 2 + w * 0.42, 0.004))
 
 static func _wall(root: Node3D, a: Vector3, b: Vector3, h: float, thick := 0.16, stone := "stone") -> void:
 	var mid := (a + b) / 2.0
@@ -941,29 +1029,36 @@ static func _wall(root: Node3D, a: Vector3, b: Vector3, h: float, thick := 0.16,
 	seg.rotation_degrees = Vector3(0, yaw, 0)
 	root.add_child(seg)
 	part(seg, box(thick, h, len), tex(stone, Color.WHITE, 2.5), Vector3(0, h / 2, 0))
+	part(seg, box(thick + 0.04, 0.05, len), tex(stone, Color(0.8, 0.8, 0.8), 3.0), Vector3(0, 0.025, 0))   # battered foot
 	var n := int(len / 0.16)
 	for i in n:
 		if i % 2 == 0:
 			part(seg, box(thick + 0.02, 0.08, 0.08), tex(stone, Color.WHITE, 4.0), Vector3(0, h + 0.04, -len / 2 + (i + 0.5) * len / n))
+	# Pilasters along the wall, and a dark arrow slit between each pair.
+	var k := maxi(int(len / 0.45), 1)
+	for i in k:
+		var z := -len / 2 + (i + 0.5) * len / k
+		part(seg, box(thick + 0.05, h, 0.06), tex(stone, Color(0.9, 0.9, 0.9), 4.0), Vector3(0, h / 2, z))
 	if stone == "marble":
-		part(seg, box(thick + 0.03, 0.025, len), metal(GOLD), Vector3(0, h - 0.02, 0))
+		part(seg, box(thick + 0.03, 0.025, len), metal(PALE_GOLD), Vector3(0, h - 0.02, 0))
 
 static func _banner(root: Node3D, at: Vector3, c: Color, h := 0.6) -> void:
-	part(root, cyl(0.014, 0.014, h, 5), WOOD, at + Vector3(0, h / 2, 0))
-	part(root, sphere(0.025, 6), metal(GOLD), at + Vector3(0, h + 0.02, 0))
-	part(root, box(0.015, 0.18, 0.26), c, at + Vector3(0, h - 0.11, 0.13))
-	part(root, box(0.017, 0.03, 0.26), metal(GOLD), at + Vector3(0, h - 0.19, 0.13))
+	part(root, cyl(0.014, 0.014, h, 5), metal(IRON_DARK), at + Vector3(0, h / 2, 0))
+	part(root, sphere(0.025, 6), metal(BRONZE), at + Vector3(0, h + 0.02, 0))
+	part(root, box(0.015, 0.18, 0.26), c.darkened(0.2), at + Vector3(0, h - 0.11, 0.13))
+	part(root, box(0.017, 0.03, 0.26), metal(PALE_GOLD), at + Vector3(0, h - 0.19, 0.13))
+	part(root, box(0.017, 0.12, 0.03), metal(PALE_GOLD), at + Vector3(0, h - 0.11, 0.13))   # a pale-gold stripe down the cloth
 
 static func _sign(root: Node3D, at: Vector3, c: Color) -> void:
-	part(root, box(0.02, 0.02, 0.18), WOOD, at + Vector3(0, 0.1, 0.09))
-	part(root, box(0.16, 0.14, 0.02), c, at + Vector3(0, 0.0, 0.17))
-	part(root, box(0.18, 0.16, 0.015), metal(GOLD), at + Vector3(0, 0.0, 0.16))
+	part(root, box(0.02, 0.02, 0.18), metal(IRON_DARK), at + Vector3(0, 0.1, 0.09))
+	part(root, box(0.16, 0.14, 0.02), c.darkened(0.25), at + Vector3(0, 0.0, 0.17))
+	part(root, box(0.18, 0.16, 0.015), metal(BRONZE), at + Vector3(0, 0.0, 0.16))
 
 ## `variant` picks a look within a type: villages use "hamlet", "village" or "town".
 static func building(type_id: String, size: int, variant := "") -> Node3D:
 	var root := Node3D.new()
 	var s := float(size)
-	var team_roof := tex("roof_neutral", KINGDOM.lightened(0.15), 2.0)
+	var team_roof := tex("roof_neutral", SLATE, 2.0)
 	var clay_roof := tex("roof_tiles", Color.WHITE, 2.0)
 	var thatch := tex("thatch", Color.WHITE, 2.0)
 	match type_id:
@@ -979,27 +1074,40 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			_wall(root, corners[2], Vector3(0.28, 0, e), wall_h, 0.16, "marble")
 			_wall(root, Vector3(-0.28, 0, e), corners[3], wall_h, 0.16, "marble")
 			for c in corners:
-				_round_tower(root, c, 0.24, 1.05, KINGDOM, true, "marble", 2.6)
+				_round_tower(root, c, 0.24, 1.05, SLATE_BLUE, true, "marble", 2.6)
 			# Gatehouse
 			part(root, box(0.56, 0.85, 0.3), tex("marble", Color.WHITE, 2.0), Vector3(0, 0.425, e))
 			part(root, box(0.26, 0.4, 0.03), tex("planks", Color(0.7, 0.55, 0.4), 4.0), Vector3(0, 0.2, e + 0.16))
 			part(root, box(0.3, 0.04, 0.035), metal(Color("555555")), Vector3(0, 0.42, e + 0.16))
 			for x: float in [-0.22, -0.07, 0.07, 0.22]:
 				part(root, box(0.08, 0.09, 0.3), tex("marble", Color.WHITE, 4.0), Vector3(x, 0.9, e))
-			_banner(root, Vector3(-0.2, 0.85, e + 0.12), KINGDOM, 0.45)
-			_banner(root, Vector3(0.2, 0.85, e + 0.12), KINGDOM, 0.45)
+			_banner(root, Vector3(-0.2, 0.85, e + 0.12), BLOOD.lightened(0.1), 0.45)
+			_banner(root, Vector3(0.2, 0.85, e + 0.12), BLOOD.lightened(0.1), 0.45)
 			# Keep
 			part(root, box(1.2, 1.3, 1.0), tex("marble", Color.WHITE, 2.0), Vector3(0, 0.65, -0.25))
-			part(root, box(1.24, 0.04, 1.04), metal(GOLD), Vector3(0, 1.3, -0.25))
+			part(root, box(1.24, 0.04, 1.04), metal(PALE_GOLD), Vector3(0, 1.3, -0.25))
 			part(root, prism(1.3, 0.65, 1.1), team_roof, Vector3(0, 1.62, -0.25))
 			for x: float in [-0.35, 0.0, 0.35]:
 				_stained_glass(root, Vector3(x, 0.98, 0.26), 0.11, 0.2)
 			# A great rose window over the gate side of the keep.
-			part(root, cyl(0.15, 0.15, 0.02, 16), metal(GOLD), Vector3(0, 0.55, 0.255), Vector3(90, 0, 0))
+			part(root, cyl(0.15, 0.15, 0.02, 16), metal(PALE_GOLD), Vector3(0, 0.55, 0.255), Vector3(90, 0, 0))
 			part(root, cyl(0.12, 0.12, 0.024, 16), glow(Color("3a7bff"), 0.8), Vector3(0, 0.55, 0.258), Vector3(90, 0, 0))
 			part(root, cyl(0.05, 0.05, 0.028, 10), glow(Color("f6c445"), 1.0), Vector3(0, 0.55, 0.262), Vector3(90, 0, 0))
-			_round_tower(root, Vector3(0.45, 0, -0.6), 0.2, 1.9, KINGDOM, true, "marble", 3.2)
+			_round_tower(root, Vector3(0.45, 0, -0.6), 0.2, 1.9, SLATE_BLUE, true, "marble", 3.2)
 			_banner(root, Vector3(0.45, 2.35, -0.6), GOLD, 0.6)
+			# Gothic dressing: a portcullis, braziers at the gate, buttresses and pinnacles on the keep.
+			for x: float in [-0.1, -0.03, 0.04, 0.11]:
+				part(root, box(0.015, 0.36, 0.02), metal(IRON_DARK), Vector3(x, 0.2, e + 0.185))
+			part(root, box(0.3, 0.015, 0.02), metal(IRON_DARK), Vector3(0, 0.3, e + 0.185))
+			part(root, prism(0.3, 0.14, 0.03), tex("planks", Color(0.55, 0.45, 0.38), 4.0), Vector3(0, 0.47, e + 0.16))
+			_brazier(root, Vector3(-0.3, 0, e + 0.3))
+			_brazier(root, Vector3(0.3, 0, e + 0.3))
+			for x: float in [-0.6, -0.2, 0.2, 0.6]:
+				_buttress(root, Vector3(x, 0, 0.26), 1.15, 0.0, "marble")
+			for x: float in [-0.6, 0.6]:
+				_pinnacle(root, Vector3(x, 1.3, 0.26), 0.14, "marble")
+			for x: float in [-0.6, 0.6]:
+				_pinnacle(root, Vector3(x, 1.3, -0.76), 0.14, "marble")
 			# Courtyard paving
 			_shadowless(part(root, box(s * 0.8, 0.02, s * 0.8), tex("cobble", Color.WHITE, 3.0), Vector3(0, 0.01, 0)))
 		"village":
@@ -1011,11 +1119,11 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 				# A grown town: more houses, a bell tower and a market awning.
 				_house(root, Vector3(-0.85, 0, -0.65), 0.45, 0.5, 0.42, "plaster", clay_roof)
 				_house(root, Vector3(0.95, 0, -0.75), 0.42, 0.46, 0.4, "plaster", clay_roof, false)
-				_round_tower(root, Vector3(0.05, 0, -0.95), 0.14, 1.15, Color("8a3a22"), false)
-				part(root, sphere(0.06, 8), metal(GOLD), Vector3(0.05, 1.05, -0.83))
-				part(root, box(0.5, 0.03, 0.32), Color("d8434a"), Vector3(-0.1, 0.42, 0.05), Vector3(12, 0, 0))
+				_round_tower(root, Vector3(0.05, 0, -0.95), 0.14, 1.15, Color("6a2a20"), false)
+				part(root, sphere(0.06, 8), metal(PALE_GOLD), Vector3(0.05, 1.05, -0.83))
+				part(root, box(0.5, 0.03, 0.32), Color("8a2a24"), Vector3(-0.1, 0.42, 0.05), Vector3(12, 0, 0))
 				for x: float in [-0.32, 0.12]:
-					part(root, box(0.03, 0.4, 0.03), WOOD, Vector3(x, 0.2, 0.18))
+					part(root, box(0.03, 0.4, 0.03), TIMBER, Vector3(x, 0.2, 0.18))
 				_banner(root, Vector3(-0.95, 0, 0.75), KINGDOM, 0.7)
 			# A little mill with a spinning wheel on its millrace.
 			_shadowless(part(root, box(0.16, 0.012, 0.75), glow(Color("27c4d8"), 0.4), Vector3(0.98, 0.012, 0.15)))
@@ -1025,43 +1133,45 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			wheel.set_meta("spin_axis", Vector3.RIGHT)
 			wheel.set_meta("spin_speed", -1.2)
 			root.add_child(wheel)
-			part(wheel, cyl(0.22, 0.22, 0.05, 14), WOOD, Vector3.ZERO, Vector3(0, 0, 90))
+			part(wheel, cyl(0.22, 0.22, 0.05, 14), TIMBER, Vector3.ZERO, Vector3(0, 0, 90))
 			for i in 6:
 				part(wheel, box(0.07, 0.46, 0.05), Color("8a6232"), Vector3.ZERO, Vector3(i * 30.0, 0, 0))
 			part(root, cyl(0.12, 0.13, 0.16, 10), tex("stone", Color.WHITE, 4.0), Vector3(0.35, 0.08, 0.6))  # well
 			part(root, cyl(0.09, 0.09, 0.02, 10), Color("1d4a6a"), Vector3(0.35, 0.15, 0.6))
 			part(root, prism(0.3, 0.12, 0.3), clay_roof, Vector3(0.35, 0.4, 0.6))
 			for x: float in [0.22, 0.48]:
-				part(root, box(0.02, 0.26, 0.02), WOOD, Vector3(x, 0.23, 0.6))
+				part(root, box(0.02, 0.26, 0.02), TIMBER, Vector3(x, 0.23, 0.6))
+			_brazier(root, Vector3(-0.1, 0, 0.75), 0.9)   # the village fire-bowl by the road
 			# Hay bales and fence
-			part(root, cyl(0.07, 0.07, 0.12, 8), Color("d4b45a"), Vector3(0.75, 0.07, 0.55), Vector3(0, 0, 90))
+			part(root, cyl(0.07, 0.07, 0.12, 8), Color("8a7340"), Vector3(0.75, 0.07, 0.55), Vector3(0, 0, 90))
 			for z in 5:
-				part(root, box(0.025, 0.14, 0.025), WOOD, Vector3(-0.85, 0.07, -0.1 + z * 0.15))
-			part(root, box(0.02, 0.02, 0.65), WOOD, Vector3(-0.85, 0.11, 0.2))
+				part(root, box(0.025, 0.14, 0.025), TIMBER, Vector3(-0.85, 0.07, -0.1 + z * 0.15))
+			part(root, box(0.02, 0.02, 0.65), TIMBER, Vector3(-0.85, 0.11, 0.2))
 		"fencing_hall":
 			_house(root, Vector3(0, 0, -0.05), s * 0.8, 0.75, s * 0.62, "plaster", team_roof)
 			_sign(root, Vector3(s * 0.26, 0.55, s * 0.26), KINGDOM)
 			_sword(root, Vector3(-0.15, 0.25, s * 0.28))
 			# Practice yard with a straw dummy
-			part(root, cyl(0.02, 0.02, 0.4, 5), WOOD, Vector3(-0.6, 0.2, 0.65))
-			part(root, cyl(0.07, 0.08, 0.22, 8), Color("cfae62"), Vector3(-0.6, 0.32, 0.65))
-			part(root, box(0.3, 0.03, 0.03), WOOD, Vector3(-0.6, 0.35, 0.65))
+			part(root, cyl(0.02, 0.02, 0.4, 5), TIMBER, Vector3(-0.6, 0.2, 0.65))
+			part(root, cyl(0.07, 0.08, 0.22, 8), Color("8c7544"), Vector3(-0.6, 0.32, 0.65))
+			part(root, box(0.3, 0.03, 0.03), TIMBER, Vector3(-0.6, 0.35, 0.65))
 			_banner(root, Vector3(s * 0.38, 0, s * 0.32), KINGDOM)
 		"cavalry_stable":
 			_house(root, Vector3(-0.25, 0, -0.1), s * 0.5, 0.6, s * 0.75, "planks", team_roof, false)
 			# Open stalls with hay
 			part(root, box(0.5, 0.02, 1.2), tex("planks", Color.WHITE, 3.0), Vector3(0.35, 0.5, -0.1))
 			for z: float in [-0.65, -0.1, 0.45]:
-				part(root, box(0.04, 0.5, 0.04), WOOD, Vector3(0.58, 0.25, z))
-				part(root, cyl(0.07, 0.07, 0.12, 8), Color("d4b45a"), Vector3(0.35, 0.07, z + 0.2), Vector3(0, 0, 90))
+				part(root, box(0.04, 0.5, 0.04), TIMBER, Vector3(0.58, 0.25, z))
+				part(root, cyl(0.07, 0.07, 0.12, 8), Color("8a7340"), Vector3(0.35, 0.07, z + 0.2), Vector3(0, 0, 90))
 			# Paddock fence
 			for z: float in [-0.75, -0.35, 0.05, 0.45, 0.85]:
-				part(root, box(0.04, 0.24, 0.04), WOOD, Vector3(0.88, 0.12, z))
-			part(root, box(0.03, 0.03, 1.65), WOOD, Vector3(0.88, 0.2, 0.05))
-			part(root, box(0.03, 0.03, 1.65), WOOD, Vector3(0.88, 0.1, 0.05))
-			part(root, box(0.03, 0.03, 0.35), WOOD, Vector3(0.72, 0.2, 0.85), Vector3(0, 90, 0))
+				part(root, box(0.04, 0.24, 0.04), TIMBER, Vector3(0.88, 0.12, z))
+			part(root, box(0.03, 0.03, 1.65), TIMBER, Vector3(0.88, 0.2, 0.05))
+			part(root, box(0.03, 0.03, 1.65), TIMBER, Vector3(0.88, 0.1, 0.05))
+			part(root, box(0.03, 0.03, 0.35), TIMBER, Vector3(0.72, 0.2, 0.85), Vector3(0, 90, 0))
 			_banner(root, Vector3(-0.7, 0, 0.6), KINGDOM)
 		"fighters_guild":
+			_brazier(root, Vector3(0.75, 0, 0.45), 0.8)
 			_house(root, Vector3(0, 0, -0.05), s * 0.82, 0.7, s * 0.66, "stone", team_roof)
 			_sign(root, Vector3(-s * 0.26, 0.55, s * 0.28), KINGDOM)
 			_axe(root, Vector3(0.18, 0.3, s * 0.3), 1.0)
@@ -1071,16 +1181,16 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 				part(root, cyl(0.05, 0.05, 0.3, 8), Color("7a5130"), Vector3(-0.55, 0.05 + i * 0.07, 0.7 - i * 0.03), Vector3(0, 0, 90))
 			_banner(root, Vector3(-s * 0.4, 0, s * 0.32), KINGDOM)
 		"market":
-			var awnings: Array[Color] = [Color("d63a3a"), Color("f0c43c"), KINGDOM]
+			var awnings: Array[Color] = [Color("8a1f1a"), Color("b8923a"), Color("2f3a66")]
 			for i in 3:
 				var x := -0.55 + i * 0.55
 				part(root, box(0.42, 0.26, 0.3), tex("planks", Color.WHITE, 3.0), Vector3(x, 0.13, 0.25))
 				for j in 3:
-					part(root, sphere(0.04, 6), [Color("e05030"), Color("f0d040"), Color("70b040")][j], Vector3(x - 0.12 + j * 0.12, 0.29, 0.25))
+					part(root, sphere(0.04, 6), [Color("8a3020"), Color("a08a30"), Color("4a6a30")][j], Vector3(x - 0.12 + j * 0.12, 0.29, 0.25))
 				for k in 4:
-					part(root, box(0.12, 0.03, 0.5), awnings[i] if k % 2 == 0 else Color("f2ead8"), Vector3(x - 0.18 + k * 0.12, 0.56, 0.25), Vector3(14, 0, 0))
+					part(root, box(0.12, 0.03, 0.5), awnings[i] if k % 2 == 0 else Color("b5a98c"), Vector3(x - 0.18 + k * 0.12, 0.56, 0.25), Vector3(14, 0, 0))
 				for px: float in [-0.21, 0.21]:
-					part(root, box(0.03, 0.56, 0.03), WOOD, Vector3(x + px, 0.28, 0.48))
+					part(root, box(0.03, 0.56, 0.03), TIMBER, Vector3(x + px, 0.28, 0.48))
 			_house(root, Vector3(0, 0, -0.55), 1.4, 0.48, 0.5, "plaster", clay_roof)
 			part(root, box(0.2, 0.15, 0.15), tex("planks", Color.WHITE, 4.0), Vector3(0.8, 0.075, 0.7))
 			part(root, cyl(0.07, 0.07, 0.16, 8), Color("8a5a2b"), Vector3(0.62, 0.08, 0.75))
@@ -1092,6 +1202,7 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			part(root, cyl(0.12, 0.14, 0.2, 8), tex("planks", Color.WHITE, 4.0), Vector3(-0.5, 0.1, 0.6))
 			part(root, box(0.3, 0.1, 0.14), Color("3a3d44"), Vector3(-0.5, 0.25, 0.6))
 			part(root, box(0.3, 0.14, 0.3), tex("stone", Color.WHITE, 3.0), Vector3(0.4, 0.07, 0.6))
+			part(root, cyl(0.0, 0.2, 0.3, 6), tex("stone", Color(0.8, 0.8, 0.8), 3.0), Vector3(0.4, 0.29, 0.6))   # forge hood
 			part(root, box(0.2, 0.04, 0.2), glow(Color("ff6a1a"), 1.0), Vector3(0.4, 0.16, 0.6))
 		"tavern":
 			_house(root, Vector3(0, 0, -0.05), s * 0.8, 0.5, s * 0.66, "stone", thatch, false)
@@ -1101,24 +1212,26 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			for x: float in [-0.4, 0.0, 0.4]:
 				part(root, box(0.1, 0.12, 0.02), glow(Color("ffb347"), 0.8), Vector3(x, 0.72, s * 0.28 + 0.01))
 			_sign(root, Vector3(0.6, 0.6, s * 0.28), Color("7b341e"))
+			_brazier(root, Vector3(0.2, 0, 0.78), 0.8)
 			part(root, cyl(0.08, 0.08, 0.14, 10), Color("8a5a2b"), Vector3(-0.65, 0.07, 0.7))
 			part(root, cyl(0.08, 0.08, 0.14, 10), Color("8a5a2b"), Vector3(-0.48, 0.07, 0.78))
 		"barracks":
 			_house(root, Vector3(0, 0, -0.15), s * 0.85, 0.6, s * 0.5, "stone", team_roof)
 			for x: float in [-0.5, -0.25, 0.0, 0.25, 0.5]:
-				part(root, cyl(0.02, 0.025, 0.7, 5), WOOD, Vector3(x, 0.35, 0.55))   # lance rack
+				part(root, cyl(0.02, 0.025, 0.7, 5), TIMBER, Vector3(x, 0.35, 0.55))   # lance rack
 				part(root, cyl(0.0, 0.035, 0.1, 5), metal(STEEL), Vector3(x, 0.74, 0.55))
-			part(root, box(1.15, 0.04, 0.04), WOOD, Vector3(0, 0.45, 0.55))
+			part(root, box(1.15, 0.04, 0.04), TIMBER, Vector3(0, 0.45, 0.55))
 			_shield(root, Vector3(-0.7, 0.35, 0.45), KINGDOM, 0.13)
+			_brazier(root, Vector3(0.9, 0, 0.5), 0.8)
 			_banner(root, Vector3(0.75, 0, 0.6), KINGDOM)
 		"archery_range":
 			_house(root, Vector3(-0.45, 0, -0.35), 0.7, 0.5, 0.6, "planks", clay_roof)
 			for z: float in [-0.1, 0.5]:
-				part(root, cyl(0.17, 0.17, 0.03, 14), Color("f2ead8"), Vector3(0.6, 0.35, z), Vector3(0, 0, 90))
-				part(root, cyl(0.11, 0.11, 0.035, 14), Color("d63a3a"), Vector3(0.6, 0.35, z), Vector3(0, 0, 90))
-				part(root, cyl(0.04, 0.04, 0.04, 10), Color("f0c43c"), Vector3(0.6, 0.35, z), Vector3(0, 0, 90))
-				part(root, box(0.03, 0.36, 0.03), WOOD, Vector3(0.62, 0.18, z))
-			part(root, cyl(0.07, 0.07, 0.14, 8), Color("d4b45a"), Vector3(-0.4, 0.07, 0.6), Vector3(0, 0, 90))
+				part(root, cyl(0.17, 0.17, 0.03, 14), Color("b5a98c"), Vector3(0.6, 0.35, z), Vector3(0, 0, 90))
+				part(root, cyl(0.11, 0.11, 0.035, 14), Color("8a1f1a"), Vector3(0.6, 0.35, z), Vector3(0, 0, 90))
+				part(root, cyl(0.04, 0.04, 0.04, 10), Color("b8923a"), Vector3(0.6, 0.35, z), Vector3(0, 0, 90))
+				part(root, box(0.03, 0.36, 0.03), TIMBER, Vector3(0.62, 0.18, z))
+			part(root, cyl(0.07, 0.07, 0.14, 8), Color("8a7340"), Vector3(-0.4, 0.07, 0.6), Vector3(0, 0, 90))
 			_banner(root, Vector3(-0.8, 0, 0.6), KINGDOM)
 		"kindlers_hearth":
 			# A squat stone tower with an open fire-bowl on top, Oriel's flame always lit.
@@ -1130,6 +1243,8 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			part(root, cyl(0.0, 0.13, 0.35, 8), glow(Color("ffe070"), 3.5), Vector3(0, 2.2, 0))
 			for y: float in [0.6, 1.15]:
 				part(root, box(0.08, 0.16, 0.02), glow(Color("ffa040"), 1.2), Vector3(0, y, 0.33))
+			for y: float in [0.45, 0.95, 1.4]:
+				part(root, cyl(0.33, 0.35, 0.035, 12), metal(IRON_DARK), Vector3(0, y, 0))   # iron bands
 			part(root, box(0.22, 0.32, 0.03), Color("2d2014"), Vector3(0, 0.38, 0.35))
 		"lamp_chapel":
 			# A whitewashed chapel with a slim lamp-tower over the door.
@@ -1139,12 +1254,16 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			part(root, box(0.3, 0.9, 0.3), tex("plaster", Color(1.1, 1.1, 1.08), 2.0), Vector3(0, 0.55, 0.5))
 			part(root, box(0.36, 0.06, 0.36), tex("stone", Color.WHITE, 3.0), Vector3(0, 1.03, 0.5))
 			for c: Vector3 in [Vector3(-0.13, 1.2, 0.37), Vector3(0.13, 1.2, 0.37), Vector3(-0.13, 1.2, 0.63), Vector3(0.13, 1.2, 0.63)]:
-				part(root, box(0.04, 0.3, 0.04), metal(GOLD), c)
+				part(root, box(0.04, 0.3, 0.04), metal(PALE_GOLD), c)
 			part(root, sphere(0.1, 10), glow(Color("fff2b0"), 3.5), Vector3(0, 1.2, 0.5))   # the lamp
 			part(root, cyl(0.0, 0.22, 0.28, 4), team_roof, Vector3(0, 1.49, 0.5), Vector3(0, 45, 0))
-			part(root, box(0.18, 0.34, 0.03), Color("2d2014"), Vector3(0, 0.27, 0.66))
+			_gothic_door(root, Vector3(0, 0.1, 0.655), 0.15, 0.26)
+			for z: float in [-0.35, -0.05]:
+				_lancet(root, Vector3(0.46, 0.45, z), 0.08, 0.26, true)
+			for z: float in [-0.45, -0.2, 0.05]:
+				_buttress(root, Vector3(0.46, 0, z), 0.62, 90.0)
 			for x: float in [-0.75, 0.75]:
-				part(root, cyl(0.03, 0.03, 0.45, 6), WOOD, Vector3(x, 0.22, 0.55))
+				part(root, cyl(0.03, 0.03, 0.45, 6), TIMBER, Vector3(x, 0.22, 0.55))
 				part(root, sphere(0.055, 8), glow(Color("ffd880"), 2.0), Vector3(x, 0.48, 0.55))
 		"temple":
 			part(root, box(1.5, 0.12, 1.3), tex("stone", Color(1.1, 1.08, 1.05), 3.0), Vector3(0, 0.06, 0))
@@ -1154,8 +1273,18 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 				part(root, cyl(0.06, 0.07, 0.75, 10), tex("stone", Color(1.15, 1.12, 1.1), 4.0), Vector3(x, 0.5, 0.45))
 			part(root, box(1.25, 0.08, 0.12), tex("stone", Color(1.1, 1.08, 1.05), 3.0), Vector3(0, 0.9, 0.45))
 			part(root, box(0.25, 0.4, 0.03), Color("2d2014"), Vector3(0, 0.32, 0.36))
-			part(root, box(0.04, 0.3, 0.04), metal(GOLD), Vector3(0, 1.48, 0.0))
-			part(root, box(0.18, 0.04, 0.04), metal(GOLD), Vector3(0, 1.55, 0.0))
+			part(root, box(0.04, 0.3, 0.04), metal(PALE_GOLD), Vector3(0, 1.48, 0.0))
+			part(root, box(0.18, 0.04, 0.04), metal(PALE_GOLD), Vector3(0, 1.55, 0.0))
+			# Lancet windows down the flank, buttresses between them, and pinnacles at the front corners.
+			for z: float in [-0.35, -0.05]:
+				_lancet(root, Vector3(0.56, 0.5, z), 0.09, 0.3, true)
+			for z: float in [-0.5, -0.2, 0.1]:
+				_buttress(root, Vector3(0.56, 0, z), 0.75, 90.0)
+			for x: float in [-0.66, 0.66]:
+				_pinnacle(root, Vector3(x, 0.8, 0.45), 0.16)
+			part(root, cyl(0.07, 0.07, 0.02, 12), glow(Color("a01a2a"), 0.9), Vector3(0, 0.8, 0.36), Vector3(90, 0, 0))   # a small blood-red rose window
+			_brazier(root, Vector3(-0.35, 0, 0.7), 0.8)
+			_brazier(root, Vector3(0.35, 0, 0.7), 0.8)
 		"hollow_grove":
 			# A low lodge inside a ring of standing stones, under a dead tree; the Hollow Mother's pool glows violet.
 			_house(root, Vector3(0, 0, -0.1), s * 0.7, 0.45, s * 0.55, "planks", tex("thatch", Color(0.45, 0.42, 0.5), 2.0), false)
@@ -1166,12 +1295,12 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			part(root, cyl(0.02, 0.035, 0.45, 5), Color("3a2f28"), Vector3(-0.55, 1.0, -0.5), Vector3(0, 0, -50))
 			part(root, cyl(0.02, 0.035, 0.4, 5), Color("3a2f28"), Vector3(-0.85, 0.95, -0.45), Vector3(0, 0, 45))
 			part(root, cyl(0.2, 0.2, 0.02, 12), glow(Color("b070ff"), 1.8), Vector3(0.45, 0.02, 0.6))   # the pool
-			part(root, box(0.03, 0.5, 0.03), WOOD, Vector3(-0.6, 0.25, 0.55))
+			part(root, box(0.03, 0.5, 0.03), TIMBER, Vector3(-0.6, 0.25, 0.55))
 			part(root, sphere(0.05, 6), Color("e8e2d0"), Vector3(-0.6, 0.52, 0.55))
 		"thieves_den":
 			_house(root, Vector3(0, 0, -0.05), s * 0.75, 0.55, s * 0.6, "planks", tex("thatch", Color(0.7, 0.65, 0.6), 2.0))
 			part(root, box(0.3, 0.16, 0.18), tex("planks", Color(0.8, 0.6, 0.4), 4.0), Vector3(0.6, 0.08, 0.62))   # chest
-			part(root, box(0.32, 0.04, 0.2), metal(GOLD), Vector3(0.6, 0.17, 0.62))
+			part(root, box(0.32, 0.04, 0.2), metal(PALE_GOLD), Vector3(0.6, 0.17, 0.62))
 			for p: Vector3 in [Vector3(-0.55, 0, 0.6), Vector3(-0.35, 0, 0.72)]:
 				part(root, cyl(0.07, 0.08, 0.16, 8), tex("planks", Color.WHITE, 4.0), p + Vector3(0, 0.08, 0))
 			_banner(root, Vector3(0.78, 0, -0.5), KINGDOM_DARK)
@@ -1181,7 +1310,7 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 				var a := TAU * i / 6.0
 				part(root, cyl(0.04, 0.05, 1.0, 6), tex("stone", Color(1.1, 1.1, 1.1), 4.0), Vector3(cos(a) * 0.62, 0.8, sin(a) * 0.62))
 			part(root, cyl(0.0, 0.85, 0.55, 14), team_roof, Vector3(0, 1.55, 0))
-			part(root, cyl(0.35, 0.35, 0.06, 12), Color("d4b45a"), Vector3(0, 0.33, 0))   # straw nest
+			part(root, cyl(0.35, 0.35, 0.06, 12), Color("8a7340"), Vector3(0, 0.33, 0))   # straw nest
 			for side: float in [-1.0, 1.0]:
 				part(root, box(0.03, 0.06, 0.3), Color("f6f8ff"), Vector3(side * 0.3, 1.95, 0), Vector3(0, 0, side * -30.0))   # wing crest
 		"wyvern_roost":
@@ -1190,13 +1319,13 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			part(root, sphere(0.45, 8), rock, Vector3(0.5, 0.0, 0.3), Vector3.ZERO, Vector3(1.0, 1.2, 1.0))
 			part(root, box(0.9, 0.05, 0.5), tex("planks", Color.WHITE, 3.0), Vector3(0.1, 0.95, 0.35))   # perch
 			for x: float in [-0.3, 0.5]:
-				part(root, box(0.05, 0.95, 0.05), WOOD, Vector3(x, 0.48, 0.55))
+				part(root, box(0.05, 0.95, 0.05), TIMBER, Vector3(x, 0.48, 0.55))
 			part(root, prism(0.06, 0.25, 0.06), Color("e8e2d0"), Vector3(-0.4, 1.0, -0.1), Vector3(0, 0, 20))
 			_banner(root, Vector3(0.6, 0.95, 0.5), KINGDOM, 0.5)
 		"mercenary_camp":
 			for p: Vector3 in [Vector3(-0.45, 0, -0.3), Vector3(0.45, 0, -0.2)]:
-				part(root, prism(0.7, 0.55, 0.8), Color("b8a27a"), p + Vector3(0, 0.27, 0))
-				part(root, box(0.04, 0.6, 0.04), WOOD, p + Vector3(0, 0.3, 0.4))
+				part(root, prism(0.7, 0.55, 0.8), Color("6a5c46"), p + Vector3(0, 0.27, 0))
+				part(root, box(0.04, 0.6, 0.04), TIMBER, p + Vector3(0, 0.3, 0.4))
 			part(root, box(0.5, 0.5, 0.04), KINGDOM, Vector3(0.0, 0.6, -0.65))   # big tent banner
 			for i in 5:
 				var a := TAU * i / 5.0
@@ -1207,25 +1336,25 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 		"training_yard":
 			for x: float in [-0.9, 0.9]:
 				for z: float in [-0.9, -0.3, 0.3, 0.9]:
-					part(root, box(0.04, 0.24, 0.04), WOOD, Vector3(x, 0.12, z))
-				part(root, box(0.03, 0.03, 1.85), WOOD, Vector3(x, 0.2, 0))
+					part(root, box(0.04, 0.24, 0.04), TIMBER, Vector3(x, 0.12, z))
+				part(root, box(0.03, 0.03, 1.85), TIMBER, Vector3(x, 0.2, 0))
 			for z: float in [-0.9, 0.9]:
-				part(root, box(1.85, 0.03, 0.03), WOOD, Vector3(0, 0.2, z))
+				part(root, box(1.85, 0.03, 0.03), TIMBER, Vector3(0, 0.2, z))
 			for p: Vector3 in [Vector3(-0.4, 0, 0.2), Vector3(0.0, 0, -0.3), Vector3(0.4, 0, 0.3)]:
-				part(root, cyl(0.02, 0.02, 0.4, 5), WOOD, p + Vector3(0, 0.2, 0))
-				part(root, cyl(0.07, 0.08, 0.22, 8), Color("cfae62"), p + Vector3(0, 0.32, 0))
-				part(root, box(0.3, 0.03, 0.03), WOOD, p + Vector3(0, 0.35, 0))
-				part(root, sphere(0.06, 6), Color("cfae62"), p + Vector3(0, 0.49, 0))
+				part(root, cyl(0.02, 0.02, 0.4, 5), TIMBER, p + Vector3(0, 0.2, 0))
+				part(root, cyl(0.07, 0.08, 0.22, 8), Color("8c7544"), p + Vector3(0, 0.32, 0))
+				part(root, box(0.3, 0.03, 0.03), TIMBER, p + Vector3(0, 0.35, 0))
+				part(root, sphere(0.06, 6), Color("8c7544"), p + Vector3(0, 0.49, 0))
 			_banner(root, Vector3(0.75, 0, -0.75), KINGDOM)
 		"trading_wagon":
 			part(root, box(0.55, 0.18, 0.95), tex("planks", Color.WHITE, 2.0), Vector3(0, 0.32, 0))
-			part(root, cyl(0.3, 0.3, 0.9, 12), Color("e8c86a"), Vector3(0, 0.48, 0), Vector3(90, 0, 0), Vector3(1, 1, 0.85))
+			part(root, cyl(0.3, 0.3, 0.9, 12), Color("a8894a"), Vector3(0, 0.48, 0), Vector3(90, 0, 0), Vector3(1, 1, 0.85))
 			for z: float in [-0.35, 0.0, 0.35]:
 				part(root, cyl(0.31, 0.31, 0.04, 12), KINGDOM, Vector3(0, 0.48, z), Vector3(90, 0, 0), Vector3(1, 1, 0.85))
 			for p: Vector3 in [Vector3(-0.3, 0.14, 0.3), Vector3(0.3, 0.14, 0.3), Vector3(-0.3, 0.14, -0.3), Vector3(0.3, 0.14, -0.3)]:
 				part(root, cyl(0.14, 0.14, 0.04, 12), Color("3a2a1a"), p, Vector3(0, 0, 90))
 			# Wares laid out on a blanket
-			part(root, box(0.8, 0.02, 0.5), Color("a83a3a"), Vector3(0.75, 0.01, 0.2))
+			part(root, box(0.8, 0.02, 0.5), Color("6f1d1a"), Vector3(0.75, 0.01, 0.2))
 			_sword(root, Vector3(0.6, 0.04, 0.15))
 			part(root, box(0.15, 0.1, 0.12), tex("planks", Color.WHITE, 4.0), Vector3(0.95, 0.05, 0.3))
 			part(root, sphere(0.05, 8), glow(Color("e59cff"), 1.5), Vector3(0.95, 0.14, 0.3))
@@ -1239,9 +1368,16 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 				part(root, box(0.09, 0.12, 0.09), tex("stone", Color.WHITE, 4.0), Vector3(cos(a) * 0.32, 1.85, sin(a) * 0.32), Vector3(0, -rad_to_deg(a), 0))
 			for i in 4:
 				var a := TAU * i / 4.0 + PI / 4
-				part(root, box(0.03, 0.4, 0.03), WOOD, Vector3(cos(a) * 0.22, 2.0, sin(a) * 0.22))
+				part(root, box(0.03, 0.4, 0.03), TIMBER, Vector3(cos(a) * 0.22, 2.0, sin(a) * 0.22))
 			part(root, cyl(0.0, 0.36, 0.38, 4), team_roof, Vector3(0, 2.38, 0), Vector3(0, 45, 0))
-			part(root, box(0.05, 0.12, 0.02), Color("1c2a3a"), Vector3(0, 1.1, 0.27))
+			_lancet(root, Vector3(0, 1.1, 0.265), 0.05, 0.14, false, false)
+			for y: float in [0.5, 1.35]:
+				part(root, cyl(0.27, 0.27, 0.03, 12), metal(IRON_DARK), Vector3(0, y, 0))   # iron bands
+			part(root, cyl(0.3, 0.3, 0.05, 12), tex("stone", Color(0.85, 0.85, 0.85), 3.0), Vector3(0, 1.66, 0))   # corbels
+			_brazier(root, Vector3(0.0, 1.78, 0.0), 0.8)
+			for i in 4:
+				var a := TAU * i / 4.0
+				_buttress(root, Vector3(cos(a) * 0.3, 0, sin(a) * 0.3), 0.55, 90.0 - rad_to_deg(a))
 			_banner(root, Vector3(0, 2.55, 0), KINGDOM, 0.4)
 		"trading_post":
 			# A stone counting house with a wide cart door, a covered loading dock and a yard of goods.
@@ -1250,7 +1386,7 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			part(root, box(0.3, 0.02, 0.035), metal(Color("6b6f78")), Vector3(-0.25, 0.3, s * 0.1 + 0.025))
 			for x: float in [0.35, 0.9]:
 				for z: float in [-0.55, 0.15]:
-					part(root, box(0.05, 0.55, 0.05), WOOD, Vector3(x, 0.275, z))
+					part(root, box(0.05, 0.55, 0.05), TIMBER, Vector3(x, 0.275, z))
 			part(root, box(0.72, 0.04, 0.9), tex("planks", Color.WHITE, 2.0), Vector3(0.62, 0.12, -0.2))   # the dock
 			part(root, box(0.8, 0.04, 0.98), thatch, Vector3(0.62, 0.58, -0.2), Vector3(0, 0, -8))   # its lean-to roof
 			part(root, box(0.2, 0.18, 0.2), tex("planks", Color.WHITE, 4.0), Vector3(0.45, 0.23, -0.4))
@@ -1262,10 +1398,10 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			# Sacks in the yard and the post's scales on a stand by the door.
 			for p: Vector3 in [Vector3(0.3, 0.06, 0.65), Vector3(0.48, 0.06, 0.72), Vector3(0.38, 0.16, 0.68)]:
 				part(root, sphere(0.09, 8), Color("cdb98a"), p, Vector3.ZERO, Vector3(1.1, 0.75, 0.9))
-			part(root, cyl(0.015, 0.02, 0.4, 6), WOOD, Vector3(-0.7, 0.2, 0.6))
-			part(root, box(0.32, 0.015, 0.015), metal(GOLD), Vector3(-0.7, 0.4, 0.6))
+			part(root, cyl(0.015, 0.02, 0.4, 6), TIMBER, Vector3(-0.7, 0.2, 0.6))
+			part(root, box(0.32, 0.015, 0.015), metal(PALE_GOLD), Vector3(-0.7, 0.4, 0.6))
 			for x: float in [-0.85, -0.55]:
-				part(root, cyl(0.05, 0.03, 0.02, 10), metal(GOLD), Vector3(x, 0.31, 0.6))
+				part(root, cyl(0.05, 0.03, 0.02, 10), metal(PALE_GOLD), Vector3(x, 0.31, 0.6))
 			_sign(root, Vector3(0.12, 0.62, s * 0.1 + 0.03), GOLD)
 			_banner(root, Vector3(-0.72, 0, -0.72), GOLD)
 		"waystation":
@@ -1273,14 +1409,14 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			_house(root, Vector3(-0.08, 0, -0.1), 0.5, 0.36, 0.42, "plaster", thatch, false)
 			part(root, box(0.07, 0.3, 0.07), tex("stone", Color.WHITE, 4.0), Vector3(0.08, 0.62, -0.2))
 			part(root, box(0.07, 0.09, 0.02), glow(Color("ffb347"), 0.9), Vector3(-0.2, 0.2, 0.12))
-			part(root, cyl(0.015, 0.02, 0.5, 6), WOOD, Vector3(0.34, 0.25, 0.3))   # lantern post
-			part(root, box(0.12, 0.015, 0.015), WOOD, Vector3(0.29, 0.48, 0.3))
+			part(root, cyl(0.015, 0.02, 0.5, 6), TIMBER, Vector3(0.34, 0.25, 0.3))   # lantern post
+			part(root, box(0.12, 0.015, 0.015), TIMBER, Vector3(0.29, 0.48, 0.3))
 			part(root, box(0.05, 0.07, 0.05), glow(Color("ffd27a"), 1.6), Vector3(0.24, 0.42, 0.3))
 			part(root, box(0.26, 0.07, 0.1), tex("planks", Color(0.8, 0.7, 0.55), 4.0), Vector3(-0.2, 0.035, 0.38))   # trough
 			part(root, box(0.22, 0.01, 0.06), Color("4a7a9a"), Vector3(-0.2, 0.07, 0.38))
 			for x: float in [0.05, 0.25]:
-				part(root, box(0.03, 0.16, 0.03), WOOD, Vector3(x, 0.08, 0.42))
-			part(root, box(0.26, 0.025, 0.025), WOOD, Vector3(0.15, 0.15, 0.42))
+				part(root, box(0.03, 0.16, 0.03), TIMBER, Vector3(x, 0.08, 0.42))
+			part(root, box(0.26, 0.025, 0.025), TIMBER, Vector3(0.15, 0.15, 0.42))
 			_sign(root, Vector3(0.1, 0.34, 0.12), Color("2f6b2a"))
 	return root
 

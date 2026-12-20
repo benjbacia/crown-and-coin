@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: gothic buildings and ground
+
+- **Darker, grittier ground.** The bright emerald grass is gone. Grass is now a cold, muted olive with patches of bare trampled earth, roads are greyer, rock and boulders are darker, and trees and bushes are dimmed to sit with the stone and bronze interface.
+- **Buildings in rough-hewn stone.** Masonry, timber, thatch and roofs are re-coloured: dark uneven blocks with deep mortar, oxblood clay roofs, cold slate for guild roofs, and weathered pale ashlar for the Fort. Banners, awnings and canvas lose their toy colours for blood red and dull cloth.
+- **More detail on every house.** Pointed lancet windows lit warm from within, iron-strapped pointed doors with bronze rings, wall lanterns, half-timber cross-braces, stone corner posts, steeper roofs with iron spikes at the gables and taller chimneys.
+- **Towers and the Fort.** Iron bands, corbelled parapets and arrow slits on every tower; the Fort gains a portcullis, braziers at the gate, buttresses and pinnacles on the keep, and pilasters along its walls. The Temple and Lamp Chapel get lancet windows, buttresses and pinnacles, and the Guard Tower gets iron bands, buttresses and a lit brazier. Several guilds, the Tavern, the Barracks and the village gain iron fire-bowls.
+- For developers: palette constants (`IRON_DARK`, `BRONZE`, `BLOOD`, `PALE_GOLD`, `SLATE`) and the helpers `_lancet`, `_gothic_door`, `_brazier`, `_buttress` and `_pinnacle` are in `models.gd`; ground and masonry textures are in `textures.gd`; the ground shader in `terrain.gd`. New `tools/building_sheet.gd` stages buildings on the real ground (`--set=0|1|2`).
+
 ## Unreleased: every class stands like itself
 
 - **A base stance for each class.** Heroes no longer all stand to attention with their feet together. Each class settles into its own stance when it stops, and every attack starts from it and returns to it:

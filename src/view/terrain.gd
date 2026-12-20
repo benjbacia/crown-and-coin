@@ -55,7 +55,11 @@ void fragment() {
 	// Large-scale variation so the grass doesn't look like wallpaper.
 	float var_a = texture(grass_dark_tex, uv * 0.11).g;
 	vec3 grass = mix(texture(grass_tex, uv).rgb, texture(grass_tex, uv * 0.37 + 0.5).rgb, 0.4);
-	grass *= mix(0.85, 1.12, var_a);
+	grass *= mix(0.7, 1.15, var_a);
+	// Patches of bare, trampled earth and dead moss break the grass up into something bleaker.
+	float patch = texture(grass_dark_tex, uv * 0.07 + 0.3).g;
+	grass = mix(grass, texture(dirt_tex, uv * 0.8).rgb * 0.75, smoothstep(0.55, 0.75, patch) * 0.7);
+	grass = mix(grass, vec3(dot(grass, vec3(0.33))) * vec3(1.0, 0.97, 0.9), 0.25);
 	vec3 col = grass;
 	col = mix(col, texture(grass_dark_tex, uv).rgb, COLOR.r);
 	// Marsh: dark, wet mud with some green left in it. Cinder: black earth with a dull ember tint.
@@ -132,7 +136,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb * seen;
+	ALBEDO = COLOR.rgb * vec3(0.82, 0.86, 0.76) * seen;   // dim and cool the foliage to sit with the darker ground
 	ROUGHNESS = 0.95;
 }
 """

@@ -12,22 +12,23 @@ static func get_tex(name: String) -> Texture2D:
 		return _cache[name]
 	var img: Image
 	match name:
-		# Sunlit emerald: bright, saturated, toy-like.
-		"grass": img = _noisy(Color("15522a"), Color("2f7d38"), 0.06, 5, 11, 0.55)
-		"grass_dark": img = _noisy(Color("0f3f22"), Color("23622f"), 0.07, 4, 12, 0.5)
-		"dirt": img = _noisy(Color("6a4c2c"), Color("a07a4a"), 0.08, 4, 21, 0.6)
-		"sand": img = _noisy(Color("d8c07a"), Color("f4e2a6"), 0.08, 3, 31, 0.35)
+		# Dark gothic ground: cold, muted and gritty, so the world sits with the stone and bronze interface.
+		"grass": img = _noisy(Color("243420"), Color("4a5a36"), 0.06, 5, 11, 0.7)
+		"grass_dark": img = _noisy(Color("162118"), Color("2f3d26"), 0.07, 4, 12, 0.6)
+		"dirt": img = _noisy(Color("463a2c"), Color("7a6a54"), 0.08, 4, 21, 0.75)
+		"sand": img = _noisy(Color("7a6f58"), Color("a99d80"), 0.08, 3, 31, 0.45)
 		"rock": img = _rock()
-		"snow": img = _noisy(Color("d9e1ea"), Color("ffffff"), 0.05, 3, 41, 0.1)
-		"stone": img = _bricks(Color("8f8676"), Color("b3a994"), Color("4f4940"), 4, 8, 51)
-		"marble": img = _bricks(Color("d6d4ce"), Color("eeece6"), Color("aaa79f"), 4, 4, 54)
-		"dark_stone": img = _bricks(Color("5d6270"), Color("7d8290"), Color("33363e"), 4, 6, 52)
-		"cobble": img = _bricks(Color("8c8479"), Color("aaa296"), Color("4f4a43"), 6, 6, 53)
-		"plaster": img = _noisy(Color("d8c8a6"), Color("efe3c6"), 0.09, 3, 61, 0.15)
-		"planks": img = _planks(Color("7a5130"), Color("a3734a"), 71)
-		"roof_tiles": img = _tiles(Color("8f3b22"), Color("c4603a"), 81)
-		"thatch": img = _thatch(Color("9a7a3c"), Color("cfae62"), 91)
-		"roof_neutral": img = _tiles(Color("5c5c5c"), Color("d8d8d8"), 82)
+		"snow": img = _noisy(Color("b9c2cf"), Color("e6ebf2"), 0.05, 3, 41, 0.15)
+		# Rough-hewn masonry: dark, uneven blocks with deep mortar.
+		"stone": img = _bricks(Color("55504a"), Color("7b756b"), Color("1f1c19"), 4, 8, 51)
+		"marble": img = _bricks(Color("837f74"), Color("a8a293"), Color("45413b"), 4, 4, 54)   # pale weathered ashlar
+		"dark_stone": img = _bricks(Color("34363e"), Color("4f525e"), Color("17181c"), 4, 6, 52)
+		"cobble": img = _bricks(Color("4e4a44"), Color("6d675e"), Color("1d1b18"), 6, 6, 53)
+		"plaster": img = _noisy(Color("8d806b"), Color("b2a68c"), 0.09, 3, 61, 0.3)
+		"planks": img = _planks(Color("3d291a"), Color("66482e"), 71)
+		"roof_tiles": img = _tiles(Color("3b1f1c"), Color("78392e"), 81)   # oxblood clay
+		"thatch": img = _thatch(Color("4f3f23"), Color("857041"), 91)
+		"roof_neutral": img = _tiles(Color("2e2f34"), Color("a3a5ad"), 82)   # slate, tinted per building
 		"water": img = _noisy(Color.BLACK, Color.WHITE, 0.05, 3, 101, 0.2)
 		_: img = _noisy(Color.MAGENTA, Color.WHITE, 0.1, 1, 1, 0.0)
 	img.generate_mipmaps()
@@ -71,7 +72,7 @@ static func _rock() -> Image:
 	for y in SIZE:
 		for x in SIZE:
 			var v := n.get_pixel(x, y).r
-			var c := Color("6f6a63").lerp(Color("a39c90"), v)
+			var c := Color("3f3c38").lerp(Color("78736a"), v)
 			var k := ci.get_pixel(x, y).r
 			if k < 0.12:
 				c = c.darkened(0.35)
