@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://yi47kqw6te5m"
-path="res://.godot/imported/IMFellEnglish-Italic.woff2-c71634c1cbef8a479cf98af085cb7bfd.fontdata"
+uid="uid://cxa0q6kvq3o5y"
+path="res://.godot/imported/Alegreya-Medium.woff2-c6db1f23ae63ded4d85a97c0f9969c99.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/IMFellEnglish-Italic.woff2"
-dest_files=["res://.godot/imported/IMFellEnglish-Italic.woff2-c71634c1cbef8a479cf98af085cb7bfd.fontdata"]
+source_file="res://assets/fonts/Alegreya-Medium.woff2"
+dest_files=["res://.godot/imported/Alegreya-Medium.woff2-c6db1f23ae63ded4d85a97c0f9969c99.fontdata"]
 
 [params]
 

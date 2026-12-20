@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://y2xpydywljci"
-path="res://.godot/imported/IMFellEnglish-Regular.woff2-e7e80f8b424638613446f052d0c3481a.fontdata"
+uid="uid://mg35i7iixan2"
+path="res://.godot/imported/Cinzel-Bold.woff2-09b2ce17db6d9f88f73cc3690113e55f.fontdata"
 
 [deps]
 
-source_file="res://assets/fonts/IMFellEnglish-Regular.woff2"
-dest_files=["res://.godot/imported/IMFellEnglish-Regular.woff2-e7e80f8b424638613446f052d0c3481a.fontdata"]
+source_file="res://assets/fonts/Cinzel-Bold.woff2"
+dest_files=["res://.godot/imported/Cinzel-Bold.woff2-09b2ce17db6d9f88f73cc3690113e55f.fontdata"]
 
 [params]
 

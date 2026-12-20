@@ -25,6 +25,7 @@ func _process(delta: float) -> void:
 			game.sfx.on_event(e)
 		if e["kind"] == "trouble":
 			game.show_toast("%s Select them and post a Rescue bounty (%s)." % [e["text"], Hotkeys.name_of(Hotkeys.flag_key("rescue"))])
+			game.show_hero_alert(int(e["id"]), String(e["text"]))
 			continue
 		if e["kind"] == "alert":
 			game.show_toast(String(e["text"]))
@@ -65,7 +66,7 @@ func _screen(p: Vector2, lift: float) -> Vector2:
 
 func _draw() -> void:
 	var w: World = game.world
-	var font := ThemeDB.fallback_font
+	var font := UITheme.body_font()
 	for u in w.units.values():
 		if not u.alive or not game.is_visible_unit(u):
 			continue
@@ -255,7 +256,7 @@ func _hover_tip(w: World, font: Font) -> void:
 		width = maxf(width, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x)
 	var r := Rect2(mp + Vector2(18, 14), Vector2(width + 16, lines.size() * 18 + 10))
 	draw_rect(r, Color(UITheme.PARCHMENT, 0.97))
-	draw_rect(r, UITheme.IRON, false, 2.0)
+	draw_rect(r, UITheme.IRON_EDGE, false, 1.0)
 	for i in lines.size():
 		draw_string(font, r.position + Vector2(8, 20 + i * 18), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.RUBRIC if i == 0 else UITheme.INK)
 
@@ -301,29 +302,31 @@ func _will_say(h: Hero) -> bool:
 		heard[h.id] = seen
 	return bool(seen[1])
 
-## Tactics-RPG style speech box: a framed portrait on the left, name tab, then the line.
+static var _speech_box: StyleBoxFlat
+
+## A speech card: the hero's portrait on the left, their name in gold over the line they say.
 func _speech(p: Vector2, h: Hero, font: Font) -> void:
+	if _speech_box == null:
+		_speech_box = UITheme.box(Color(UITheme.PANEL, 0.92), UITheme.PANEL_EDGE, 1, 6, 4, 0)
 	var text: String = h.bark
+	var name_font := UITheme.caps_font()
 	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
-	var pw := 30.0
-	var r := Rect2(p - Vector2((size.x + pw + 18) / 2, 38), Vector2(size.x + pw + 18, 30))
-	draw_colored_polygon(PackedVector2Array([p + Vector2(-6, -8.5), p + Vector2(6, -8.5), p + Vector2(0, 0)]), Color("f4ead2"))
-	draw_rect(r, Color("f4ead2"))
-	draw_rect(r, Color("2a4a8a"), false, 2.0)
-	var pr := Rect2(r.position + Vector2(3, 3), Vector2(pw - 2, 24))
-	draw_rect(pr, Color("2f6fd6"))
+	var name_size := name_font.get_string_size(h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+	var pw := 34.0
+	var wide := maxf(size.x, name_size.x) + pw + 22
+	var r := Rect2(p - Vector2(wide / 2, 52), Vector2(wide, 44))
+	draw_style_box(_speech_box, r)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-6, -8.5), p + Vector2(6, -8.5), p + Vector2(0, -1)]), Color(UITheme.PANEL, 0.92))
+	var pr := Rect2(r.position + Vector2(5, 5), Vector2(pw, 34))
+	draw_rect(pr, Color("2a3040"))
 	var tex: Texture2D = game.hud.icons.get_icon("portrait:" + Icons.hero_key(h))
 	if tex != null:
 		var ts := Vector2(Icons.PORTRAIT_SIZE)
-		draw_texture_rect_region(tex, pr, Rect2(ts * Vector2(0.1, 0.05), ts * Vector2(0.8, 0.62)))
-	draw_rect(pr, Color("e8b83a"), false, 1.0)
-	# Name tab
-	var name_size := font.get_string_size(h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
-	var tab := Rect2(r.position + Vector2(pw + 4, -13), Vector2(name_size.x + 10, 14))
-	draw_rect(tab, Color("2f6fd6"))
-	draw_rect(tab, Color("e8b83a"), false, 1.0)
-	draw_string(font, tab.position + Vector2(5, 11), h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
-	draw_string(font, Vector2(r.position.x + pw + 9, r.position.y + 20), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("2a1d10"))
+		draw_texture_rect_region(tex, pr, Rect2(ts * Vector2(0.1, 0.05), ts * Vector2(0.8, 0.8)))
+	draw_rect(pr, UITheme.PANEL_EDGE, false, 1.0)
+	var tx := r.position.x + pw + 13
+	draw_string(name_font, Vector2(tx, r.position.y + 16), h.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UITheme.RUBRIC)
+	draw_string(font, Vector2(tx, r.position.y + 34), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.INK)
 
 func _draw_popups(font: Font) -> void:
 	var cards: Array[Rect2] = []
@@ -422,9 +425,10 @@ func _outlined(font: Font, at: Vector2, text: String, size: int, col: Color) -> 
 	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 
 func _bubble(p: Vector2, text: String, font: Font) -> void:
+	if _speech_box == null:
+		_speech_box = UITheme.box(Color(UITheme.PANEL, 0.92), UITheme.PANEL_EDGE, 1, 6, 4, 0)
 	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
-	var r := Rect2(p - Vector2(size.x / 2 + 6, size.y + 4), size + Vector2(12, 6))
-	draw_rect(r, Color(1, 1, 1, 0.94))
-	draw_rect(r, Color(0.1, 0.1, 0.1), false, 1.0)
-	draw_colored_polygon(PackedVector2Array([p + Vector2(-5, -2), p + Vector2(5, -2), p + Vector2(0, 6)]), Color(1, 1, 1, 0.94))
-	draw_string(font, Vector2(r.position.x + 6, r.position.y + size.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.1, 0.1, 0.1))
+	var r := Rect2(p - Vector2(size.x / 2 + 8, size.y + 6), size + Vector2(16, 8))
+	draw_style_box(_speech_box, r)
+	draw_colored_polygon(PackedVector2Array([p + Vector2(-5, 2), p + Vector2(5, 2), p + Vector2(0, 8)]), Color(UITheme.PANEL, 0.92))
+	draw_string(font, Vector2(r.position.x + 8, r.position.y + size.y + 1), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UITheme.INK)

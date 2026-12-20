@@ -59,7 +59,8 @@ func _build() -> void:
 	var title := Label.new()
 	title.text = "Crown & Coin"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font", UITheme.title_font())
+	title.add_theme_font_override("font", UITheme.logo_font())
+	title.uppercase = true
 	title.add_theme_font_size_override("font_size", 58)
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)
@@ -108,6 +109,7 @@ func _build() -> void:
 	var lt := Label.new()
 	lt.text = "Load a campaign"
 	lt.add_theme_font_override("font", UITheme.title_font())
+	lt.uppercase = true
 	lt.add_theme_font_size_override("font_size", 26)
 	lt.add_theme_color_override("font_color", UITheme.RUBRIC)
 	loader.add_child(lt)

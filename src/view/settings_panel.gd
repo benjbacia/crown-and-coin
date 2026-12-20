@@ -191,6 +191,7 @@ func _heading(p: VBoxContainer, text: String) -> void:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_override("font", UITheme.title_font())
+	l.uppercase = true
 	l.add_theme_font_size_override("font_size", 22)
 	l.add_theme_color_override("font_color", UITheme.RUBRIC)
 	if p.get_child_count() > 0:
