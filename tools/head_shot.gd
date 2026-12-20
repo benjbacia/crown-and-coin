@@ -66,7 +66,8 @@ func _init() -> void:
 				sun.light_energy = 1.1
 				vp.add_child(sun)
 				var h := HeroModels.hero(cls, promoted, gear, "%s_%s" % [tiers[ti], ws[0]] if not ws.is_empty() and not faces else "", 1)
-				Models.outline(h, 0.008)
+				if not HeroModels.gothic:   # as main.gd: the game draws no ink line on gothic heroes
+					Models.outline(h, 0.008)
 				vp.add_child(h)
 				if not faces:
 					HeroRig.animate(h, false, -1.0, 0.0, 0.0)
