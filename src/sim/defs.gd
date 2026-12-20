@@ -836,7 +836,7 @@ const BUILDINGS := {
 		"recruits": ["pegasus_knight"], "sight": 7},
 	"wyvern_roost": {"name": "Wyvern Roost", "desc": "Recruits Wyvern Riders: armoured fliers that hit hard. Bows still ruin their day.", "cost": 520, "hp": 320, "size": 2, "build_time": 12.0, "buildable": true,
 		"recruits": ["wyvern_rider"], "sight": 7},
-	"mercenary_camp": {"name": "Mercenary Camp", "desc": "Recruits Brigands, who climb mountains. Cheap, greedy and hard-hitting.", "cost": 260, "hp": 260, "size": 2, "build_time": 7.0, "buildable": true,
+	"mercenary_camp": {"name": "Brigand Camp", "desc": "Recruits Brigands, who climb mountains. Cheap, greedy and hard-hitting.", "cost": 260, "hp": 260, "size": 2, "build_time": 7.0, "buildable": true,
 		"recruits": ["brigand"], "sight": 4},
 	"pirate_wreck": {"name": "Pirates' Wreck", "desc": "Recruits Pirates, who wade through water. A beached ship they refuse to leave: cheap, greedy and hard-hitting.", "cost": 260, "hp": 260, "size": 2, "build_time": 7.0, "buildable": true,
 		"recruits": ["pirate"], "sight": 4},

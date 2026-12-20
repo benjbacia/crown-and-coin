@@ -1004,7 +1004,7 @@ func test_idle_habits() -> void:
 		check(by_lair >= 12, "a duelist prowls the doorstep of a lair they know (%d of 20)" % by_lair)
 	check(Chronicle.BARKS.has("prowl"), "prowlers have something to say on the way out")
 
-## Pirates come from the Pirates' Wreck and Brigands from the Mercenary Camp, each with its own Press Gang.
+## Pirates come from the Pirates' Wreck and Brigands from the Brigand Camp, each with its own Press Gang.
 func test_pirate_wreck() -> void:
 	print("pirate wreck")
 	var w := new_world(12)
