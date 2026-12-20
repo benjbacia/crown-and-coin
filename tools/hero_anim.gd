@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders an animation strip: heroes walking, then attacking, as numbered PNG frames for
 ## checking the rig and poses. Needs a display (or xvfb):
-## godot --path . --rendering-driver opengl3 --resolution 1600x600 -s tools/hero_anim.gd -- --classes=knight,mage --dir=/tmp/anim [--gothic] [--tier=silver] [--frames=48] [--size=2.4]
+## godot --path . --rendering-driver opengl3 --resolution 1600x600 -s tools/hero_anim.gd -- --classes=knight,mage --dir=/tmp/anim [--gothic] [--tier=silver] [--promoted] [--frames=48] [--size=2.4]
 ## --turn8: show the first class from all eight facings (a 4 x 2 grid) from the game's camera.
 ## --hold=0.5: freeze on one moment of the attack (0..1) and save a single frame.
 
@@ -19,6 +19,7 @@ func _init() -> void:
 	var gothic := false
 	var cam_size := 2.4
 	var turn8 := false
+	var promoted := false
 	var pitch := -30.0   # --pitch=0 looks level, for judging poses from the side
 	var lift := -1.0     # --lift=0.6: aim the camera this high, for close views
 	var face := 70.0   # which way the heroes face (degrees; 135 is side-on to the camera)
@@ -33,6 +34,8 @@ func _init() -> void:
 			total = int(a.substr(9))
 		elif a.begins_with("--size="):
 			cam_size = float(a.substr(7))
+		elif a == "--promoted":
+			promoted = true
 		elif a == "--gothic":
 			gothic = true
 		elif a == "--turn8":
@@ -96,7 +99,7 @@ func _init() -> void:
 		for slot: String in fams:
 			gear[slot] = "%s_%s" % [tier, fams[slot]]
 		var ws: Array = Defs.HERO_CLASSES[cls]["weapons"] if Defs.HERO_CLASSES.has(cls) else []
-		var h := Models.hero(cls, false, gear, "%s_%s" % [tier, ws[0]] if not ws.is_empty() else "", 7 if not strip.is_empty() else 7 + i)
+		var h := Models.hero(cls, promoted, gear, "%s_%s" % [tier, ws[0]] if not ws.is_empty() else "", 7 if not strip.is_empty() else 7 + i)
 		h.position = right * (i - (n - 1) * 0.5) * cam_size * aspect / (n + 0.4) * 0.9
 		h.rotation_degrees.y = face
 		if turn8:

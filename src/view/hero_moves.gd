@@ -17,42 +17,77 @@ class_name HeroMoves
 
 ## How each class stands when it has nothing to do, in the terms of a key (see above; all
 ## optional). HeroRig keeps the arms and the lean of it on the walk, and every attack starts
-## from it and returns to it. Riders keep the seat their sculpt was given.
+## from it and returns to it. foot_l, foot_r: where each foot stands from the sculpt's rest
+## (x out to its own side, z forward), toe_l, toe_r: degrees turned out, sway: the weight
+## carried sideways. Riders keep the seat their sculpt was given, and take a bearing.
 static func stance(cls: String) -> Dictionary:
 	match cls:
 		"fighter":
-			# The axe across the body in both hands, head up at the shoulder.
-			return {"r": Vector3(-0.03, -0.08, 0.175), "dir": Vector3(0.85, 0.45, 0.15), "edge": Vector3(0.2, -0.3, 0.9), "grip": -0.15, "torso": Vector3(3, -8, 0)}
+			# A soldier's ready: feet planted wide and square, knees unlocked, the axe across
+			# the body in both hands, head up at the shoulder.
+			return {"r": Vector3(-0.03, -0.08, 0.175), "dir": Vector3(0.85, 0.45, 0.15), "edge": Vector3(0.2, -0.3, 0.9), "grip": -0.15, "torso": Vector3(3, -8, 0),
+				"foot_l": Vector3(0.05, 0, 0.05), "foot_r": Vector3(0.05, 0, -0.04), "toe_l": 8.0, "toe_r": 22.0, "drop": -0.014}
 		"brigand":
-			# The great axe slung low across the hips, shoulders rolled forward.
-			return {"r": Vector3(-0.02, -0.14, 0.19), "dir": Vector3(0.9, 0.36, 0.2), "edge": Vector3(0.1, -0.4, 0.9), "grip": -0.16, "torso": Vector3(7, -6, 0), "head": Vector3(-4, 0, 0)}
+			# A bully's slouch: legs straddled, weight sunk, the great axe slung low across the
+			# hips, shoulders rolled forward and the head thrust out.
+			return {"r": Vector3(-0.02, -0.14, 0.19), "dir": Vector3(0.9, 0.36, 0.2), "edge": Vector3(0.1, -0.4, 0.9), "grip": -0.16, "torso": Vector3(11, -6, 0), "head": Vector3(-7, 0, 0),
+				"foot_l": Vector3(0.085, 0, 0.02), "foot_r": Vector3(0.085, 0, -0.02), "toe_l": 28.0, "toe_r": 28.0, "drop": -0.03}
 		"knight":
-			# Square behind the shield, lance grounded upright.
-			return {"l": Vector3(-0.1, -0.1, 0.15), "pole_l": Vector3(1, -0.5, -0.1), "r": Vector3(0.07, -0.16, 0.1), "dir": Vector3(0, 1, 0.05)}
+			# The wall: shield side leading, the rear foot braced and turned out, lance grounded
+			# upright, chin level.
+			return {"l": Vector3(-0.1, -0.1, 0.15), "pole_l": Vector3(1, -0.5, -0.1), "r": Vector3(0.07, -0.16, 0.1), "dir": Vector3(0, 1, 0.05), "torso": Vector3(0, 12, 0), "head": Vector3(0, -10, 0),
+				"foot_l": Vector3(0.02, 0, 0.09), "foot_r": Vector3(0.045, 0, -0.07), "toe_r": 38.0, "drop": -0.012}
 		"myrmidon":
-			# A duellist's guard: sword side leading, point up at the enemy's eyes, knees soft.
-			return {"r": Vector3(-0.02, -0.11, 0.2), "dir": Vector3(-0.12, 0.62, 0.78), "l": Vector3(0.03, -0.195, -0.04), "pole_l": Vector3(0.3, -0.1, -1), "torso": Vector3(5, 24, 0), "head": Vector3(0, -20, 0), "drop": -0.026, "bounce": 0.75}
+			# A duellist's guard: sword side leading on a long stance, rear foot turned out,
+			# point up at the enemy's eyes, knees soft and never still.
+			return {"r": Vector3(-0.02, -0.11, 0.2), "dir": Vector3(-0.12, 0.62, 0.78), "l": Vector3(0.03, -0.195, -0.04), "pole_l": Vector3(0.3, -0.1, -1), "torso": Vector3(5, 24, 0), "head": Vector3(0, -20, 0), "drop": -0.034, "bounce": 0.6,
+				"foot_r": Vector3(0.0, 0, 0.14), "foot_l": Vector3(0.03, 0, -0.1), "toe_l": 62.0, "toe_r": -4.0}
 		"thief":
-			# Low and ready to bolt: crouched, dagger held back by the hip, free hand out.
-			return {"r": Vector3(0.03, -0.15, 0.12), "dir": Vector3(-0.2, 0.3, 0.93), "l": Vector3(0.05, -0.13, 0.15), "torso": Vector3(12, -10, 0), "head": Vector3(-8, 8, 0), "drop": -0.032}
+			# Low and ready to bolt: a deep crouch on staggered feet, weight on the toes,
+			# dagger held back by the hip, free hand out.
+			return {"r": Vector3(0.03, -0.15, 0.12), "dir": Vector3(-0.2, 0.3, 0.93), "l": Vector3(0.05, -0.13, 0.15), "torso": Vector3(16, -10, 0), "head": Vector3(-12, 8, 0), "drop": -0.055, "bounce": 0.25,
+				"foot_l": Vector3(0.04, 0, 0.1), "foot_r": Vector3(0.05, 0, -0.09), "toe_l": 10.0, "toe_r": 30.0}
 		"pirate":
-			# A brawler's ready: an axe in each fist, held wide at the hips, heads up and forward.
-			return {"r": Vector3(0.06, -0.14, 0.11), "dir": Vector3(0.15, 0.7, 0.7), "l": Vector3(0.06, -0.14, 0.11), "dir_l": Vector3(-0.15, 0.7, 0.7), "torso": Vector3(4, 0, 0)}
+			# A deck swagger: legs wide, the weight thrown on one hip, an axe in each fist held
+			# out from the sides, chest out and chin up.
+			return {"r": Vector3(0.085, -0.14, 0.12), "dir": Vector3(0.15, 0.7, 0.7), "l": Vector3(0.085, -0.14, 0.12), "dir_l": Vector3(-0.15, 0.7, 0.7), "torso": Vector3(-5, 6, 4), "head": Vector3(-5, -6, -4),
+				"foot_l": Vector3(0.07, 0, 0.03), "foot_r": Vector3(0.06, 0, -0.01), "toe_l": 32.0, "toe_r": 20.0, "sway": 0.03, "drop": -0.012}
 		"archer":
-			# Side-on to the mark, bow held low and upright before the hip.
-			return {"l": Vector3(0.0, -0.14, 0.17), "dir": Vector3(0, 1, 0.08), "torso": Vector3(0, 16, 0), "head": Vector3(0, -14, 0)}
+			# Side-on to the mark: feet in line across the shot, back straight, bow held low and
+			# upright before the hip, eyes down the range.
+			return {"l": Vector3(0.0, -0.14, 0.17), "dir": Vector3(0, 1, 0.08), "torso": Vector3(-2, 22, 0), "head": Vector3(0, -20, 0),
+				"foot_l": Vector3(0.01, 0, 0.1), "foot_r": Vector3(0.03, 0, -0.08), "toe_r": 55.0, "toe_l": -6.0, "drop": -0.008}
+		"dancer":
+			# Poised mid-step: the weight on one hip, the shoulders tilted against it, chin lifted.
+			return {"torso": Vector3(-4, 10, 6), "head": Vector3(-6, -12, -6)}
 		"cleric":
-			# Staff planted, the free hand raised in blessing.
-			return {"l": Vector3(-0.05, -0.07, 0.13), "head": Vector3(-3, 0, 0)}
+			# Staff planted, the free hand raised in blessing, the head a little bowed.
+			return {"l": Vector3(-0.04, -0.03, 0.15), "torso": Vector3(3, 0, 0), "head": Vector3(8, 0, 0)}
 		"mage":
-			# Reading as he stands: the book high before the chest, a finger raised.
-			return {"r": Vector3(-0.03, -0.1, 0.17), "l": Vector3(0.01, -0.06, 0.15), "torso": Vector3(4, 0, 0), "head": Vector3(10, 8, 0)}
+			# Reading as he stands: the book high before the chest, a finger raised, a
+			# scholar's stoop.
+			return {"r": Vector3(-0.03, -0.1, 0.17), "l": Vector3(0.01, -0.03, 0.15), "torso": Vector3(8, 0, 0), "head": Vector3(12, 8, 0)}
 		"monk":
-			# Upright and still, the book held to the chest, palm out.
-			return {"r": Vector3(-0.04, -0.08, 0.14), "l": Vector3(0.0, -0.1, 0.16), "torso": Vector3(-2, 0, 0)}
+			# Upright and still as a pillar, the book held to the chest, palm out, eyes lifted.
+			return {"r": Vector3(-0.04, -0.08, 0.14), "l": Vector3(0.0, -0.1, 0.16), "torso": Vector3(-4, 0, 0), "head": Vector3(-6, 0, 0)}
 		"shaman":
-			# Hunched over the book, the free hand clawed out to the side.
-			return {"r": Vector3(-0.02, -0.14, 0.17), "l": Vector3(0.08, -0.12, 0.12), "torso": Vector3(14, 6, 0), "head": Vector3(-6, -8, 0)}
+			# Hunched over the book, head cocked like a crow, the free hand clawed out to the side.
+			return {"r": Vector3(-0.02, -0.14, 0.17), "l": Vector3(0.1, -0.1, 0.12), "torso": Vector3(20, 8, -4), "head": Vector3(-10, -12, 8)}
+		"cavalier":
+			# Tall in the saddle, lance upright at the stirrup, on parade; its butt is tipped out to
+			# stand clear of the horse's flank.
+			return {"dir": Vector3(-0.15, 1, 0.1), "torso": Vector3(0, 0, 0), "head": Vector3(-4, 0, 0)}
+		"pegasus_knight":
+			# Light in the seat and leaning into the wind, lance levelled past the pegasus's neck.
+			return {"dir": Vector3(0.05, 0.16, 1), "torso": Vector3(10, 0, 0), "head": Vector3(-8, 10, 0)}
+		"wyvern_rider":
+			# Slouched back at ease on a monster, the lance dipped low past the wyvern's shoulder
+			# at whoever is below, head turned to look down on them. (Carried upright or over
+			# the shoulder it sweeps through the wyvern on its way to the plunge.)
+			return {"dir": Vector3(0.35, -0.3, 1), "torso": Vector3(-9, -10, 0), "head": Vector3(10, 16, 0)}
+		"troubadour":
+			# Side-saddle and graceful: the staff held upright like a sceptre, the head inclined.
+			return {"dir": Vector3(-0.14, 1, 0.03), "torso": Vector3(-2, 8, 0), "head": Vector3(4, -10, 5)}
 	return {}
 
 ## c: half the shoulder width, so -c in x is the body's midline.
@@ -226,8 +261,8 @@ static func style(cls: String, kind: String, c: float) -> Array:
 			# Sweeps the staff in a slow arc overhead from one side to the other.
 			return [
 				{"p": 0.26, "r": Vector3(-c * 1.3, 0.1, 0.15), "dir": Vector3(-0.65, 0.75, 0.2), "torso": Vector3(0, -18, 0), "head": Vector3(-6, -10, 0)},
-				{"p": 0.46, "r": Vector3(0.0, 0.2, 0.13), "dir": Vector3(0, 1, 0.3), "torso": Vector3(-4, 0, 0), "head": Vector3(-12, 0, 0)},
-				{"p": 0.64, "r": Vector3(0.17, 0.09, 0.11), "dir": Vector3(0.7, 0.7, 0.25), "torso": Vector3(0, 18, 0), "head": Vector3(-6, 10, 0)},
+				{"p": 0.46, "r": Vector3(0.08, 0.28, 0.2), "dir": Vector3(0, 1, 0.3), "torso": Vector3(-4, 0, 0), "head": Vector3(-12, 0, 0)},
+				{"p": 0.64, "r": Vector3(0.17, 0.16, 0.16), "dir": Vector3(0.7, 0.7, 0.25), "torso": Vector3(0, 18, 0), "head": Vector3(-6, 10, 0)},
 			]
 		"dancer":
 			# A full turn, arms unfurling so the scarves trail.

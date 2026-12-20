@@ -1,5 +1,53 @@
 # Changelog
 
+## Unreleased: every class stands like itself
+
+- **A base stance for each class.** Heroes no longer all stand to attention with their feet together. Each class settles into its own stance when it stops, and every attack starts from it and returns to it:
+  - **Knight**: the wall. Shield side leading, rear foot braced and turned out, lance grounded upright.
+  - **Fighter**: a soldier's ready, feet planted wide, the axe across the body in both hands.
+  - **Brigand**: a bully's slouch, legs straddled and weight sunk, shoulders rolled forward.
+  - **Myrmidon**: a duellist's long guard, sword side leading, never quite still on the knees.
+  - **Thief**: a deep crouch on staggered feet, ready to bolt.
+  - **Pirate**: a deck swagger, legs wide, weight on one hip, chin up.
+  - **Archer**: side-on to the mark with the feet in line, eyes down the range.
+  - **Mage** stoops over the book, **Cleric** bows the head with a hand raised in blessing, **Monk** stands straight as a pillar, **Shaman** hunches with the head cocked like a crow, **Dancer** tilts hip against shoulder.
+  - **Riders** carry themselves differently too: the Cavalier sits tall with the lance upright, the Pegasus Knight leans into the wind with the lance levelled, the Wyvern Rider lounges back with the lance dipped low past the wyvern's shoulder, the Troubadour holds the staff like a sceptre.
+- Feet stay on the ground in every stance, the weight shifts gently from foot to foot, and the stance eases in as the hero halts.
+- **Less clipping.** Feet no longer sink into the ground during a blow or on a footfall, the Cavalier's lance stands beside the horse instead of inside it, the Pegasus Knight's and Wyvern Rider's lances stay clear of their mounts, the Troubadour's staff no longer passes through the rider mid-cast, and the Pirate's axe keeps off the thigh.
+- For developers: `tools/check_clipping.py` measures clipping from the files in the repo (`godot --headless --path . -s tools/hero_poses.gd -- --out=/tmp/poses.json`, then `python3 tools/check_clipping.py /tmp/poses.json [class ...] [--all]`; needs numpy and scipy, about 30 s a class, riders longer). It reports how deep weapons, hands and wings sink into the figure and how far anything goes under the ground, in the stance, the walk and the attack, and exits 1 over 1.5 cm. Known leftovers: fighter and brigand hafts brush their own upper arm mid-swing (about 4 cm), and the cavalier and wyvern rider each have a few points in old attack moves. `HeroRig._floor_feet` is the last word on legs: any foot left under the ground is drawn up to it.
+- For developers: `HeroMoves.stance` now takes `foot_l`, `foot_r`, `toe_l`, `toe_r` and `sway`; `HeroRig.stance` and the footing block at the end of `HeroRig.animate` solve the legs. `tools/hero_sheet.gd` now shows heroes in their stance (`--rest` for the sculpt's own pose).
+
+## Unreleased: gear and rank you can see on every hero
+
+- **Better kit is new kit, not a new colour.** Each of the sixteen classes now wears real pieces that change with its helm, armour and extra slot. A Knight's Iron helm is bare, Steel adds a red plume and pauldrons, Silver adds a taller two-colour plume, a gold crown band, wings, a gorget and a gold belt. A Brigand's fur becomes a white pelt with gold arm rings, a Pirate earns a captain's tricorn, an Archer gets a feathered cap and a fuller quiver, casters get mantles, hat bands, tiaras and halos, and riders get barding on their mounts: a chamfron and breastplate at Steel, gold edging, a plume and a crupper at Silver.
+- **A Knight's shield shows its tier.** Iron is a bare board with two iron straps, Steel takes the house colour and a steel boss, Silver a gold boss with a spike and gold studs, and a legendary shield wears its own colour and a glowing stone. (The boss and straps were there before but sat behind the board.)
+- **The metal and cloth follow too.** Plate goes from dull iron to steel to bright silver, robes and garb are dyed richer, shields gain a boss and then a gold spike, and a legendary piece shows in its own colour.
+- **Every promotion has its own look.** A promoted hero takes on the livery and trappings of the new rank, and no two are alike:
+  - Knight to **General**: midnight-blue surcoat and an ermine cape, a crowned helm, great winged pauldrons.
+  - Cavalier to **Paladin**: a white charger in blue and gold, a sun crest across the helm, a horned gold chamfron.
+  - Fighter to **Warrior**: bronze armour, a tall red crest, spiked shoulders, and a bow and quiver on the back.
+  - Myrmidon to **Swordmaster**: a long white coat edged in crimson, a high tail of hair, a second blade across the back.
+  - Archer to **Sniper**: dusk-blue garb, a wide ranger's hat with a long feather, a full war quiver.
+  - Thief to **Assassin**: a blood-red hood and cloak, a mask, a long scarf, twin blades crossed on the back.
+  - Pirate to **Berserker**: blood-red stripes, a wild red crest, chains crossed over the chest, a spiked shoulder.
+  - Brigand to **Marauder**: black hide, great horns, skulls at the belt, and a tattered war banner on the back.
+  - Mage to **Sage**: white robes with a teal stole, three lights circling the shoulders, a moon on the hat.
+  - Monk to **Lightbringer**: white and gold, a blazing sun behind the head, heavy gold beads.
+  - Shaman to **Druid**: black and moss, a stag's full antlers, a ruff of raven feathers, a green witch-light.
+  - Cleric to **Bishop**: a tall mitre with lappets and a long violet stole.
+  - Troubadour to **Valkyrie**: teal and gold, a swan-winged helm, gold shoulders, a plumed mount.
+  - Pegasus Knight to **Sky Knight**: sky blue, a pegasus with golden wings and a horned chamfron, great gold wings on the helm.
+  - Wyvern Rider to **Dragoon**: a red wyvern with a crown of gold horns, a dragon-crested helm and spines down the back.
+- Promoted heroes also stand a little taller.
+- Every piece is fitted to the measured shape of that class's model, and follows the body as it walks and fights.
+- For developers: `src/view/hero_kit.gd` (`HeroKit`) builds the pieces and tints the sculpt (`_promo` and `PROMO_DYE` hold the promotions); `tools/fit_heroes.py` measures the `.glb` files into `assets/heroes/fit.json` (rerun it when a sculpt changes). `tools/rank_shot.gd` stages every tier and a promoted row in the real game view; `tools/hero_sheet.gd` takes `--promoted`, `--turn=` and `--tiers=`, `tools/hero_anim.gd` takes `--promoted`. `tests/test_view.gd` checks that each tier adds pieces on every class.
+
+## Unreleased: a proper walk
+
+- **Heroes stride instead of shuffle.** Longer steps, knees that fold as the foot lifts and plant as it lands, shoulders that twist against the hips, a head that stays level, and a bounce on each footfall.
+- **Robed heroes sway.** Mages and clerics have no visible legs, so they rock side to side and bob as they go.
+- For developers: the walk block of `HeroRig.animate` in `src/view/hero_rig.gd`; check with `tools/hero_anim.gd`.
+
 ## Unreleased: mining seams run out
 
 - **Rock-face seams are real deposits now.** About one mountain tile in five holds a seam, worth 30 to 70 gold. Brigands dig it in their usual 8 to 18 gold bites, the last bite is whatever is left, and then it's bare rock.
