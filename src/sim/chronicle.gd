@@ -462,6 +462,7 @@ const BARKS := {
 	"brawl": ["Who wants some?", "Mind my drink!", "Tavern rules: no biting.", "Ten gold says I win."],
 	"brawl_done": ["Good scrap. Who's buying?", "Bit of a bruise. Worth it.", "He'll be fine. Probably.", "Same time tomorrow, lads?"],
 	"mine": ["Something shiny in them hills.", "Got my pick. Got my patience. Mostly the pick.", "Rocks don't fight back. Mostly."],
+	"mine_dry": ["That's the last of it. Just rock now.", "Well. She's bare.", "Seam's played out. Time to find another."],
 	"mine_done": ["A few ounces. Every ounce counts.", "Not bad for a morning's hacking.", "That'll buy a round, if I share. I won't."],
 	"fish": ["Line's in. Nobody tell the fish.", "Not the sea, but it'll do.", "Missing the sea. Settling for the pond."],
 	"fish_done": ["Dinner! Or a sale. Either way.", "Biggest one yet. You should've seen the one that got away.", "A few fish, a few coins. Honest work, almost."],
