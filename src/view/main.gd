@@ -14,6 +14,10 @@ var selected_id := 0
 var selected_flag_id := 0
 var toast := ""
 var toast_timer := 0.0
+## A hero in trouble: the HUD shows a button that jumps to them, for a few seconds.
+var alert_hero_id := 0
+var alert_text := ""
+var alert_timer := 0.0
 
 var terrain: Terrain3D
 var camera: Camera3D
@@ -315,6 +319,17 @@ func show_toast(text: String) -> void:
 	toast = text
 	toast_timer = 2.5
 
+func show_hero_alert(id: int, text: String) -> void:
+	alert_hero_id = id
+	alert_text = text
+	alert_timer = 15.0
+
+## Clicking the alert: select the hero and bring the camera to them.
+func go_to_alert() -> void:
+	if alert_hero_id != 0 and world.get_unit(alert_hero_id) != null:
+		select_unit(alert_hero_id, true)
+	alert_timer = 0.0
+
 func is_visible_unit(u: Unit) -> bool:
 	if u is Hero:
 		return u.inside_id == 0
@@ -344,6 +359,7 @@ func _process(delta: float) -> void:
 		fog_timer = 0.5
 		terrain.refresh()
 	toast_timer -= delta
+	alert_timer -= delta
 	if attract:
 		cam_yaw_goal += delta * 2.5
 	_autosave()

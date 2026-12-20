@@ -41,6 +41,7 @@ func _ready() -> void:
 	title.text = "The campaign waits"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", UITheme.title_font())
+	title.uppercase = true
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	col.add_child(title)

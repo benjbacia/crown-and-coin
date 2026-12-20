@@ -52,6 +52,7 @@ func _ready() -> void:
 	book.text = "The Captain's Field Book"
 	book.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	book.add_theme_font_override("font", UITheme.title_font())
+	book.uppercase = true
 	book.add_theme_font_size_override("font_size", 30)
 	book.add_theme_color_override("font_color", UITheme.RUBRIC)
 	head.add_child(book)
@@ -105,6 +106,7 @@ func _ready() -> void:
 	top.add_child(names)
 	title = Label.new()
 	title.add_theme_font_override("font", UITheme.title_font())
+	title.uppercase = true
 	title.add_theme_font_size_override("font_size", 34)
 	title.add_theme_color_override("font_color", UITheme.RUBRIC)
 	names.add_child(title)
