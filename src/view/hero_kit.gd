@@ -522,7 +522,37 @@ static func _armbands(ctx: Dictionary, look: Material, lower := false) -> void:
 
 # ---------------------------------------------------------------- head
 
+## The sculpted skullcaps are bare domes. These make them helms at every tier: a riveted brow
+## band, hinged cheek plates and a lobster-tail neck guard, in the metal of the tier.
+const CAP_HELMS := ["fighter", "brigand"]
+
+static func _helm_fittings(ctx: Dictionary, ti: int) -> void:
+	var cap: Dictionary = ctx["cap"]
+	var h := _h(ctx, "head")
+	var steel := _plate(ti)
+	var trim: Material = _gold() if ti >= 2 else steel
+	var x: float = cap["x"]
+	var y: float = cap["brow"]
+	var zc: float = cap["zc"]
+	var rx: float = float(cap["rx"]) + 0.003
+	var rz: float = float(cap["rz"]) + 0.003
+	_band(h, Vector3(x, y, zc), rx, rz, 0.0065, trim)
+	for i in 10:
+		var a := TAU * (i + 0.5) / 10.0
+		HeroModels.blob(h, Vector3(x + sin(a) * (rx + 0.004), y, zc + cos(a) * (rz + 0.004)), Vector3(0.0045, 0.0045, 0.0045), trim)
+	for sx: float in [-1.0, 1.0]:
+		# Cheek plates, hung from the band beside the face.
+		var top := Vector3(x + sx * rx, y - 0.002, zc + rz * 0.3)
+		_leaf(h, top, top + Vector3(sx * -0.004, -0.05, 0.012), 0.021, 0.0035, Vector3(sx, 0, 0), steel)
+		HeroModels.blob(h, top + Vector3(sx * 0.003, -0.006, 0), Vector3(0.005, 0.005, 0.005), trim)
+	# The neck guard: three lames, each lower and wider than the last.
+	for k in 3:
+		var back := Vector3(x, y - 0.004 - 0.015 * k, zc - rz - 0.003 * k)
+		_leaf(h, back + Vector3(-rx * (0.62 + 0.1 * k), 0, rz * 0.3), back + Vector3(rx * (0.62 + 0.1 * k), 0, rz * 0.3), 0.011, 0.0035, Vector3(0, -0.35, -1), steel)
+
 static func _head(ctx: Dictionary, fam: String, ti: int) -> void:
+	if fam == "helm" and String(ctx["cls"]) in CAP_HELMS:
+		_helm_fittings(ctx, ti)
 	if ti <= 0 or fam == "":
 		return
 	var cls: String = ctx["cls"]

@@ -334,6 +334,13 @@ func _cut(mi: MeshInstance3D, skel: Skeleton3D, cls: String, slot: String, famil
 	var looks: Array[Material] = []
 	var shield := _shield_plane(cls)
 	var seated := bool(HeroMeshes._info(cls).get("seated", false))
+	# A sculpted skullcap is a whole ball, half of it sunk in the head. Off the head it is a
+	# cap, cut level under its brow band (the nasal bar stays).
+	var rim := -1.0
+	var cap := {}
+	if slot == "head" and cls in HeroKit.CAP_HELMS:
+		cap = HeroKit._cap({"j": {"head": HeroMeshes._v((HeroMeshes._info(cls)["joints"] as Dictionary)["head"])}, "fit": HeroKit._data(cls)})
+		rim = float(cap["brow"]) - 0.006
 	for si in mi.mesh.get_surface_count():
 		var mat := mi.mesh.surface_get_material(si)
 		var arr := mi.mesh.surface_get_arrays(si)
@@ -344,8 +351,42 @@ func _cut(mi: MeshInstance3D, skel: Skeleton3D, cls: String, slot: String, famil
 		if verts.is_empty() or idx.is_empty() or bones.is_empty():
 			continue
 		var per := bones.size() / verts.size()
+		var normals: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		var kept := PackedInt32Array()
+		var cuts := rim > 0.0 and mat.resource_name.begins_with("metal-") and not mat.resource_name.begins_with("metal-#a8823a")
 		for t in range(0, idx.size(), 3):
+			if cuts:
+				var tri := [idx[t], idx[t + 1], idx[t + 2]]
+				var mid := (verts[tri[0]] + verts[tri[1]] + verts[tri[2]]) / 3.0
+				var nasal := absf(mid.x - float(cap["x"])) < 0.014 and mid.z > float(cap["zc"]) + float(cap["rz"]) * 0.75
+				var under := 0
+				for v: int in tri:
+					if verts[v].y < rim:
+						under += 1
+				if under == 3 and not nasal:
+					continue
+				if under > 0 and not nasal:
+					# Cut the triangle at the rim: the part above it stays.
+					var poly: Array[int] = []
+					for k in 3:
+						var a: int = tri[k]
+						var b: int = tri[(k + 1) % 3]
+						if verts[a].y >= rim:
+							poly.append(a)
+						if (verts[a].y >= rim) != (verts[b].y >= rim):
+							var f := (rim - verts[a].y) / (verts[b].y - verts[a].y)
+							verts.append(verts[a].lerp(verts[b], f))
+							normals.append(normals[a].lerp(normals[b], f).normalized())
+							for w in per:
+								bones.append(bones[a * per + w])
+								weights.append(weights[a * per + w])
+							poly.append(verts.size() - 1)
+					for k in range(1, poly.size() - 1):
+						if _belongs(cls, slot, family, "head", mat.resource_name, mid, shield, seated):
+							kept.append(poly[0])
+							kept.append(poly[k])
+							kept.append(poly[k + 1])
+					continue
 			var v := idx[t]
 			var best := 0
 			for k in per:
@@ -369,7 +410,6 @@ func _cut(mi: MeshInstance3D, skel: Skeleton3D, cls: String, slot: String, famil
 				remap[v] = order.size()
 				order.append(v)
 			kept[k] = int(remap[v])
-		var normals: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
 		var pv := PackedVector3Array()
 		var pn := PackedVector3Array()
 		for v in order:
