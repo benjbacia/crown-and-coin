@@ -751,8 +751,14 @@ static func _extra(ctx: Dictionary, fam: String, ti: int) -> void:
 				return
 			var h := _h(ctx, "farm_l")
 			var c := _v(face["c"])
-			var n := _v(face["n"]).normalized()
-			var up := (Vector3.UP - n * n.y).normalized()
+			# The board's facing, from its two ends front to back: the fitted normal averages a
+			# curved face and its rim, and points nowhere useful.
+			var run := _v(face["front"]) - _v(face["back"])
+			var n := Vector3(-run.z, 0.0, run.x).normalized()
+			if n.x * c.x < 0.0:
+				n = -n   # outward, away from the body
+			c += n * 0.014   # onto the swell of the face
+			var up := Vector3.UP
 			var side := up.cross(n).normalized()
 			var half := (_v(face["hi"]) - _v(face["lo"]))
 			var hy := half.y * 0.5
@@ -768,6 +774,10 @@ static func _extra(ctx: Dictionary, fam: String, ti: int) -> void:
 			_leaf(h, bc - up * 0.026, bc + up * 0.026, 0.026, 0.014, n, boss)
 			if hi:
 				HeroModels.tube(h, bc + n * 0.008, bc + n * 0.04, 0.008, 0.001, gold)
+				# Gold studs at the corners.
+				for sx: float in [-0.7, 0.7]:
+					for sy: float in [0.72, -0.1]:
+						HeroModels.blob(h, c + side * hx * sx + up * hy * sy, Vector3(0.009, 0.009, 0.006), gold)
 			if legend:
 				HeroModels.blob(h, c + n * 0.022, Vector3(0.016, 0.016, 0.012), HeroModels.glow(house, 2.0))
 		"quiver":

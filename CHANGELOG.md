@@ -20,6 +20,7 @@
 ## Unreleased: gear and rank you can see on every hero
 
 - **Better kit is new kit, not a new colour.** Each of the sixteen classes now wears real pieces that change with its helm, armour and extra slot. A Knight's Iron helm is bare, Steel adds a red plume and pauldrons, Silver adds a taller two-colour plume, a gold crown band, wings, a gorget and a gold belt. A Brigand's fur becomes a white pelt with gold arm rings, a Pirate earns a captain's tricorn, an Archer gets a feathered cap and a fuller quiver, casters get mantles, hat bands, tiaras and halos, and riders get barding on their mounts: a chamfron and breastplate at Steel, gold edging, a plume and a crupper at Silver.
+- **A Knight's shield shows its tier.** Iron is a bare board with two iron straps, Steel takes the house colour and a steel boss, Silver a gold boss with a spike and gold studs, and a legendary shield wears its own colour and a glowing stone. (The boss and straps were there before but sat behind the board.)
 - **The metal and cloth follow too.** Plate goes from dull iron to steel to bright silver, robes and garb are dyed richer, shields gain a boss and then a gold spike, and a legendary piece shows in its own colour.
 - **Every promotion has its own look.** A promoted hero takes on the livery and trappings of the new rank, and no two are alike:
   - Knight to **General**: midnight-blue surcoat and an ermine cape, a crowned helm, great winged pauldrons.
