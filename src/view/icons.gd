@@ -165,12 +165,18 @@ const ITEM_SIZE := 152
 
 ## The picture of an item for a hero of this class, or null when the item isn't drawn on the
 ## model (a potion, coins, a seal), in which case the slot draws its own picture.
-func item_icon(cls: String, promoted: bool, item: String) -> Texture2D:
+## `worn` is the rest of the hero's gear (as Hero.gear_slots), so a close view of the armour
+## shows their own shield beside it and not a plain one.
+func item_icon(cls: String, promoted: bool, item: String, worn: Dictionary = {}) -> Texture2D:
 	if not (Defs.WEAPONS.has(item) or Defs.GEAR.has(item)) or not Defs.HERO_CLASSES.has(cls):
 		return null
-	var key := "item:%s:%d:%s" % [cls, 1 if promoted else 0, item]
+	var others: Array[String] = []
+	if Defs.GEAR.has(item):
+		for slot: String in Defs.GEAR_SLOTS:
+			others.append(String(worn.get(slot, "")))
+	var key := "item:%s:%d:%s:%s" % [cls, 1 if promoted else 0, item, ",".join(others)]
 	if not cache.has(key):
-		cache[key] = _weapon_icon(cls, item) if Defs.WEAPONS.has(item) else _gear_icon(cls, promoted, item)
+		cache[key] = _weapon_icon(cls, item) if Defs.WEAPONS.has(item) else _gear_icon(cls, promoted, item, worn)
 	return cache[key]
 
 func _item_viewport() -> SubViewport:
@@ -259,7 +265,7 @@ func _weapon_icon(cls: String, item: String) -> Texture2D:
 
 ## Where to look on a class's model for each kind of gear: [what to centre on, how much
 ## to show (in model units), how far to turn the model].
-func _gear_icon(cls: String, promoted: bool, item: String) -> Texture2D:
+func _gear_icon(cls: String, promoted: bool, item: String, worn: Dictionary) -> Texture2D:
 	var family: String = Defs.GEAR[item].get("family", "")
 	var slot := ""
 	var fams := Defs.class_gear(cls)
@@ -268,7 +274,9 @@ func _gear_icon(cls: String, promoted: bool, item: String) -> Texture2D:
 			slot = s
 	if slot == "":
 		return null   # not something this class wears: the slot draws the plain picture
-	var model := HeroModels.hero(cls, promoted, {slot: item}, "", 1)   # no weapon, so nothing hides the piece
+	var gear := worn.duplicate()
+	gear[slot] = item
+	var model := HeroModels.hero(cls, promoted, gear, "", 1)
 	var head := _model_top(model)
 	var at := Vector3(0, head - 0.2, 0)
 	var show := 0.42

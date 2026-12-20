@@ -1,6 +1,6 @@
 extends SceneTree
 ## Writes the bone transforms of every sculpted hero through idle, a walk cycle and an
-## attack, for tools/check_heroes.py to test for collisions. Runs headless:
+## attack, for tools/check_clipping.py (and check_heroes.py) to test for collisions. Runs headless:
 ## godot --headless --path . -s tools/hero_poses.gd -- --out=/tmp/poses.json [--classes=a,b]
 
 func _init() -> void:
@@ -45,10 +45,12 @@ func _init() -> void:
 				arms[bone] = flat
 		var poses := {}
 		poses["idle"] = _grab(m, skel, false, -1.0, 0.0)
+		for i in 4:
+			poses["idle%d" % i] = _grab(m, skel, false, -1.0, 20.0 + i * 1.7)   # breathing, looking about, shifting weight
 		for i in 8:
 			poses["walk%d" % i] = _grab(m, skel, true, -1.0, i * TAU / 80.0)
 		for i in range(1, 20):
-			poses["attack%02d" % (i * 5)] = _grab(m, skel, false, i * 0.05, 0.0)
+			poses["attack%02d" % (i * 5)] = _grab(m, skel, false, i * 0.05, 10.0)   # long after the walk: settled in the stance
 		all[cls] = {"bones": range(skel.get_bone_count()).map(func(b: int) -> String: return skel.get_bone_name(b)), "poses": poses, "arms": arms}
 		shown.queue_free()
 	var f := FileAccess.open(out_path, FileAccess.WRITE)

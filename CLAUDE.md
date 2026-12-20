@@ -19,7 +19,9 @@ Sections below: [Rules of the house](#rules-of-the-house) · [Setup](#setup) · 
 | HUD, panels, tooltips, hotkeys | `hud.gd`, `*_panel.gd`, `hotkeys.gd` | view tests, screenshot |
 | Camera, clicks, picking | `main.gd` | `test_view.gd` |
 | Hero, monster or boss looks and animation | `hero_models.gd`, `hero_rig.gd`, `hero_moves.gd`, `hero_meshes.gd`, `gothic_*.gd` | `hero_sheet.gd`, `foe_sheet.gd`, `hand_shot.gd` |
-| Sculpted hero `.glb` pipeline | `tools/rig_heroes.py`, `check_heroes.py` | docstrings in those files |
+| Gear tiers and promotion looks on heroes | `hero_kit.gd` (pieces fitted from `assets/heroes/fit.json`) | `rank_shot.gd`, `hero_sheet.gd --tiers= --promoted` |
+| Clipping (weapons, hands, wings, feet) after a stance or attack change | `tools/hero_poses.gd` then `tools/check_clipping.py` (numpy, scipy; runs from the repo alone) | docstring in `check_clipping.py` |
+| Sculpted hero `.glb` pipeline | `tools/rig_heroes.py`, `check_heroes.py`, `fit_heroes.py` (rerun after a sculpt changes) | docstrings in those files |
 | Sound effects | `tools/gen_audio.py`, `src/view/sfx.gd` | none |
 | Balance over a whole campaign | `tools/balance_probe.gd` | [The soak](#the-soak) |
 | Opening a PR | [Pull requests and CI](#pull-requests-and-ci), `CHANGELOG.md` | |

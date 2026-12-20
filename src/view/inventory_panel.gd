@@ -254,7 +254,7 @@ func show_hero(h: Hero) -> void:
 		cap.visible = s.visible
 		s.ghost = String(fams.get(slot, ""))
 		var worn := String(h.gear_slots.get(slot, ""))
-		s.fill(worn, -1.0, 0, icons.item_icon(h.type_id, h.promoted, worn))
+		s.fill(worn, -1.0, 0, icons.item_icon(h.type_id, h.promoted, worn, h.gear_slots))
 		cap.text = Defs.gear_noun(h.type_id, slot)
 	# The pack: one square per item, and empty squares up to what they can carry.
 	var n := maxi(Defs.MAX_BAG, h.bag.size())
@@ -269,7 +269,7 @@ func show_hero(h: Hero) -> void:
 			wear = float(h.uses_of(it) if not seen.has(it) else Hero.max_uses(it)) / maxf(1.0, Hero.max_uses(it))
 			seen[it] = true
 		s.set_meta("where", "pack")
-		s.fill(it, wear, 0, icons.item_icon(h.type_id, h.promoted, it))
+		s.fill(it, wear, 0, icons.item_icon(h.type_id, h.promoted, it, h.gear_slots))
 	pack_head.text = "Pack  %d / %d" % [h.bag.size(), Defs.MAX_BAG]
 	n = maxi(Defs.MAX_POTIONS, h.potions)
 	_resize(belt_slots, belt_row, n, 56, "potion")

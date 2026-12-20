@@ -22,6 +22,7 @@ var alert_timer := 0.0
 var terrain: Terrain3D
 var camera: Camera3D
 var cam_target := Vector3.ZERO
+const PROMOTED_SCALE := 1.07
 var cam_size := 12.0
 var cam_yaw := 45.0
 var cam_yaw_goal := 45.0
@@ -647,6 +648,8 @@ func _sync_units(delta: float) -> void:
 			n.set_meta("look", _look(u))
 			if not (u is Building or u is Lair):
 				n.scale = Vector3.ONE * (1.35 * (1.4 if u is Monster and u.marked() else 1.0))
+				if u is Hero and (u as Hero).promoted:
+					n.scale *= PROMOTED_SCALE   # a promoted hero stands a little taller
 			add_child(n)
 			n.position = ground_pos(u.pos)
 			if u is Building or u is Lair:

@@ -438,7 +438,7 @@ static func _hero(cls: String, promoted: bool, gear: Dictionary, weapon: String,
 		if wt == "":
 			var wl: Array = Defs.HERO_CLASSES.get(cls, {}).get("weapons", [])
 			wt = String(wl[0]) if not wl.is_empty() else ""
-		return HeroMeshes.build(cls, weapon, wt)
+		return HeroMeshes.build(cls, weapon, wt, gear, promoted)
 	var root := Node3D.new()
 	var base_cls: String = cls
 	var trainee := ""
