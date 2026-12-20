@@ -334,7 +334,7 @@ const SURFACES := {
 	"wyvernscale": ["scales", 0.085, 0.5, 2.2, Vector3(9, 9, 9)],
 	"wyvernbelly": ["scales", 0.05, 0.7, 1.4, Vector3(6, 6, 6)],
 	"membrane": ["veins", 0.03, 0.62, 1.0, Vector3(3, 3, 3)],
-	"feather": ["hair", 0.09, 0.6, 1.8, Vector3(18, 3, 18)],
+	"feather": ["hair", 0.09, 0.86, 0.7, Vector3(18, 3, 18)],
 	"black": ["hair", 0.1, 0.55, 0.9, Vector3(16, 4, 16)],
 	"whitemane": ["hair", 0.1, 0.8, 0.9, Vector3(16, 4, 16)],
 	"saddlecloth": ["weave", 0.3, 0.8, 0.6, Vector3(12, 12, 12)],
@@ -417,10 +417,12 @@ static func _lift(scene: PackedScene) -> void:
 			var thin := mat.resource_name == "feather" or mat.resource_name == "membrane"
 			lining.albedo_color = mat.albedo_color.darkened(0.08 if thin else 0.35)
 			lining.metallic = 0.0
+			# A cape is a thin shell: its inner sheet lies a hair behind the outer one and,
+			# unlit from this side, flickers through it as black blots. Swelling the inside
+			# pass moves each sheet's far face away from the eye, behind the near one.
+			lining.grow = true
+			lining.grow_amount = 0.007
 			mat.next_pass = lining
-			if mat.resource_name == "feather":   # vanes too fine for two passes to cover
-				mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-				mat.next_pass = null
 			_surface(mat)
 			if thin:     # a wing shows both its faces: the far side keeps the pattern
 				lining.albedo_texture = mat.albedo_texture

@@ -22,6 +22,7 @@ const WHITE := Color("f4f1ea")
 
 static var _fit: Dictionary = {}
 static var _loaded := false
+static var _garb := {}   # class -> its main garment's material as last dyed
 static var _dyed: Dictionary = {}
 
 static func _data(cls: String) -> Dictionary:
@@ -156,6 +157,29 @@ static func tint(model: Node3D, cls: String, gear: Dictionary, promoted: bool) -
 					dup.next_pass = lin
 				_dyed[key] = dup
 			mi.set_surface_override_material(i, _dyed[key] as Material)
+			if mat.resource_name == String((GARMENTS.get(cls, [""]) as Array)[0]):
+				_garb[cls] = _dyed[key]   # the robe as dyed for this hero, for _waist
+
+## A robed figure bends at the waist, and the sculpt's skirt is a stiff tube: stooped over a
+## book, the back comes away from it and the body seems to stand in a cup. A soft fold of
+## the same cloth, hung from the torso and tucked into the skirt, closes the gap.
+static func _waist(ctx: Dictionary) -> void:
+	var cls: String = ctx["cls"]
+	var g := _girth(ctx, "waist")
+	if g.size() < 5 or not _garb.has(cls):
+		return
+	var rx := (float(g[1]) - float(g[0])) * 0.5
+	var rz := (float(g[3]) - float(g[2])) * 0.5
+	var cx := (float(g[1]) + float(g[0])) * 0.5
+	var cz := (float(g[3]) + float(g[2])) * 0.5
+	var y: float = g[4]
+	var rings := [
+		[y - 0.05, rx * 0.9, rz * 0.9, cx, cz],
+		[y - 0.012, rx * 1.03, rz * 1.05, cx, cz],
+		[y + 0.02, rx * 1.02, rz * 1.04, cx, cz],
+		[y + 0.06, rx * 0.9, rz * 0.9, cx, cz],
+	]
+	GothicForms.loft(_h(ctx, "torso"), Transform3D.IDENTITY, rings, _garb[cls], 18, 2.0)
 
 static func _grey(c: Color) -> float:
 	return (c.r + c.g + c.b) / 3.0
@@ -229,12 +253,16 @@ static func build(cls: String, gear: Dictionary, promoted: bool, j: Dictionary) 
 	var ctx := {"cls": cls, "j": j, "fit": fit, "h": {}, "gear": gear, "promoted": promoted}
 	ctx["cap"] = _cap(ctx)
 	var fams := Defs.class_gear(cls)
+	GothicForms.soft = true   # round, smooth pieces to match the sculpt
 	_head(ctx, String(fams.get("head", "")), tier_of(gear, "head"))
 	_body(ctx, String(fams.get("body", "")), tier_of(gear, "body"))
 	if fams.has("extra"):
 		_extra(ctx, String(fams["extra"]), tier_of(gear, "extra"))
 	if promoted:
 		_promo(ctx)
+	if cls in ["mage", "cleric", "monk", "shaman"]:
+		_waist(ctx)
+	GothicForms.soft = false
 	var out: Dictionary = ctx["h"]
 	return out
 
@@ -522,7 +550,43 @@ static func _armbands(ctx: Dictionary, look: Material, lower := false) -> void:
 
 # ---------------------------------------------------------------- head
 
+## What makes a rider's round helm that rider's: on the Pegasus Knight (whose sculpt has its
+## own comb) a brow band, a nasal and cheek plates; on the Wyvern Rider a ridge of
+## spines, a beaked nasal and jaw plates like a dragon's. Worn at every tier, in that
+## tier's metal, gold-edged from Silver.
+static func _rider_helm(ctx: Dictionary, ti: int) -> void:
+	var cls: String = ctx["cls"]
+	var cap: Dictionary = ctx["cap"]
+	var h := _h(ctx, "head")
+	var steel := _plate(ti)
+	var trim := _gold() if ti >= 2 else _plate(maxi(ti - 1, 0))
+	var x: float = cap["x"]
+	var rx: float = cap["rx"]
+	var rz: float = cap["rz"]
+	var zc: float = cap["zc"]
+	var top: float = cap["top"]
+	var brow: float = cap["brow"]
+	var front := zc + rz
+	# Nasal bar down from the brow, and a plate over each cheek.
+	var beak := cls == "wyvern_rider"
+	_leaf(h, Vector3(x, brow + 0.012, front + 0.002), Vector3(x, brow - (0.05 if beak else 0.04), front + (0.012 if beak else 0.004)), 0.007 if beak else 0.006, 0.005, Vector3(0, 0, 1), trim)
+	for side: float in [-1.0, 1.0]:
+		var a := Vector3(x + side * (rx + 0.001), brow + 0.004, zc + rz * 0.35)
+		var b := a + Vector3(-side * 0.004, -0.05, rz * (0.5 if beak else 0.3))
+		_leaf(h, a, b, 0.017, 0.005, Vector3(side, 0, 0.3), steel)
+	_band(h, Vector3(x, brow + 0.004, zc), rx + 0.002, rz + 0.002, 0.005, trim)
+	if beak:
+		# Spines down the ridge of the skull, tallest at the crown.
+		for k in 5:
+			var t := k / 4.0
+			var ang := deg_to_rad(lerpf(-38.0, 78.0, t))
+			var base := Vector3(x, brow + (top - brow - 0.006) * cos(ang), zc - rz * 0.95 * sin(ang))
+			var dir := Vector3(0, cos(ang) + 0.25, -sin(ang) - 0.35).normalized()
+			_spike(h, base, dir, 0.034 * (0.65 + 0.55 * sin(t * PI)), 0.008, trim)
+
 static func _head(ctx: Dictionary, fam: String, ti: int) -> void:
+	if fam == "helm" and String(ctx["cls"]) in ["pegasus_knight", "wyvern_rider"]:
+		_rider_helm(ctx, ti)
 	if ti <= 0 or fam == "":
 		return
 	var cls: String = ctx["cls"]
@@ -850,7 +914,14 @@ static func _barding(ctx: Dictionary, ti: int, house: Color) -> void:
 	# Chamfron: from the forehead to above the nostrils, along the ridge of the face.
 	var a := eye - along * 0.05 + face * (ridge + 0.006)
 	var b := nose - along * 0.035 + face * (ridge * 0.55 + 0.006)
-	_leaf(h, a, b, float(m["face_w"]) * 0.8, 0.008, face, plate)
+	# Shaped to the skull: broad across the brow, drawn in down the nose, with a boss at each eye.
+	var fw: float = float(m["face_w"])
+	var mid := a.lerp(b, 0.42)
+	_leaf(h, a - along * 0.012, mid, fw * 0.5, 0.007, face, plate)
+	_leaf(h, a.lerp(b, 0.25), b, fw * 0.3, 0.006, face, plate)
+	var across := along.cross(face).normalized()
+	for sx: float in [-1.0, 1.0]:
+		HeroModels.blob(h, a + across * sx * fw * 0.46 - face * 0.008, Vector3(0.012, 0.012, 0.009), plate)
 	if hi:
 		_leaf(h, a + face * 0.004, b + face * 0.004, 0.006, 0.006, face, gold)
 		HeroModels.blob(h, a.lerp(b, 0.22) + face * 0.008, Vector3(0.014, 0.014, 0.014), gold)
@@ -859,12 +930,17 @@ static func _barding(ctx: Dictionary, ti: int, house: Color) -> void:
 	var chest := _v(m["chest"])
 	var cw: float = m["chest_w"]
 	var rows: Array = []
-	for step in 3:
-		var y := chest.y + (step - 1) * 0.07
+	# Rounded like a breastplate: fullest at the middle, tucked in at both edges, and cut
+	# higher at the sides than at the point of the chest.
+	for step in 5:
+		var t := step / 4.0
+		var swell := sin(t * PI)
 		var row := PackedVector3Array()
-		for k in 7:
-			var ang := deg_to_rad(-100.0 + 200.0 * k / 6.0)
-			row.append(Vector3(sin(ang) * (cw + 0.012), y, chest.z - 0.06 + cos(ang) * 0.075 - absf(step - 1.0) * 0.006))
+		for k in 13:
+			var ang := deg_to_rad(-100.0 + 200.0 * k / 12.0)
+			var side := absf(sin(ang))
+			var y := chest.y + lerpf(-0.07 + 0.035 * side, 0.07, t)
+			row.append(Vector3(sin(ang) * (cw + 0.004 + 0.01 * swell), y, chest.z - 0.06 + cos(ang) * (0.064 + 0.014 * swell)))
 		rows.append(row)
 	GothicForms.shell(h, rows, plate)
 	if hi:
@@ -882,12 +958,14 @@ static func _barding(ctx: Dictionary, ti: int, house: Color) -> void:
 		var rump := _v(m["rump"])
 		var rw: float = m["rump_w"]
 		var crows: Array = []
-		for step in 3:
-			var z := rump.z + (step - 1) * 0.07
+		for step in 5:
+			var t := step / 4.0
+			var swell := sin(t * PI)
+			var z := rump.z + lerpf(-0.07, 0.07, t)
 			var row := PackedVector3Array()
-			for k in 7:
-				var ang := deg_to_rad(-80.0 + 160.0 * k / 6.0)
-				row.append(Vector3(sin(ang) * (rw + 0.01), rump.y - 0.085 + cos(ang) * 0.095 - absf(step - 1.0) * 0.004, z))
+			for k in 13:
+				var ang := deg_to_rad(-80.0 + 160.0 * k / 12.0)
+				row.append(Vector3(sin(ang) * (rw + 0.004 + 0.008 * swell), rump.y - 0.085 + cos(ang) * (0.088 + 0.009 * swell), z))
 			crows.append(row)
 		GothicForms.shell(h, crows, plate)
 		HeroModels.blob(h, rump + Vector3(0, 0.014, 0), Vector3(0.018, 0.012, 0.018), gold)

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: a quality run on the hero models
+
+- **Capes are whole again.** Capes, tabards and horse cloths no longer show black blots where the inside of the cloth leaked through the outside.
+- **The pegasus has white wings.** They were a speckled grey; now they are clean white feathers, lit from the right side.
+- **Mount armour is shaped like armour.** The plate on a horse's face follows the brow and nose instead of sitting there as a flat disc, with a boss by each eye, and the chest and rump plates are rounded to the animal.
+- **Rider helms have faces.** The Pegasus Knight and Wyvern Rider wore plain round bowls. Both now have a nasal bar, cheek plates and a brow band in the metal of their gear tier, with gold trim from Silver. The Wyvern Rider's nasal is beaked, and a row of spines runs down the skull.
+- **Belts are belts.** The Fighter, Brigand, Pirate and Myrmidon wore belts and sashes as thick as tyres. They are flat bands now.
+- **Robes sit at the waist.** The Mage, Cleric, Monk and Shaman looked from behind like a torso standing in a cup. The robe now gathers in a soft fold at the waist, and the collars, mantles and other fitted pieces of every class are rounded instead of faceted.
+- For developers: the cape fix is the `lining` pass in `HeroMeshes._lift` (`grow_amount`), which also lets wings use the same two passes; `GothicForms.soft` turns on smooth, finer lofts while `HeroKit.build` runs; `HeroKit._rider_helm`, `_waist` and `_barding` are the new and reshaped pieces. `tools/slim_belts.py` flattened the belts inside the four `.glb` files (rerun it after a sculpt is rebuilt; it does nothing to a belt that is already flat). `tools/head_shot.gd` renders head close-ups, front and back, per class and tier.
+
 ## Unreleased: every class stands like itself
 
 - **A base stance for each class.** Heroes no longer all stand to attention with their feet together. Each class settles into its own stance when it stops, and every attack starts from it and returns to it:
