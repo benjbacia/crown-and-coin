@@ -398,7 +398,7 @@ static func _surface(mat: StandardMaterial3D) -> void:
 ## black. Lifts every material's colour once, when a class is first loaded.
 ## The small parts of a face: drawn without a lining and left out of the ink outline (see
 ## Models.outline), so they stay the size they were sculpted.
-const FEATURES := ["eye", "iris", "pupil", "lash", "browhair"]
+const FEATURES := ["eye", "iris", "pupil", "lash", "browhair", "lip"]
 
 static func is_feature(material_name: String) -> bool:
 	for f: String in FEATURES:
@@ -463,6 +463,8 @@ static func _lift(scene: PackedScene) -> void:
 				# smudges and round the jaw as a mask; neither needs an inside at all.
 				mat.set_meta("lifted", true)
 				continue
+			if Models._fine_inked(mat.resource_name):
+				lining.grow_amount = 0.0015     # locks of hair are finer than a cape's folds
 			mat.next_pass = lining
 			_surface(mat)
 			if thin:     # a wing shows both its faces: the far side keeps the pattern

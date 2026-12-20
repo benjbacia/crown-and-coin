@@ -273,9 +273,11 @@ const FACELESS := ["knight"]
 const MOUTHLESS := ["thief", "pirate", "mage", "cavalier", "pegasus_knight", "wyvern_rider"]
 ## How each class holds its brows, in degrees: above zero the inner ends come down (stern),
 ## below it they lift (open, kind).
-const BROW_TILT := {"fighter": 10.0, "brigand": 17.0, "myrmidon": 8.0, "pirate": 13.0, "archer": 4.0, "thief": 11.0,
-	"dancer": -7.0, "mage": 3.0, "cleric": -9.0, "monk": -5.0, "shaman": 11.0, "cavalier": 8.0, "pegasus_knight": 2.0,
-	"wyvern_rider": 13.0, "troubadour": -9.0}
+const BROW_TILT := {"fighter": 10.0, "brigand": 17.0, "myrmidon": 8.0, "pirate": 13.0, "archer": 5.0, "thief": 11.0,
+	"dancer": 0.0, "mage": 4.0, "cleric": -2.0, "monk": 0.0, "shaman": 11.0, "cavalier": 8.0, "pegasus_knight": 3.0,
+	"wyvern_rider": 13.0, "troubadour": -2.0}
+## Classes with an open, friendly look: brows sit higher and the mouth turns up.
+const WARM := ["dancer", "cleric", "monk", "troubadour"]
 
 ## Whether _face draws this class's features (then the sculpt's own are hidden, see HeroMeshes).
 static func has_face(cls: String) -> bool:
@@ -311,32 +313,46 @@ static func _face(ctx: Dictionary) -> void:
 	var lid := _cloth(skin.darkened(0.62).lerp(brow_c, 0.5), 0.8)
 	var brow := _cloth(brow_c, 0.9)
 	var tilt := tan(deg_to_rad(float(BROW_TILT.get(cls, 0.0))))
+	var warm := cls in WARM
+	var hollow := _cloth(skin.darkened(0.55), 0.9)
 	for side: String in ["l", "r"]:
 		var e: Array = f["eye_" + side]
 		var out := 1.0 if side == "l" else -1.0     # which way is away from the nose
 		var c := Vector3(float(e[0]), float(e[1]), float(e[2]))
-		_feature(HeroModels.blob(h, c + Vector3(0, 0, 0.0004), Vector3(ipd * 0.27, ipd * 0.16, 0.003), white))
-		var look := c + Vector3(-out * ipd * 0.03, -ipd * 0.01, 0.0022)
-		_feature(HeroModels.blob(h, look, Vector3(ipd * 0.125, ipd * 0.14, 0.0024), iris))
-		_feature(HeroModels.blob(h, look + Vector3(0, 0, 0.0014), Vector3(ipd * 0.065, ipd * 0.072, 0.0018), dark))
-		_feature(HeroModels.blob(h, look + Vector3(out * ipd * 0.045, ipd * 0.055, 0.0028), Vector3.ONE * ipd * 0.03, glint))
-		# The upper lid: a dark line over the eye, a little heavier at the outer corner.
-		var la := c + Vector3(-out * ipd * 0.28, ipd * 0.13, 0.003)
-		var lb := c + Vector3(out * ipd * 0.31, ipd * 0.11, 0.0018)
-		_feature(_leaf(h, la, lb, ipd * 0.04, 0.0018, Vector3(0, 0, 1), lid))
-		# The brow, on the ridge over the eye.
-		var by := maxf(float(f.get("brow_y", c.y + ipd * 0.36)), c.y + ipd * 0.34)
+		# Behind the eye, inside the head: the socket shows this and not daylight round the eye.
+		_feature(HeroModels.blob(h, c + Vector3(0, 0, -0.006), Vector3(ipd * 0.34, ipd * 0.24, 0.004), hollow))
+		_feature(HeroModels.blob(h, c + Vector3(0, -ipd * 0.01, 0.0004), Vector3(ipd * 0.26, ipd * 0.145, 0.003), white))
+		var look := c + Vector3(-out * ipd * 0.02, ipd * 0.0, 0.0022)
+		_feature(HeroModels.blob(h, look, Vector3(ipd * 0.12, ipd * 0.13, 0.0024), iris))
+		_feature(HeroModels.blob(h, look + Vector3(0, 0, 0.0014), Vector3(ipd * 0.06, ipd * 0.066, 0.0018), dark))
+		_feature(HeroModels.blob(h, look + Vector3(out * ipd * 0.045, ipd * 0.05, 0.0028), Vector3.ONE * ipd * 0.028, glint))
+		# The upper lid: a dark line over the eye, dipping to the outer corner.
+		var la := c + Vector3(-out * ipd * 0.27, ipd * 0.15, 0.003)
+		var lb := c + Vector3(out * ipd * 0.3, ipd * 0.118, 0.0018)
+		_feature(_leaf(h, la, lb, ipd * 0.028, 0.0018, Vector3(0, 0, 1), lid))
+		# The brow, on the ridge over the eye; higher on an open face.
+		var by := maxf(float(f.get("brow_y", c.y + ipd * 0.36)), c.y + ipd * 0.34) + (ipd * 0.06 if warm else 0.0)
 		var inner := Vector3(c.x - out * ipd * 0.27, by - tilt * ipd * 0.25, c.z + ipd * 0.13)
-		var outer := Vector3(c.x + out * ipd * 0.36, by + tilt * ipd * 0.25 - ipd * 0.04, c.z + ipd * 0.03)
-		_feature(_leaf(h, inner, outer, ipd * 0.07, 0.003, Vector3(0, 0.3, 1).normalized(), brow))
+		var outer := Vector3(c.x + out * ipd * 0.36, by + tilt * ipd * 0.25 - ipd * 0.05, c.z + ipd * 0.03)
+		_feature(_leaf(h, inner, outer, ipd * 0.06, 0.003, Vector3(0, 0.3, 1).normalized(), brow))
+	if f.has("nostril"):
+		# A soft shadow under the nose, over the sculpt's nostrils, which are pinholes.
+		var nn: Array = f["nostril"]
+		var np := Vector3(float(nn[0]), float(nn[1]), float(nn[2]) + 0.0006)
+		_feature(HeroModels.blob(h, np, Vector3(ipd * 0.17, ipd * 0.035, 0.0016), _cloth(skin.darkened(0.3), 0.9)))
 	if cls in MOUTHLESS:
 		return
 	var m: Array = f["mouth"]
 	var mc := Vector3(float(m[0]), float(m[1]), float(m[2]) + 0.0015)
-	var lip := skin.lerp(Color("8a3a34"), 0.5)
-	var w := ipd * 0.42
-	_feature(_leaf(h, mc + Vector3(-w, 0.0006, -0.002), mc + Vector3(w, 0.0006, -0.002), ipd * 0.036, 0.002, Vector3(0, 0, 1), _cloth(skin.darkened(0.6).lerp(Color("5a1e1c"), 0.5), 0.8)))
-	_feature(HeroModels.blob(h, mc + Vector3(0, -ipd * 0.1, -0.0008), Vector3(ipd * 0.24, ipd * 0.065, 0.0026), _cloth(lip, 0.7)))
+	# Inside the head behind the lips, so the sculpt's parted mouth shows dark and not daylight.
+	_feature(HeroModels.blob(h, mc + Vector3(0, 0, -0.007), Vector3(ipd * 0.52, ipd * 0.1, 0.004), _cloth(Color("3a1614"), 0.9)))
+	# The line of the mouth in two halves, so the corners can turn up or down.
+	var turn := ipd * (0.05 if warm else (-0.035 if tilt > 0.16 else 0.0))
+	var w := clampf(float(f.get("mouth_w", ipd * 0.36)), ipd * 0.3, ipd * 0.46)
+	var line := _cloth(skin.darkened(0.55).lerp(Color("5a1e1c"), 0.5), 0.8)
+	for sx: float in [-1.0, 1.0]:
+		_feature(_leaf(h, mc + Vector3(0, 0.0, -0.0012), mc + Vector3(sx * w, turn, -0.004), ipd * 0.038, 0.002, Vector3(0, 0, 1), line))
+	_feature(HeroModels.blob(h, mc + Vector3(0, -ipd * 0.085, -0.001), Vector3(ipd * 0.2, ipd * 0.05, 0.0024), _cloth(skin.lerp(Color("9a4a40"), 0.4), 0.7)))
 
 static func _h(ctx: Dictionary, bone: String) -> Node3D:
 	var hs: Dictionary = ctx["h"]

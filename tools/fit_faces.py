@@ -90,13 +90,38 @@ def measure(cls):
     ok = prof > -1e8
     nose_i = int(np.argmax(np.where(ok & (ys > eye_y - ipd * 0.9), prof, -1e9)))
     out["nose"] = [round(cx, 4), round(float(ys[nose_i]), 4), round(float(prof[nose_i]), 4)]
-    # The hollow right under the nose is the lip's groove, not the mouth: the mouth of these
-    # sculpts sits six tenths of the eyes' spacing under the nose tip.
-    mouth_y = float(ys[nose_i]) - ipd * 0.6
+    # The mouth and the nostrils are pockets in the skin: skin that lies behind the face's own
+    # front surface. The mouth is the fullest row of pocket under the nose, the nostrils the
+    # pocket at the nose's base.
+    mid = skin[(np.abs(skin[:, 0] - cx) < ipd * 0.3) & (skin[:, 2] > side["l"][2] - ipd * 0.6)]
+    rows = np.linspace(float(ys[nose_i]) + ipd * 0.1, float(ys[nose_i]) - ipd * 1.2, 53)
+    step = abs(rows[1] - rows[0])
+    count, fronts = [], []
+    for y in rows:
+        row = mid[np.abs(mid[:, 1] - y) < step]
+        fz = row[:, 2].max() if len(row) else -1e9
+        fronts.append(fz)
+        count.append(int(((row[:, 2] < fz - 0.0025) & (row[:, 2] > fz - 0.02)).sum()) if len(row) else 0)
+    count = np.array(count)
+    low = rows < float(ys[nose_i]) - ipd * 0.35
+    if count[low].max(initial=0) >= 4:
+        mi = int(np.flatnonzero(low)[np.argmax(count[low])])
+        mouth_y = float(rows[mi])
+    else:
+        mouth_y = float(ys[nose_i]) - ipd * 0.6
+    high = ~low
+    ni = int(np.flatnonzero(high)[np.argmax(count[high])])
+    out["nostril"] = [round(cx, 4), round(float(rows[ni]), 4), round(float(fronts[ni]), 4)]
     lips = skin[(np.abs(skin[:, 0] - cx) < ipd * 0.1) & (np.abs(skin[:, 1] - mouth_y) < ipd * 0.1)
                 & (skin[:, 2] > side["l"][2] - ipd)]
     mz = float(lips[:, 2].max()) if len(lips) else float(prof[nose_i]) - ipd * 0.3
     out["mouth"] = [round(cx, 4), round(mouth_y, 4), round(mz, 4)]
+    lip, _ = named(parts, "lip")
+    if lip is not None:
+        # The sculpt has the line of the lips as its own sliver: the mouth is exactly there.
+        out["mouth"] = [round(float((lip[:, 0].min() + lip[:, 0].max()) / 2), 4), round(float(np.median(lip[:, 1])), 4),
+                        round(float(lip[:, 2].max()), 4)]
+        out["mouth_w"] = round(float(lip[:, 0].max() - lip[:, 0].min()) / 2, 4)
     return out
 
 

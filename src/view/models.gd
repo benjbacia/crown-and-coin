@@ -83,9 +83,19 @@ static func mana_node(c: Color) -> Node3D:
 	return root
 
 ## Dark ink outlines, like a sprite's: an inverted hull drawn over every mesh in a model.
-## A sculpted face is finer than the line: at full weight the hull fills the eye sockets and
-## the mouth with black. Skin gets this much of the line instead.
-const FACE_INK := 0.3
+## A sculpted face is finer than the line: the hull fills the eye sockets and the mouth with
+## black and scratches every crease of a cheek. Skin takes no ink of its own; the clothes,
+## hair and gear round it still draw its edge. Hair and hoods are locks and folds finer than
+## the line too, and at full weight their hull stands out of a fringe as black shards.
+const FACE_INK := 0.0
+const HAIR_INK := 0.3
+const FINE_INKED := ["hair", "hood", "coif", "fur", "beard"]
+
+static func _fine_inked(material_name: String) -> bool:
+	for stem: String in FINE_INKED:
+		if material_name.begins_with(stem):
+			return true
+	return false
 
 static func outline(root: Node3D, thickness := 0.012) -> void:
 	var key := "outline-%s" % thickness
@@ -104,11 +114,11 @@ static func outline(root: Node3D, thickness := 0.012) -> void:
 		bold = m.duplicate()
 		bold.grow_amount = thickness * 2.2
 		_mats[bold_key] = bold
-	var fine_key := "outline-%s" % (thickness * FACE_INK)
+	var fine_key := "outline-%s" % (thickness * HAIR_INK)
 	var fine: StandardMaterial3D = _mats.get(fine_key)
 	if fine == null:
 		fine = m.duplicate()
-		fine.grow_amount = thickness * FACE_INK
+		fine.grow_amount = thickness * HAIR_INK
 		_mats[fine_key] = fine
 	_outline_walk(root, m, bold, fine)
 
@@ -142,8 +152,9 @@ static func _outline_walk(n: Node, m: Material, bold: Material, fine: Material) 
 		for i in mi.mesh.get_surface_count():
 			if not skip.has(i):
 				var own := mi.mesh.surface_get_material(i)
-				var skin := own != null and own.resource_name.begins_with("skin")
-				mi.set_surface_override_material(i, _inked(mi.get_active_material(i), fine if skin else m))
+				var mat_name := own.resource_name if own != null else ""
+				if not mat_name.begins_with("skin"):
+					mi.set_surface_override_material(i, _inked(mi.get_active_material(i), fine if _fine_inked(mat_name) else m))
 	elif n is MeshInstance3D and not n.has_meta("no_outline"):
 		(n as MeshInstance3D).material_overlay = bold if n.has_meta("outline_bold") else m
 	for c in n.get_children():
