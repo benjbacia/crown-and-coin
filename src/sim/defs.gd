@@ -366,7 +366,7 @@ const HERO_CLASSES := {
 		"promotion": {"name": "Dragoon", "weapons": ["lance", "axe"], "hp": 18, "atk": 4, "def": 4, "acc": 5, "dodge": 2, "crit": 4, "speed": 0.2},
 	},
 	"pirate": {
-		"temperament": "buccaneer", "name": "Pirate", "weapons": ["axe"], "guild": "mercenary_camp", "weapon": "axe", "move": "wade",
+		"temperament": "buccaneer", "name": "Pirate", "weapons": ["axe"], "guild": "pirate_wreck", "weapon": "axe", "move": "wade",
 		"hp": 84, "atk": 13, "def": 3, "speed": 2.4, "range": 1.3, "cooldown": 1.2, "sight": 5,
 		"acc": 82, "dodge": 10, "crit": 8, "cost": 190,
 		"prefs": {"attack": 1.2, "explore": 1.0, "defend": 0.7, "escort": 1.0},
@@ -836,8 +836,10 @@ const BUILDINGS := {
 		"recruits": ["pegasus_knight"], "sight": 7},
 	"wyvern_roost": {"name": "Wyvern Roost", "desc": "Recruits Wyvern Riders: armoured fliers that hit hard. Bows still ruin their day.", "cost": 520, "hp": 320, "size": 2, "build_time": 12.0, "buildable": true,
 		"recruits": ["wyvern_rider"], "sight": 7},
-	"mercenary_camp": {"name": "Mercenary Camp", "desc": "Recruits Pirates, who wade through water, and Brigands, who climb mountains. Cheap, greedy and hard-hitting.", "cost": 260, "hp": 260, "size": 2, "build_time": 7.0, "buildable": true,
-		"recruits": ["pirate", "brigand"], "sight": 4},
+	"mercenary_camp": {"name": "Mercenary Camp", "desc": "Recruits Brigands, who climb mountains. Cheap, greedy and hard-hitting.", "cost": 260, "hp": 260, "size": 2, "build_time": 7.0, "buildable": true,
+		"recruits": ["brigand"], "sight": 4},
+	"pirate_wreck": {"name": "Pirates' Wreck", "desc": "Recruits Pirates, who wade through water. A beached ship they refuse to leave: cheap, greedy and hard-hitting.", "cost": 260, "hp": 260, "size": 2, "build_time": 7.0, "buildable": true,
+		"recruits": ["pirate"], "sight": 4},
 	"training_yard": {"name": "Training Yard", "desc": "Recruits cheap, weak trainees who grow into a Knight, Fighter or Mage at level 10.", "cost": 220, "hp": 240, "size": 2, "build_time": 7.0, "buildable": true,
 		"recruits": ["recruit", "journeyman", "pupil"], "sight": 4},
 	"trading_wagon": {"name": "Trading Wagon", "desc": "Heroes sell loot they can't use and buy what suits them from each other. The company takes a 10% cut.", "cost": 280, "hp": 200, "size": 2, "build_time": 6.0, "buildable": true, "sight": 4},
@@ -852,7 +854,7 @@ const BUILDINGS := {
 }
 const BUILD_ORDER := ["fencing_hall", "cavalry_stable", "fighters_guild", "market", "blacksmith", "tavern", "guard_tower",
 	"barracks", "archery_range", "temple", "lamp_chapel", "kindlers_hearth", "hollow_grove", "thieves_den",
-	"mercenary_camp", "training_yard", "aerie", "wyvern_roost", "trading_wagon", "trading_post", "waystation"]
+	"mercenary_camp", "pirate_wreck", "training_yard", "aerie", "wyvern_roost", "trading_wagon", "trading_post", "waystation"]
 
 const FLAG_TYPES := {
 	"attack": {"name": "Attack", "default_reward": 100, "desc": "Pay for a monster or lair to die. The reward is split by damage dealt."},
@@ -1371,7 +1373,9 @@ const POWERS := {
 	"wyvern_roost": {"key": "strafe", "name": "Strafing Run", "cost": 220, "target": "point", "radius": 3.0, "heroes": ["wyvern_rider"],
 		"desc": "Wyvern Riders dive on the spot, each hitting for twice their damage."},
 	"mercenary_camp": {"key": "press_gang", "name": "Press Gang", "cost": 100, "target": "none", "heroes": [],
-		"desc": "Hire one Pirate or Brigand at once for about half price, even one past the camp's limit."},
+		"desc": "Hire one Brigand at once for about half price, even one past the camp's limit."},
+	"pirate_wreck": {"key": "press_gang", "name": "Press Gang", "cost": 100, "target": "none", "heroes": [],
+		"desc": "Hire one Pirate at once for about half price, even one past the wreck's limit."},
 	"training_yard": {"key": "open_drill", "name": "Open Drill", "cost": 150, "target": "none", "heroes": [],
 		"desc": "Every idle hero in town gets a free training session."},
 	"tavern": {"key": "free_round", "name": "Free Round", "cost": 100, "target": "none", "heroes": [],
@@ -1403,7 +1407,7 @@ const FREE_ROUND_BOND := 5.0
 ## Bounties a called hero finishes first: someone is counting on them.
 const POWER_KEEPS := ["defend", "rescue", "escort"]
 
-const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "wyvern_roost": 3, "trading_post": 2}
+const BUILDING_RANK := {"aerie": 2, "mercenary_camp": 2, "pirate_wreck": 2, "wyvern_roost": 3, "trading_post": 2}
 
 ## Guild and Guard Tower upgrades, by level. Cost is a share of the building's own price; the level
 ## needs the Fort at the same rank. A guild upgrade teaches its heroes that level's skill (GUILD_SKILLS).
@@ -1489,6 +1493,7 @@ const GUILD_SKILLS := {
 	"aerie": ["tailwind", "diving_strike"],
 	"wyvern_roost": ["scaled_hide", "tail_sweep"],
 	"mercenary_camp": ["plunder", "frenzy"],
+	"pirate_wreck": ["plunder", "frenzy"],
 	"training_yard": ["drilled", "second_wind"],
 	"tavern": ["encore", "rousing_reel"],
 }

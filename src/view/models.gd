@@ -1253,30 +1253,64 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 				part(root, box(0.025, 0.14, 0.025), TIMBER, Vector3(-0.85, 0.07, -0.1 + z * 0.15))
 			part(root, box(0.02, 0.02, 0.65), TIMBER, Vector3(-0.85, 0.11, 0.2))
 		"fencing_hall":
-			# Tall and narrow under a steep pale-steel roof, great crossed rapiers on the gable, a flagstone piste alongside.
-			var pale := Color("c4d2e0")
-			_house(root, Vector3(-0.42, 0, -0.1), 0.82, 1.0, 1.45, "plaster", tex("roof_neutral", Color(1.05, 1.2, 1.4), 2.0), false)
-			var gz := 0.7
-			part(root, cyl(0.21, 0.21, 0.03, 14), metal(IRON_DARK), Vector3(-0.42, 1.3, gz), Vector3(90, 0, 0))
-			part(root, cyl(0.17, 0.17, 0.036, 14), pale, Vector3(-0.42, 1.3, gz + 0.004), Vector3(90, 0, 0))
-			for a: float in [38.0, -38.0]:
-				var rp := Node3D.new()
-				rp.position = Vector3(-0.42, 1.3, gz + 0.035)
-				rp.rotation_degrees = Vector3(0, 0, a)
-				root.add_child(rp)
-				part(rp, box(0.035, 1.0, 0.02), metal(STEEL), Vector3(0, 0.1, 0))
-				part(rp, sphere(0.06, 6), metal(GOLD), Vector3(0, -0.32, 0), Vector3.ZERO, Vector3(1, 1, 0.5))   # the cup guard
-				part(rp, box(0.03, 0.12, 0.025), LEATHER, Vector3(0, -0.41, 0))
-			part(root, cyl(0.0, 0.03, 0.42, 4), metal(STEEL), Vector3(-0.42, 2.06, 0.62))   # a steel finial on the ridge
-			part(root, cyl(0.0, 0.03, 0.42, 4), metal(STEEL), Vector3(-0.42, 2.06, -0.82))
-			# The piste: a long strip of pale flagstones with a line down the middle and a pennant at each end.
-			_shadowless(part(root, box(0.62, 0.03, 1.75), tex("marble", Color(1.3, 1.3, 1.38), 3.0), Vector3(0.52, 0.015, 0.0)))
-			_shadowless(part(root, box(0.03, 0.034, 1.75), pale.darkened(0.45), Vector3(0.52, 0.016, 0.0)))
-			_shadowless(part(root, box(0.62, 0.034, 0.03), pale.darkened(0.45), Vector3(0.52, 0.016, 0.0)))
-			for z: float in [-0.85, 0.45]:
-				_flag_mast(root, Vector3(0.9, 0, z), pale, 0.7, 0.3, 0.16)
-			_sword(root, Vector3(0.2, 0.12, 0.8))
-			_sword(root, Vector3(0.28, 0.12, 0.8))
+			# The Myrmidons' hall: sun-baked sandstone under a lapis dome, a slim watch-tower, great crossed scimitars over a pointed arch.
+			var sandstone := tex("plaster", Color(1.45, 1.2, 0.85), 2.0)
+			var trim := tex("plaster", Color(1.7, 1.5, 1.15), 3.0)
+			var lapis := metal(Color("24509c"))
+			var hc := Vector3(-0.3, 0, -0.2)
+			part(root, box(1.24, 0.08, 1.34), tex("stone", Color(1.3, 1.15, 0.9), 3.0), hc + Vector3(0, 0.04, 0))
+			part(root, box(1.15, 0.72, 1.25), sandstone, hc + Vector3(0, 0.4, 0))
+			part(root, box(1.21, 0.05, 1.31), trim, hc + Vector3(0, 0.77, 0))
+			for i in 6:   # stepped merlons along the two sides the camera sees
+				part(root, box(0.1, 0.1, 0.05), trim, hc + Vector3(-0.5 + i * 0.2, 0.84, 0.62))
+				part(root, box(0.05, 0.1, 0.1), trim, hc + Vector3(0.57, 0.84, -0.5 + i * 0.2))
+			part(root, cyl(0.46, 0.48, 0.16, 12), trim, hc + Vector3(0, 0.84, 0))   # the drum and the dome
+			part(root, cyl(0.47, 0.47, 0.03, 12), metal(GOLD), hc + Vector3(0, 0.93, 0))
+			part(root, sphere(0.44, 14), lapis, hc + Vector3(0, 0.98, 0), Vector3.ZERO, Vector3(1, 1.15, 1))
+			part(root, cyl(0.0, 0.16, 0.3, 8), lapis, hc + Vector3(0, 1.56, 0))
+			part(root, cyl(0.008, 0.02, 0.26, 5), metal(GOLD), hc + Vector3(0, 1.8, 0))
+			for y: float in [1.72, 1.8]:
+				part(root, sphere(0.04 - (y - 1.72) * 0.15, 6), metal(GOLD), hc + Vector3(0, y, 0))
+			# The door: a tall pointed arch banded in pale and crimson stone, with the crossed scimitars above it.
+			var fz := hc.z + 0.625
+			part(root, box(0.36, 0.44, 0.03), trim, Vector3(hc.x, 0.3, fz + 0.004))
+			part(root, prism(0.36, 0.2, 0.03), trim, Vector3(hc.x, 0.62, fz + 0.004))
+			for y: float in [0.16, 0.32, 0.48]:
+				part(root, box(0.37, 0.05, 0.034), Color("8a1f1a"), Vector3(hc.x, y, fz + 0.004))
+			part(root, box(0.22, 0.4, 0.04), Color("1c1410"), Vector3(hc.x, 0.28, fz + 0.008))
+			part(root, prism(0.22, 0.14, 0.04), Color("1c1410"), Vector3(hc.x, 0.55, fz + 0.008))
+			for side: float in [-1.0, 1.0]:
+				var blade := Node3D.new()
+				blade.position = Vector3(hc.x + side * 0.26, 0.5, fz + 0.06)
+				blade.rotation_degrees = Vector3(0, 0, side * 38.0)
+				root.add_child(blade)
+				part(blade, box(0.03, 0.12, 0.03), LEATHER, Vector3(0, -0.02, 0))
+				part(blade, box(0.14, 0.03, 0.04), metal(GOLD), Vector3(0, 0.05, 0))
+				for k in 4:   # four short lengths, each bent a little more, make the curve
+					part(blade, box(0.07 - k * 0.008, 0.2, 0.022), metal(STEEL), Vector3(side * -0.012 * k * k, 0.16 + k * 0.17, 0), Vector3(0, 0, side * 7.0 * k))
+				part(blade, prism(0.05, 0.1, 0.022), metal(STEEL), Vector3(side * -0.24, 0.8, 0), Vector3(0, 0, side * 32.0))
+			for x: float in [-0.42, 0.42]:
+				_lancet(root, Vector3(hc.x + x, 0.42, fz + 0.01), 0.07, 0.16)
+			for z: float in [-0.3, 0.3]:
+				_lancet(root, hc + Vector3(0.585, 0.42, z), 0.07, 0.16, true)
+			# A slim tower at the back corner, with a balcony and a little dome of its own.
+			var tw := hc + Vector3(-0.5, 0, -0.52)
+			part(root, cyl(0.1, 0.13, 1.7, 8), sandstone, tw + Vector3(0, 0.85, 0))
+			part(root, cyl(0.18, 0.12, 0.08, 8), trim, tw + Vector3(0, 1.4, 0))
+			part(root, cyl(0.12, 0.12, 0.03, 8), metal(GOLD), tw + Vector3(0, 1.72, 0))
+			part(root, sphere(0.12, 10), lapis, tw + Vector3(0, 1.75, 0), Vector3.ZERO, Vector3(1, 1.2, 1))
+			part(root, cyl(0.0, 0.02, 0.2, 5), metal(GOLD), tw + Vector3(0, 1.98, 0))
+			# The duelling court beside it: pale tiles edged in blue, shaded by a striped awning.
+			_shadowless(part(root, box(0.56, 0.03, 1.7), tex("sand", Color(1.6, 1.45, 1.1), 3.0), Vector3(0.62, 0.015, 0.0)))
+			for x: float in [0.36, 0.88]:
+				_shadowless(part(root, box(0.04, 0.034, 1.7), Color("24509c"), Vector3(x, 0.016, 0.0)))
+			_shadowless(part(root, box(0.3, 0.034, 0.3), Color("24509c"), Vector3(0.62, 0.016, 0.0), Vector3(0, 45, 0)))
+			for k in 5:
+				part(root, box(0.6, 0.025, 0.12), Color("8a1f1a") if k % 2 == 0 else Color("d8cdb0"), Vector3(0.6, 0.62 - k * 0.002, -0.78 + k * 0.12), Vector3(0, 0, -12))
+			for z: float in [-0.82, -0.26]:
+				part(root, box(0.03, 0.56, 0.03), TIMBER, Vector3(0.88, 0.28, z))
+			_sword(root, Vector3(0.5, 0.12, 0.78), true)
+			_flag_mast(root, Vector3(0.9, 0, 0.5), Color("27408f"), 0.75, 0.3, 0.16)
 		"fighters_guild":
 			# A squat, wide stone longhouse under a flat sod roof, with a huge double axe standing over the door.
 			var orange := Color("c96a22")
@@ -1449,6 +1483,52 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			_shield(root, Vector3(-0.2, 0.12, 0.62), Color("56683c"), 0.11)
 			_barrel(root, Vector3(0.05, 0, 0.8))
 			_crate(root, Vector3(0.1, 0, -0.45), 0.16, 20.0)
+		"pirate_wreck":
+			# A ship run aground and lived in: a heeling hull, a patched black sail, a red flag, and a gangplank down to the grog.
+			var hull_wood := tex("planks", Color(0.8, 0.62, 0.5), 2.5)
+			var tar := Color("1d1a1c")
+			_shadowless(part(root, cyl(0.95, 0.95, 0.02, 16), tex("sand", Color(1.3, 1.2, 0.95), 3.0), Vector3(0, 0.01, 0)))
+			var ship := Node3D.new()
+			ship.position = Vector3(-0.1, -0.04, -0.15)
+			ship.rotation_degrees = Vector3(0, -50, 9)   # broadside to the usual view, heeled over on her keel
+			root.add_child(ship)
+			part(ship, box(0.56, 0.4, 1.2), hull_wood, Vector3(0, 0.26, 0))
+			part(ship, prism(0.56, 0.5, 0.4), hull_wood, Vector3(0, 0.26, 0.85), Vector3(90, 0, 0))   # the bow
+			part(ship, box(0.6, 0.3, 0.42), hull_wood, Vector3(0, 0.6, -0.5))   # the sterncastle
+			part(ship, box(0.64, 0.04, 0.46), tar, Vector3(0, 0.76, -0.5))
+			part(ship, box(0.6, 0.05, 1.24), tar, Vector3(0, 0.47, 0.0))   # the gunwale
+			part(ship, box(0.58, 0.07, 1.22), tar, Vector3(0, 0.08, 0.0))   # tarred below the waterline
+			for z: float in [-0.5, -0.36]:
+				part(ship, box(0.02, 0.09, 0.09), glow(Color("ffb347"), 1.2), Vector3(0.305, 0.6, z))   # lit cabin windows
+			for z: float in [-0.1, 0.2, 0.5]:
+				part(ship, cyl(0.04, 0.04, 0.02, 8), tar, Vector3(0.285, 0.3, z), Vector3(0, 0, 90))   # gun ports
+			part(ship, cyl(0.02, 0.02, 0.5, 5), DARK_WOOD, Vector3(0, 0.5, 1.2), Vector3(60, 0, 0))   # the bowsprit
+			var mast := Node3D.new()
+			mast.position = Vector3(0, 0.45, 0.1)
+			mast.rotation_degrees = Vector3(0, 95, 0)   # the yard braced round, so the sail shows to the usual view
+			ship.add_child(mast)
+			part(mast, cyl(0.025, 0.04, 1.5, 6), DARK_WOOD, Vector3(0, 0.75, 0))
+			part(mast, cyl(0.016, 0.016, 0.9, 5), DARK_WOOD, Vector3(0, 1.2, 0), Vector3(0, 0, 90))
+			part(mast, cyl(0.016, 0.016, 0.8, 5), DARK_WOOD, Vector3(0, 0.55, 0), Vector3(0, 0, 90))
+			part(mast, box(0.78, 0.62, 0.02), tar, Vector3(0, 0.88, 0.02))   # the black sail
+			part(mast, box(0.2, 0.16, 0.024), Color("6a5c46"), Vector3(0.18, 0.75, 0.022), Vector3(0, 0, 12))   # patched
+			part(mast, box(0.14, 0.2, 0.024), Color("8a2a22"), Vector3(-0.2, 1.0, 0.022), Vector3(0, 0, -8))
+			part(mast, cyl(0.07, 0.06, 0.08, 8), DARK_WOOD, Vector3(0, 1.36, 0))   # the crow's nest
+			part(mast, box(0.02, 0.16, 0.3), Color("a3211c"), Vector3(0, 1.62, 0.16))   # and the red flag
+			part(mast, cyl(0.01, 0.01, 0.3, 4), DARK_WOOD, Vector3(0, 1.58, 0))
+			# Ashore: the gangplank, an anchor dropped in the sand, grog barrels, a chest and a lantern.
+			part(root, box(0.2, 0.025, 0.75), tex("planks", Color.WHITE, 4.0), Vector3(0.42, 0.2, 0.5), Vector3(26, 35, 0))
+			part(root, cyl(0.016, 0.016, 0.4, 5), metal(IRON_DARK), Vector3(-0.6, 0.18, 0.7), Vector3(0, 0, 20))
+			part(root, box(0.26, 0.035, 0.035), metal(IRON_DARK), Vector3(-0.54, 0.03, 0.7))
+			for side: float in [-1.0, 1.0]:
+				part(root, box(0.035, 0.12, 0.035), metal(IRON_DARK), Vector3(-0.54 + side * 0.13, 0.08, 0.7), Vector3(0, 0, side * 30.0))
+			part(root, cyl(0.04, 0.04, 0.02, 8), metal(IRON_DARK), Vector3(-0.67, 0.38, 0.7), Vector3(90, 0, 0))
+			_barrel(root, Vector3(0.78, 0, 0.2))
+			_barrel(root, Vector3(0.62, 0, 0.78))
+			part(root, cyl(0.07, 0.07, 0.18, 8), Color("7a4f26"), Vector3(0.8, 0.07, 0.6), Vector3(0, 40, 90))
+			part(root, box(0.22, 0.13, 0.15), tex("planks", Color(0.8, 0.6, 0.4), 4.0), Vector3(0.1, 0.065, 0.82), Vector3(0, 20, 0))
+			part(root, box(0.23, 0.035, 0.16), metal(GOLD), Vector3(0.1, 0.14, 0.82), Vector3(0, 20, 0))
+			_lamp_post(root, Vector3(0.9, 0, -0.3), 0.4, Color("ffb347"))
 		"temple":
 			# The grandest shrine: a broad pale nave under a steep gable, twin gilded towers, and a pale-gold spire over the crossing.
 			var pale_stone := tex("marble", Color(1.3, 1.27, 1.2), 2.0)

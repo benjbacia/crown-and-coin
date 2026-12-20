@@ -64,7 +64,7 @@ static func can_use(w: World, b: Building, at: Vector2, target: Unit, check_targ
 	match key:
 		"press_gang":
 			if w.heroes().filter(func(h): return b.recruits.has(h.id)).size() > Defs.MAX_HEROES_PER_GUILD:
-				return "The camp is already one over its limit."
+				return "The %s is already one over its limit." % b.display_name
 		"open_drill":
 			if drill_heroes(w).is_empty():
 				return "No idle hero in town could use the practice."
@@ -313,13 +313,16 @@ static func _volley(w: World, who: Array, at: Vector2) -> void:
 			foes.sort_custom(func(a, b): return a.pos.distance_to(at) < b.pos.distance_to(at))
 			w.strike(h, foes[i % foes.size()], h.atk)
 
-## Press Gang: a Pirate or Brigand on the spot, whichever the camp has fewer of.
+## Press Gang: one more of the guild's own on the spot (the class it has fewest of, if it takes several).
 static func _press_gang(w: World, b: Building) -> Hero:
 	var counts := {}
 	for h: Hero in w.heroes():
 		if b.recruits.has(h.id):
 			counts[h.type_id] = int(counts.get(h.type_id, 0)) + 1
-	var cls := "pirate" if int(counts.get("pirate", 0)) <= int(counts.get("brigand", 0)) else "brigand"
+	var cls := ""
+	for c: String in b.recruit_classes():
+		if cls == "" or int(counts.get(c, 0)) < int(counts.get(cls, 0)):
+			cls = c
 	var price: int = Defs.HERO_CLASSES[cls]["cost"]
 	w.refund("hiring", price)   # the power's own price covers the hire
 	var kept := b.recruits.duplicate()

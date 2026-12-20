@@ -1,13 +1,13 @@
 extends SceneTree
 ## Every building side by side on open ground in the real game view, to check each one can be
 ## told from the others at a glance. Trees are hidden and the flattest clear field is used.
-## --page=all shows all 23 from the zoomed-out camera; --page=0 the fighting guilds, 1 the shrines,
+## --page=all shows all 24 from the zoomed-out camera; --page=0 the fighting guilds, 1 the shrines,
 ## roosts and defences, 2 trade and town, each close up. --labels writes the names underneath.
 ## Needs a display (or xvfb):
 ## xvfb-run -a -s "-screen 0 1600x900x24" godot --path . --rendering-driver opengl3 --resolution 1600x900 -s tools/building_lineup.gd -- --seed=3 --page=all --labels --out=/tmp/lineup.png
 
 const PAGES := [
-	["fencing_hall", "fighters_guild", "barracks", "training_yard", "archery_range", "cavalry_stable", "mercenary_camp", "thieves_den"],
+	["fencing_hall", "fighters_guild", "barracks", "training_yard", "archery_range", "cavalry_stable", "mercenary_camp", "pirate_wreck", "thieves_den"],
 	["temple", "lamp_chapel", "kindlers_hearth", "hollow_grove", "aerie", "wyvern_roost", "guard_tower", "castle"],
 	["market", "trading_wagon", "trading_post", "waystation", "blacksmith", "tavern", "village"],
 ]
@@ -90,7 +90,7 @@ func _process(_d: float) -> bool:
 				l.position = main.ground_pos(b.pos + Vector2(b.size, b.size) * 0.5 + Vector2(0.4, 0.4)) + Vector3(0, 0.05, 0)
 				main.add_child(l)
 		main.focus(Vector2(origin) + Vector2((cols - 1) * gap + 2, (rows - 1) * gap + 2) / 2.0)
-		main.cam_size = 20.0 if page == "all" else 11.5
+		main.cam_size = 20.0 if page == "all" else 11.5 + maxi(rows - 2, 0) * 2.5
 		main._update_camera(0.0)
 		main.terrain.refresh()
 		for f: Node3D in main.terrain.flora:
