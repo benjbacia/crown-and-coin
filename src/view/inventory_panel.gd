@@ -244,7 +244,7 @@ func show_hero(h: Hero) -> void:
 	var allowed := h.weapons_allowed()
 	wslot.ghost = String(allowed[0]) if not allowed.is_empty() else ""
 	var mx := Hero.max_uses(h.weapon_item)
-	wslot.fill(h.weapon_item, float(h.weapon_uses) / mx if h.weapon_item != "" and mx > 0 else -1.0)
+	wslot.fill(h.weapon_item, float(h.weapon_uses) / mx if h.weapon_item != "" and mx > 0 else -1.0, 0, icons.item_icon(h.type_id, h.promoted, h.weapon_item))
 	(captions["weapon"] as Label).text = "Weapon"
 	var fams := h.gear_families()
 	for slot: String in Defs.GEAR_SLOTS:
@@ -253,7 +253,8 @@ func show_hero(h: Hero) -> void:
 		s.visible = fams.has(slot)
 		cap.visible = s.visible
 		s.ghost = String(fams.get(slot, ""))
-		s.fill(String(h.gear_slots.get(slot, "")))
+		var worn := String(h.gear_slots.get(slot, ""))
+		s.fill(worn, -1.0, 0, icons.item_icon(h.type_id, h.promoted, worn))
 		cap.text = Defs.gear_noun(h.type_id, slot)
 	# The pack: one square per item, and empty squares up to what they can carry.
 	var n := maxi(Defs.MAX_BAG, h.bag.size())
@@ -268,7 +269,7 @@ func show_hero(h: Hero) -> void:
 			wear = float(h.uses_of(it) if not seen.has(it) else Hero.max_uses(it)) / maxf(1.0, Hero.max_uses(it))
 			seen[it] = true
 		s.set_meta("where", "pack")
-		s.fill(it, wear)
+		s.fill(it, wear, 0, icons.item_icon(h.type_id, h.promoted, it))
 	pack_head.text = "Pack  %d / %d" % [h.bag.size(), Defs.MAX_BAG]
 	n = maxi(Defs.MAX_POTIONS, h.potions)
 	_resize(belt_slots, belt_row, n, 56, "potion")

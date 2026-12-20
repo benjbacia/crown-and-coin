@@ -156,3 +156,163 @@ func _model(key: String) -> Node3D:
 		"collector": return Models.collector()
 		"treasure": return Models.treasure(parts[1], int(parts[2]) if parts.size() > 2 else 1, parts.size() > 3 and parts[3] == "1")
 	return Node3D.new()
+
+# ---------------------------------------------------------------- items, as worn
+# A hero's pack shows each weapon and piece of gear as it looks on that hero: the weapon is
+# the very mesh they carry, and gear is a close view of the part of their model that wears it.
+
+const ITEM_SIZE := 152
+
+## The picture of an item for a hero of this class, or null when the item isn't drawn on the
+## model (a potion, coins, a seal), in which case the slot draws its own picture.
+func item_icon(cls: String, promoted: bool, item: String) -> Texture2D:
+	if not (Defs.WEAPONS.has(item) or Defs.GEAR.has(item)) or not Defs.HERO_CLASSES.has(cls):
+		return null
+	var key := "item:%s:%d:%s" % [cls, 1 if promoted else 0, item]
+	if not cache.has(key):
+		cache[key] = _weapon_icon(cls, item) if Defs.WEAPONS.has(item) else _gear_icon(cls, promoted, item)
+	return cache[key]
+
+func _item_viewport() -> SubViewport:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(ITEM_SIZE, ITEM_SIZE)
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(vp)
+	# The same lamp as the interface: high, from the top left, with a dim cool fill.
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, 35, 0)
+	sun.light_energy = 1.15
+	vp.add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-10, -140, 0)
+	fill.light_energy = 0.25
+	fill.light_color = Color(0.7, 0.8, 1.0)
+	vp.add_child(fill)
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.85, 0.85, 0.95)
+	env.ambient_light_energy = 0.5
+	we.environment = env
+	vp.add_child(we)
+	return vp
+
+## The box around every mesh under a node, in that node's parent's space.
+func _bounds(node: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for c in node.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		var xf := Transform3D.IDENTITY
+		var n: Node = mi
+		while n != node.get_parent() and n is Node3D:
+			xf = (n as Node3D).transform * xf
+			n = n.get_parent()
+		var box := xf * mi.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
+
+## The weapon this class would hold, built by the same code that puts it in their hand,
+## laid across the cell from the bottom left to the top right.
+func _weapon_icon(cls: String, item: String) -> Texture2D:
+	var holder := Node3D.new()
+	var wtype: String = Defs.WEAPONS[item].get("type", "")
+	var j := {"s": 1.0, "w": 1.0, "hand_r": Vector3.ZERO, "hand_l": Vector3.ZERO, "up": Vector3.UP, "fwd": Vector3(0, 0, 1)}
+	if HeroMeshes.has(cls):
+		var info := HeroMeshes._info(cls)
+		var joints: Dictionary = info["joints"]
+		for k: String in joints:
+			j[k] = HeroMeshes._v(joints[k])
+		HeroMeshes._arm(holder, j, cls, item, wtype, info)
+	else:
+		HeroModels._weapon(holder, j, cls, item, {"cls": cls, "pose": ""})
+	if holder.get_child_count() == 0:
+		holder.free()
+		return null
+	var dir: Vector3 = j.get("w_dir", Vector3.UP)
+	var edge: Vector3 = j.get("w_edge", Vector3.RIGHT)
+	var upright := HeroRig._frame(dir, edge).inverse()
+	var turned := Node3D.new()
+	if wtype in HeroMeshes.TOMES:
+		# A book: its cover toward us, tipped back a little.
+		turned.transform = Transform3D(Basis(Vector3.BACK, deg_to_rad(-12.0)) * Basis(Vector3.RIGHT, deg_to_rad(48.0)) * upright, Vector3.ZERO)
+	else:
+		var lean := -30.0 if wtype == "bow" else -45.0
+		turned.transform = Transform3D(Basis(Vector3.BACK, deg_to_rad(lean)) * Basis(Vector3.UP, deg_to_rad(20.0)) * upright, Vector3.ZERO)
+	turned.add_child(holder)
+	var cell := Node3D.new()
+	cell.add_child(turned)
+	var vp := _item_viewport()
+	vp.add_child(cell)
+	var box := _bounds(turned)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = maxf(maxf(box.size.x, box.size.y) * 1.12, 0.05)
+	cam.position = box.get_center() + Vector3(0, 0, 5)
+	vp.add_child(cam)
+	return vp.get_texture()
+
+## Where to look on a class's model for each kind of gear: [what to centre on, how much
+## to show (in model units), how far to turn the model].
+func _gear_icon(cls: String, promoted: bool, item: String) -> Texture2D:
+	var family: String = Defs.GEAR[item].get("family", "")
+	var slot := ""
+	var fams := Defs.class_gear(cls)
+	for s: String in fams:
+		if String(fams[s]) == family:
+			slot = s
+	if slot == "":
+		return null   # not something this class wears: the slot draws the plain picture
+	var model := HeroModels.hero(cls, promoted, {slot: item}, "", 1)   # no weapon, so nothing hides the piece
+	var head := _model_top(model)
+	var at := Vector3(0, head - 0.2, 0)
+	var show := 0.42
+	var turn := -24.0
+	var info := HeroMeshes._info(cls) if HeroMeshes.has(cls) else {}
+	var joints: Dictionary = info.get("joints", {})
+	var mirrored := not bool((model.get_meta("rig", {}) as Dictionary).get("tome", false))
+	match slot:
+		"head":
+			at = Vector3(0, head - 0.015, 0)
+			show = 0.2
+		"body":
+			if joints.has("neck") and joints.has("pelvis"):
+				var neck := HeroMeshes._v(joints["neck"])
+				var pelvis := HeroMeshes._v(joints["pelvis"])
+				at = Vector3(0, (neck.y + pelvis.y) * 0.5 - 0.005, 0)
+				show = (neck.y - pelvis.y) * 1.22
+		"extra":
+			match family:
+				"shield":
+					if joints.has("hand_l") and joints.has("elbow_l"):
+						var grip := (HeroMeshes._v(joints["hand_l"]) + HeroMeshes._v(joints["elbow_l"])) * 0.5
+						at = Vector3(-grip.x if mirrored else grip.x, grip.y, 0)
+						show = 0.34
+						turn = -40.0
+				"quiver":
+					turn = 155.0   # it hangs on the back
+					show = 0.46
+				"barding":
+					at = Vector3(0, 0.5, 0)
+					show = 1.15
+					turn = -50.0
+				_:
+					at = Vector3(0, head - 0.3, 0)
+					show = 0.62
+	var spun := Node3D.new()
+	spun.rotation_degrees = Vector3(0, turn, 0)
+	spun.add_child(model)
+	var vp := _item_viewport()
+	vp.add_child(spun)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = show
+	cam.rotation_degrees = Vector3(-8, 0, 0)
+	cam.position = Basis(Vector3.UP, deg_to_rad(turn)) * at + cam.transform.basis.z * 20.0
+	vp.add_child(cam)
+	return vp.get_texture()

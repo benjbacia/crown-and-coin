@@ -20,6 +20,9 @@ var ghost := ""
 ## 0..1 wear left for a weapon, or -1 for no bar.
 var wear := -1.0
 var count := 0           # a number in the corner (gold), 0 for none
+## The item as it looks on the hero who owns it (from Icons.item_icon), when there is one.
+## Without it the slot draws its own plain picture of the item's kind.
+var picture: Texture2D
 var selected := false:
 	set(v):
 		selected = v
@@ -38,8 +41,9 @@ func _gui_input(e: InputEvent) -> void:
 		picked.emit(self)
 		accept_event()
 
-func fill(p_item: String, p_wear := -1.0, p_count := 0) -> void:
+func fill(p_item: String, p_wear := -1.0, p_count := 0, p_picture: Texture2D = null) -> void:
 	item = p_item
+	picture = p_picture
 	wear = p_wear
 	count = p_count
 	queue_redraw()
@@ -75,7 +79,16 @@ func _draw() -> void:
 	var accent := Color(String(TOME_COVER.get(g, "7a120c")))
 	if Defs.LEGENDARY_GEAR.has(item):
 		accent = Color(String(Defs.LEGENDARY_GEAR[item]["color"]))
-	draw_texture_rect(icon(g, metal, accent, px), Rect2(Vector2.ZERO, size), false)
+	if picture != null:
+		# A soft shadow on the cell floor, then the piece itself, rendered from the hero's model.
+		var inset := Rect2(Vector2(5, 5), size - Vector2(10, 10))
+		draw_texture_rect(picture, Rect2(inset.position + Vector2(3, 3), inset.size), false, Color(0, 0, 0, 0.45))
+		draw_texture_rect(picture, inset, false)
+		if Defs.GEAR.has(item):
+			# Gear looks the same on the model whatever it is made of, so a stud shows the metal.
+			draw_texture(stud(metal), Vector2(6, 6))
+	else:
+		draw_texture_rect(icon(g, metal, accent, px), Rect2(Vector2.ZERO, size), false)
 	if wear >= 0.0:
 		var bar := Rect2(Vector2(0.14, 0.86) * size, Vector2(0.72, 0.05) * size)
 		draw_rect(bar.grow(1), Color.BLACK)
@@ -121,6 +134,24 @@ static func cell(edge: Color, px: int) -> Texture2D:
 					var n := noise.get_noise_2d(x, y)
 					s.put(x, y, maxf(5.0 - (e - 4) * 1.7, 0.0) + n * 0.5, Color("1c1916").lerp(Color("2b2622"), n * 0.5 + 0.5), 0.0)
 		_cache[key] = ImageTexture.create_from_image(UITheme._render(s))
+	return _cache[key]
+
+## A small domed stud in a tier's metal.
+static func stud(metal: Color) -> Texture2D:
+	var key := "stud:" + metal.to_html(false)
+	if not _cache.has(key):
+		var n := 13
+		var s := UITheme.Surface.new(n, n)
+		for y in n:
+			for x in n:
+				var r := Vector2(x - 6, y - 6).length()
+				if r > 6.2:
+					s.put(x, y, 0.0, Color(0, 0, 0, 0), 0.0)
+				elif r > 5.0:
+					s.put(x, y, 0.0, Color.BLACK, 0.0)
+				else:
+					s.put(x, y, sqrt(25.0 - r * r) * 0.8, metal.darkened(0.15), 1.0)
+		_cache[key] = ImageTexture.create_from_image(UITheme._render(s, false))
 	return _cache[key]
 
 ## The lit picture of an item kind in its metal and accent colours.
