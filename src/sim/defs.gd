@@ -1228,6 +1228,8 @@ const PROWL_COMMIT := 0.4        # a hero out prowling came for a fight: added t
 const FIELDWORK_TIME := 6.0
 const FIELDWORK_COOLDOWN := 60.0  # seconds between field trips
 const FIELDWORK_XP := 0.6         # of a paid training session's xp
+const SEAM_ONE_IN := 5            # about one rock tile in this many holds a mineral seam
+const SEAM_STOCK := [30, 70]      # gold in a seam, before it runs dry (a dig pays 8-18)
 const FIELDWORK_REACH := 24.0     # how far from where they stand they'll look for a site
 ## Brawling and toil: "brawls" temperaments start a scrap in the tavern when it's quiet (xp, a few
 ## bruises, their motive fed); "toil" ({terrain: study key}) sends them to a rock face to dig or a

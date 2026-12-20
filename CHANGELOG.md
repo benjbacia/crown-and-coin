@@ -12,6 +12,13 @@
 - **Speech cards and tooltips** are near-black boxes with the name in gold, like item labels.
 - For developers: the palette, the lit stone and bronze textures (`Surface`, `_render`, `parchment_panel`, `slab`, `iron_frame`) and the fonts are in `ui_theme.gd`; fonts are in `assets/fonts/` (all OFL). `_sort_roster` in `hud.gd`, `Main.show_hero_alert`, `tools/roster_shot.gd` (`--sort=level`, `--alert`). Item pictures are built from rods, plates and domes in `item_slot.gd` (`ItemSlot.icon`, `ItemSlot.cell`) and cached; `tools/item_sheet.gd` prints them all (headless). `Icons.item_icon(cls, promoted, item)` renders weapons through `HeroMeshes._arm` and gear as crops of the model; `tools/gear_shot.gd` lays them beside each class. `tools/fort_shot.gd` has an older script error (a recruit returns null) that this change does not touch.
 
+## Unreleased: mining seams run out
+
+- **Rock-face seams are real deposits now.** About one mountain tile in five holds a seam, worth 30 to 70 gold. Brigands dig it in their usual 8 to 18 gold bites, the last bite is whatever is left, and then it's bare rock.
+- **Brigands go looking for another.** They only pick a rock face with a seam that still has ore in it, so a worked-out hillside stops drawing them. The one who dug the last of it says so, and the Chronicle notes it.
+- Seams come from the map seed, so every game's mountains hold the same ore, and old saves load with all seams full (minus nothing dug).
+- For developers: `seam_stock`, `seam_left` and `dig_seam` in `world.gd`, dug totals in `seams_dug`, tuning in `Defs.SEAM_ONE_IN` and `Defs.SEAM_STOCK`; `_field_site` returns the seam tile.
+
 ## Unreleased: kills pay everyone at the scene equally
 
 - **Kill gold and xp are split equally, not by damage.** Every hero within about six tiles of the kill gets the same share, whether they landed the last blow, did most of the damage, or just stood by. A hero who hurt the foe from further off (an archer) is counted too. The crown still takes its tax from each share.

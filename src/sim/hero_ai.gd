@@ -245,7 +245,7 @@ static func think(w: World, h: Hero) -> void:
 			var s := 0.7 + stir * Defs.RESTLESS_PULL + (0.2 if h.has_trait("curious") else 0.0)
 			s = s * health - w.estimate_danger(sp, h) * risk * 0.8 - h.pos.distance_to(sp) / 80.0
 			var whys: Array = Defs.FIELD_STUDIES[site["subject"]]["why"]
-			options.append({"goal": "study", "pos": sp, "subject": site["subject"], "score": s, "why": whys[w.rng.randi() % whys.size()]})
+			options.append({"goal": "study", "pos": sp, "subject": site["subject"], "seam": site["seam"], "score": s, "why": whys[w.rng.randi() % whys.size()]})
 
 	# Support classes look after the others.
 	if h.role() != "fighter":
@@ -658,6 +658,7 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 		"study":
 			h.study_timer = -1.0
 			h.set_meta("study_subject", o["subject"])
+			h.set_meta("study_seam", o.get("seam", Vector2i(-1, -1)))
 		"brawl":
 			h.study_timer = -1.0
 			if w.rng.randf() < 0.5:
@@ -705,12 +706,15 @@ static func _field_site(w: World, h: Hero, only := {}) -> Dictionary:
 		if not w.is_explored(t) or not w.passable_for(t, h.move_type()) or p.distance_to(c) < Defs.HOME_RANGE or Fort.in_keep_out(w, p):
 			continue
 		var subject := ""
+		var seam := Vector2i(-1, -1)   # a mountain tile beside the site that still has ore in it
 		for n: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 			var k := w.terrain_at(t + n)
 			if k == Defs.TERRAIN_WATER:
 				subject = "water"
 			elif k == Defs.TERRAIN_MOUNTAIN:
 				subject = "rock"
+				if seam.x < 0 and w.seam_left(t + n) > 0:
+					seam = t + n
 		if subject == "" and w.terrain_at(t) == Defs.TERRAIN_FOREST:
 			subject = "forest"
 		if subject == "":
@@ -719,10 +723,13 @@ static func _field_site(w: World, h: Hero, only := {}) -> Dictionary:
 			if not only.has(subject):
 				continue
 			subject = only[subject]
+			# Digging needs a seam with something left in it.
+			if subject == "mine" and seam.x < 0:
+				continue
 		var cost := w.estimate_danger(p, h) * 3.0 + h.pos.distance_to(p) / 30.0
 		if cost < best_cost:
 			best_cost = cost
-			best = {"pos": Vector2(t) + Vector2(0.5, 0.5), "subject": subject}
+			best = {"pos": Vector2(t) + Vector2(0.5, 0.5), "subject": subject, "seam": seam}
 	return best
 
 ## Ground worth a look for a hero who wants a fight and can't see one: explored country outside
@@ -987,6 +994,15 @@ static func _do_study(w: World, h: Hero, dt: float) -> void:
 	if toil:
 		var pay: Array = studies["pay"]
 		var coin := w.rng.randi_range(int(pay[0]), int(pay[1]))
+		if h.get_meta("study_subject", "") == "mine":
+			# A seam gives up only what it holds: the last dig is a thin one, then it's bare rock.
+			var seam: Vector2i = h.get_meta("study_seam", Vector2i(-1, -1))
+			var before := w.seam_left(seam)
+			coin = w.dig_seam(seam, coin)
+			if before > 0 and w.seam_left(seam) == 0:
+				w.stats["seams_spent"] = w.stats.get("seams_spent", 0) + 1
+				h.say(Chronicle.bark("mine_dry", {}, w.rng))
+				w.note(h, "Dug a seam dry.")
 		h.gold += coin
 		w.stats["toil_gold"] = w.stats.get("toil_gold", 0) + coin
 	feel(w, h, String(studies.get("joy", "learn")))
