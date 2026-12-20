@@ -76,7 +76,7 @@ static func stance(cls: String) -> Dictionary:
 		"cavalier":
 			# Tall in the saddle, lance upright at the stirrup, on parade; its butt is tipped out to
 			# stand clear of the horse's flank.
-			return {"dir": Vector3(-0.15, 1, 0.1), "torso": Vector3(0, 0, 0), "head": Vector3(-4, 0, 0)}
+			return {"dir": Vector3(-0.15, 1, 0.1), "l": Vector3(0.045, -0.135, 0.075), "torso": Vector3(0, 0, 0), "head": Vector3(-4, 0, 0)}
 		"pegasus_knight":
 			# Light in the seat and leaning into the wind, lance levelled past the pegasus's neck.
 			return {"dir": Vector3(0.05, 0.16, 1), "torso": Vector3(10, 0, 0), "head": Vector3(-8, 10, 0)}
@@ -84,7 +84,7 @@ static func stance(cls: String) -> Dictionary:
 			# Slouched back at ease on a monster, the lance dipped low past the wyvern's shoulder
 			# at whoever is below, head turned to look down on them. (Carried upright or over
 			# the shoulder it sweeps through the wyvern on its way to the plunge.)
-			return {"dir": Vector3(0.35, -0.3, 1), "torso": Vector3(-9, -10, 0), "head": Vector3(10, 16, 0)}
+			return {"r": Vector3(0.1, -0.14, 0.13), "dir": Vector3(0.12, -0.3, 1), "torso": Vector3(-9, -10, 0), "head": Vector3(10, 16, 0)}
 		"troubadour":
 			# Side-saddle and graceful: the staff held upright like a sceptre, the head inclined.
 			return {"dir": Vector3(-0.14, 1, 0.03), "torso": Vector3(-2, 8, 0), "head": Vector3(4, -10, 5)}
@@ -108,6 +108,8 @@ static func style(cls: String, kind: String, c: float) -> Array:
 				{"p": 0.3, "r": Vector3(0.03, -0.15, -0.07), "dir": Vector3(0, 0.06, 1), "torso": Vector3(14, 12, 0)},
 				{"p": 0.46, "r": Vector3(0.0, -0.12, 0.2), "dir": Vector3(0, -0.06, 1), "torso": Vector3(24, -10, 0), "lunge": 0.04, "hit": true},
 				{"p": 0.64, "r": Vector3(0.02, -0.08, 0.12), "dir": Vector3(0.1, 0.4, 1), "torso": Vector3(8, 4, 0), "lunge": 0.0},
+				# The hand swings wide as the lance comes upright, so its butt drops outside the flank.
+				{"p": 0.82, "r": Vector3(0.1, -0.1, 0.13), "dir": Vector3(-0.1, 1, 0.3), "torso": Vector3(2, 0, 0)},
 			]
 		"pegasus_knight":
 			# An overhand stab down from the saddle, wings flaring.
@@ -119,9 +121,9 @@ static func style(cls: String, kind: String, c: float) -> Array:
 		"wyvern_rider":
 			# Both hands raise the lance point-down and plunge it past the wyvern's flank.
 			return [
-				{"p": 0.34, "r": Vector3(0.02, 0.21, 0.04), "dir": Vector3(0.25, -1, 0.3), "grip": -0.1, "torso": Vector3(-10, 14, 0), "wings": 1.0},
-				{"p": 0.5, "r": Vector3(0.07, -0.08, 0.17), "dir": Vector3(0.4, -1, 0.5), "torso": Vector3(24, 28, 0), "wings": -0.8, "hit": true},
-				{"p": 0.68, "r": Vector3(0.07, -0.06, 0.16), "wings": 0.0},
+				{"p": 0.34, "r": Vector3(0.02, 0.21, 0.08), "dir": Vector3(0.25, -1, 0.3), "grip": -0.07, "torso": Vector3(-10, 14, 0), "wings": 1.0},
+				{"p": 0.5, "r": Vector3(0.07, -0.08, 0.2), "dir": Vector3(0.4, -1, 0.5), "torso": Vector3(24, 28, 0), "wings": -0.8, "hit": true},
+				{"p": 0.68, "r": Vector3(0.08, -0.02, 0.2), "dir": Vector3(0.15, -1, 0.2), "wings": 0.0},
 			]
 		"myrmidon":
 			# All speed: a coiled crouch, a dash in low with the blade trailing, a leap and a
@@ -152,9 +154,12 @@ static func style(cls: String, kind: String, c: float) -> Array:
 			return [
 				{"p": 0.16, "r": Vector3(-c * 0.3, 0.04, 0.27), "dir": Vector3(0.2, 1, 0.25), "grip": -0.15, "torso": Vector3(-4, 0, 0)},
 				{"p": 0.34, "r": Vector3(-c * 0.35, 0.19, 0.15), "dir": Vector3(0, 0.75, -0.65), "grip": -0.15, "torso": Vector3(-14, 0, 0), "head": Vector3(-8, 0, 0)},
-				{"p": 0.42, "r": Vector3(-c * 0.6, 0.14, 0.26), "dir": Vector3(0, 0.75, 0.65), "torso": Vector3(2, 0, 0)},
-				{"p": 0.5, "r": Vector3(-c * 0.7, -0.14, 0.27), "dir": Vector3(0, -0.4, 1), "grip": -0.11, "torso": Vector3(20, 0, 0), "head": Vector3(-10, 0, 0), "drop": -0.03, "lunge": 0.03, "step": 0.7, "hit": true},
-				{"p": 0.68, "r": Vector3(-c * 0.7, -0.15, 0.26), "dir": Vector3(0, -0.5, 1), "grip": -0.11},
+				{"p": 0.42, "r": Vector3(-c * 1.0, 0.19, 0.21), "dir": Vector3(0, 0.9, 0.45), "pole_r": Vector3(1, -0.25, 0), "pole_l": Vector3(1, -0.25, 0), "torso": Vector3(2, 0, 0)},
+				# The hands come down first with the head still high, so the butt swings under the arms
+				# and not through them.
+				{"p": 0.46, "r": Vector3(-c * 1.0, -0.02, 0.28), "dir": Vector3(0, 0.7, 0.7), "torso": Vector3(10, 0, 0)},
+				{"p": 0.5, "r": Vector3(-c * 0.9, -0.2, 0.22), "dir": Vector3(0, -0.28, 1), "grip": -0.11, "torso": Vector3(20, 0, 0), "head": Vector3(-10, 0, 0), "drop": -0.03, "lunge": 0.03, "step": 0.7, "hit": true},
+				{"p": 0.68, "r": Vector3(-c * 0.7, -0.21, 0.24), "dir": Vector3(0, -0.36, 1), "grip": -0.11},
 			]
 		"brigand":
 			# A great sideways cleave, the whole body turning behind it.
@@ -162,8 +167,8 @@ static func style(cls: String, kind: String, c: float) -> Array:
 				# The hands close up for the swing and stay in front of the chest as it turns.
 				{"p": 0.36, "r": Vector3(0.05, -0.04, 0.18), "dir": Vector3(0.8, 0.5, -0.35), "grip": -0.09, "pole_r": Vector3(0.77, -0.5, -0.64), "pole_l": Vector3(0.77, -0.5, 0.64), "torso": Vector3(-2, 40, 0)},
 				{"p": 0.46, "r": Vector3(-0.07, -0.06, 0.2), "dir": Vector3(0.25, 0.05, 1), "grip": -0.09, "pole_r": Vector3(1, -0.5, 0), "pole_l": Vector3(1, -0.5, 0), "torso": Vector3(6, 0, 0), "lunge": 0.04, "step": 0.6},
-				{"p": 0.54, "r": Vector3(-0.18, -0.07, 0.07), "dir": Vector3(-0.75, -0.05, 0.65), "grip": -0.09, "pole_r": Vector3(0.74, -0.5, 0.67), "pole_l": Vector3(0.74, -0.5, -0.67), "torso": Vector3(10, -42, 0), "hit": true},
-				{"p": 0.7, "r": Vector3(-0.18, -0.05, 0.02), "dir": Vector3(-0.95, 0.32, -0.2), "grip": -0.09, "pole_r": Vector3(0.57, -0.5, 0.82), "pole_l": Vector3(0.57, -0.5, -0.82), "torso": Vector3(8, -55, 0)},
+				{"p": 0.54, "r": Vector3(-0.18, -0.07, 0.07), "dir": Vector3(-0.75, 0.28, 0.65), "grip": -0.09, "pole_r": Vector3(0.74, -0.5, 0.67), "pole_l": Vector3(0.74, -0.5, -0.67), "torso": Vector3(10, -42, 0), "hit": true},
+				{"p": 0.7, "r": Vector3(-0.18, -0.05, 0.02), "dir": Vector3(-0.95, 0.5, -0.2), "grip": -0.09, "pole_r": Vector3(0.57, -0.5, 0.82), "pole_l": Vector3(0.57, -0.5, -0.82), "torso": Vector3(8, -55, 0)},
 				{"p": 0.84, "r": Vector3(-0.07, -0.09, 0.2), "dir": Vector3(0.5, 0.6, 0.6), "grip": -0.12, "pole_r": Vector3(1, -0.5, 0), "pole_l": Vector3(1, -0.5, 0), "torso": Vector3(4, -8, 0)},
 			]
 		"pirate":

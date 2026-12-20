@@ -10,7 +10,9 @@ that stayed put. For each piece listed in PIECES, in place in assets/heroes/<cla
      clothes or skin under it until the piece's inner face sits GAP off that surface;
   3. gives every vertex the skin weights of the body under it, so the piece bends with what
      it lies on. Small things that ride on something else (RIDERS: buckles on belts, gold
-     trim on tabards) get step 3 only, from whatever they touch.
+     trim on tabards) get step 3 only, from whatever they touch;
+  4. on every class, takes the hips and legs out of the weights of anything on the upper
+     chest or above (collars and tabard tops the rig's falloff left tied to the seat).
 
     python3 tools/fit_worn.py            # every piece listed
     python3 tools/fit_worn.py --dry-run  # say what it would do, write nothing
@@ -51,9 +53,16 @@ RIDERS = [("pirate", "metal-#a8823a-0.3", 90, 115), ("fighter", "metal-#a8823a-0
           ("wyvern_rider", "metal-#a8823a-0.3", 181, 221),
           # the knight's hem trim was bound to one thigh and swung out with that leg
           ("knight", "metal-#a8823a-0.3", 80, 150), ("knight", "metal-#d8dde4-0.22", 85, 110),
+          # the steel bar of the cross on his tabard stayed with the chest while the cloth swung
+          ("knight", "metal-#d8dde4-0.22", 115, 150),
           # the mail collar of a helm lies on the shoulders, not the head
           ("cavalier", "mail-#6a6c70", 240, 250),
           ("pegasus_knight", "mail-#6a6c70", 222, 232), ("wyvern_rider", "mail-#6a6c70", 231, 241)]
+# class, material: every small piece of it on an arm is a band on bare skin (an armlet, a
+# bangle) and takes the weights of the skin under it; bound to one bone it sank into the arm
+# wherever the skin bent with the shoulder or the elbow
+BANDS = [("dancer", "metal-#a8823a-0.3")]
+ARM = ("uarm_l", "uarm_r", "farm_l", "farm_r")
 RIDER_MAX = 1100   # a rider has at most this many vertices
 TRUNK = ("hips", "torso", "thigh_l", "thigh_r")   # bones a piece may take weights from
 BODY_MIN = 1500   # a connected part with at least this many vertices is body or garment
@@ -62,6 +71,9 @@ THIN = 0.09       # radial thickness over outer radius below which a belt counts
 GAP = 0.4 * CM    # how far off the body a piece's inner face sits
 NEAR = 2.5 * CM   # vertices this close together share one inner face
 BINS = 36         # angle steps round the waist for measuring a belt's thickness
+CHEST = 25 * CM   # from this far under the head and up, a vertex cannot follow the hips or a leg
+WAIST = 25 * CM   # and from this much further down, a shin
+LOWER = ("hips", "thigh_l", "thigh_r", "shin_l", "shin_r")
 KINDS = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 
 
@@ -167,6 +179,27 @@ def process(cls, dry):
     size = np.bincount(lab)[lab]
     trunk = np.isin(dense.argmax(1), [names.index(b) for b in TRUNK])
 
+    stray = np.zeros(len(pos), bool)
+    # Strays first: nothing on the upper chest or above follows the hips or a leg.
+    line = json.load(open(os.path.join(DIR, "fit.json")))[cls]["bones"]["head"][0][1] - CHEST
+    low = [names.index(b) for b in LOWER if b in names]
+    to = names.index("torso")
+    high = np.flatnonzero((pos[:, 1] > line) & (dense[:, low].sum(1) > 0.02) & (dense[:, to] + dense[:, low].sum(1) > 0.5))
+    if len(high):
+        dense[high, to] += dense[high][:, low].sum(1)
+        dense[np.ix_(high, low)] = 0.0
+        stray[high] = True
+    # ...and nothing above the waist follows a shin (the knight's tabard did, at the chest).
+    shins = [names.index(b) for b in ("shin_l", "shin_r") if b in names]
+    mid = np.flatnonzero((pos[:, 1] > line - WAIST) & (dense[:, shins].sum(1) > 0.02))
+    if len(mid):
+        dense[mid, to] += dense[mid][:, shins].sum(1)
+        dense[np.ix_(mid, shins)] = 0.0
+        stray[mid] = True
+        print("%s: %d vertices above the waist let go of the shins (%s)" % (cls, len(mid), ", ".join(sorted(set(mats[src[mid]])))))
+        print("%s: %d vertices above the chest let go of the hips and legs (%s)"
+              % (cls, len(high), ", ".join(sorted(set(mats[src[high]])))))
+
     todo = []       # label, vertex indices
     for _, mat, count in [x for x in PIECES if x[0] == cls]:
         found = np.unique(lab[(size == count) & (mats[src] == mat) & trunk])
@@ -205,20 +238,31 @@ def process(cls, dry):
 
     # Riders last, so a buckle takes the weights its belt has just been given.
     loose = ~np.isin(dense.argmax(1), [names.index(b) for b in TRUNK + ("head", "shin_l", "shin_r")])
+    # A rider takes its weights from the body, the garments and the belts, never from another
+    # rider, so the order they are met in does not matter and a second run changes nothing.
+    riding = np.isin(mats[src], [x[1] for x in RIDERS if x[0] == cls]) & (size <= RIDER_MAX) & ~taken
     for _, mat, lo, hi in [x for x in RIDERS if x[0] == cls]:
         for c in np.unique(lab[(mats[src] == mat) & (size <= RIDER_MAX) & ~taken]):
             sel = np.flatnonzero(lab == c)
             if pos[sel, 1].min() < lo * CM or pos[sel, 1].max() > hi * CM or loose[sel].mean() > 0.2:
                 continue
-            rest = np.flatnonzero((lab != c) & ~loose & ((mats[src] != mat) | taken | (size > RIDER_MAX)))
+            rest = np.flatnonzero(~loose & ~riding)
             bind("%s %s" % (cls, mat), sel, cKDTree(pos[rest]), dense[rest])
+            taken[sel] = True
+
+    on_arm = np.isin(dense.argmax(1), [names.index(b) for b in ARM])
+    bare = np.flatnonzero(np.char.startswith(mats[src], "skin"))
+    for _, mat in [x for x in BANDS if x[0] == cls]:
+        for c in np.unique(lab[(mats[src] == mat) & (size <= RIDER_MAX) & on_arm]):
+            sel = np.flatnonzero(lab == c)
+            bind("%s %s band" % (cls, mat), sel, cKDTree(pos[bare]), dense[bare])
             taken[sel] = True
 
     if dry:
         return
     for k, p in enumerate(prims):
         mine = np.flatnonzero(src == k)
-        rows = np.flatnonzero(taken[mine])
+        rows = np.flatnonzero(taken[mine] | stray[mine])
         if not len(rows):
             continue
         d[offs[k]:offs[k] + len(mine) * 12] = pos[mine].astype("<f4").tobytes()
@@ -236,7 +280,7 @@ def process(cls, dry):
 
 
 def main():
-    for cls in sorted({x[0] for x in PIECES + RIDERS}):
+    for cls in sorted(x[:-4] for x in os.listdir(DIR) if x.endswith(".glb")):
         process(cls, "--dry-run" in sys.argv)
 
 

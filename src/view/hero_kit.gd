@@ -155,6 +155,8 @@ static func tint(model: Node3D, cls: String, gear: Dictionary, promoted: bool) -
 					var lin := (mat.next_pass as StandardMaterial3D).duplicate() as StandardMaterial3D
 					_dye(lin, cls, role, body, head, extra, promoted, hues)
 					dup.next_pass = lin
+				elif mat.next_pass is ShaderMaterial:
+					dup.next_pass = HeroMeshes.lining(dup.albedo_color)   # the inside, in the dyed colour
 				_dyed[key] = dup
 			mi.set_surface_override_material(i, _dyed[key] as Material)
 			if mat.resource_name == String((GARMENTS.get(cls, [""]) as Array)[0]):

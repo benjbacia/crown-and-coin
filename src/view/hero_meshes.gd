@@ -430,6 +430,36 @@ static func mark_features(model: Node, hide: bool) -> void:
 		if not skip.is_empty():
 			mi.set_meta("ink_skip", skip)
 
+## The inside of a garment, for capes and skirts seen from below. A cape is a thin shell: its
+## inner sheet lies a hair behind the outer one and, dark from this side, flickered through
+## it as black blots. The inside is drawn set back from the eye, behind the near sheet.
+## (Swelling it instead did hide the blots, and stood out of every cuff, bracelet and
+## neckline lying near skin as dark shards.)
+const LINING := """shader_type spatial;
+render_mode cull_front, specular_disabled, shadows_disabled;
+uniform vec3 tint : source_color = vec3(0.2);
+uniform float back = 0.009;
+void vertex() {
+	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	v.z -= back;
+	POSITION = PROJECTION_MATRIX * v;
+}
+void fragment() {
+	ALBEDO = tint;
+	ROUGHNESS = 1.0;
+}
+"""
+static var _lining_shader: Shader
+
+static func lining(outside: Color) -> ShaderMaterial:
+	if _lining_shader == null:
+		_lining_shader = Shader.new()
+		_lining_shader.code = LINING
+	var m := ShaderMaterial.new()
+	m.shader = _lining_shader
+	m.set_shader_parameter("tint", outside.darkened(0.35))
+	return m
+
 static func _lift(scene: PackedScene) -> void:
 	var probe := scene.instantiate()
 	for n in probe.find_children("*", "MeshInstance3D", true, false):
@@ -447,29 +477,27 @@ static func _lift(scene: PackedScene) -> void:
 			# mirrored, skinned mesh lights its outside as its inside. Outside first, then the
 			# inside as its own pass, for capes and skirts seen from below.
 			mat.cull_mode = BaseMaterial3D.CULL_BACK
-			var lining := mat.duplicate() as StandardMaterial3D
-			lining.cull_mode = BaseMaterial3D.CULL_FRONT
-			var thin := mat.resource_name == "feather" or mat.resource_name == "membrane"
-			lining.albedo_color = mat.albedo_color.darkened(0.08 if thin else 0.35)
-			lining.metallic = 0.0
-			# A cape is a thin shell: its inner sheet lies a hair behind the outer one and,
-			# unlit from this side, flickers through it as black blots. Swelling the inside
-			# pass moves each sheet's far face away from the eye, behind the near one.
-			lining.grow = true
-			lining.grow_amount = 0.007
 			if is_feature(mat.resource_name) or mat.resource_name.begins_with("skin"):
 				# Eyes, lashes and brows are slivers lying on the face, and skin is a closed
-				# body. A swollen dark inside pass showed through the eye sockets as brown
-				# smudges and round the jaw as a mask; neither needs an inside at all.
+				# body. A dark inside pass showed through the eye sockets as brown smudges and
+				# round the jaw as a mask; neither needs an inside at all.
 				mat.set_meta("lifted", true)
 				continue
-			if Models._fine_inked(mat.resource_name):
-				lining.grow_amount = 0.0015     # locks of hair are finer than a cape's folds
-			mat.next_pass = lining
-			_surface(mat)
-			if thin:     # a wing shows both its faces: the far side keeps the pattern
-				lining.albedo_texture = mat.albedo_texture
-				lining.uv1_triplanar = true
-				lining.uv1_scale = mat.uv1_scale
+			if mat.resource_name == "feather" or mat.resource_name == "membrane":
+				# A wing shows both its faces: the far side keeps the pattern.
+				var far := mat.duplicate() as StandardMaterial3D
+				far.cull_mode = BaseMaterial3D.CULL_FRONT
+				far.albedo_color = mat.albedo_color.darkened(0.08)
+				far.metallic = 0.0
+				far.grow = true
+				far.grow_amount = 0.007
+				mat.next_pass = far
+				_surface(mat)
+				far.albedo_texture = mat.albedo_texture
+				far.uv1_triplanar = true
+				far.uv1_scale = mat.uv1_scale
+			else:
+				mat.next_pass = lining(mat.albedo_color)
+				_surface(mat)
 			mat.set_meta("lifted", true)
 	probe.free()

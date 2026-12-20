@@ -220,20 +220,26 @@ def worn(cls, v, n, jn, w, f, dom, data, mats, show_all):
         d0, near = cKDTree(sp0[other]).query(v[pick])
         if np.median(d0) > WORN_NEAR:
             continue                                # stands clear of the figure by design
-        cands.append((c, pick, other[near], d0))
+        # Plate either side of a knee is rigid and parts as the leg bends: those pairs don't count.
+        mine, theirs = dom[pick], dom[f[fi[other[near]], 0]]
+        same = ~((np.char.startswith(mine, "thigh") & np.char.startswith(theirs, "shin"))
+                 | (np.char.startswith(mine, "shin") & np.char.startswith(theirs, "thigh")))
+        if same.sum() < 10:
+            continue
+        cands.append((c, pick, other[near], d0, same))
     if not cands:
         return False
-    worst = {c: (0.0, "") for c, _, _, _ in cands}
+    worst = {c: (0.0, "") for c, _, _, _, _ in cands}
     for pose_name in sorted(data["poses"]):
         sv, _ = skin(v, n, jn, w, data["poses"][pose_name])
         sp = (sv[f[fi]] * bary[:, :, None]).sum(1)
-        for c, pick, under, d0 in cands:
+        for c, pick, under, d0, across in cands:
             # The same spot of cloth or skin each point lay on at rest: has it moved away, or through?
-            part = np.percentile(np.abs(np.linalg.norm(sv[pick] - sp[under], axis=1) - d0), 90) / CM
+            part = np.percentile(np.abs(np.linalg.norm(sv[pick] - sp[under], axis=1) - d0)[across], 90) / CM
             if part > worst[c][0]:
                 worst[c] = (float(part), pose_name)
     bad = False
-    for c, pick, _, d0 in sorted(cands, key=lambda k: -worst[k[0]][0]):
+    for c, pick, _, d0, _ in sorted(cands, key=lambda k: -worst[k[0]][0]):
         part, at = worst[c]
         if part <= WORN_LIMIT and not (show_all and part > 0.5):
             continue
