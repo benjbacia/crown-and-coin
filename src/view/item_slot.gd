@@ -80,13 +80,10 @@ func _draw() -> void:
 	if Defs.LEGENDARY_GEAR.has(item):
 		accent = Color(String(Defs.LEGENDARY_GEAR[item]["color"]))
 	if picture != null:
-		# A soft shadow on the cell floor, then the piece itself, rendered from the hero's model.
-		var inset := Rect2(Vector2(5, 5), size - Vector2(10, 10))
+		# A soft shadow on the cell floor, then the piece itself, rendered from the hero's own model.
+		var inset := Rect2(Vector2(4, 4), size - Vector2(8, 8))
 		draw_texture_rect(picture, Rect2(inset.position + Vector2(3, 3), inset.size), false, Color(0, 0, 0, 0.45))
 		draw_texture_rect(picture, inset, false)
-		if Defs.GEAR.has(item):
-			# Gear looks the same on the model whatever it is made of, so a stud shows the metal.
-			draw_texture(stud(metal), Vector2(6, 6))
 	else:
 		draw_texture_rect(icon(g, metal, accent, px), Rect2(Vector2.ZERO, size), false)
 	if wear >= 0.0:
