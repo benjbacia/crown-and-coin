@@ -83,6 +83,10 @@ static func mana_node(c: Color) -> Node3D:
 	return root
 
 ## Dark ink outlines, like a sprite's: an inverted hull drawn over every mesh in a model.
+## A sculpted face is finer than the line: at full weight the hull fills the eye sockets and
+## the mouth with black. Skin gets this much of the line instead.
+const FACE_INK := 0.3
+
 static func outline(root: Node3D, thickness := 0.012) -> void:
 	var key := "outline-%s" % thickness
 	var m: StandardMaterial3D = _mats.get(key)
@@ -100,14 +104,50 @@ static func outline(root: Node3D, thickness := 0.012) -> void:
 		bold = m.duplicate()
 		bold.grow_amount = thickness * 2.2
 		_mats[bold_key] = bold
-	_outline_walk(root, m, bold)
+	var fine_key := "outline-%s" % (thickness * FACE_INK)
+	var fine: StandardMaterial3D = _mats.get(fine_key)
+	if fine == null:
+		fine = m.duplicate()
+		fine.grow_amount = thickness * FACE_INK
+		_mats[fine_key] = fine
+	_outline_walk(root, m, bold, fine)
+
+static var _inked_mats := {}
+
+## A copy of a material with the ink hull as its last pass. Asked for again, the same copy.
+static func _inked(base: Material, ink: Material) -> Material:
+	if base == null or base.has_meta("inked"):
+		return base
+	var key := [base.get_instance_id(), ink.get_instance_id()]
+	if _inked_mats.has(key):
+		return (_inked_mats[key] as Array)[1]
+	var copy := base.duplicate() as Material
+	var last := copy
+	while last.next_pass != null:
+		var nxt := last.next_pass.duplicate() as Material
+		last.next_pass = nxt
+		last = nxt
+	last.next_pass = ink
+	copy.set_meta("inked", true)
+	_inked_mats[key] = [base, copy]      # holding base keeps its id from being reused
+	return copy
 
 ## Pieces marked "outline_bold" get a heavier line, so small tier changes still read.
-static func _outline_walk(n: Node, m: Material, bold: Material) -> void:
-	if n is MeshInstance3D and not n.has_meta("no_outline"):
+static func _outline_walk(n: Node, m: Material, bold: Material, fine: Material) -> void:
+	if n is MeshInstance3D and n.has_meta("ink_skip"):
+		# A sculpted hero: ink every surface but the features of the face, whose hull would
+		# blot them out. An overlay cannot skip a surface, so the ink rides each material.
+		var mi := n as MeshInstance3D
+		var skip: PackedInt32Array = n.get_meta("ink_skip")
+		for i in mi.mesh.get_surface_count():
+			if not skip.has(i):
+				var own := mi.mesh.surface_get_material(i)
+				var skin := own != null and own.resource_name.begins_with("skin")
+				mi.set_surface_override_material(i, _inked(mi.get_active_material(i), fine if skin else m))
+	elif n is MeshInstance3D and not n.has_meta("no_outline"):
 		(n as MeshInstance3D).material_overlay = bold if n.has_meta("outline_bold") else m
 	for c in n.get_children():
-		_outline_walk(c, m, bold)
+		_outline_walk(c, m, bold, fine)
 
 static func tex(name: String, tint := Color.WHITE, scale := 1.0) -> StandardMaterial3D:
 	return Tex.mat(name, tint, scale)

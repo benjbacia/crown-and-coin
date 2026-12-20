@@ -49,6 +49,7 @@ static func build(cls: String, weapon: String, wtype: String, gear: Dictionary =
 	var model: Node3D = (_scenes[cls] as PackedScene).instantiate()
 	root.add_child(model)
 	HeroKit.tint(model, cls, gear, promoted)
+	mark_features(model, HeroKit.has_face(cls))
 	var found := model.find_children("*", "Skeleton3D", true, false)
 	if found.is_empty():
 		return root
@@ -395,6 +396,40 @@ static func _surface(mat: StandardMaterial3D) -> void:
 
 ## The sculpts were coloured for a studio render; under the game's sun their darks sink to
 ## black. Lifts every material's colour once, when a class is first loaded.
+## The small parts of a face: drawn without a lining and left out of the ink outline (see
+## Models.outline), so they stay the size they were sculpted.
+const FEATURES := ["eye", "iris", "pupil", "lash", "browhair"]
+
+static func is_feature(material_name: String) -> bool:
+	for f: String in FEATURES:
+		if material_name == f or material_name.begins_with(f + "-"):
+			return true
+	return false
+
+## Marks which surfaces of a sculpt the ink outline leaves alone.
+static var _unseen: StandardMaterial3D
+
+static func mark_features(model: Node, hide: bool) -> void:
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or mi.skin == null:
+			continue
+		var skip := PackedInt32Array()
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat != null and is_feature(mat.resource_name):
+				skip.append(i)
+				if hide:
+					# HeroKit._face draws this face's features; the sculpt's own would show through.
+					if _unseen == null:
+						_unseen = StandardMaterial3D.new()
+						_unseen.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+						_unseen.albedo_color = Color(0, 0, 0, 0)
+						_unseen.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+					mi.set_surface_override_material(i, _unseen)
+		if not skip.is_empty():
+			mi.set_meta("ink_skip", skip)
+
 static func _lift(scene: PackedScene) -> void:
 	var probe := scene.instantiate()
 	for n in probe.find_children("*", "MeshInstance3D", true, false):
@@ -422,6 +457,12 @@ static func _lift(scene: PackedScene) -> void:
 			# pass moves each sheet's far face away from the eye, behind the near one.
 			lining.grow = true
 			lining.grow_amount = 0.007
+			if is_feature(mat.resource_name) or mat.resource_name.begins_with("skin"):
+				# Eyes, lashes and brows are slivers lying on the face, and skin is a closed
+				# body. A swollen dark inside pass showed through the eye sockets as brown
+				# smudges and round the jaw as a mask; neither needs an inside at all.
+				mat.set_meta("lifted", true)
+				continue
 			mat.next_pass = lining
 			_surface(mat)
 			if thin:     # a wing shows both its faces: the far side keeps the pattern

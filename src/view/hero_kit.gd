@@ -262,9 +262,81 @@ static func build(cls: String, gear: Dictionary, promoted: bool, j: Dictionary) 
 		_promo(ctx)
 	if cls in ["mage", "cleric", "monk", "shaman"]:
 		_waist(ctx)
+	_face(ctx)
 	GothicForms.soft = false
 	var out: Dictionary = ctx["h"]
 	return out
+
+## Classes whose whole face is behind a helm, and those whose mouth is behind a beard, a mask
+## or a helm's cheek plates.
+const FACELESS := ["knight"]
+const MOUTHLESS := ["thief", "pirate", "mage", "cavalier", "pegasus_knight", "wyvern_rider"]
+## How each class holds its brows, in degrees: above zero the inner ends come down (stern),
+## below it they lift (open, kind).
+const BROW_TILT := {"fighter": 10.0, "brigand": 17.0, "myrmidon": 8.0, "pirate": 13.0, "archer": 4.0, "thief": 11.0,
+	"dancer": -7.0, "mage": 3.0, "cleric": -9.0, "monk": -5.0, "shaman": 11.0, "cavalier": 8.0, "pegasus_knight": 2.0,
+	"wyvern_rider": 13.0, "troubadour": -9.0}
+
+## Whether _face draws this class's features (then the sculpt's own are hidden, see HeroMeshes).
+static func has_face(cls: String) -> bool:
+	return not (cls in FACELESS) and (_data(cls).get("face", {}) as Dictionary).has("eye_l")
+
+static func _rgb(a: Variant, fallback: Color) -> Color:
+	if a is Array and (a as Array).size() >= 3:
+		var arr: Array = a
+		return Color(float(arr[0]), float(arr[1]), float(arr[2]))
+	return fallback
+
+static func _feature(n: MeshInstance3D) -> void:
+	n.set_meta("no_outline", true)     # the ink line is wider than an eye
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## Eyes, lids, brows and a mouth, drawn clean over the sculpt's own, which are slivers that
+## break into specks at the size the game shows a head. Placed from the sculpt (tools/fit_faces.py).
+static func _face(ctx: Dictionary) -> void:
+	var cls: String = ctx["cls"]
+	if not has_face(cls):
+		return
+	var f: Dictionary = (ctx["fit"] as Dictionary)["face"]
+	var h := _h(ctx, "head")
+	var ipd: float = f["ipd"]
+	var skin := _rgb(f.get("skin_color"), Color("c49070"))
+	skin = Color(pow(skin.r, HeroMeshes.LIFT), pow(skin.g, HeroMeshes.LIFT), pow(skin.b, HeroMeshes.LIFT))
+	var brow_c := _rgb(f.get("brow_color"), Color("2a1a10")).darkened(0.25)
+	var iris_c := _rgb(f.get("iris_color"), Color("4a3420"))
+	var white := _cloth(Color("f1ece2"), 0.6)
+	var iris := _cloth(iris_c.lightened(0.12), 0.4)
+	var dark := _cloth(Color("120c0a"), 0.5)
+	var glint := HeroModels.glow(Color("ffffff"), 0.9)
+	var lid := _cloth(skin.darkened(0.62).lerp(brow_c, 0.5), 0.8)
+	var brow := _cloth(brow_c, 0.9)
+	var tilt := tan(deg_to_rad(float(BROW_TILT.get(cls, 0.0))))
+	for side: String in ["l", "r"]:
+		var e: Array = f["eye_" + side]
+		var out := 1.0 if side == "l" else -1.0     # which way is away from the nose
+		var c := Vector3(float(e[0]), float(e[1]), float(e[2]))
+		_feature(HeroModels.blob(h, c + Vector3(0, 0, 0.0004), Vector3(ipd * 0.27, ipd * 0.16, 0.003), white))
+		var look := c + Vector3(-out * ipd * 0.03, -ipd * 0.01, 0.0022)
+		_feature(HeroModels.blob(h, look, Vector3(ipd * 0.125, ipd * 0.14, 0.0024), iris))
+		_feature(HeroModels.blob(h, look + Vector3(0, 0, 0.0014), Vector3(ipd * 0.065, ipd * 0.072, 0.0018), dark))
+		_feature(HeroModels.blob(h, look + Vector3(out * ipd * 0.045, ipd * 0.055, 0.0028), Vector3.ONE * ipd * 0.03, glint))
+		# The upper lid: a dark line over the eye, a little heavier at the outer corner.
+		var la := c + Vector3(-out * ipd * 0.28, ipd * 0.13, 0.003)
+		var lb := c + Vector3(out * ipd * 0.31, ipd * 0.11, 0.0018)
+		_feature(_leaf(h, la, lb, ipd * 0.04, 0.0018, Vector3(0, 0, 1), lid))
+		# The brow, on the ridge over the eye.
+		var by := maxf(float(f.get("brow_y", c.y + ipd * 0.36)), c.y + ipd * 0.34)
+		var inner := Vector3(c.x - out * ipd * 0.27, by - tilt * ipd * 0.25, c.z + ipd * 0.13)
+		var outer := Vector3(c.x + out * ipd * 0.36, by + tilt * ipd * 0.25 - ipd * 0.04, c.z + ipd * 0.03)
+		_feature(_leaf(h, inner, outer, ipd * 0.07, 0.003, Vector3(0, 0.3, 1).normalized(), brow))
+	if cls in MOUTHLESS:
+		return
+	var m: Array = f["mouth"]
+	var mc := Vector3(float(m[0]), float(m[1]), float(m[2]) + 0.0015)
+	var lip := skin.lerp(Color("8a3a34"), 0.5)
+	var w := ipd * 0.42
+	_feature(_leaf(h, mc + Vector3(-w, 0.0006, -0.002), mc + Vector3(w, 0.0006, -0.002), ipd * 0.036, 0.002, Vector3(0, 0, 1), _cloth(skin.darkened(0.6).lerp(Color("5a1e1c"), 0.5), 0.8)))
+	_feature(HeroModels.blob(h, mc + Vector3(0, -ipd * 0.1, -0.0008), Vector3(ipd * 0.24, ipd * 0.065, 0.0026), _cloth(lip, 0.7)))
 
 static func _h(ctx: Dictionary, bone: String) -> Node3D:
 	var hs: Dictionary = ctx["h"]
