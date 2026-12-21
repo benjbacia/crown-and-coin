@@ -1160,6 +1160,7 @@ func _new_day() -> void:
 		# A hero who got what they came for yesterday thinks better of the company.
 		if hero.motive_fed_day >= day_number() - 1:
 			hero.loyalty += Defs.MOTIVE_LOYALTY
+		hero.loyalty += Mood.dawn_loyalty(hero)
 		hero.loyalty = clampf(hero.loyalty, 0.0, 100.0)
 		if hero.loyalty < 10.0 and rng.randf() < 0.5:
 			_desert(hero)
@@ -1537,6 +1538,7 @@ func strike(a: Unit, target: Unit, amount: float, glancing := false) -> void:
 			bond -= Defs.MONARCH_DODGE
 		bond += lionmane_aura(a)
 		bond += Skills.hit_bonus(self, a) - Skills.dodge_bonus(self, target)
+		bond += Mood.fight_bonus(a, target)
 		var hit := clampf(a.acc - target.dodge + tri * Defs.TRIANGLE_HIT + bond, 5.0, 99.0)
 		if rng.randf() * 100.0 >= hit:
 			fx("miss", target, {"by": a.id, "weapon": a.weapon})
@@ -2235,6 +2237,7 @@ func _on_hero_killed(h: Hero, killer: Unit) -> void:
 	fx("died", h, {"name": h.display_name, "type": h.type_id, "line": VoiceLines.pick(h, "die", rng).get("key", "")})
 	_estate_sale(h)
 	_bury(h)
+	Mood.on_hero_death(self, h, killer)
 	_remove_hero_from_flags(h)
 	Party.leave(self, h, "died")
 	for o in heroes():
@@ -3480,6 +3483,7 @@ func _bury(h: Hero) -> void:
 	g.display_name = "Grave of %s" % h.display_name
 	g.buried_id = h.id
 	g.buried_name = h.full_name()
+	g.buried_level = h.level
 	g.day = day_number()
 	g.until = day() + Defs.GRAVE_DAYS
 	g.gold = int(h.gold * Defs.GRAVE_GOLD_SHARE)

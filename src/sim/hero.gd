@@ -62,6 +62,10 @@ var skill_ready: Dictionary = {}
 var fears: Dictionary = {}
 ## Relationships: other hero id -> -100 (rival) .. 100 (friend)
 var relations: Dictionary = {}
+## Kinds of monster (keys of Defs.MONSTERS) this hero has sworn to avenge a friend on: a better hit against them.
+var grudges: Array[String] = []
+var mourned: Dictionary = {}     # fallen hero id -> true, once this hero has stood at their grave
+var scuffled_at: float = -999.0  # world time of the last tavern fight with a rival
 
 # Current intent, chosen by HeroAI.
 var goal: String = "idle"     # idle, flag, hunt, rest, shop, drink, wander, flee, patrol
@@ -572,6 +576,14 @@ func flee_threshold() -> float:
 	elif has_trait("brave"):
 		base = 0.15
 	return clampf(base + float(temperament().get("flee", 0.0)), 0.1, 0.6)
+
+## "elated", "content" or "gloomy", from morale. What the view draws and the fight reads.
+func mood() -> String:
+	if morale >= Defs.MOOD_HIGH:
+		return "elated"
+	if morale <= Defs.MOOD_LOW:
+		return "gloomy"
+	return "content"
 
 func relation(other_id: int) -> float:
 	return relations.get(other_id, 0.0)

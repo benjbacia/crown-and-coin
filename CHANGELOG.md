@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased: heroes with friends, grudges and visible spirits
+
+- **Spirits show.** A hero below 30 morale slumps forward and wears a little rain cloud; one above 80 bounces on the spot with sparks about their head. The hero card says which (Morale 8 (gloomy)).
+- **Morale has a job.** Elated heroes hit and dodge 4 better, gloomy ones 5 worse, and a company's mood moves loyalty by a point a day either way, so a miserable hero is a step nearer to walking out.
+- **Grudges.** When a hero falls, their friends swear a grudge against the kind of monster that killed them (up to two at once, the oldest forgiven first) and hit it 6 better. It shows on their card, and the Chronicle notes the closest friend's vow.
+- **Remembrance.** Friends walk out to the grave, stand there a while and come away with their morale lifted; mourners at the same grave grow closer, and a mourned grave stands a day longer. The Chronicle remembers, and says more for a veteran of level 5 or above.
+- **Tavern scuffles and toasts.** Rivals who end up in the Tavern together come to blows (both bruised, a little lower in spirits, the grudge a little deeper). Friends in good spirits raise a cup: they grow closer and cheer up.
+- For developers: the rules are in `src/sim/mood.gd` (`Mood`), with its numbers in `defs.gd` (`MOOD_*`, `GRUDGE_*`, `MOURN_*`, `SCUFFLE_*`, `TOAST_*`); `Hero` gains `grudges`, `mourned` and `scuffled_at`, `Treasure` gains `buried_level` and `mourners` (old saves load with defaults); there is a new hero goal, `mourn`. The pose is `Main._mood_pose` and the icons are `Overlay._mood_mark`. `tools/mood_shot.gd` stages it. `test_mood_and_bonds` covers it.
+
 ## Unreleased: a quality run on the hero models
 
 - **Faces.** Every hero's eyes, brows and lips were slivers of sculpture that broke into black specks and dashes at the size the game shows a head, under an ink line thicker than an eye. Each face now has clear eyes with a glint, lids, brows and a mouth, set exactly where that hero's own features are, in their own eye and hair colours. Each class holds its face its own way: the Brigand scowls, the Dancer, Cleric, Monk and Troubadour have an open look and the start of a smile. Skin takes no ink of its own any more, so cheeks are clean, and hair, hoods and beards take a fine line instead of the heavy one that stood out of every fringe as black shards.

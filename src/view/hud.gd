@@ -12,7 +12,7 @@ const LOG_MIN_W := 380
 const INFO_MIN_W := 230     # the least width the selection's description keeps beside its buttons
 const GOAL_WORDS := {"flag": "on a bounty", "hunt": "hunting", "rest": "resting", "shop": "shopping", "repair": "at the smithy", "brawl": "brawling at the tavern", "drink": "drinking",
 	"wander": "exploring", "prowl": "looking for a fight", "follow": "with their party", "patrol": "loitering", "flee": "fleeing!", "idle": "thinking", "train": "training", "study": "doing fieldwork",
-	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon", "open": "after a treasure chest", "rob": "digging up a grave"}
+	"support": "helping out", "visit": "visiting a village", "trade": "at the wagon", "open": "after a treasure chest", "rob": "digging up a grave", "mourn": "paying respects"}
 
 var game  # main.gd
 var world: World:
@@ -1136,6 +1136,8 @@ func _selection_text() -> String:
 			if rank > 0: friends.append("[hint=\"Support %s: +%d hit, +%d dodge, +%d crit when fighting side by side.\"][color=#6fdc5a]%s (support %s)[/color][/hint]" % [
 				Defs.SUPPORT_LETTERS[rank], rank * Defs.SUPPORT_HIT, rank * Defs.SUPPORT_DODGE, rank * Defs.SUPPORT_CRIT, o.display_name, Defs.SUPPORT_LETTERS[rank]])
 			elif rel <= -30: friends.append("[color=#e85544]%s (rival)[/color]" % o.display_name)
+		for k in h.grudges:
+			friends.append("[hint=\"Sworn after a friend fell: +%d hit against them.\"][color=#e85544]grudge: %ss[/color][/hint]" % [int(Defs.GRUDGE_HIT), String(Defs.MONSTERS.get(k, {}).get("name", k)).to_lower()])
 		var t := "[b]%s[/b]   [color=#c9b47a]Lv %d %s[/color]%s\n" % [h.full_name(), h.level, h.class_title(), FortPanel.skills_line(h)]
 		var party := Party.of(world, h)
 		if not party.is_empty():
@@ -1150,7 +1152,9 @@ func _selection_text() -> String:
 		var tm := h.temperament()
 		if not tm.is_empty():
 			t += "Lives for: [hint=\"%s\"][color=#c9b47a]%s[/color][/hint]   " % [tm["desc"], tm["motive"]]
-		t += "Traits: %s   Morale %d  Loyalty %d  Fatigue %d\n" % [", ".join(traits), h.morale, h.loyalty, h.fatigue]
+		var mood_hint := "Spirits above %d make a hero fight a little better and think kindly of the crown; below %d they slump, fight worse and grow restless. A drink, a victory or a friend's company lifts them." % [int(Defs.MOOD_HIGH), int(Defs.MOOD_LOW)]
+		t += "Traits: %s   [hint=\"%s\"]Morale %d (%s)[/hint]  Loyalty %d  Fatigue %d\n" % [", ".join(traits), mood_hint, h.morale, h.mood(), h.loyalty, h.fatigue]
+
 		t += _gear_line(h) + "\n"
 		if friends.size() > 0:
 			t += "%s\n" % ", ".join(friends)
