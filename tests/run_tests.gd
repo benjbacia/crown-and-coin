@@ -61,6 +61,7 @@ func _init() -> void:
 	test_hero_care()
 	test_temperaments()
 	test_idle_habits()
+	test_pirate_wreck()
 	test_brawls_and_toil()
 	test_parties()
 	test_monarch()
@@ -1003,6 +1004,30 @@ func test_idle_habits() -> void:
 		check(by_lair >= 12, "a duelist prowls the doorstep of a lair they know (%d of 20)" % by_lair)
 	check(Chronicle.BARKS.has("prowl"), "prowlers have something to say on the way out")
 
+## Pirates come from the Pirates' Wreck and Brigands from the Brigand Camp, each with its own Press Gang.
+func test_pirate_wreck() -> void:
+	print("pirate wreck")
+	var w := new_world(12)
+	w.gold = 100000
+	var camp := force_building(w, "mercenary_camp")
+	var wreck := force_building(w, "pirate_wreck")
+	camp.built = true; camp.hp = camp.max_hp
+	wreck.built = true; wreck.hp = wreck.max_hp
+	check(Defs.BUILD_ORDER.has("pirate_wreck") and Fort.building_rank("pirate_wreck") == Fort.building_rank("mercenary_camp"), "the wreck is on the build list at the camp's Fort rank")
+	check(camp.recruit_classes() == ["brigand"] and wreck.recruit_classes() == ["pirate"], "each building recruits one class")
+	check(w.recruit(camp, "pirate") == null and w.recruit(wreck, "brigand") == null, "neither hires the other's")
+	var p := w.recruit(wreck)
+	var b := w.recruit(camp)
+	check(p != null and p.type_id == "pirate" and p.guild_id == wreck.id, "the wreck hires a Pirate")
+	check(b != null and b.type_id == "brigand" and b.guild_id == camp.id, "the camp hires a Brigand")
+	check(Defs.GUILD_SKILLS["pirate_wreck"] == Defs.GUILD_SKILLS["mercenary_camp"], "Pirates keep the skills they had at the camp")
+	for g: Building in [wreck, camp]:
+		g.level = Defs.POWER_LEVEL
+		g.power_ready = 0.0
+		var n := w.heroes().size()
+		var want: String = g.recruit_classes()[0]
+		check(Powers.use(w, g, Vector2(-1, -1), null) and w.heroes().size() == n + 1 and (w.heroes().filter(func(h): return h.guild_id == g.id and h.type_id == want)).size() == 2, "Press Gang at the %s brings one more %s" % [g.display_name, want])
+
 ## Brigands and pirates fill a quiet hour with tavern scraps, and with digging or fishing outside town.
 func test_brawls_and_toil() -> void:
 	print("brawls and toil")
@@ -1012,10 +1037,12 @@ func test_brawls_and_toil() -> void:
 	var tavern := place_near_castle(w, "tavern")
 	place_near_castle(w, "market")
 	w.run_for(15.0)
+	var wreck := force_building(w, "pirate_wreck")
 	camp.built = true; camp.hp = camp.max_hp
+	wreck.built = true; wreck.hp = wreck.max_hp
 	tavern.built = true
 	var brigand := w.recruit(camp, "brigand")
-	var pirate := w.recruit(camp, "pirate")
+	var pirate := w.recruit(wreck, "pirate")
 	check(brigand != null and pirate != null, "recruited a brigand and a pirate")
 	if brigand == null or pirate == null:
 		return
