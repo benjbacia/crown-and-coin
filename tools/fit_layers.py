@@ -18,6 +18,7 @@ assets/heroes/<class>.glb, this:
 
     python3 tools/fit_layers.py [class ...]   # every class by default
     python3 tools/fit_layers.py --dry-run     # say what it would do, write nothing
+    python3 tools/fit_layers.py --linings     # step 3 alone: safe on a model already fitted
 
 Nothing is removed and no surface is opened, so tools/check_clipping.py still measures against
 whole bodies; its "layers" line is the test for this. Run it three times on a fresh sculpt: a
@@ -173,27 +174,53 @@ def facing_out(pos, nrm, owner):
     return out
 
 
-def linings(pos, nrm, lab, cloth, out):
+def linings(pos, nrm, lab, cloth, out, faces):
     """A cape is two sheets, back to back. Where the inside sheet was modelled through the
     outside one it shows on the cape's back as blots of its own darker cloth. Returns the
-    inside-sheet vertices that stand out of their own piece's outside sheet, the direction
-    back in, and how far out they stand."""
-    inner, outer = np.flatnonzero(cloth & ~out), np.flatnonzero(cloth & out)
-    if not len(inner) or not len(outer):
+    inside-sheet vertices that stand out of their own piece's outside sheet (its whole
+    surface, sampled every GRAIN), the direction back in, and how far out they stand."""
+    inner = np.flatnonzero(cloth & ~out)
+    ff = faces[(cloth & out)[faces].all(1)]
+    if not len(inner) or not len(ff):
         return inner[:0], np.zeros((0, 3)), np.zeros(0)
-    dist, nb = cKDTree(pos[outer]).query(pos[inner], k=8, distance_upper_bound=SHELL)
-    nbc = np.where(nb < len(outer), nb, 0)
-    off = pos[inner][:, None, :] - pos[outer[nbc]]
-    stands = (off * nrm[outer[nbc]]).sum(2)
-    beside = np.sqrt(np.maximum((off * off).sum(2) - stands * stands, 0.0))
-    good = ((nb < len(outer)) & (lab[outer[nbc]] == lab[inner][:, None]) & (beside < BESIDE)
-            & ((nrm[outer[nbc]] * nrm[inner][:, None, :]).sum(2) < -ALIGNED))
-    has = good.any(1)
-    first = good.argmax(1)[has]
-    return inner[has], -nrm[outer[nbc[has, first]]], stands[has, first]
+    tri = pos[ff]
+    cr = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    area = 0.5 * np.linalg.norm(cr, axis=1)
+    fn = cr / np.maximum(2.0 * area[:, None], 1e-12)
+    fn[(fn * nrm[ff].mean(1)).sum(1) < 0] *= -1
+    count = np.clip(np.ceil(area / (GRAIN * GRAIN)).astype(int), 1, 400)
+    fi = np.repeat(np.arange(len(ff)), count)
+    rng = np.random.default_rng(2)
+    r1, r2 = np.sqrt(rng.random(len(fi))), rng.random(len(fi))
+    bary = np.stack([1 - r1, r1 * (1 - r2), r1 * r2], 1)
+    spot = (pos[ff[fi]] * bary[:, :, None]).sum(1)
+    snrm, slab = fn[fi], lab[ff[fi, 0]]
+    found = np.zeros(len(inner), bool)
+    stands = np.zeros(len(inner))
+    # An inside vertex that has come through finds its own outside sheet behind it, toward
+    # the wearer: that is the way its own normal looks.
+    steps = np.arange(0, int(round(SHELL / STEP)) + 1) * STEP
+    for c in np.unique(lab[inner]):
+        mine = np.flatnonzero(lab[inner] == c)
+        own = np.flatnonzero(slab == c)
+        if not len(own):
+            continue
+        tree = cKDTree(spot[own])
+        todo = mine
+        for s in steps:
+            if not len(todo):
+                break
+            dist, nb = tree.query(pos[inner[todo]] + nrm[inner[todo]] * s, distance_upper_bound=BESIDE)
+            hit = dist < BESIDE
+            nbc = own[np.where(hit, nb, 0)]
+            hit &= (snrm[nbc] * nrm[inner[todo]]).sum(1) < -0.5
+            found[todo[hit]] = True
+            stands[todo[hit]] = s
+            todo = todo[~hit]
+    return inner[found], nrm[inner[found]], stands[found]
 
 
-def process(cls, dry):
+def process(cls, dry, only_linings=False):
     path = os.path.join(DIR, cls + ".glb")
     d = bytearray(open(path, "rb").read())
     n = struct.unpack("<I", d[12:16])[0]
@@ -235,7 +262,7 @@ def process(cls, dry):
     moved = np.zeros(len(pos))
     lined = 0
     for _ in range(3):
-        p, back, stands = linings(pos, nrm, lab, worn, out)
+        p, back, stands = linings(pos, nrm, lab, worn, out, faces)
         step = np.clip(stands + LINING, 0.0, MOST)
         step[stands < 0.0] = 0.0
         if not (step > 0).any():
@@ -263,7 +290,7 @@ def process(cls, dry):
     np.add.at(back, same, nrm)
     back /= np.maximum(np.linalg.norm(back, axis=1, keepdims=True), 1e-9)
     over = ranking(pos, nrm, lab, worn, faces, mats[src])
-    for _ in range(6):          # a chain of layers settles from the outside in
+    for _ in range(0 if only_linings else 6):          # a chain of layers settles from the outside in
         p, _, _, gap, under = layers(pos, nrm, lab, worn, faces, mats[src], over)
         p, gap = p[under], gap[under]
         if not len(p):
@@ -305,7 +332,7 @@ def process(cls, dry):
 def main():
     asked = [a for a in sys.argv[1:] if not a.startswith("--")]
     for cls in asked or sorted(x[:-4] for x in os.listdir(DIR) if x.endswith(".glb")):
-        process(cls, "--dry-run" in sys.argv)
+        process(cls, "--dry-run" in sys.argv, "--linings" in sys.argv)
 
 
 if __name__ == "__main__":
