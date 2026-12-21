@@ -22,7 +22,9 @@ that stayed put. For each piece listed in PIECES, in place in assets/heroes/<cla
     python3 tools/fit_worn.py --dry-run  # say what it would do, write nothing
 
 Safe to run twice: a band is not thinned again, and a piece already on the body or already
-brought out onto the clothes does not move.
+brought out onto the clothes does not move. Riders are bound afresh every run to whatever
+they touch at the time, so name the classes whose sculpt changed rather than running it over
+models tools/fit_layers.py has already been through.
 Rerun it after a sculpt is rebuilt, then `godot --headless --path . --import`, then
 tools/check_clipping.py, whose "worn" lines are the test for this.
 Needs: numpy, scipy
