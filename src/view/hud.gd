@@ -31,10 +31,6 @@ var pages := {}
 var build_buttons := {}
 var flag_buttons := {}
 var bounty_list: VBoxContainer
-var life_orb: Orb
-var morale_orb: Orb
-var orb_figures: Array[TextureRect] = []
-const ORB := 104
 var roster_box: VBoxContainer
 var fort_panel: FortPanel
 var card: PanelContainer
@@ -139,48 +135,8 @@ func _fit_layout() -> void:
 	card.offset_left = 6 + log_w + 8
 	hint_label.offset_left = card.offset_left
 	mission_panel.position.y = top_bar.position.y + top_bar.size.y + 6
-	_place_orbs()
 	_fit_help()
 	_fit_actions()
-
-## The globes sit on the card's top rim at its two ends, with their figures on the inside.
-func _place_orbs() -> void:
-	var view := hud_root.size
-	var left := card.offset_left
-	var right := view.x + card.offset_right
-	var top := view.y + card.offset_top
-	life_orb.position = Vector2(left - 4, top - ORB + 14)
-	morale_orb.position = Vector2(right - ORB + 4, top - ORB + 14)
-	var roomy := right - left > 520.0   # on a narrow window the figures step aside
-	for i in orb_figures.size():
-		var fig := orb_figures[i]
-		fig.visible = roomy
-		fig.position = Vector2(left + ORB - 14 if i == 0 else right - ORB - fig.size.x + 14, top - fig.size.y + 10)
-
-## What the globes show: the life of whatever is selected (the Fort when nothing is), and the
-## morale of the selected hero (the whole company's when it isn't a hero).
-func _update_orbs() -> void:
-	_place_orbs()   # the card grows when it has many buttons
-	var u := world.get_unit(game.selected_id)
-	if u == null or not u.alive:
-		u = world.castle()
-	var red := Color("3a8fd9") if Settings.get_bool("accessibility/colorblind") else Color("b3140c")
-	if u != null:
-		life_orb.set_level(u.hp / maxf(u.max_hp, 1.0), red)
-		life_orb.tooltip_text = "Life: %d of %d\n%s" % [int(ceil(u.hp)), int(u.max_hp), "The Fort. If it falls, the act is lost." if u == world.castle() else u.display_name]
-	var hero := u as Hero
-	var blue := Color("e69f00") if Settings.get_bool("accessibility/colorblind") else Color("1f4fc4")
-	if hero != null:
-		morale_orb.set_level(hero.morale / 100.0, blue)
-		morale_orb.tooltip_text = "Morale: %d of 100\n%s. Low morale makes a hero more likely to desert." % [int(hero.morale), hero.display_name]
-	else:
-		var hs := world.heroes()
-		var sum := 0.0
-		for h: Hero in hs:
-			sum += h.morale
-		var avg := sum / hs.size() if not hs.is_empty() else 0.0
-		morale_orb.set_level(avg / 100.0, blue)
-		morale_orb.tooltip_text = "Company morale: %d of 100\nThe average of every hero on your pay." % int(avg) if not hs.is_empty() else "Company morale\nNo heroes on your pay yet."
 
 ## The hotkey sheet is as big as its list, up to the size of the window. Past that it scrolls.
 func _fit_help() -> void:
@@ -596,22 +552,6 @@ func _build_card(root: Control) -> void:
 	hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hint_label)
 
-	# Two globes ride the card's top corners, each with a bronze figure beside it: life on the
-	# left, morale on the right.
-	life_orb = Orb.new(Color("b3140c"), ORB)
-	morale_orb = Orb.new(Color("1f4fc4"), ORB)
-	for o: Orb in [life_orb, morale_orb]:
-		root.add_child(o)
-	for pair: Array in [["knight", 28.0], ["mage", -28.0]]:
-		var fig := TextureRect.new()
-		fig.texture = icons.statue(String(pair[0]), float(pair[1]))
-		fig.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		fig.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		fig.size = Vector2(76, 126)
-		fig.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		root.add_child(fig)
-		orb_figures.append(fig)
-
 	alert_button = Button.new()
 	alert_button.anchor_top = 1.0
 	alert_button.anchor_bottom = 1.0
@@ -959,7 +899,6 @@ func refresh() -> void:
 			lines.append("[color=#c9b47a]Day %d.[/color] %s" % [e["day"], e["text"]])
 		log_label.text = "\n".join(lines)
 	_update_card()
-	_update_orbs()
 	_update_actions()
 	_update_roster()
 	_update_bounties()

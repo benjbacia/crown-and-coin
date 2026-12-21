@@ -1,10 +1,9 @@
 # Changelog
 
-## Unreleased: life and morale globes, bounty banners
+## Unreleased: bounty banners
 
-- **Two glass globes on the selection card**, in bronze sockets with a bronze figure standing by each. The red one is life: whatever you have selected, or the Fort when nothing is. The blue one is morale: the selected hero's, or the whole company's average. The liquid rises and falls as they change, and hovering a globe gives the numbers.
 - **Bounty banners.** Each kind of bounty has its own banner in its flag colour with a device on it: crossed swords for Attack, a compass star for Explore, a shield for Defend, a wheel for Escort, a cross for Rescue and a skull for Keep Out. They are on the Bounties tab's buttons and beside each open bounty in the list.
-- For developers: `src/view/orb.gd` (`Orb`: socket lit through `UITheme.Surface`, glass and liquid in a small canvas shader); `Hud._update_orbs` and `_place_orbs`; `Icons.statue(cls, turn)` casts a hero model in bronze; banner glyphs are `bounty_*` in `ItemSlot._glyph`, reached through `Hud.bounty_icon`.
+- For developers: banner glyphs are `bounty_*` in `ItemSlot._glyph`, reached through `Hud.bounty_icon`.
 
 ## Unreleased: every building has its own look
 

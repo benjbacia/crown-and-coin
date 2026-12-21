@@ -508,38 +508,3 @@ func _gear_icon(cls: String, promoted: bool, item: String, worn: Dictionary) -> 
 	cam.position = box.get_center() + Vector3(0, 0, 5)
 	vp.add_child(cam)
 	return vp.get_texture()
-
-# ---------------------------------------------------------------- statues
-## A hero of this class cast in bronze, for the figures that stand by the globes of the
-## selection card. `turn` is how far the figure is turned from facing us, in degrees.
-func statue(cls: String, turn: float) -> Texture2D:
-	var key := "statue:%s:%d" % [cls, int(turn)]
-	if cache.has(key):
-		return cache[key]
-	var model := HeroModels.hero(cls, false, {}, "", 1)
-	var bronze := StandardMaterial3D.new()
-	bronze.albedo_color = Color("96753a")
-	bronze.metallic = 0.25
-	bronze.roughness = 0.38
-	for n in model.find_children("*", "MeshInstance3D", true, false):
-		var mi := n as MeshInstance3D
-		if mi.has_meta("no_outline") or mi.mesh == null:
-			mi.visible = false   # the base ring and shadow blob are no part of a statue
-			continue
-		mi.material_override = bronze
-	Models.outline(model, 0.008)   # a dark edge, so the bronze stands clear of the map behind it
-	var spun := Node3D.new()
-	spun.rotation_degrees = Vector3(0, turn, 0)
-	spun.add_child(model)
-	var vp := _item_viewport()
-	vp.size = Vector2i(132, 220)
-	vp.add_child(spun)
-	var box := _bounds(spun)
-	var cam := Camera3D.new()
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.keep_aspect = Camera3D.KEEP_HEIGHT
-	cam.size = maxf(box.size.y * 1.04, 0.2)
-	cam.position = box.get_center() + Vector3(0, 0, 5)
-	vp.add_child(cam)
-	cache[key] = vp.get_texture()
-	return cache[key]
