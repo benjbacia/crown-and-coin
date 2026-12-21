@@ -23,7 +23,7 @@ const VERSION := 3
 const OLDEST := 1
 
 ## World variables that are rebuilt rather than saved.
-const SKIP := ["rng", "astar", "units", "flags", "graveyard", "move_grids", "fx_events", "road_pts", "_laying", "_prey", "_purses", "_prey_time"]
+const SKIP := ["rng", "astar", "units", "flags", "graveyard", "move_grids", "fx_events", "road_pts", "_laying", "_prey", "_purses", "_prey_time", "critters", "wild_rng", "critter_rng", "_wild_acc"]
 
 
 static func slot_path(slot: String) -> String:
@@ -121,9 +121,14 @@ static func save(w: World, path := PATH) -> bool:
 		"world": _props(w, SKIP),
 		"rng_seed": w.rng.seed,
 		"rng_state": w.rng.state,
+		"wild_seed": w.wild_rng.seed,
+		"wild_state": w.wild_rng.state,
+		"critter_seed": w.critter_rng.seed,
+		"critter_state": w.critter_rng.state,
 		"units": w.units.values().map(func(u): return _unit_data(u)),
 		"graveyard": w.graveyard.map(func(u): return _unit_data(u)),
 		"flags": w.flags.values().map(func(f): return _props(f, [])),
+		"critters": w.critters.map(func(c): return _props(c, [])),
 	}
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	# Write to a temp file first, so a crash mid-save never eats the campaign.
@@ -188,6 +193,19 @@ static func load_world(path := PATH) -> World:
 		var fl := RewardFlag.new()
 		_apply(fl, fd)
 		w.flags[fl.id] = fl
+	# The wilds: saves from before them start with a fresh set (Wildlife.update populates).
+	w.wild_rng.seed = hash([w.seed_value, "wildlife"])
+	w.critter_rng.seed = hash([w.seed_value, "critters"])
+	if data.has("wild_state"):
+		w.wild_rng.seed = data["wild_seed"]
+		w.wild_rng.state = data["wild_state"]
+	if data.has("critter_state"):
+		w.critter_rng.seed = data["critter_seed"]
+		w.critter_rng.state = data["critter_state"]
+	for cd: Dictionary in data.get("critters", []):
+		var c := Critter.new()
+		_apply(c, cd)
+		w.critters.append(c)
 	# Saves from before tax collectors: the company hires its first one on the house.
 	if w.collectors().is_empty() and not w.game_over:
 		w._hire_collector()

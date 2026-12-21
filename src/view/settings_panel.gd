@@ -137,6 +137,7 @@ func _build_display(p: VBoxContainer) -> void:
 	_heading(p, "Graphics")
 	_choice(p, "Quality", "display/quality", Settings.QUALITY, "Low drops shadows and draws the map at three-quarter size, for older machines and phones. High smooths jagged edges.")
 	_check(p, "Sprite filter", "display/sprite_filter", false, "Draws the world in chunky pixels and a limited, dithered palette, like the pre-rendered sprites of old isometric games. Panels and text stay sharp.")
+	_check(p, "Weather and wildlife", "display/ambience", false, "Rain, snow and fog, deer and crows that scatter as heroes pass, chimney smoke, and the sounds of the wilds. Purely scenery: nothing in the rules reads it.")
 
 func _build_gameplay(p: VBoxContainer) -> void:
 	_heading(p, "Pace")
@@ -155,7 +156,7 @@ func _build_accessibility(p: VBoxContainer) -> void:
 	_choice(p, "Text size", "accessibility/text_scale", Settings.TEXT_SCALE, "Letters only. Interface size (under Display) scales everything.")
 	_heading(p, "Seeing")
 	_check(p, "Colour-blind friendly markers", "accessibility/colorblind", false, "Flag colours chosen to stay apart for every kind of colour blindness, a shape on each flag, and blue-to-vermilion health bars.")
-	_check(p, "Screen shake", "accessibility/screen_shake", false, "A small jolt of the view for heavy blows: a Captain's order landing, a hero falling, a warband setting out.")
+	_check(p, "Screen shake", "accessibility/screen_shake", false, "A small jolt of the view for heavy blows: a Captain's order landing, a hero falling, a warband setting out. Also the flash of lightning in a storm.")
 
 func _build_controls(p: VBoxContainer) -> void:
 	var touch := OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()

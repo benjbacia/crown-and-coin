@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased: living wilds and ambient life
+
+- **Wildlife.** Deer, hares and crows live on the map: about one in every 560 tiles. They graze, wander, and bolt from any hero, monster, caravan or the Captain who comes near (deer at six tiles, hares and crows closer); crows take wing, caw, and settle again a few seconds on. Crows like a fresh grave and gather at one. They are scenery: you can't attack them and no rule counts them, and the wilds fill back up by a couple a day. Only what the company has explored is drawn.
+- **Monsters brawl.** Monsters from rival lairs that meet away from any hero fight each other: wolves and goblins, wolves and poachers, cutthroats and the undead, and so on. The Chronicle notes it now and then. A hero who turns up mid-brawl becomes the target instead, and heroes who find the survivors get the usual spoils.
+- **Monsters roam.** Now and then a monster walks well beyond its lair's doorstep (up to nine tiles) instead of lurking beside it, which is how rivals meet.
+- **Weather.** The sky changes every half-day: rain (sometimes a storm with lightning and thunder), fog, and snow in winter, chosen by the seed so a saved game sees the same sky. The first two days are always fair. Cloud dims the light, fog and snow thin the distance, and the rain, snow and fog follow the camera.
+- **Chimney smoke.** Houses, the Tavern and the Blacksmith's great stack send up a wisp of smoke that drifts on the breeze; the forge smokes hardest, and the smoke hangs about longer in winter.
+- **Windows light at dusk.** Windows and lanterns burn low by day and bright from dusk, and come up early under a grey sky.
+- **Sounds of the wilds.** Birdsong by day in spring and summer (none in rain or snow), wolves howling at night when there is a wolf den about, owls, the crows when a flock takes off, and rain and thunder. Eleven new sounds, made by `tools/gen_audio.py`.
+- **Settings.** *Weather and wildlife* under Display turns all of it off. Lightning flashes follow the *Screen shake* switch under Accessibility.
+- For developers: `Wildlife`, `Critter` and `Weather` are new in `src/sim/` (saved: the critters, as `critters` in the save; the sky is worked out from the seed and the clock and needs no saving; creatures draw on `World.wild_rng` so the game's own random numbers don't move). Brawls are `World._rival_near` with `Defs.RIVALS`; roaming is `Defs.ROAM_*`. The view side is `Ambience` (sky, smoke, windows, critters, sound) and `CritterModels`, hooked in by `main.gd`. Models mark chimneys with `Models.smoke_point` and share one `Models.window_glass` material that Ambience brightens at night. `tools/ambience_shot.gd` stages the wilds in any hour and weather (`--sky=rain|storm|fog|snow`).
+
 ## Unreleased: a quality run on the hero models
 
 - **Faces.** Every hero's eyes, brows and lips were slivers of sculpture that broke into black specks and dashes at the size the game shows a head, under an ink line thicker than an eye. Each face now has clear eyes with a glint, lids, brows and a mouth, set exactly where that hero's own features are, in their own eye and hair colours. Each class holds its face its own way: the Brigand scowls, the Dancer, Cleric, Monk and Troubadour have an open look and the start of a smile. Skin takes no ink of its own any more, so cheeks are clean, and hair, hoods and beards take a fine line instead of the heavy one that stood out of every fringe as black shards.

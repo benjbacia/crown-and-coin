@@ -90,6 +90,14 @@ var wagon_pending: Array[String] = []
 ## Gold already dug from each mineral seam: "x,y" of the mountain tile -> gold. Whether a mountain
 ## tile holds a seam, and how rich it is, comes from the map seed (see `seam_stock`), so nothing else is saved.
 var seams_dug: Dictionary = {}
+## The living wilds (see Wildlife): scenery that moves. Saved separately from the units.
+var critters: Array[Critter] = []
+var critter_seq: int = 0
+var wildlife_seeded: bool = false
+var last_brawl_news: int = -99   # the day the Chronicle last mentioned monsters brawling
+var wild_rng := RandomNumberGenerator.new()   # its own dice for roaming and brawling monsters, so the game's own rolls don't shift
+var critter_rng := RandomNumberGenerator.new()   # and the creatures' own, so they can't change what the monsters do
+var _wild_acc: float = 0.0
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
@@ -102,6 +110,8 @@ var stats := {
 func setup(p_seed: int, p_act := 1) -> void:
 	seed_value = p_seed
 	rng.seed = p_seed
+	wild_rng.seed = hash([p_seed, "wildlife"])
+	critter_rng.seed = hash([p_seed, "critters"])
 	act = clampi(p_act, 1, Defs.ACTS.size())
 	W = Defs.MAP_W
 	H = Defs.MAP_H
@@ -1110,6 +1120,7 @@ func tick(dt: float) -> void:
 	Shrines.update(self)
 	Powers.update(self)
 	Trade.update(self)
+	Wildlife.update(self, dt)
 	_weather_graves()
 	fog_timer -= dt
 	if fog_timer <= 0.0:
@@ -1149,6 +1160,7 @@ func _new_day() -> void:
 		pay_in(b, int(Defs.VILLAGE_INCOME * Defs.village_wealth(b.prosperity) * (tax_rate / 0.25) * float(sd["tax"])), "taxes")
 	earn("stipend", income)
 	Trade.dawn(self)
+	Wildlife.new_day(self)
 	for h in heroes():
 		var hero: Hero = h
 		var tax_pain := maxf(0.0, tax_rate - 0.2) * 15.0
@@ -2421,6 +2433,9 @@ func _update_monster(m: Monster, dt: float) -> void:
 			if target == null and not lord:
 				# A heavy purse carries: monsters notice a laden collector from further off.
 				target = nearest(m.pos, _purses, aggro + Defs.COLLECTOR_LURE)
+		# Monsters from rival lairs that meet away from any hero settle it between themselves.
+		if target == null and not lord and not m.warband and not m.raiding:
+			target = _rival_near(m)
 		if target == null and m.warband:
 			var goal := get_unit(m.march_id)
 			if goal == null or not goal.alive:
@@ -2454,6 +2469,10 @@ func _update_monster(m: Monster, dt: float) -> void:
 			if home is Lair and (home as Lair).haunt.x >= 0.0 and rng.randf() < Defs.HAUNT_SHARE:
 				lurk = (home as Lair).haunt
 			var reach := 2.5 if lurk != home_pos else 5.0
+			# Now and then one wanders well beyond its doorstep, and meets whatever lives out there.
+			if home != null and not lord and not m.warband and wild_rng.randf() < Defs.ROAM_CHANCE:
+				lurk = home_pos
+				reach = Defs.ROAM_RANGE
 			m.wander_to = Vector2(nearest_passable(Vector2i(lurk + Vector2(rng.randf_range(-reach, reach), rng.randf_range(-reach, reach))))) + Vector2(0.5, 0.5)
 	var t := get_unit(m.target_id)
 	if t != null and t.alive and not (t is Hero and t.inside_id != 0) and not (t is Monarch and t.inside) and not (t is TaxCollector and t.inside):
@@ -2468,6 +2487,30 @@ func _update_monster(m: Monster, dt: float) -> void:
 		m.speed = sp * 0.5
 		move_unit(m, m.wander_to, dt)
 		m.speed = sp
+
+## A monster of a rival kind from another lair, close enough to pick a fight with. Only those with
+## a lair to go home to brawl, and never the warlords or a band on a mission.
+func _rival_near(m: Monster) -> Unit:
+	var rivals: Array = Defs.RIVALS.get(m.type_id, [])
+	if rivals.is_empty() or m.lair_id == 0:
+		return null
+	var best: Unit = null
+	var best_d := Defs.RIVAL_RANGE
+	for o in monsters():
+		if o == m or o.lair_id == 0 or o.lair_id == m.lair_id or o.warband or is_boss(o) or not rivals.has(o.type_id):
+			continue
+		var d: float = o.pos.distance_to(m.pos)
+		if d < best_d:
+			best_d = d
+			best = o
+	if best == null or wild_rng.randf() > Defs.RIVAL_CHANCE:
+		return null
+	if m.target_id != best.id:
+		stats["monster_brawls"] = int(stats.get("monster_brawls", 0)) + 1
+		if is_explored(Vector2i(m.pos)) and day_number() - last_brawl_news >= Defs.BRAWL_NEWS_GAP:
+			last_brawl_news = day_number()
+			chronicle("monsters_brawl", {"a": m.display_name, "b": best.display_name})
+	return best
 
 func _update_flags(dt: float) -> void:
 	for f in active_flags():

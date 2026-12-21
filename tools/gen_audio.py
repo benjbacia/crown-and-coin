@@ -89,13 +89,14 @@ def fade_out(x, dur=0.02):
     return x
 
 
-def write(path, x, peak=0.89):
+def write(path, x, peak=0.89, fade=True):
     x = np.asarray(x, dtype=float)
     x = x - np.mean(x)
     m = np.max(np.abs(x))
     if m > 0:
         x = x / m * peak
-    x = fade_out(x, 0.01)
+    if fade:
+        x = fade_out(x, 0.01)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     data = (np.clip(x, -1, 1) * 32767).astype("<i2")
     with wave.open(path, "wb") as w:
@@ -262,6 +263,95 @@ def sfx_death():
     return out
 
 
+# ---------------------------------------------------------------- the wilds: birds, wolves, weather
+
+def chirp(f0, f1, dur, vib=0.0):
+    """One bird note: a pure tone sliding from f0 to f1, with a quick swell."""
+    t = t_axis(dur)
+    f = np.linspace(f0, f1, len(t)) * (1 + vib * np.sin(2 * np.pi * 38 * t))
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    swell = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 0.7
+    return (np.sin(phase) + 0.25 * np.sin(2 * phase)) * swell
+
+
+def sfx_songbird(variant):
+    """A few short phrases of song. Three variants, each its own bird."""
+    r = np.random.default_rng(900 + variant)
+    out = silence(1.6 + 0.3 * variant)
+    at = 0.05
+    for phrase in range(3 + variant):
+        base = r.uniform(2400, 3800)
+        for note in range(r.integers(2, 5)):
+            f1 = base * r.uniform(0.7, 1.5)
+            place(out, chirp(base, f1, r.uniform(0.045, 0.11), 0.01 * variant), at, r.uniform(0.5, 1.0))
+            base = f1
+            at += r.uniform(0.07, 0.14)
+        at += r.uniform(0.18, 0.35)
+        if at > len(out) / SR - 0.2:
+            break
+    return out
+
+
+def sfx_wolf_howl(variant):
+    """A long falling-and-rising howl with a breath of noise in it."""
+    dur = 3.2 + 0.8 * variant
+    t = t_axis(dur)
+    u = t / dur
+    f = 300 + 260 * np.sin(np.pi * np.clip(u * 1.1, 0, 1)) ** 0.8 - 90 * u + 8 * np.sin(2 * np.pi * 5.5 * t) * u
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    tone = np.sin(phase) + 0.45 * np.sin(2 * phase) + 0.22 * np.sin(3 * phase) + 0.1 * np.sin(4 * phase)
+    breath = biquad(noise(dur), "bp", 900, 0.8) * 0.12
+    env = np.clip(t / 0.5, 0, 1) * np.clip((dur - t) / 0.9, 0, 1)
+    return biquad((tone + breath) * env, "lp", 2400)
+
+
+def sfx_crow():
+    """Two or three rough caws."""
+    out = silence(0.75)
+    for at, f in [(0.0, 520), (0.25, 480), (0.5, 450)]:
+        n = int(0.17 * SR)
+        t = np.arange(n) / SR
+        saw = 2 * ((f * (1 - 0.15 * t / 0.17) * t) % 1.0) - 1
+        voiced = biquad(saw, "bp", 1100, 1.4) * np.sin(np.pi * np.clip(t / 0.17, 0, 1)) ** 0.5
+        place(out, voiced + biquad(noise(0.17), "bp", 1500, 1.0) * 0.25 * np.sin(np.pi * t / 0.17), at, 1.0 - at * 0.5)
+    return out
+
+
+def sfx_owl():
+    """Hoo, hoo-hoo: soft low notes."""
+    out = silence(1.5)
+    for at, f, d in [(0.0, 400, 0.4), (0.62, 380, 0.22), (0.94, 360, 0.3)]:
+        t = t_axis(d)
+        place(out, np.sin(2 * np.pi * f * t * (1 - 0.1 * t / d)) * np.sin(np.pi * np.clip(t / d, 0, 1)) ** 1.5, at)
+    return biquad(out, "lp", 1200)
+
+
+def sfx_rain():
+    """A six-second loop of steady rain on thatch, joined end to end with a crossfade."""
+    dur, join = 6.0, 0.5
+    n = int((dur + join) * SR)
+    x = biquad(noise(dur + join), "bp", 3200, 0.45) * 0.8 + biquad(noise(dur + join), "lp", 700) * 0.5
+    # the odd fat drop
+    for _ in range(40):
+        place(x, biquad(noise(0.02), "bp", rng.uniform(1500, 4500), 2.0) * env_exp(int(0.02 * SR), 0.004), rng.uniform(0, dur + join - 0.05), rng.uniform(0.4, 1.2))
+    k = int(join * SR)
+    body = x[:-k].copy()
+    fade = np.linspace(0, 1, k)
+    body[:k] = x[-k:] * (1 - fade) + body[:k] * fade
+    return body
+
+
+def sfx_thunder():
+    dur = 4.0
+    t = t_axis(dur)
+    rumble = biquad(noise(dur), "lp", 160) * (np.exp(-t / 1.4) * np.clip(t / 0.25, 0, 1))
+    crack = biquad(noise(0.4), "bp", 1800, 0.6) * env_exp(int(0.4 * SR), 0.05)
+    place(rumble, crack, 0.0, 0.5)
+    for at in [0.9, 1.7]:
+        place(rumble, biquad(noise(1.2), "lp", 130) * env_exp(int(1.2 * SR), 0.5), at, 0.6)
+    return rumble
+
+
 def main():
     sfx = os.path.join(ROOT, "sfx")
     write(os.path.join(sfx, "building_done.wav"), sfx_building_done(), 0.8)
@@ -277,6 +367,14 @@ def main():
     write(os.path.join(sfx, "hurt.wav"), sfx_hurt(), 0.65)
     write(os.path.join(sfx, "flee.wav"), sfx_flee(), 0.7)
     write(os.path.join(sfx, "death.wav"), sfx_death(), 0.85)
+    for v in range(3):
+        write(os.path.join(sfx, f"songbird_{v + 1}.wav"), sfx_songbird(v), 0.6)
+    for v in range(2):
+        write(os.path.join(sfx, f"wolf_howl_{v + 1}.wav"), sfx_wolf_howl(v), 0.7)
+    write(os.path.join(sfx, "crow.wav"), sfx_crow(), 0.7)
+    write(os.path.join(sfx, "owl.wav"), sfx_owl(), 0.6)
+    write(os.path.join(sfx, "rain_loop.wav"), sfx_rain(), 0.7, fade=False)
+    write(os.path.join(sfx, "thunder.wav"), sfx_thunder(), 0.85)
 
 
 if __name__ == "__main__":

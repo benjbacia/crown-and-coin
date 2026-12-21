@@ -19,6 +19,8 @@ Design doc: kept in the project's Claude Doc ("Kingdom sim game design doc").
 
 **Trade:** once the Fort is a Stone Keep you can build up to two Trading Posts. Each sends a caravan at dawn to the village you choose, and it pays 20 gold plus 3 for every tile of road, so the far villages pay best and pass the most lairs. Switch on a post's standing escort to put a 60 gold bounty on every caravan. A lost caravan leaves a wreck with half its goods for the first hero to reach it. Waystations go out by the villages: heroes rest and buy potions there, and caravans that pass close are patched up and pay a fifth more.
 
+**The wilds:** the map is lived in. Deer, hares and crows graze round the Commons and bolt when a hero or a monster comes near, and crows gather at fresh graves. Monsters from rival lairs (wolves and goblins, poachers and cutthroats, the undead and anyone) brawl when they meet away from a hero, and now and then one wanders well beyond its doorstep. Lairs the company ignores still grow and spread. The sky changes by half-days: rain, fog and, in winter, snow. Chimneys smoke, windows and lanterns light at dusk, birds sing by day, and wolves and owls call at night. All of it is scenery that the rules never read; **Weather and wildlife** under Settings > Display turns it off.
+
 Download the latest build from the [Releases](../../releases/latest) page. Every merge to main
 publishes a new release with a Windows zip and an Android APK.
 

@@ -20,6 +20,11 @@ const ENTRIES := {
 		"The {lair} has been destroyed by {heroes}. The Captain accepts the credit graciously.",
 		"{heroes} cleared the {lair}. The bards are already exaggerating.",
 	],
+	"monsters_brawl": [
+		"{a} and {b} met on the road and disagreed about whose road it was. The heroes were not consulted, and rather enjoyed that.",
+		"Scouts report {a} and {b} brawling in the wilds over some point of etiquette. The Captain declines to pick a side.",
+		"{a} and {b} are fighting each other again. The company has offered to take notes.",
+	],
 	"lair_grew": [
 		"The {lair} has grown bolder. Ignoring it has not worked, against all expectation.",
 		"Scouts report the {lair} is expanding. Its residents seem to like the neighbourhood.",
