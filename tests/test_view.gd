@@ -536,8 +536,13 @@ func _power_checks(w: World, c: Building) -> void:
 	main._update_camera(0.0)
 	var spot := c.pos + Vector2(5, 6)
 	var g0 := w.gold
-	main._click(main.camera.unproject_position(main.ground_pos(spot)))
-	_check(main.mode == "" and w.gold == g0 - 120 and rider.call_key == "ride_out" and rider.call_pos.distance_to(spot) < 0.6, "clicking the map sends the guild's heroes there")
+	# The map is a different one each run, and on some a rise in front of the spot takes the
+	# click (the nearest ground under the cursor wins), so the riders are held to where the
+	# click landed, which must still be about there.
+	var mp: Vector2 = main.camera.unproject_position(main.ground_pos(spot))
+	var landed: Vector2 = main._mouse_ground(mp)
+	main._click(mp)
+	_check(main.mode == "" and w.gold == g0 - 120 and rider.call_key == "ride_out" and rider.call_pos.distance_to(landed) < 0.6 and landed.distance_to(spot) < 4.0, "clicking the map sends the guild's heroes there")
 
 func _finger(i: int, p: Vector2, down: bool) -> void:
 	var e := InputEventScreenTouch.new()

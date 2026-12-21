@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: bounty banners
+
+- **Bounty banners.** Each kind of bounty has its own banner in its flag colour with a device on it: crossed swords for Attack, a compass star for Explore, a shield for Defend, a wheel for Escort, a cross for Rescue and a skull for Keep Out. They are on the Bounties tab's buttons and beside each open bounty in the list.
+- For developers: banner glyphs are `bounty_*` in `ItemSlot._glyph`, reached through `Hud.bounty_icon`.
+
 ## Unreleased: every building has its own look
 
 Each building now has its own outline, its own colour and one big prop, so you can tell them apart from the zoomed-out camera without hovering.
