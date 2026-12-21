@@ -119,9 +119,11 @@ static func style(cls: String, kind: String, c: float) -> Array:
 				{"p": 0.64, "r": Vector3(0.03, -0.03, 0.2), "dir": Vector3(0, -0.5, 1), "wings": 0.0},
 			]
 		"wyvern_rider":
-			# Both hands raise the lance point-down and plunge it past the wyvern's flank.
+			# One hand raises the lance point-down and plunges it past the wyvern's flank.
 			return [
-				{"p": 0.34, "r": Vector3(0.02, 0.21, 0.08), "dir": Vector3(0.25, -1, 0.3), "grip": -0.07, "torso": Vector3(-10, 14, 0), "wings": 1.0},
+				# The hand lifts before the point drops, so the lance turns over above the wyvern's neck.
+				{"p": 0.2, "r": Vector3(0.09, 0.12, 0.12), "dir": Vector3(0.15, -0.4, 1)},
+				{"p": 0.34, "r": Vector3(0.05, 0.21, 0.08), "dir": Vector3(0.25, -1, 0.3), "torso": Vector3(-10, 14, 0), "wings": 1.0},
 				{"p": 0.5, "r": Vector3(0.07, -0.08, 0.2), "dir": Vector3(0.4, -1, 0.5), "torso": Vector3(24, 28, 0), "wings": -0.8, "hit": true},
 				{"p": 0.68, "r": Vector3(0.08, -0.02, 0.2), "dir": Vector3(0.15, -1, 0.2), "wings": 0.0},
 			]
@@ -158,8 +160,10 @@ static func style(cls: String, kind: String, c: float) -> Array:
 				# The hands come down first with the head still high, so the butt swings under the arms
 				# and not through them.
 				{"p": 0.46, "r": Vector3(-c * 1.0, -0.02, 0.28), "dir": Vector3(0, 0.7, 0.7), "torso": Vector3(10, 0, 0)},
-				{"p": 0.5, "r": Vector3(-c * 0.9, -0.2, 0.22), "dir": Vector3(0, -0.28, 1), "grip": -0.11, "torso": Vector3(20, 0, 0), "head": Vector3(-10, 0, 0), "drop": -0.03, "lunge": 0.03, "step": 0.7, "hit": true},
-				{"p": 0.68, "r": Vector3(-c * 0.7, -0.21, 0.24), "dir": Vector3(0, -0.36, 1), "grip": -0.11},
+				# The blow lands a little across the body, so the butt of the haft passes the left hip
+				# and the left elbow stays outside the chest.
+				{"p": 0.5, "r": Vector3(-c * 1.5, -0.2, 0.22), "dir": Vector3(0.35, -0.28, 1), "grip": -0.11, "torso": Vector3(20, 0, 0), "head": Vector3(-10, 0, 0), "drop": -0.03, "lunge": 0.03, "step": 0.7, "hit": true},
+				{"p": 0.68, "r": Vector3(-c * 1.5, -0.21, 0.22), "dir": Vector3(0.35, -0.36, 1), "grip": -0.11},
 			]
 		"brigand":
 			# A great sideways cleave, the whole body turning behind it.
@@ -199,6 +203,8 @@ static func style(cls: String, kind: String, c: float) -> Array:
 			return [
 				{"p": 0.18, "turn": 80.0, "torso": Vector3.ZERO, "head": Vector3(0, -76, 0), "l": bow_at, "dir": up, "edge": Vector3(0, 0.0, 1),
 					"r": R.call(Vector3(-0.05, 0.11, -0.09)), "pole_r": Vector3(0.6, 0.2, -1), "pole_l": Vector3(-0.2, -1, -0.2)},
+				# Up and over the shoulder with the arrow, not through the mantle.
+				{"p": 0.25, "r": R.call(Vector3(0.13, 0.1, 0.03))},
 				{"p": 0.32, "nock": 1.0, "arrow": 1.0, "r": R.call(Vector3(line_x, 0.04, 0.2)), "pole_r": Vector3(0.2, 0.25, -1), "torso": Vector3(0, -36, 0)},
 				{"p": 0.54, "pull": 1.0, "edge": Vector3(0, 0.03, 1)},
 				{"p": 0.66, "pull": 1.0, "torso": Vector3.ZERO, "r": R.call(Vector3(line_x, 0.04, -0.02))},
@@ -263,11 +269,12 @@ static func style(cls: String, kind: String, c: float) -> Array:
 				{"p": 0.68, "r": Vector3(0.04, -0.09, 0.15)},
 			]
 		"troubadour":
-			# Sweeps the staff in a slow arc overhead from one side to the other.
+			# Lifts the staff from one side, high overhead, and tips it forward in blessing. The butt
+			# stays outside her knee the whole way: a longer sweep carried it through her lap.
 			return [
 				{"p": 0.26, "r": Vector3(-c * 1.3, 0.1, 0.15), "dir": Vector3(-0.65, 0.75, 0.2), "torso": Vector3(0, -18, 0), "head": Vector3(-6, -10, 0)},
 				{"p": 0.46, "r": Vector3(0.08, 0.28, 0.2), "dir": Vector3(0, 1, 0.3), "torso": Vector3(-4, 0, 0), "head": Vector3(-12, 0, 0)},
-				{"p": 0.64, "r": Vector3(0.17, 0.16, 0.16), "dir": Vector3(0.7, 0.7, 0.25), "torso": Vector3(0, 18, 0), "head": Vector3(-6, 10, 0)},
+				{"p": 0.64, "r": Vector3(0.21, 0.17, 0.16), "dir": Vector3(-0.1, 0.8, 0.6), "torso": Vector3(0, 18, 0), "head": Vector3(-6, 10, 0)},
 			]
 		"dancer":
 			# A full turn, arms unfurling so the scarves trail.

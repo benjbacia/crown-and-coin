@@ -20,8 +20,8 @@ Sections below: [Rules of the house](#rules-of-the-house) · [Setup](#setup) · 
 | Camera, clicks, picking | `main.gd` | `test_view.gd` |
 | Hero, monster or boss looks and animation | `hero_models.gd`, `hero_rig.gd`, `hero_moves.gd`, `hero_meshes.gd`, `gothic_*.gd` | `hero_sheet.gd`, `foe_sheet.gd`, `hand_shot.gd` |
 | Gear tiers and promotion looks on heroes | `hero_kit.gd` (pieces fitted from `assets/heroes/fit.json`) | `rank_shot.gd`, `hero_sheet.gd --tiers= --promoted`, `head_shot.gd` (helms and hair, front and back; `--faces` for faces) |
-| Clipping (weapons, hands, wings, feet; belts, buckles and trim coming away from the body) after a stance, attack or sculpt change | `tools/hero_poses.gd` then `tools/check_clipping.py` (numpy, scipy; runs from the repo alone) | docstring in `check_clipping.py`; `tools/fit_worn.py` fixes a `worn` failure |
-| Sculpted hero `.glb` pipeline | `tools/rig_heroes.py`, `check_heroes.py`, `fit_heroes.py`, `fit_worn.py`, `fit_faces.py` (rerun after a sculpt changes) | docstrings in those files |
+| Clipping (weapons, hands, wings, feet; belts, buckles and trim coming away from the body; one layer of clothing showing through another) after a stance, attack or sculpt change | `tools/hero_poses.gd` then `tools/check_clipping.py` (numpy, scipy; runs from the repo alone) | docstring in `check_clipping.py`; `tools/fit_worn.py` fixes a `worn` failure, then `tools/fit_layers.py` a `layers` one (about 5 min a class: run them with `xargs -P4`) |
+| Sculpted hero `.glb` pipeline | `tools/rig_heroes.py`, `check_heroes.py`, `fit_heroes.py`, `fit_worn.py`, `fit_layers.py`, `fit_faces.py` (rerun after a sculpt changes) | docstrings in those files |
 | Sound effects | `tools/gen_audio.py`, `src/view/sfx.gd` | none |
 | Balance over a whole campaign | `tools/balance_probe.gd` | [The soak](#the-soak) |
 | Opening a PR | [Pull requests and CI](#pull-requests-and-ci), `CHANGELOG.md` | |

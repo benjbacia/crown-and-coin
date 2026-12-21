@@ -15,6 +15,9 @@ deep each of these sinks into the rest of the figure (body, clothes and mount to
     hand_l, hand_r   the forearm and hand, with a shield or a held prop
     wings    a mount's wings
     ground   how far anything goes under the ground
+    layers   clothes worn one over another: how many points of the under layer stand out
+             through the layer over it, at rest and in the worst pose (fails over 3% at
+             rest; tools/fit_layers.py is the fix)
     worn     every separate piece that lies on the figure (belt, sash, buckle, strap, collar,
              pouch): how far it parts from what it lay on, named by its material and height
 
@@ -26,15 +29,16 @@ pushes through it; this is the check for both. Reported is what most of the piec
 (the 90th percentile of its points). Over WORN_LIMIT a piece is listed to be looked at; over
 WORN_FAIL it fails the run. tools/fit_worn.py is the fix for a piece that fails.
 
-A point counts as inside when the nearest surface faces away from it and the winding number
-of the whole surface about it agrees; its depth is the distance back out to that surface
-(sampled every 0.4 cm),
-in centimetres on a 1.76 m figure. A sculpt may rest a hand on a hip or couch a lance in the
+A point counts as inside when the winding number of the whole surface about it says so; its
+depth is the distance back out to that surface (sampled every 0.4 cm), in centimetres on a
+1.76 m figure. Which way the nearest face looks is not asked: garments are two sheets and
+some chests are hollow, and an elbow sunk in one faces the back of the inner sheet. A sculpt may rest a hand on a hip or couch a lance in the
 saddle, so every point's depth in the sculpt's own resting pose is taken off first: what is
 reported is how much deeper a pose goes than the sculptor left it.
 
 Exits 1 if any pose goes deeper than --limit (default 1.5 cm), so it can gate a change.
 --all lists every pose over 0.3 cm, not only each group's worst.
+Slow: about five minutes a class, so run the classes side by side (xargs -P4).
 Needs: numpy, scipy
 """
 import json
@@ -62,6 +66,8 @@ WORN_NEAR = 3.0 * CM        # how close to the rest of the figure a piece must r
 WORN_LIMIT = 2.0            # cm a worn piece may part from what it lies on before it is listed
 WORN_FAIL = 6.0             # cm at which it fails the run: under this are rigid plates riding a joint
                             # (knee cops, pauldrons, a gorget under a turning head), which are meant to
+LAYER_SHOWS = 0.2           # cm an under layer must stand out of the layer over it to count as showing
+LAYER_FAIL = 0.03           # the share of an under layer's points that may show at rest
 WORN_FREE = ("hair", "feather", "browhair", "lash")   # materials that hang free by design
 
 
@@ -180,8 +186,9 @@ def depths(pts, surf):
     sp, sn, tri = surf
     out = np.zeros(len(pts))
     dist, near = cKDTree(sp).query(pts)
-    behind = ((pts - sp[near]) * sn[near]).sum(1) < 0.0
-    cand = np.flatnonzero(behind & (dist < REACH) & (dist > 0.3 * CM))
+    # The winding number alone says what is inside. Which way the nearest face looks does not:
+    # a garment is two sheets, and a point inside the trunk can face the back of the inner one.
+    cand = np.flatnonzero((dist < REACH) & (dist > 0.3 * CM))
     if len(cand):
         wn = winding(pts[cand], tri)
         inside = cand[np.abs(wn) > 0.6]
@@ -251,6 +258,42 @@ def worn(cls, v, n, jn, w, f, dom, data, mats, show_all):
     print("  %-9s %d pieces checked, worst parts %4.1f cm from what it lies on"
           % ("worn", len(cands), max(x[0] for x in worst.values())))
     return bad
+
+
+def layered(cls, v, n, jn, w, f, dom, data, mats):
+    """Counts where an under layer of clothing shows through the layer worn over it (see
+    tools/fit_layers.py, which is the fix): at rest, and in the worst pose. Returns True if
+    more than LAYER_FAIL of the under layer's points show at rest."""
+    from fit_layers import APART, FREE, facing_out, layers
+    lab = pieces(v, f)
+    worn = ~np.isin(dom, APART) & ~np.array([str(m).startswith(FREE) for m in mats]) & facing_out(v, n, dom)
+    p, corners, gap, under = layers(v, n, lab, worn, f)
+    p, corners = p[under], corners[under]
+    if not len(p):
+        return False
+
+    def showing(sv, sn):
+        off = sv[corners].mean(1) - sv[p]
+        nn = sn[p] / np.maximum(np.linalg.norm(sn[p], axis=1, keepdims=True), 1e-9)
+        along = (off * nn).sum(1)
+        beside = np.sqrt(np.maximum((off * off).sum(1) - along * along, 0.0))
+        # A partner that has slid well to the side is no longer what covers this point.
+        return (along < -LAYER_SHOWS * CM) & (beside < 2.0 * CM), -along / CM
+
+    rest, _ = showing(v, n)
+    worst = (int(rest.sum()), "rest", 0.0)
+    ever = rest.copy()
+    for pose_name in sorted(data["poses"]):
+        sv, sn = skin(v, n, jn, w, data["poses"][pose_name])
+        bad, deep = showing(sv, sn)
+        ever |= bad
+        if bad.sum() > worst[0]:
+            worst = (int(bad.sum()), pose_name, float(deep[bad].max()))
+    share = rest.sum() / len(p)
+    print("  %-9s %d points lie under another layer: %d show through at rest (%.1f%%), %d at %s, %d at some time%s"
+          % ("layers", len(p), rest.sum(), 100 * share, worst[0], worst[1], ever.sum(),
+             "  <-- clothes through clothes" if share > LAYER_FAIL else ""))
+    return share > LAYER_FAIL
 
 
 def check(cls, data, show_all, limit):
@@ -337,6 +380,8 @@ def check(cls, data, show_all, limit):
     flag = "  <-- under the ground" if worst_floor[0] > limit else ""
     bad = bad or worst_floor[0] > limit
     print("  %-9s worst %4.1f cm %s%s" % ("ground", worst_floor[0], ("at " + worst_floor[1]) if worst_floor[1] else "", flag))
+    if layered(cls, v, n, jn, w, f, dom, data, materials(cls)):
+        bad = True
     if worn(cls, v, n, jn, w, f, dom, data, materials(cls), show_all):
         bad = True
     return bad

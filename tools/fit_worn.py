@@ -41,7 +41,9 @@ PIECES = [("fighter", "leather-#2a1a10", 400), ("fighter", "leather-#2a1a10", 34
           ("pirate", "sash", 400), ("pirate", "leather-#20140c", 400),
           ("myrmidon", "sash", 341), ("myrmidon", "leather-#2a1a10", 204),
           ("archer", "leather-#2a1a10", 208), ("thief", "leather-#2a1a10", 156),
-          ("shaman", "leather-#2a1a10", 219)]
+          ("shaman", "leather-#2a1a10", 219),
+          # fur collars sculpted as a roll standing on the shoulders: they read as a brown ring
+          ("fighter", "fur-#4a3a2c", 553), ("brigand", "fur-#3a2e24", 637), ("shaman", "fur-#4a3e30", 536)]
 # class, material, lowest and highest centimetre up the figure: every small piece of that
 # material in that band rides on something (a buckle on a belt, gold trim on a tabard) and
 # takes the weights of whatever it touches, without being reshaped
