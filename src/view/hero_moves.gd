@@ -87,7 +87,7 @@ static func stance(cls: String) -> Dictionary:
 			return {"r": Vector3(0.1, -0.14, 0.13), "dir": Vector3(0.12, -0.3, 1), "torso": Vector3(-9, -10, 0), "head": Vector3(10, 16, 0)}
 		"troubadour":
 			# Side-saddle and graceful: the staff held upright like a sceptre, the head inclined.
-			return {"dir": Vector3(-0.14, 1, 0.03), "torso": Vector3(-2, 8, 0), "head": Vector3(4, -10, 5)}
+			return {"dir": Vector3(-0.14, 1, -0.08), "torso": Vector3(-2, 8, 0), "head": Vector3(4, -10, 5)}
 	return {}
 
 ## c: half the shoulder width, so -c in x is the body's midline.

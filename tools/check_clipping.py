@@ -264,16 +264,19 @@ def layered(cls, v, n, jn, w, f, dom, data, mats):
     """Counts where an under layer of clothing shows through the layer worn over it (see
     tools/fit_layers.py, which is the fix): at rest, and in the worst pose. Returns True if
     more than LAYER_FAIL of the under layer's points show at rest."""
-    from fit_layers import APART, FREE, facing_out, layers
+    from fit_layers import APART, FREE, PROUD, facing_out, layers, ranking
     lab = pieces(v, f)
     worn = ~np.isin(dom, APART) & ~np.array([str(m).startswith(FREE) for m in mats]) & facing_out(v, n, dom)
-    p, corners, gap, under = layers(v, n, lab, worn, f)
-    p, corners = p[under], corners[under]
+    p, corners, weight, gap, under = layers(v, n, lab, worn, f, mats, ranking(v, n, lab, worn, f, mats))
+    # What stands further than PROUD out of its cover was sculpted so (toes past the hem of a
+    # robe), and fit_layers leaves it alone.
+    under &= gap >= -PROUD
+    p, corners, weight = p[under], corners[under], weight[under]
     if not len(p):
         return False
 
     def showing(sv, sn):
-        off = sv[corners].mean(1) - sv[p]
+        off = (sv[corners] * weight[:, :, None]).sum(1) - sv[p]
         nn = sn[p] / np.maximum(np.linalg.norm(sn[p], axis=1, keepdims=True), 1e-9)
         along = (off * nn).sum(1)
         beside = np.sqrt(np.maximum((off * off).sum(1) - along * along, 0.0))
