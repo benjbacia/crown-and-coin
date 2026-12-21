@@ -361,7 +361,7 @@ func _build_sidebar(root: Control) -> void:
 	flag_grid.add_theme_constant_override("h_separation", 4)
 	for t in ["attack", "explore", "defend", "escort", "rescue", "keepout"]:
 		var d: Dictionary = Defs.FLAG_TYPES[t]
-		var b := _cameo(icons.get_icon("flag:" + Settings.flag_hex(t)), d["name"], Hotkeys.name_of(Hotkeys.flag_key(t)), _flag_tip(t), Vector2(68, 78))
+		var b := _cameo(bounty_icon(t, 96), d["name"], Hotkeys.name_of(Hotkeys.flag_key(t)), _flag_tip(t), Vector2(68, 78))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # room for the name at large text sizes
 		b.pressed.connect(game.set_mode.bind("flag:" + t))
 		flag_grid.add_child(b)
@@ -762,7 +762,7 @@ func settings_changed(k: String) -> void:
 			var b: Button = flag_buttons[t]
 			(b.get_meta("key_label") as Label).text = Hotkeys.name_of(Hotkeys.flag_key(t))
 			b.tooltip_text = _flag_tip(t)
-			(b.get_meta("pic") as TextureRect).texture = icons.get_icon("flag:" + Settings.flag_hex(t))
+			(b.get_meta("pic") as TextureRect).texture = bounty_icon(t, 96)
 		_fill_help()
 		_bounty_sig = ""
 		_actions_sig = ""
@@ -1723,11 +1723,17 @@ func _update_bounties() -> void:
 			b.text = "%s\nHeroes keep away" % f.label(world)
 		else:
 			b.text = "%s\n%d on it, %d likely" % [f.label(world), f.assigned.size(), f.takers]
+		b.icon = bounty_icon(f.type, 44)
+		b.add_theme_constant_override("h_separation", 8)
 		b.add_theme_font_size_override("font_size", 13)
 		b.add_theme_color_override("font_color", Color(Settings.flag_hex(f.type)).lightened(0.35))
 		b.tooltip_text = "Select this bounty and jump to it."
 		b.pressed.connect(func(): game.select_flag(f.id))
 		bounty_list.add_child(b)
+
+## The picture of a kind of bounty: a banner in its colour with its device on it.
+static func bounty_icon(type: String, px: int) -> Texture2D:
+	return ItemSlot.icon("bounty_" + type, Color("cfc6b4"), Settings.flag_color(type), px)
 
 ## How long a grave has left before the wilds take it back.
 func _grave_fades(tr: Treasure) -> String:
