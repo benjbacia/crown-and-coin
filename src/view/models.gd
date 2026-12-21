@@ -92,6 +92,20 @@ static func mana_node(c: Color) -> Node3D:
 	return root
 
 ## Dark ink outlines, like a sprite's: an inverted hull drawn over every mesh in a model.
+## A sculpted face is finer than the line: the hull fills the eye sockets and the mouth with
+## black and scratches every crease of a cheek. Skin takes no ink of its own; the clothes,
+## hair and gear round it still draw its edge. Hair and hoods are locks and folds finer than
+## the line too, and at full weight their hull stands out of a fringe as black shards.
+const FACE_INK := 0.0
+const HAIR_INK := 0.3
+const FINE_INKED := ["hair", "hood", "coif", "fur", "beard"]
+
+static func _fine_inked(material_name: String) -> bool:
+	for stem: String in FINE_INKED:
+		if material_name.begins_with(stem):
+			return true
+	return false
+
 static func outline(root: Node3D, thickness := 0.012) -> void:
 	var key := "outline-%s" % thickness
 	var m: StandardMaterial3D = _mats.get(key)
@@ -109,14 +123,82 @@ static func outline(root: Node3D, thickness := 0.012) -> void:
 		bold = m.duplicate()
 		bold.grow_amount = thickness * 2.2
 		_mats[bold_key] = bold
-	_outline_walk(root, m, bold)
+	_outline_walk(root, m, bold, _sunk_ink(thickness), _sunk_ink(thickness * HAIR_INK))
+
+## How far the ink of a sculpted hero is set back from the eye, in world units (about 5 cm on
+## the figure). The hull of a tunic stands a line's width off it, and a cloak lying closer than
+## that showed the hull through its back as black blots. Set back, the line still shows round
+## the figure and wherever an arm stands clear of the body, and loses to cloth lying on it.
+const INK_BACK := 0.022
+const SUNK_INK := """shader_type spatial;
+render_mode unshaded, cull_front, shadows_disabled;
+uniform float grow = 0.008;
+uniform float back = 0.022;
+uniform vec3 ink : source_color = vec3(0.08, 0.05, 0.11);
+void vertex() {
+	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX + NORMAL * grow, 1.0);
+	v.z -= back;
+	POSITION = PROJECTION_MATRIX * v;
+}
+void fragment() {
+	ALBEDO = ink;
+}
+"""
+static var _sunk_shader: Shader
+
+## The ink for a sculpt's surfaces: the same hull as the plain line, drawn set back.
+static func _sunk_ink(thickness: float) -> ShaderMaterial:
+	var key := "sunk-%s" % thickness
+	var m: ShaderMaterial = _mats.get(key)
+	if m == null:
+		if _sunk_shader == null:
+			_sunk_shader = Shader.new()
+			_sunk_shader.code = SUNK_INK
+		m = ShaderMaterial.new()
+		m.shader = _sunk_shader
+		m.set_shader_parameter("grow", thickness)
+		m.set_shader_parameter("back", INK_BACK)
+		m.set_shader_parameter("ink", Color("140c1c"))
+		_mats[key] = m
+	return m
+
+static var _inked_mats := {}
+
+## A copy of a material with the ink hull as its last pass. Asked for again, the same copy.
+static func _inked(base: Material, ink: Material) -> Material:
+	if base == null or base.has_meta("inked"):
+		return base
+	var key := [base.get_instance_id(), ink.get_instance_id()]
+	if _inked_mats.has(key):
+		return (_inked_mats[key] as Array)[1]
+	var copy := base.duplicate() as Material
+	var last := copy
+	while last.next_pass != null:
+		var nxt := last.next_pass.duplicate() as Material
+		last.next_pass = nxt
+		last = nxt
+	last.next_pass = ink
+	copy.set_meta("inked", true)
+	_inked_mats[key] = [base, copy]      # holding base keeps its id from being reused
+	return copy
 
 ## Pieces marked "outline_bold" get a heavier line, so small tier changes still read.
-static func _outline_walk(n: Node, m: Material, bold: Material) -> void:
-	if n is MeshInstance3D and not n.has_meta("no_outline"):
+static func _outline_walk(n: Node, m: Material, bold: Material, sunk: Material, fine: Material) -> void:
+	if n is MeshInstance3D and n.has_meta("ink_skip"):
+		# A sculpted hero: ink every surface but the features of the face, whose hull would
+		# blot them out. An overlay cannot skip a surface, so the ink rides each material.
+		var mi := n as MeshInstance3D
+		var skip: PackedInt32Array = n.get_meta("ink_skip")
+		for i in mi.mesh.get_surface_count():
+			if not skip.has(i):
+				var own := mi.mesh.surface_get_material(i)
+				var mat_name := own.resource_name if own != null else ""
+				if not mat_name.begins_with("skin"):
+					mi.set_surface_override_material(i, _inked(mi.get_active_material(i), fine if _fine_inked(mat_name) else sunk))
+	elif n is MeshInstance3D and not n.has_meta("no_outline"):
 		(n as MeshInstance3D).material_overlay = bold if n.has_meta("outline_bold") else m
 	for c in n.get_children():
-		_outline_walk(c, m, bold)
+		_outline_walk(c, m, bold, sunk, fine)
 
 static func tex(name: String, tint := Color.WHITE, scale := 1.0) -> StandardMaterial3D:
 	return Tex.mat(name, tint, scale)

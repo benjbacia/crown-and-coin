@@ -20,6 +20,10 @@ const TORSO := [
 	[0.268, 0.03, 0.03, 0.0],
 ]
 
+## Set while HeroKit builds: lofts and shells come out round and smooth-shaded, to sit on
+## a sculpted figure without looking like a block.
+static var soft := false
+
 ## A skin stretched over a stack of rings along the local Y axis. Each ring is
 ## [y, half width, half depth, x shift, z shift] (the shifts are optional). `pf` and `pb`
 ## set how square the front and back halves are: 2 is an ellipse, higher is boxier, lower
@@ -28,8 +32,13 @@ static func loft(parent: Node3D, xf: Transform3D, rings: Array, look: Material, 
 	if pb <= 0.0:
 		pb = pf
 	# Every shape is cut in planes: fewer, larger faces with hard edges between them.
-	flat = true
-	sides = mini(sides, 10)
+	# Pieces worn by the smooth sculpted heroes ask for `soft` instead (see HeroKit).
+	if soft:
+		flat = false
+		sides = maxi(sides, 18)
+	else:
+		flat = true
+		sides = mini(sides, 10)
 	var rows: Array = []
 	for ring: Array in rings:
 		var y: float = ring[0]

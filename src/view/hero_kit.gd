@@ -22,6 +22,7 @@ const WHITE := Color("f4f1ea")
 
 static var _fit: Dictionary = {}
 static var _loaded := false
+static var _garb := {}   # class -> its main garment's material as last dyed
 static var _dyed: Dictionary = {}
 
 static func _data(cls: String) -> Dictionary:
@@ -154,8 +155,33 @@ static func tint(model: Node3D, cls: String, gear: Dictionary, promoted: bool) -
 					var lin := (mat.next_pass as StandardMaterial3D).duplicate() as StandardMaterial3D
 					_dye(lin, cls, role, body, head, extra, promoted, hues)
 					dup.next_pass = lin
+				elif mat.next_pass is ShaderMaterial:
+					dup.next_pass = HeroMeshes.lining(dup.albedo_color)   # the inside, in the dyed colour
 				_dyed[key] = dup
 			mi.set_surface_override_material(i, _dyed[key] as Material)
+			if mat.resource_name == String((GARMENTS.get(cls, [""]) as Array)[0]):
+				_garb[cls] = _dyed[key]   # the robe as dyed for this hero, for _waist
+
+## A robed figure bends at the waist, and the sculpt's skirt is a stiff tube: stooped over a
+## book, the back comes away from it and the body seems to stand in a cup. A soft fold of
+## the same cloth, hung from the torso and tucked into the skirt, closes the gap.
+static func _waist(ctx: Dictionary) -> void:
+	var cls: String = ctx["cls"]
+	var g := _girth(ctx, "waist")
+	if g.size() < 5 or not _garb.has(cls):
+		return
+	var rx := (float(g[1]) - float(g[0])) * 0.5
+	var rz := (float(g[3]) - float(g[2])) * 0.5
+	var cx := (float(g[1]) + float(g[0])) * 0.5
+	var cz := (float(g[3]) + float(g[2])) * 0.5
+	var y: float = g[4]
+	var rings := [
+		[y - 0.05, rx * 0.9, rz * 0.9, cx, cz],
+		[y - 0.012, rx * 0.99, rz * 1.0, cx, cz],
+		[y + 0.02, rx * 0.98, rz * 0.99, cx, cz],
+		[y + 0.06, rx * 0.9, rz * 0.9, cx, cz],
+	]
+	GothicForms.loft(_h(ctx, "torso"), Transform3D.IDENTITY, rings, _garb[cls], 18, 2.0)
 
 static func _grey(c: Color) -> float:
 	return (c.r + c.g + c.b) / 3.0
@@ -229,14 +255,106 @@ static func build(cls: String, gear: Dictionary, promoted: bool, j: Dictionary) 
 	var ctx := {"cls": cls, "j": j, "fit": fit, "h": {}, "gear": gear, "promoted": promoted}
 	ctx["cap"] = _cap(ctx)
 	var fams := Defs.class_gear(cls)
+	GothicForms.soft = true   # round, smooth pieces to match the sculpt
 	_head(ctx, String(fams.get("head", "")), tier_of(gear, "head"))
 	_body(ctx, String(fams.get("body", "")), tier_of(gear, "body"))
 	if fams.has("extra"):
 		_extra(ctx, String(fams["extra"]), tier_of(gear, "extra"))
 	if promoted:
 		_promo(ctx)
+	if cls in ["mage", "cleric", "monk", "shaman"]:
+		_waist(ctx)
+	_face(ctx)
+	GothicForms.soft = false
 	var out: Dictionary = ctx["h"]
 	return out
+
+## Classes whose whole face is behind a helm, and those whose mouth is behind a beard, a mask
+## or a helm's cheek plates.
+const FACELESS := ["knight"]
+const MOUTHLESS := ["thief", "pirate", "mage", "cavalier", "pegasus_knight", "wyvern_rider"]
+## How each class holds its brows, in degrees: above zero the inner ends come down (stern),
+## below it they lift (open, kind).
+const BROW_TILT := {"fighter": 10.0, "brigand": 17.0, "myrmidon": 8.0, "pirate": 13.0, "archer": 5.0, "thief": 11.0,
+	"dancer": 0.0, "mage": 4.0, "cleric": -2.0, "monk": 0.0, "shaman": 11.0, "cavalier": 8.0, "pegasus_knight": 3.0,
+	"wyvern_rider": 13.0, "troubadour": -2.0}
+## Classes with an open, friendly look: brows sit higher and the mouth turns up.
+const WARM := ["dancer", "cleric", "monk", "troubadour"]
+
+## Whether _face draws this class's features (then the sculpt's own are hidden, see HeroMeshes).
+static func has_face(cls: String) -> bool:
+	return not (cls in FACELESS) and (_data(cls).get("face", {}) as Dictionary).has("eye_l")
+
+static func _rgb(a: Variant, fallback: Color) -> Color:
+	if a is Array and (a as Array).size() >= 3:
+		var arr: Array = a
+		return Color(float(arr[0]), float(arr[1]), float(arr[2]))
+	return fallback
+
+static func _feature(n: MeshInstance3D) -> void:
+	n.set_meta("no_outline", true)     # the ink line is wider than an eye
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## Eyes, lids, brows and a mouth, drawn clean over the sculpt's own, which are slivers that
+## break into specks at the size the game shows a head. Placed from the sculpt (tools/fit_faces.py).
+static func _face(ctx: Dictionary) -> void:
+	var cls: String = ctx["cls"]
+	if not has_face(cls):
+		return
+	var f: Dictionary = (ctx["fit"] as Dictionary)["face"]
+	var h := _h(ctx, "head")
+	var ipd: float = f["ipd"]
+	var skin := _rgb(f.get("skin_color"), Color("c49070"))
+	skin = Color(pow(skin.r, HeroMeshes.LIFT), pow(skin.g, HeroMeshes.LIFT), pow(skin.b, HeroMeshes.LIFT))
+	var brow_c := _rgb(f.get("brow_color"), Color("2a1a10")).darkened(0.25)
+	var iris_c := _rgb(f.get("iris_color"), Color("4a3420"))
+	var white := _cloth(Color("f1ece2"), 0.6)
+	var iris := _cloth(iris_c.lightened(0.12), 0.4)
+	var dark := _cloth(Color("120c0a"), 0.5)
+	var glint := HeroModels.glow(Color("ffffff"), 0.9)
+	var lid := _cloth(skin.darkened(0.62).lerp(brow_c, 0.5), 0.8)
+	var brow := _cloth(brow_c, 0.9)
+	var tilt := tan(deg_to_rad(float(BROW_TILT.get(cls, 0.0))))
+	var warm := cls in WARM
+	var hollow := _cloth(skin.darkened(0.55), 0.9)
+	for side: String in ["l", "r"]:
+		var e: Array = f["eye_" + side]
+		var out := 1.0 if side == "l" else -1.0     # which way is away from the nose
+		var c := Vector3(float(e[0]), float(e[1]), float(e[2]))
+		# Behind the eye, inside the head: the socket shows this and not daylight round the eye.
+		_feature(HeroModels.blob(h, c + Vector3(0, 0, -0.006), Vector3(ipd * 0.34, ipd * 0.24, 0.004), hollow))
+		_feature(HeroModels.blob(h, c + Vector3(0, -ipd * 0.01, 0.0004), Vector3(ipd * 0.26, ipd * 0.145, 0.003), white))
+		var look := c + Vector3(-out * ipd * 0.02, ipd * 0.0, 0.0022)
+		_feature(HeroModels.blob(h, look, Vector3(ipd * 0.12, ipd * 0.13, 0.0024), iris))
+		_feature(HeroModels.blob(h, look + Vector3(0, 0, 0.0014), Vector3(ipd * 0.06, ipd * 0.066, 0.0018), dark))
+		_feature(HeroModels.blob(h, look + Vector3(out * ipd * 0.045, ipd * 0.05, 0.0028), Vector3.ONE * ipd * 0.028, glint))
+		# The upper lid: a dark line over the eye, dipping to the outer corner.
+		var la := c + Vector3(-out * ipd * 0.27, ipd * 0.15, 0.003)
+		var lb := c + Vector3(out * ipd * 0.3, ipd * 0.118, 0.0018)
+		_feature(_leaf(h, la, lb, ipd * 0.028, 0.0018, Vector3(0, 0, 1), lid))
+		# The brow, on the ridge over the eye; higher on an open face.
+		var by := maxf(float(f.get("brow_y", c.y + ipd * 0.36)), c.y + ipd * 0.34) + (ipd * 0.06 if warm else 0.0)
+		var inner := Vector3(c.x - out * ipd * 0.27, by - tilt * ipd * 0.25, c.z + ipd * 0.13)
+		var outer := Vector3(c.x + out * ipd * 0.36, by + tilt * ipd * 0.25 - ipd * 0.05, c.z + ipd * 0.03)
+		_feature(_leaf(h, inner, outer, ipd * 0.06, 0.003, Vector3(0, 0.3, 1).normalized(), brow))
+	if f.has("nostril"):
+		# A soft shadow under the nose, over the sculpt's nostrils, which are pinholes.
+		var nn: Array = f["nostril"]
+		var np := Vector3(float(nn[0]), float(nn[1]), float(nn[2]) + 0.0006)
+		_feature(HeroModels.blob(h, np, Vector3(ipd * 0.17, ipd * 0.035, 0.0016), _cloth(skin.darkened(0.3), 0.9)))
+	if cls in MOUTHLESS:
+		return
+	var m: Array = f["mouth"]
+	var mc := Vector3(float(m[0]), float(m[1]), float(m[2]) + 0.0015)
+	# Inside the head behind the lips, so the sculpt's parted mouth shows dark and not daylight.
+	_feature(HeroModels.blob(h, mc + Vector3(0, 0, -0.007), Vector3(ipd * 0.52, ipd * 0.1, 0.004), _cloth(Color("3a1614"), 0.9)))
+	# The line of the mouth in two halves, so the corners can turn up or down.
+	var turn := ipd * (0.05 if warm else (-0.035 if tilt > 0.16 else 0.0))
+	var w := clampf(float(f.get("mouth_w", ipd * 0.36)), ipd * 0.3, ipd * 0.46)
+	var line := _cloth(skin.darkened(0.55).lerp(Color("5a1e1c"), 0.5), 0.8)
+	for sx: float in [-1.0, 1.0]:
+		_feature(_leaf(h, mc + Vector3(0, 0.0, -0.0012), mc + Vector3(sx * w, turn, -0.004), ipd * 0.038, 0.002, Vector3(0, 0, 1), line))
+	_feature(HeroModels.blob(h, mc + Vector3(0, -ipd * 0.085, -0.001), Vector3(ipd * 0.2, ipd * 0.05, 0.0024), _cloth(skin.lerp(Color("9a4a40"), 0.4), 0.7)))
 
 static func _h(ctx: Dictionary, bone: String) -> Node3D:
 	var hs: Dictionary = ctx["h"]
@@ -416,7 +534,8 @@ static func _tiara(h: Node3D, cap: Dictionary, points: int, height: float, look:
 		HeroModels.tube(h, front + off, front + off + Vector3(0, tall, -0.004), 0.007, 0.001, look)
 	HeroModels.blob(h, front + Vector3(0, 0.004, 0.004), Vector3(0.008, 0.01, 0.006), HeroModels.glow(gem, 1.6))
 
-## Cloth or fur over the shoulders, from the neck out past the arms.
+## Cloth or fur over the shoulders: a yoke from the neck to the shoulder points. It stays
+## inside the sculpt's own cape; reaching out past the arms made the chest a lampshade.
 static func _mantle(ctx: Dictionary, look: Material, drop := 0.06, pad := 0.0, edge: Material = null) -> void:
 	var j: Dictionary = ctx["j"]
 	var h := _h(ctx, "torso")
@@ -522,6 +641,40 @@ static func _armbands(ctx: Dictionary, look: Material, lower := false) -> void:
 
 # ---------------------------------------------------------------- head
 
+## What makes a rider's round helm that rider's: on the Pegasus Knight (whose sculpt has its
+## own comb) a brow band, a nasal and cheek plates; on the Wyvern Rider a ridge of
+## spines, a beaked nasal and jaw plates like a dragon's. Worn at every tier, in that
+## tier's metal, gold-edged from Silver.
+static func _rider_helm(ctx: Dictionary, ti: int) -> void:
+	var cls: String = ctx["cls"]
+	var cap: Dictionary = ctx["cap"]
+	var h := _h(ctx, "head")
+	var steel := _plate(ti)
+	var trim := _gold() if ti >= 2 else _plate(maxi(ti - 1, 0))
+	var x: float = cap["x"]
+	var rx: float = cap["rx"]
+	var rz: float = cap["rz"]
+	var zc: float = cap["zc"]
+	var top: float = cap["top"]
+	var brow: float = cap["brow"]
+	var front := zc + rz
+	# Nasal bar down from the brow, and a plate over each cheek.
+	var beak := cls == "wyvern_rider"
+	_leaf(h, Vector3(x, brow + 0.012, front + 0.002), Vector3(x, brow - (0.05 if beak else 0.04), front + (0.012 if beak else 0.004)), 0.007 if beak else 0.006, 0.005, Vector3(0, 0, 1), trim)
+	for side: float in [-1.0, 1.0]:
+		var a := Vector3(x + side * (rx + 0.001), brow + 0.004, zc + rz * 0.35)
+		var b := a + Vector3(-side * 0.004, -0.05, rz * (0.5 if beak else 0.3))
+		_leaf(h, a, b, 0.017, 0.005, Vector3(side, 0, 0.3), steel)
+	_band(h, Vector3(x, brow + 0.004, zc), rx + 0.002, rz + 0.002, 0.005, trim)
+	if beak:
+		# Spines down the ridge of the skull, tallest at the crown.
+		for k in 5:
+			var t := k / 4.0
+			var ang := deg_to_rad(lerpf(-38.0, 78.0, t))
+			var base := Vector3(x, brow + (top - brow - 0.006) * cos(ang), zc - rz * 0.95 * sin(ang))
+			var dir := Vector3(0, cos(ang) + 0.25, -sin(ang) - 0.35).normalized()
+			_spike(h, base, dir, 0.034 * (0.65 + 0.55 * sin(t * PI)), 0.008, trim)
+
 ## The sculpted skullcaps are bare domes. These make them helms at every tier: a riveted brow
 ## band, hinged cheek plates and a lobster-tail neck guard, in the metal of the tier.
 const CAP_HELMS := ["fighter", "brigand"]
@@ -551,6 +704,8 @@ static func _helm_fittings(ctx: Dictionary, ti: int) -> void:
 		_leaf(h, back + Vector3(-rx * (0.62 + 0.1 * k), 0, rz * 0.3), back + Vector3(rx * (0.62 + 0.1 * k), 0, rz * 0.3), 0.011, 0.0035, Vector3(0, -0.35, -1), steel)
 
 static func _head(ctx: Dictionary, fam: String, ti: int) -> void:
+	if fam == "helm" and String(ctx["cls"]) in ["pegasus_knight", "wyvern_rider"]:
+		_rider_helm(ctx, ti)
 	if fam == "helm" and String(ctx["cls"]) in CAP_HELMS:
 		_helm_fittings(ctx, ti)
 	if ti <= 0 or fam == "":
@@ -722,7 +877,7 @@ static func _body(ctx: Dictionary, fam: String, ti: int) -> void:
 				_armbands(ctx, gold, true)
 		"brigand":
 			# A heavier fur over the shoulders; at Silver it is a white pelt with gold rings.
-			_mantle(ctx, _cloth(Color("ece6da") if hi else Color("7a6248"), 0.95), 0.075 if hi else 0.055, 0.008 if hi else 0.0)
+			_mantle(ctx, _cloth(Color("ece6da") if hi else Color("7a6248"), 0.95), 0.05 if hi else 0.04, -0.024 if hi else -0.03)
 			if hi:
 				_armbands(ctx, gold)
 				_armbands(ctx, gold, true)
@@ -757,7 +912,7 @@ static func _body(ctx: Dictionary, fam: String, ti: int) -> void:
 				c = {"mage": Color("1f8a8a"), "cleric": WHITE, "troubadour": WHITE, "monk": Color("e6a030"), "shaman": Color("1c1c22")}[cls]
 			if legend:
 				c = c.lerp(gem, 0.5)
-			_mantle(ctx, _cloth(c, 0.85), 0.07 if hi else 0.05, 0.004 if hi else -0.004, gold if hi else (_cloth(house, 0.7) if cls in ["cleric", "troubadour"] else null))
+			_mantle(ctx, _cloth(c, 0.85), 0.045 if hi else 0.035, -0.028 if hi else -0.034, gold if hi else (_cloth(house, 0.7) if cls in ["cleric", "troubadour"] else null))
 			if cls != "troubadour":
 				_hem(ctx, gold if hi else _cloth(house if cls != "shaman" else IVORY, 0.7), 0.008 if hi else 0.007)
 			if hi:
@@ -880,7 +1035,14 @@ static func _barding(ctx: Dictionary, ti: int, house: Color) -> void:
 	# Chamfron: from the forehead to above the nostrils, along the ridge of the face.
 	var a := eye - along * 0.05 + face * (ridge + 0.006)
 	var b := nose - along * 0.035 + face * (ridge * 0.55 + 0.006)
-	_leaf(h, a, b, float(m["face_w"]) * 0.8, 0.008, face, plate)
+	# Shaped to the skull: broad across the brow, drawn in down the nose, with a boss at each eye.
+	var fw: float = float(m["face_w"])
+	var mid := a.lerp(b, 0.42)
+	_leaf(h, a - along * 0.012, mid, fw * 0.5, 0.007, face, plate)
+	_leaf(h, a.lerp(b, 0.25), b, fw * 0.3, 0.006, face, plate)
+	var across := along.cross(face).normalized()
+	for sx: float in [-1.0, 1.0]:
+		HeroModels.blob(h, a + across * sx * fw * 0.46 - face * 0.008, Vector3(0.012, 0.012, 0.009), plate)
 	if hi:
 		_leaf(h, a + face * 0.004, b + face * 0.004, 0.006, 0.006, face, gold)
 		HeroModels.blob(h, a.lerp(b, 0.22) + face * 0.008, Vector3(0.014, 0.014, 0.014), gold)
@@ -889,12 +1051,17 @@ static func _barding(ctx: Dictionary, ti: int, house: Color) -> void:
 	var chest := _v(m["chest"])
 	var cw: float = m["chest_w"]
 	var rows: Array = []
-	for step in 3:
-		var y := chest.y + (step - 1) * 0.07
+	# Rounded like a breastplate: fullest at the middle, tucked in at both edges, and cut
+	# higher at the sides than at the point of the chest.
+	for step in 5:
+		var t := step / 4.0
+		var swell := sin(t * PI)
 		var row := PackedVector3Array()
-		for k in 7:
-			var ang := deg_to_rad(-100.0 + 200.0 * k / 6.0)
-			row.append(Vector3(sin(ang) * (cw + 0.012), y, chest.z - 0.06 + cos(ang) * 0.075 - absf(step - 1.0) * 0.006))
+		for k in 13:
+			var ang := deg_to_rad(-100.0 + 200.0 * k / 12.0)
+			var side := absf(sin(ang))
+			var y := chest.y + lerpf(-0.07 + 0.035 * side, 0.07, t)
+			row.append(Vector3(sin(ang) * (cw + 0.004 + 0.01 * swell), y, chest.z - 0.06 + cos(ang) * (0.064 + 0.014 * swell)))
 		rows.append(row)
 	GothicForms.shell(h, rows, plate)
 	if hi:
@@ -912,12 +1079,14 @@ static func _barding(ctx: Dictionary, ti: int, house: Color) -> void:
 		var rump := _v(m["rump"])
 		var rw: float = m["rump_w"]
 		var crows: Array = []
-		for step in 3:
-			var z := rump.z + (step - 1) * 0.07
+		for step in 5:
+			var t := step / 4.0
+			var swell := sin(t * PI)
+			var z := rump.z + lerpf(-0.07, 0.07, t)
 			var row := PackedVector3Array()
-			for k in 7:
-				var ang := deg_to_rad(-80.0 + 160.0 * k / 6.0)
-				row.append(Vector3(sin(ang) * (rw + 0.01), rump.y - 0.085 + cos(ang) * 0.095 - absf(step - 1.0) * 0.004, z))
+			for k in 13:
+				var ang := deg_to_rad(-80.0 + 160.0 * k / 12.0)
+				row.append(Vector3(sin(ang) * (rw + 0.004 + 0.008 * swell), rump.y - 0.085 + cos(ang) * (0.088 + 0.009 * swell), z))
 			crows.append(row)
 		GothicForms.shell(h, crows, plate)
 		HeroModels.blob(h, rump + Vector3(0, 0.014, 0), Vector3(0.018, 0.012, 0.018), gold)

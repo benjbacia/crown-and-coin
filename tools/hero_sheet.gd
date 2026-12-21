@@ -1,9 +1,10 @@
 extends SceneTree
 ## Renders every hero class in Iron, Steel and Silver kits from the game's camera, close up
 ## and at game size, for checking the art. Needs a display (or xvfb):
-## godot --path . --rendering-driver opengl3 --resolution 1920x1080 -s tools/hero_sheet.gd -- --out=/tmp/heroes.png [--size=9] [--dusk] [--gothic] [--promoted] [--turn=180] [--tiers=silver]
+## godot --path . --rendering-driver opengl3 --resolution 1920x1080 -s tools/hero_sheet.gd -- --out=/tmp/heroes.png [--size=9] [--dusk] [--classic] [--promoted] [--turn=180] [--tiers=silver]
 ## --promoted: every hero promoted. --turn=180: seen from behind.
-## --gothic: the prototype gothic look (GothicHeroes), with no ink outlines, on a dark earth ground.
+## The heroes are shown as the game shows them: the gothic look, no ink outlines, on dark earth.
+## --classic: the earlier rounded, ink-outlined heroes on grass (--gothic is still accepted).
 
 const CLASSES := ["knight", "myrmidon", "fighter", "brigand", "pirate", "archer", "thief", "dancer",
 	"mage", "monk", "shaman", "cleric", "cavalier", "troubadour", "pegasus_knight", "wyvern_rider"]
@@ -19,7 +20,7 @@ func _init() -> void:
 	var cam_size := 12.0
 	var dusk := false
 	var only := ""
-	var gothic := false
+	var gothic := true   # the game's look; --classic for the earlier ink-outlined heroes
 	var promoted := false
 	var turn := 0.0
 	var tiers: Array = TIERS
@@ -40,6 +41,8 @@ func _init() -> void:
 			promoted = true
 		elif a == "--gothic":
 			gothic = true
+		elif a == "--classic":
+			gothic = false
 		elif a.begins_with("--only="):
 			only = a.substr(7)
 	var scene := Node3D.new()
@@ -113,7 +116,7 @@ func _init() -> void:
 			h.position = right * col - fwd_flat * row
 			h.rotation_degrees.y = 45.0 + 15.0 + turn
 			h.scale = Vector3.ONE * 1.35   # as in the game
-			if not gothic:
+			if not gothic:   # as main.gd: the game draws no ink line on gothic heroes
 				Models.outline(h, OUTLINE)
 			scene.add_child(h)
 			if not rest:

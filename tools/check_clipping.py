@@ -15,16 +15,30 @@ deep each of these sinks into the rest of the figure (body, clothes and mount to
     hand_l, hand_r   the forearm and hand, with a shield or a held prop
     wings    a mount's wings
     ground   how far anything goes under the ground
+    layers   clothes worn one over another: how many points of the under layer stand out
+             through the layer over it, at rest and in the worst pose (fails over 3% at
+             rest; tools/fit_layers.py is the fix)
+    worn     every separate piece that lies on the figure (belt, sash, buckle, strap, collar,
+             pouch): how far it parts from what it lay on, named by its material and height
 
-A point counts as inside when the nearest surface faces away from it and the winding number
-of the whole surface about it agrees; its depth is the distance back out to that surface
-(sampled every 0.4 cm),
-in centimetres on a 1.76 m figure. A sculpt may rest a hand on a hip or couch a lance in the
+A worn piece is any connected part of up to WORN_MAX vertices that rests within WORN_NEAR of
+another part. Each of its points is paired at rest with the spot of cloth or skin under it,
+and in every pose the two must stay as far apart as they were. A belt bound to the hips over
+a shirt that bends with the chest stays behind as a hoop when the figure leans, or the body
+pushes through it; this is the check for both. Reported is what most of the piece shares
+(the 90th percentile of its points). Over WORN_LIMIT a piece is listed to be looked at; over
+WORN_FAIL it fails the run. tools/fit_worn.py is the fix for a piece that fails.
+
+A point counts as inside when the winding number of the whole surface about it says so; its
+depth is the distance back out to that surface (sampled every 0.4 cm), in centimetres on a
+1.76 m figure. Which way the nearest face looks is not asked: garments are two sheets and
+some chests are hollow, and an elbow sunk in one faces the back of the inner sheet. A sculpt may rest a hand on a hip or couch a lance in the
 saddle, so every point's depth in the sculpt's own resting pose is taken off first: what is
 reported is how much deeper a pose goes than the sculptor left it.
 
 Exits 1 if any pose goes deeper than --limit (default 1.5 cm), so it can gate a change.
 --all lists every pose over 0.3 cm, not only each group's worst.
+Slow: about five minutes a class, so run the classes side by side (xargs -P4).
 Needs: numpy, scipy
 """
 import json
@@ -33,6 +47,8 @@ import struct
 import sys
 
 import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,6 +61,14 @@ WEAPONS = ("weapon", "weapon_l")
 WINGS = ("wing_l", "wing_r")
 MOUNT_LEGS = ("mleg0", "mleg1", "mleg2", "mleg3")
 REACH = 14 * CM             # points further than this from any surface are not looked at
+WORN_MAX = 1500             # a connected piece with more vertices than this is a garment, not an accessory
+WORN_NEAR = 3.0 * CM        # how close to the rest of the figure a piece must rest to count as worn
+WORN_LIMIT = 2.0            # cm a worn piece may part from what it lies on before it is listed
+WORN_FAIL = 6.0             # cm at which it fails the run: under this are rigid plates riding a joint
+                            # (knee cops, pauldrons, a gorget under a turning head), which are meant to
+LAYER_SHOWS = 0.2           # cm an under layer must stand out of the layer over it to count as showing
+LAYER_FAIL = 0.03           # the share of an under layer's points that may show at rest
+WORN_FREE = ("hair", "feather", "browhair", "lash")   # materials that hang free by design
 
 
 def _glb(path):
@@ -84,6 +108,15 @@ def load(cls):
     w = np.vstack(ws)
     w = w / np.maximum(w.sum(1, keepdims=True), 1e-9)
     return np.vstack(vs), np.vstack(ns), np.vstack(js), w, np.vstack(fs)
+
+
+def materials(cls):
+    """The material name of every vertex, in load()'s order."""
+    j, _ = _glb(os.path.join(DIR, cls + ".glb"))
+    out = []
+    for p in j["meshes"][0]["primitives"]:
+        out += [j["materials"][p["material"]]["name"]] * j["accessors"][p["attributes"]["POSITION"]]["count"]
+    return np.array(out)
 
 
 def skin(v, n, jn, w, pose):
@@ -153,13 +186,117 @@ def depths(pts, surf):
     sp, sn, tri = surf
     out = np.zeros(len(pts))
     dist, near = cKDTree(sp).query(pts)
-    behind = ((pts - sp[near]) * sn[near]).sum(1) < 0.0
-    cand = np.flatnonzero(behind & (dist < REACH) & (dist > 0.3 * CM))
+    # The winding number alone says what is inside. Which way the nearest face looks does not:
+    # a garment is two sheets, and a point inside the trunk can face the back of the inner one.
+    cand = np.flatnonzero((dist < REACH) & (dist > 0.3 * CM))
     if len(cand):
         wn = winding(pts[cand], tri)
         inside = cand[np.abs(wn) > 0.6]
         out[inside] = dist[inside]
     return out, near
+
+
+def pieces(v, f):
+    """The connected parts of the mesh, joining vertices that share a position: a label a vertex."""
+    _, inv = np.unique(np.round(v / 1e-5).astype(np.int64), axis=0, return_inverse=True)
+    inv = inv.ravel()
+    g = inv[f]
+    m = coo_matrix((np.ones(len(g) * 3), (np.r_[g[:, 0], g[:, 1], g[:, 2]], np.r_[g[:, 1], g[:, 2], g[:, 0]])),
+                   shape=(inv.max() + 1,) * 2)
+    return connected_components(m, directed=False)[1][inv]
+
+
+def worn(cls, v, n, jn, w, f, dom, data, mats, show_all):
+    """Checks every worn piece for parting from what it lies on. Returns True if one does."""
+    lab = pieces(v, f)
+    loose_v = np.isin(dom, ARMS + WEAPONS + WINGS + MOUNT_LEGS + ("mount",))
+    fi, bary = sample_plan(v, f, 0.8 * CM)
+    keep = ~loose_v[f[fi, 0]]                       # samples on the trunk, head and legs
+    fi, bary = fi[keep], bary[keep]
+    slab = lab[f[fi, 0]]
+    sp0 = (v[f[fi]] * bary[:, :, None]).sum(1)
+    cands = []      # piece, its sampled vertices, the surface sample under each, the gap at rest
+    for c in np.unique(lab):
+        sel = np.flatnonzero(lab == c)
+        if not 30 <= len(sel) <= WORN_MAX or loose_v[sel].mean() > 0.2 or mats[sel[0]].startswith(WORN_FREE):
+            continue
+        other = np.flatnonzero(slab != c)
+        if not len(other):
+            continue
+        pick = sel[::max(1, len(sel) // 300)]
+        d0, near = cKDTree(sp0[other]).query(v[pick])
+        if np.median(d0) > WORN_NEAR:
+            continue                                # stands clear of the figure by design
+        # Plate either side of a knee is rigid and parts as the leg bends: those pairs don't count.
+        mine, theirs = dom[pick], dom[f[fi[other[near]], 0]]
+        same = ~((np.char.startswith(mine, "thigh") & np.char.startswith(theirs, "shin"))
+                 | (np.char.startswith(mine, "shin") & np.char.startswith(theirs, "thigh")))
+        if same.sum() < 10:
+            continue
+        cands.append((c, pick, other[near], d0, same))
+    if not cands:
+        return False
+    worst = {c: (0.0, "") for c, _, _, _, _ in cands}
+    for pose_name in sorted(data["poses"]):
+        sv, _ = skin(v, n, jn, w, data["poses"][pose_name])
+        sp = (sv[f[fi]] * bary[:, :, None]).sum(1)
+        for c, pick, under, d0, across in cands:
+            # The same spot of cloth or skin each point lay on at rest: has it moved away, or through?
+            part = np.percentile(np.abs(np.linalg.norm(sv[pick] - sp[under], axis=1) - d0)[across], 90) / CM
+            if part > worst[c][0]:
+                worst[c] = (float(part), pose_name)
+    bad = False
+    for c, pick, _, d0, _ in sorted(cands, key=lambda k: -worst[k[0]][0]):
+        part, at = worst[c]
+        if part <= WORN_LIMIT and not (show_all and part > 0.5):
+            continue
+        bad = bad or part > WORN_FAIL
+        y = v[lab == c, 1]
+        print("  %-9s %-22s (%d vertices, %.0f to %.0f cm up) parts %4.1f cm at %-9s%s"
+              % ("worn", mats[np.flatnonzero(lab == c)[0]], (lab == c).sum(), y.min() / CM, y.max() / CM, part, at,
+                 "  <-- comes away from the body" if part > WORN_FAIL else ("  (look)" if part > WORN_LIMIT else "")))
+    print("  %-9s %d pieces checked, worst parts %4.1f cm from what it lies on"
+          % ("worn", len(cands), max(x[0] for x in worst.values())))
+    return bad
+
+
+def layered(cls, v, n, jn, w, f, dom, data, mats):
+    """Counts where an under layer of clothing shows through the layer worn over it (see
+    tools/fit_layers.py, which is the fix): at rest, and in the worst pose. Returns True if
+    more than LAYER_FAIL of the under layer's points show at rest."""
+    from fit_layers import APART, FREE, PROUD, facing_out, layers, ranking
+    lab = pieces(v, f)
+    worn = ~np.isin(dom, APART) & ~np.array([str(m).startswith(FREE) for m in mats]) & facing_out(v, n, dom)
+    p, corners, weight, gap, under = layers(v, n, lab, worn, f, mats, ranking(v, n, lab, worn, f, mats))
+    # What stands further than PROUD out of its cover was sculpted so (toes past the hem of a
+    # robe), and fit_layers leaves it alone.
+    under &= gap >= -PROUD
+    p, corners, weight = p[under], corners[under], weight[under]
+    if not len(p):
+        return False
+
+    def showing(sv, sn):
+        off = (sv[corners] * weight[:, :, None]).sum(1) - sv[p]
+        nn = sn[p] / np.maximum(np.linalg.norm(sn[p], axis=1, keepdims=True), 1e-9)
+        along = (off * nn).sum(1)
+        beside = np.sqrt(np.maximum((off * off).sum(1) - along * along, 0.0))
+        # A partner that has slid well to the side is no longer what covers this point.
+        return (along < -LAYER_SHOWS * CM) & (beside < 2.0 * CM), -along / CM
+
+    rest, _ = showing(v, n)
+    worst = (int(rest.sum()), "rest", 0.0)
+    ever = rest.copy()
+    for pose_name in sorted(data["poses"]):
+        sv, sn = skin(v, n, jn, w, data["poses"][pose_name])
+        bad, deep = showing(sv, sn)
+        ever |= bad
+        if bad.sum() > worst[0]:
+            worst = (int(bad.sum()), pose_name, float(deep[bad].max()))
+    share = rest.sum() / len(p)
+    print("  %-9s %d points lie under another layer: %d show through at rest (%.1f%%), %d at %s, %d at some time%s"
+          % ("layers", len(p), rest.sum(), 100 * share, worst[0], worst[1], ever.sum(),
+             "  <-- clothes through clothes" if share > LAYER_FAIL else ""))
+    return share > LAYER_FAIL
 
 
 def check(cls, data, show_all, limit):
@@ -246,6 +383,10 @@ def check(cls, data, show_all, limit):
     flag = "  <-- under the ground" if worst_floor[0] > limit else ""
     bad = bad or worst_floor[0] > limit
     print("  %-9s worst %4.1f cm %s%s" % ("ground", worst_floor[0], ("at " + worst_floor[1]) if worst_floor[1] else "", flag))
+    if layered(cls, v, n, jn, w, f, dom, data, materials(cls)):
+        bad = True
+    if worn(cls, v, n, jn, w, f, dom, data, materials(cls), show_all):
+        bad = True
     return bad
 
 

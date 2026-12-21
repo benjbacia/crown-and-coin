@@ -49,6 +49,7 @@ static func build(cls: String, weapon: String, wtype: String, gear: Dictionary =
 	var model: Node3D = (_scenes[cls] as PackedScene).instantiate()
 	root.add_child(model)
 	HeroKit.tint(model, cls, gear, promoted)
+	mark_features(model, HeroKit.has_face(cls))
 	var found := model.find_children("*", "Skeleton3D", true, false)
 	if found.is_empty():
 		return root
@@ -334,7 +335,7 @@ const SURFACES := {
 	"wyvernscale": ["scales", 0.085, 0.5, 2.2, Vector3(9, 9, 9)],
 	"wyvernbelly": ["scales", 0.05, 0.7, 1.4, Vector3(6, 6, 6)],
 	"membrane": ["veins", 0.03, 0.62, 1.0, Vector3(3, 3, 3)],
-	"feather": ["hair", 0.09, 0.6, 1.8, Vector3(18, 3, 18)],
+	"feather": ["hair", 0.09, 0.86, 0.7, Vector3(18, 3, 18)],
 	"black": ["hair", 0.1, 0.55, 0.9, Vector3(16, 4, 16)],
 	"whitemane": ["hair", 0.1, 0.8, 0.9, Vector3(16, 4, 16)],
 	"saddlecloth": ["weave", 0.3, 0.8, 0.6, Vector3(12, 12, 12)],
@@ -395,6 +396,70 @@ static func _surface(mat: StandardMaterial3D) -> void:
 
 ## The sculpts were coloured for a studio render; under the game's sun their darks sink to
 ## black. Lifts every material's colour once, when a class is first loaded.
+## The small parts of a face: drawn without a lining and left out of the ink outline (see
+## Models.outline), so they stay the size they were sculpted.
+const FEATURES := ["eye", "iris", "pupil", "lash", "browhair", "lip"]
+
+static func is_feature(material_name: String) -> bool:
+	for f: String in FEATURES:
+		if material_name == f or material_name.begins_with(f + "-"):
+			return true
+	return false
+
+## Marks which surfaces of a sculpt the ink outline leaves alone.
+static var _unseen: StandardMaterial3D
+
+static func mark_features(model: Node, hide: bool) -> void:
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or mi.skin == null:
+			continue
+		var skip := PackedInt32Array()
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(i)
+			if mat != null and is_feature(mat.resource_name):
+				skip.append(i)
+				if hide:
+					# HeroKit._face draws this face's features; the sculpt's own would show through.
+					if _unseen == null:
+						_unseen = StandardMaterial3D.new()
+						_unseen.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+						_unseen.albedo_color = Color(0, 0, 0, 0)
+						_unseen.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+					mi.set_surface_override_material(i, _unseen)
+		if not skip.is_empty():
+			mi.set_meta("ink_skip", skip)
+
+## The inside of a garment, for capes and skirts seen from below. A cape is a thin shell: its
+## inner sheet lies a hair behind the outer one and, dark from this side, flickered through
+## it as black blots. The inside is drawn set back from the eye, behind the near sheet.
+## (Swelling it instead did hide the blots, and stood out of every cuff, bracelet and
+## neckline lying near skin as dark shards.)
+const LINING := """shader_type spatial;
+render_mode cull_front, specular_disabled, shadows_disabled;
+uniform vec3 tint : source_color = vec3(0.2);
+uniform float back = 0.009;
+void vertex() {
+	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	v.z -= back;
+	POSITION = PROJECTION_MATRIX * v;
+}
+void fragment() {
+	ALBEDO = tint;
+	ROUGHNESS = 1.0;
+}
+"""
+static var _lining_shader: Shader
+
+static func lining(outside: Color) -> ShaderMaterial:
+	if _lining_shader == null:
+		_lining_shader = Shader.new()
+		_lining_shader.code = LINING
+	var m := ShaderMaterial.new()
+	m.shader = _lining_shader
+	m.set_shader_parameter("tint", outside.darkened(0.35))
+	return m
+
 static func _lift(scene: PackedScene) -> void:
 	var probe := scene.instantiate()
 	for n in probe.find_children("*", "MeshInstance3D", true, false):
@@ -412,19 +477,27 @@ static func _lift(scene: PackedScene) -> void:
 			# mirrored, skinned mesh lights its outside as its inside. Outside first, then the
 			# inside as its own pass, for capes and skirts seen from below.
 			mat.cull_mode = BaseMaterial3D.CULL_BACK
-			var lining := mat.duplicate() as StandardMaterial3D
-			lining.cull_mode = BaseMaterial3D.CULL_FRONT
-			var thin := mat.resource_name == "feather" or mat.resource_name == "membrane"
-			lining.albedo_color = mat.albedo_color.darkened(0.08 if thin else 0.35)
-			lining.metallic = 0.0
-			mat.next_pass = lining
-			if mat.resource_name == "feather":   # vanes too fine for two passes to cover
-				mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-				mat.next_pass = null
-			_surface(mat)
-			if thin:     # a wing shows both its faces: the far side keeps the pattern
-				lining.albedo_texture = mat.albedo_texture
-				lining.uv1_triplanar = true
-				lining.uv1_scale = mat.uv1_scale
+			if is_feature(mat.resource_name) or mat.resource_name.begins_with("skin"):
+				# Eyes, lashes and brows are slivers lying on the face, and skin is a closed
+				# body. A dark inside pass showed through the eye sockets as brown smudges and
+				# round the jaw as a mask; neither needs an inside at all.
+				mat.set_meta("lifted", true)
+				continue
+			if mat.resource_name == "feather" or mat.resource_name == "membrane":
+				# A wing shows both its faces: the far side keeps the pattern.
+				var far := mat.duplicate() as StandardMaterial3D
+				far.cull_mode = BaseMaterial3D.CULL_FRONT
+				far.albedo_color = mat.albedo_color.darkened(0.08)
+				far.metallic = 0.0
+				far.grow = true
+				far.grow_amount = 0.007
+				mat.next_pass = far
+				_surface(mat)
+				far.albedo_texture = mat.albedo_texture
+				far.uv1_triplanar = true
+				far.uv1_scale = mat.uv1_scale
+			else:
+				mat.next_pass = lining(mat.albedo_color)
+				_surface(mat)
 			mat.set_meta("lifted", true)
 	probe.free()

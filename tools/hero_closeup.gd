@@ -83,7 +83,8 @@ func _init() -> void:
 		h.rotation_degrees.y = turn
 		h.scale = Vector3.ONE * 1.35
 		if not gothic:
-			Models.outline(h, 0.008)
+			if not HeroModels.gothic:   # as main.gd: the game draws no ink line on gothic heroes
+				Models.outline(h, 0.008)
 		scene.add_child(h)
 	cam.position = -cam.transform.basis.z * -30.0 + Vector3(0, 0.55 if not head else 1.0 * float(HeroModels.BUILD.get(cls, {}).get("h", 1.0)) + (0.0 if not HeroModels.BUILD.get(cls, {}).has("mount") else 0.55), 0)
 

@@ -109,7 +109,8 @@ func _init() -> void:
 			h.rotation_degrees.y = 45.0 + 180.0 - i * 45.0   # first one faces the camera, then turning clockwise
 		h.scale = Vector3.ONE * 1.35
 		if not gothic:
-			Models.outline(h, 0.008)
+			if not HeroModels.gothic:   # as main.gd: the game draws no ink line on gothic heroes
+				Models.outline(h, 0.008)
 		scene.add_child(h)
 		heroes.append(h)
 	cam.position = -cam.transform.basis.z * -30.0 + Vector3(0, lift if lift >= 0.0 else cam_size * (0.17 if turn8 else 0.24), 0)
