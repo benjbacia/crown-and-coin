@@ -262,6 +262,41 @@ def sfx_death():
     return out
 
 
+def sfx_town_bell():
+    """The town's great bell: three slow tolls, a low bronze note with a bright strike on top."""
+    out = silence(4.2)
+    for i, at in enumerate([0.0, 1.15, 2.3]):
+        place(out, bell(196.0, 1.8, 0.8), at, 0.9)
+        place(out, bell(392.0, 1.2, 1.2), at, 0.25)
+    return out
+
+
+def sfx_cheer():
+    """A small crowd cheering: breathy 'hooray' vowels from a dozen throats, then a patter of clapping."""
+    dur = 2.2
+    n = int(dur * SR)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    for k in range(12):
+        start = rng.uniform(0.0, 0.35)
+        length = rng.uniform(0.9, 1.5)
+        f0 = rng.uniform(170, 320)
+        m = int(length * SR)
+        tt = np.arange(m) / SR
+        # a voice that lifts into the cheer: pitch rises, with a wobble
+        pitch = f0 * (1.0 + 0.35 * np.minimum(tt / 0.25, 1.0)) * (1 + 0.01 * np.sin(2 * np.pi * 5.5 * tt))
+        phase = 2 * np.pi * np.cumsum(pitch) / SR
+        src = np.sin(phase) + 0.5 * np.sin(2 * phase) + 0.3 * np.sin(3 * phase) + 0.25 * rng.standard_normal(m)
+        a = biquad(src, "bp", 650 + 900 * np.minimum(tt / 0.3, 1.0), 2.2)
+        e = np.minimum(tt / 0.12, 1.0) * np.exp(-np.maximum(tt - 0.5, 0) / 0.35)
+        place(out, a * e, start, 0.5)
+    for k in range(28):
+        at = rng.uniform(0.5, 2.0)
+        clap = biquad(noise(0.06), "bp", rng.uniform(1400, 2600), 1.1) * env_exp(int(0.06 * SR), 0.012, 0.001)
+        place(out, clap, at, 0.35)
+    return out * np.minimum(t / 0.05, 1.0)
+
+
 def main():
     sfx = os.path.join(ROOT, "sfx")
     write(os.path.join(sfx, "building_done.wav"), sfx_building_done(), 0.8)
@@ -277,6 +312,8 @@ def main():
     write(os.path.join(sfx, "hurt.wav"), sfx_hurt(), 0.65)
     write(os.path.join(sfx, "flee.wav"), sfx_flee(), 0.7)
     write(os.path.join(sfx, "death.wav"), sfx_death(), 0.85)
+    write(os.path.join(sfx, "town_bell.wav"), sfx_town_bell(), 0.8)
+    write(os.path.join(sfx, "cheer.wav"), sfx_cheer(), 0.7)
 
 
 if __name__ == "__main__":

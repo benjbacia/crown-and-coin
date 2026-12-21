@@ -19,6 +19,8 @@ Design doc: kept in the project's Claude Doc ("Kingdom sim game design doc").
 
 **Trade:** once the Fort is a Stone Keep you can build up to two Trading Posts. Each sends a caravan at dawn to the village you choose, and it pays 20 gold plus 3 for every tile of road, so the far villages pay best and pass the most lairs. Switch on a post's standing escort to put a 60 gold bounty on every caravan. A lost caravan leaves a wreck with half its goods for the first hero to reach it. Waystations go out by the villages: heroes rest and buy potions there, and caravans that pass close are patched up and pay a fifth more.
 
+**The town:** the fort and every village have people in them: peasants, haulers carrying sacks between the fort and the villages, guards on patrol, and children who run after any hero they see. They never fight and cost nothing, but they read the mood of the town. A clear lair, an elite or the warlord falling rings the bells and puts bunting and banners on the buildings for a while; a company returning home together draws a cheering crowd to the gate. A hero's death, a lost building, a lost tax collector or monsters near a village leave the town uneasy: fewer folk come out, the guard doubles, and in the worst days the ground-floor windows are boarded up. Everyone goes indoors at night but the guards, who carry lanterns.
+
 Download the latest build from the [Releases](../../releases/latest) page. Every merge to main
 publishes a new release with a Windows zip and an Android APK.
 

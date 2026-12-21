@@ -134,6 +134,24 @@ const ENTRIES := {
 	"explored": [
 		"{hero} explored a stretch of wilderness and found it full of wilderness. {reward} gold paid.",
 	],
+	"town_festival": [
+		"The bells are ringing for {what}. Bunting has appeared on every building that will hold a nail, and nobody will say where it was kept.",
+		"Word of {what} has gone round the town faster than the heroes could. There are banners out, and a surprising number of pies.",
+		"{what}, and the town has decided that calls for flags. Mostly clean ones.",
+	],
+	"town_homecoming": [
+		"{heroes} came home to a crowd at the gate. The children got there first and were already giving advice.",
+		"The town turned out to cheer {heroes} back through the gate. A baker threw a loaf, as a gesture, and it was caught.",
+		"{heroes} are home, and the whole street has stopped what it was doing to say so.",
+	],
+	"town_shutters": [
+		"The town has gone quiet. Shutters are closed, windows are boarded, and the only people about are the guards, who would rather not be.",
+		"Doors are barred and the market square is empty. The guards have doubled, and so has their opinion of the situation.",
+	],
+	"town_reopens": [
+		"The shutters are coming down and the market is open again. Someone has put the kettle on, which is how you know it's over.",
+		"Folk are venturing out. A boy has been sent to check that the worst is over, and has reported that it looks over.",
+	],
 	"collector_hired": [
 		"{collector} has joined the company as a tax collector, with a ledger, a strongbox and a nervous smile.",
 		"The company has a new tax collector, {collector}, who has been told the job is mostly walking.",

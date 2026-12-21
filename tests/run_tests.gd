@@ -69,6 +69,7 @@ func _init() -> void:
 	test_tax_collectors()
 	test_trade()
 	test_undercrofts()
+	test_townsfolk()
 	test_save_and_load()
 	test_save_slots()
 	test_settings()
@@ -4443,3 +4444,118 @@ func test_field_book() -> void:
 	check(Codex.monster_known(w, "steward") and not Codex.monster_known(w, "dragon"), "the dragon stays hidden until she wakes")
 	w.dragon_awake = true
 	check(Codex.monster_known(w, "dragon"), "and appears once she does")
+
+
+func test_townsfolk() -> void:
+	print("townsfolk and the town's mood")
+	var w := new_world(7)
+	w.gold = 3000
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(60.0 * 0.25)   # a morning: the doors open
+	var out: Array = TownLife.folk_out(w)
+	check(w.folk.size() >= 8, "the town has people (%d)" % w.folk.size())
+	check(out.size() > 0, "some of them are out of doors by morning (%d)" % out.size())
+	var roles := {}
+	for f: Townsman in w.folk:
+		roles[f.role] = true
+	check(roles.has("peasant") and roles.has("hauler") and roles.has("guard") and roles.has("child"), "peasants, haulers, guards and children all live here")
+	# They keep to open ground and never stand in a building.
+	var bad := 0
+	for i in 600:
+		w.tick(World.STEP)
+		for f: Townsman in TownLife.folk_out(w):
+			if not TownLife._walkable(w, f.pos):
+				bad += 1
+	check(bad == 0, "townsfolk only stand on open ground (%d bad steps)" % bad)
+	var moved := false
+	for f: Townsman in TownLife.folk_out(w):
+		moved = moved or f.state == "walk" or f.carrying
+	check(moved, "folk are walking about")
+	# Folk are show: their own dice, so the campaign is the same with or without them.
+	var a := new_world(11)
+	var b := new_world(11)
+	b.town_life_on = false
+	for w2: World in [a, b]:
+		var g := place_near_castle(w2, "fighters_guild")
+		w2.gold = 2000
+		w2.run_for(10.0)
+		w2.recruit(g)
+	for i in 3000:
+		a.tick(World.STEP)
+		b.tick(World.STEP)
+	check(a.gold == b.gold and a.rng.state == b.rng.state and a.heroes().size() == b.heroes().size(), "the same seed plays the same with the townsfolk or without (gold %d vs %d)" % [a.gold, b.gold])
+	check(a.folk.size() > 0 and b.folk.is_empty(), "and only one of them has a crowd")
+	# Mood: good news lifts the spirit, bad news and monsters at the gate sink it.
+	var m := new_world(5)
+	for mon: Monster in m.monsters():
+		m.units.erase(mon.id)   # a quiet day: nothing prowling near the town
+	m.run_for(5.0)
+	var start := m.town_spirit
+	check(TownLife.mood(m) == "steady", "a quiet town is steady (%.0f)" % start)
+	TownLife.celebrate(m, "boss", "the fall of Test")
+	check(TownLife.festive(m) and m.town_spirit > start, "a big win puts the bunting up")
+	check(_has_fx(m, "bells", m.castle_id), "and rings the bells")
+	m.run_for(30.0)
+	check(TownLife.mood(m) == "thriving", "the town is thriving (%.0f)" % m.town_spirit)
+	m.town_festival_until = 0.0
+	TownLife.mourn(m, "hero")
+	m.run_for(30.0)
+	check(TownLife.gloomy(m) or m.town_spirit < 70.0, "a death in the company dampens things")
+	m.town_gloom_until = 0.0
+	m.town_spirit = 58.0
+	m.run_for(0.6)
+	var lair: Lair = m.lairs()[0]
+	for i in 3:
+		m.make_monster("goblin", 1, m.castle().pos + Vector2(4 + i, 4), lair.id)
+	m.run_for(1.0)
+	check(m.folk_frightened >= 2, "monsters at the gate are counted (%d)" % m.folk_frightened)
+	m.run_for(14.0)
+	check(m.town_spirit < 55.0, "and frighten the town (%s, %.0f)" % [TownLife.mood(m), m.town_spirit])
+	# A bad enough day: the shutters go up, the guard doubles and the rest keep indoors.
+	m.time = 60.0 * 0.3
+	m.town_gloom_until = m.time + 999.0
+	m.town_spirit = 10.0
+	m.run_for(60.0 * 0.2)
+	check(TownLife.mood(m) == "dire", "a dark day leaves the town dire (%.0f)" % m.town_spirit)
+	var guards := TownLife.folk_out(m).filter(func(f: Townsman) -> bool: return f.role == "guard")
+	check(guards.size() >= 3, "the guard doubles (%d out)" % guards.size())
+	var shut := TownLife.folk_out(m).filter(func(f: Townsman) -> bool: return f.role != "guard")
+	check(shut.size() <= 4, "while nearly everyone else keeps indoors (%d out)" % shut.size())
+	# A returning company draws a crowd.
+	var h := new_world(9)
+	h.gold = 3000
+	var g2 := place_near_castle(h, "fighters_guild")
+	h.run_for(60.0 * 0.2)
+	var hero1 := h.recruit(g2)
+	var hero2 := h.recruit(g2)
+	hero1.pos = h.castle().pos + Vector2(30, 0)
+	hero2.pos = h.castle().pos + Vector2(30, 1)
+	h.time = 60.0 * 0.3
+	h.run_for(1.0)
+	h.fx_events.clear()
+	hero1.pos = h.castle().pos + Vector2(4, 3)
+	hero2.pos = h.castle().pos + Vector2(4, 4)
+	h.run_for(1.5)
+	check(_has_fx(h, "homecoming", h.castle_id), "two heroes home from afar bring the crowd out")
+	var cheering := h.folk.filter(func(f: Townsman) -> bool: return not f.inside and f.cheer_until > h.time)
+	check(cheering.size() >= 2, "and they cheer (%d)" % cheering.size())
+	# Night: the doors close and the guards carry lanterns.
+	h.time = 60.0 * 0.76
+	h.run_for(19.0)
+	var night_out := TownLife.folk_out(h)
+	check(night_out.all(func(f: Townsman) -> bool: return f.role == "guard"), "at night only the guards are out (%d)" % night_out.size())
+	check(night_out.all(func(f: Townsman) -> bool: return f.lantern), "and they carry lanterns")
+	# Saves keep the mood, and old saves with none load as a steady town.
+	var path := "user://test_town.save"
+	m.town_spirit = 33.0
+	m.town_festival_until = 999.0
+	check(SaveGame.save(m, path), "a town with a mood saves")
+	var m2 := SaveGame.load_world(path)
+	check(m2 != null and is_equal_approx(m2.town_spirit, 33.0) and m2.town_festival_until == 999.0, "the spirit and the bunting survive a load")
+	if m2 != null:
+		m2.run_for(3.0)
+		check(m2.folk.size() > 0, "and the town turns out again")
+	SaveGame.delete(path)
+	var old := new_world(3)
+	old.town_spirit = Defs.TOWN_SPIRIT_START
+	check(TownLife.mood(old) == "steady", "a new town begins steady")

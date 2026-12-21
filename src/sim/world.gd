@@ -90,6 +90,21 @@ var wagon_pending: Array[String] = []
 ## Gold already dug from each mineral seam: "x,y" of the mountain tile -> gold. Whether a mountain
 ## tile holds a seam, and how rich it is, comes from the map seed (see `seam_stock`), so nothing else is saved.
 var seams_dug: Dictionary = {}
+## The town's mood and people (see TownLife). The spirit and the festival and gloom timers are saved;
+## the townsfolk themselves are show, not saved, and turn out again after a load.
+var town_spirit: float = Defs.TOWN_SPIRIT_START
+var town_festival_until: float = 0.0
+var town_gloom_until: float = 0.0
+var town_life_on: bool = true
+var folk: Array = []                     # Townsman
+var folk_rng := RandomNumberGenerator.new()   # their own dice, so they never shift the campaign's
+var folk_ready: bool = false
+var folk_clock: float = 0.0
+var folk_next_id: int = 0
+var folk_away: Dictionary = {}           # hero id -> true while out beyond the fort's neighbourhood
+var folk_frightened: int = 0             # monsters at the town's doors
+var folk_cheer_ready: float = 0.0
+var folk_chronicle_ready: float = 0.0
 var stats := {
 	"monster_kills": 0, "hero_deaths": 0, "lairs_cleared": 0, "bounties_paid": 0, "gold_paid": 0,
 	"recruits": 0, "desertions": 0, "buildings_lost": 0, "flags_placed": 0, "hero_spending": 0,
@@ -1110,6 +1125,7 @@ func tick(dt: float) -> void:
 	Shrines.update(self)
 	Powers.update(self)
 	Trade.update(self)
+	TownLife.update(self, dt)
 	_weather_graves()
 	fog_timer -= dt
 	if fog_timer <= 0.0:
@@ -1686,6 +1702,7 @@ func _on_monster_killed(m: Monster, killer: Unit) -> void:
 
 ## Slaying the warlord wins the level. Spoils and bounties are paid first, so the heroes get their due.
 func _on_boss_slain(m: Monster, killer: Unit) -> void:
+	TownLife.celebrate(self, "boss", "the fall of %s" % m.display_name)
 	var names: Array[String] = []
 	var is_dragon := dragon_awake and m.type_id == String(act_data().get("dragon", ""))
 	for hid in m.damage_by:
@@ -1710,6 +1727,7 @@ func _on_boss_slain(m: Monster, killer: Unit) -> void:
 	_win_act("Victory on day %d! %s has fallen." % [day_number(), m.display_name])
 
 func _win_act(reason: String) -> void:
+	TownLife.celebrate(self, "victory", "the victory")
 	victory = true
 	game_over_reason = reason
 	game_over = true
@@ -2145,6 +2163,7 @@ func _hero_by_uid(uid: int) -> Hero:
 
 
 func _on_lair_destroyed(l: Lair) -> void:
+	TownLife.celebrate(self, "lair", "the fall of the %s" % l.display_name)
 	stats["lairs_cleared"] += 1
 	if l.is_town():
 		next_undercroft_day = maxi(next_undercroft_day, day_number() + Defs.UNDERCROFT_REOPEN_DAYS)
@@ -2226,6 +2245,7 @@ func _bond_over(target: Unit) -> void:
 			_change_relation(ids[i], ids[j], Defs.SHARED_FIGHT_BOND)
 
 func _on_hero_killed(h: Hero, killer: Unit) -> void:
+	TownLife.mourn(self, "hero")
 	stats["hero_deaths"] += 1
 	note(h, "Fell to %s." % (("a " + killer.display_name) if killer is Monster else "misfortune"))
 	fallen.append({"name": h.full_name(), "class": h.class_title(), "type": h.type_id, "level": h.level,
@@ -2245,6 +2265,7 @@ func _on_hero_killed(h: Hero, killer: Unit) -> void:
 			other.loyalty -= 5.0
 
 func _on_building_destroyed(b: Building, killer: Unit) -> void:
+	TownLife.mourn(self, "building")
 	stats["buildings_lost"] += 1
 	stats["coffers_lost"] = int(stats.get("coffers_lost", 0)) + b.coffer
 	b.coffer = 0
@@ -2685,6 +2706,7 @@ func _bank(c: TaxCollector) -> void:
 	c.path.clear()
 
 func _on_collector_killed(c: TaxCollector, killer: Unit) -> void:
+	TownLife.mourn(self, "collector")
 	stats["collectors_lost"] = int(stats.get("collectors_lost", 0)) + 1
 	next_collector_time = time + Defs.COLLECTOR_HIRE_DAYS * Defs.DAY_LENGTH
 	var by := ("a " + killer.display_name) if killer != null else "misfortune"
@@ -3615,6 +3637,7 @@ func _rob_grave(h: Hero, t: Treasure) -> void:
 
 ## An elite always carries something worth having; the hero who did the most to bring it down gets it.
 func _on_elite_slain(m: Monster, killer: Unit, takers: Array[Hero]) -> void:
+	TownLife.celebrate(self, "elite", "the fall of %s" % m.display_name)
 	stats["elites_slain"] = int(stats.get("elites_slain", 0)) + 1
 	var best: Hero = null
 	for h in takers:

@@ -23,6 +23,10 @@ func _process(delta: float) -> void:
 	for e: Dictionary in w.fx_events:
 		if game.sfx != null:
 			game.sfx.on_event(e)
+		if e["kind"] in ["bells", "homecoming"]:
+			if game.folk_view != null:
+				game.folk_view.on_event(e)
+			continue
 		if e["kind"] == "trouble":
 			game.show_toast("%s Select them and post a Rescue bounty (%s)." % [e["text"], Hotkeys.name_of(Hotkeys.flag_key("rescue"))])
 			game.show_hero_alert(int(e["id"]), String(e["text"]))
