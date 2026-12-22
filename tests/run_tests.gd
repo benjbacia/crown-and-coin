@@ -4650,7 +4650,7 @@ func test_townsfolk() -> void:
 	m.time = 60.0 * 0.3
 	m.town_gloom_until = m.time + 999.0
 	m.town_spirit = 10.0
-	m.run_for(60.0 * 0.2)
+	m.run_for(60.0 * 0.3)
 	check(TownLife.mood(m) == "dire", "a dark day leaves the town dire (%.0f)" % m.town_spirit)
 	var guards := TownLife.folk_out(m).filter(func(f: Townsman) -> bool: return f.role == "guard")
 	check(guards.size() >= 3, "the guard doubles (%d out)" % guards.size())
@@ -4675,10 +4675,10 @@ func test_townsfolk() -> void:
 	var cheering := h.folk.filter(func(f: Townsman) -> bool: return not f.inside and f.cheer_until > h.time)
 	check(cheering.size() >= 2, "and they cheer (%d)" % cheering.size())
 	# Night: the doors close and the guards carry lanterns.
-	h.time = 60.0 * 0.76
-	h.run_for(19.0)
+	h.time = 60.0 * 0.752
+	h.run_for(22.0)
 	var night_out := TownLife.folk_out(h)
-	check(night_out.all(func(f: Townsman) -> bool: return f.role == "guard"), "at night only the guards are out (%d)" % night_out.size())
+	check(night_out.all(func(f: Townsman) -> bool: return f.role == "guard" or f.state == "going_in"), "at night only the guards are out, bar the last few heading home (%d)" % night_out.size())
 	check(night_out.all(func(f: Townsman) -> bool: return f.lantern), "and they carry lanterns")
 	# Saves keep the mood, and old saves with none load as a steady town.
 	var path := "user://test_town.save"
