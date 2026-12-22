@@ -1,11 +1,21 @@
 # Changelog
 
+## Unreleased: heroes with friends, grudges and visible spirits
+
+- **Spirits show.** A hero below 30 morale slumps forward and wears a little rain cloud; one above 80 bounces on the spot with sparks about their head. The hero card says which (Morale 8 (gloomy)).
+- **Morale has a job.** Elated heroes hit and dodge 4 better, gloomy ones 5 worse, and a company's mood moves loyalty by a point a day either way, so a miserable hero is a step nearer to walking out.
+- **Grudges.** When a hero falls, their friends swear a grudge against the kind of monster that killed them (up to two at once, the oldest forgiven first) and hit it 6 better. It shows on their card, and the Chronicle notes the closest friend's vow.
+- **Remembrance.** Friends walk out to the grave, stand there a while and come away with their morale lifted; mourners at the same grave grow closer, and a mourned grave stands a day longer. The Chronicle remembers, and says more for a veteran of level 5 or above.
+- **Tavern scuffles and toasts.** Rivals who end up in the Tavern together come to blows (both bruised, a little lower in spirits, the grudge a little deeper). Friends in good spirits raise a cup: they grow closer and cheer up.
+- For developers: the rules are in `src/sim/mood.gd` (`Mood`), with its numbers in `defs.gd` (`MOOD_*`, `GRUDGE_*`, `MOURN_*`, `SCUFFLE_*`, `TOAST_*`); `Hero` gains `grudges`, `mourned` and `scuffled_at`, `Treasure` gains `buried_level` and `mourners` (old saves load with defaults); there is a new hero goal, `mourn`. The pose is `Main._mood_pose` and the icons are `Overlay._mood_mark`. `tools/mood_shot.gd` stages it. `test_mood_and_bonds` covers it.
+
 ## Unreleased: belts, collars and cloaks tidied
 
 - **Belts sit on top of the clothes.** The Archer's belt was half sunk inside his tunic, so it showed in pieces with the tunic coming through it. It is a whole band over the tunic now. The Pirate's and Myrmidon's sashes and belts and the Brigand's, Shaman's and Thief's belts had the same fault and the same fix.
 - **Fur collars lie on the vest.** The Fighter's fur collar ran under his mail at the neck and through his vest at the shoulders, so the top of the vest looked torn into scraps. The collar is one strip of fur over both now, and the Brigand's and Shaman's collars are seated the same way.
 - **The Thief's cloak has no holes.** The inside of the cloak came through the outside in pale patches on the back. The same repair went over the capes, hems and cuffs of every class but the Wyvern Rider.
 - For developers: `tools/fit_worn.py` has two new steps, `lift` (a belt inside the clothes moves out, stretch by stretch round the waist) and `seat` (a fur collar moves out along the garment's normal, a stretch at a time), and takes class names; a second run still moves nothing (buckles and trim are bound afresh each run, so name the classes you changed). `tools/fit_layers.py --linings` runs the cape-lining step alone, which is safe on a model that is already fitted, and that step now finds a piece's outside sheet along each inside vertex's own normal.
+
 
 ## Unreleased: a quality run on the hero models
 

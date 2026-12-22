@@ -94,7 +94,7 @@ static func _update_restless(w: World, h: Hero, dt: float) -> void:
 		return
 	if h.inside_id == 0 and h.pos.distance_to(c.pos) > Defs.HOME_RANGE:
 		h.restless = maxf(0.0, h.restless - dt / Defs.RESTLESS_COOL)
-	elif not (h.goal in ["flag", "hunt", "wander", "prowl", "visit", "study", "follow", "flee", "open", "rob"]):
+	elif not (h.goal in ["flag", "hunt", "wander", "prowl", "visit", "study", "follow", "flee", "open", "rob", "mourn"]):
 		var rate: float = h.temperament().get("restless", 1.0)
 		if h.has_trait("curious"):
 			rate *= 1.3
@@ -263,6 +263,11 @@ static func think(w: World, h: Hero) -> void:
 		var s := (0.75 + (0.3 if h.has_trait("curious") or h.has_trait("greedy") else 0.0)) * health - d / 70.0 - w.estimate_danger(vb.pos, h) * risk * 0.4
 		options.append({"goal": "visit", "target": vb.id, "score": s, "why": "Heard %s has something for the first hero through the gate." % vb.display_name})
 
+	# A friend's grave, not yet visited.
+	var grave := Mood.mourn_option(w, h, health, risk)
+	if not grave.is_empty():
+		options.append(grave)
+
 	# A chest out in the wilds, and (for a Thief) a grave nobody is watching.
 	var loot := _pick_treasure(w, h, health, risk, night)
 	if not loot.is_empty():
@@ -353,7 +358,7 @@ static func _matching(options: Array, h: Hero) -> Dictionary:
 			continue
 		if h.goal == "flag" and o.get("flag", 0) != h.flag_id:
 			continue
-		if h.goal in ["hunt", "rest", "shop", "repair", "drink", "brawl", "support", "visit", "trade", "follow", "open", "rob"] and o.get("target", 0) != h.goal_target:
+		if h.goal in ["hunt", "rest", "shop", "repair", "drink", "brawl", "support", "visit", "trade", "follow", "open", "rob", "mourn"] and o.get("target", 0) != h.goal_target:
 			continue
 		return o
 	return {}
@@ -659,6 +664,8 @@ static func _commit(w: World, h: Hero, o: Dictionary) -> void:
 			h.study_timer = -1.0
 			h.set_meta("study_subject", o["subject"])
 			h.set_meta("study_seam", o.get("seam", Vector2i(-1, -1)))
+		"mourn":
+			h.study_timer = -1.0
 		"brawl":
 			h.study_timer = -1.0
 			if w.rng.randf() < 0.5:
@@ -889,6 +896,8 @@ static func _execute_goal(w: World, h: Hero, dt: float) -> void:
 				_reset(h)
 			else:
 				w.move_unit(h, v.pos, dt, v.radius + 1.0)
+		"mourn":
+			Mood.do_mourn(w, h, dt)
 		"open", "rob":
 			var t := w.get_unit(h.goal_target) as Treasure
 			if t == null or not t.alive or t.opened:
@@ -1227,6 +1236,7 @@ static func _enter(w: World, h: Hero, b: Unit) -> void:
 				if o != h and o.inside_id == b.id:
 					w._change_relation(h.id, o.id, 6.0)
 					Party.try_team_up(w, h, o, Defs.PARTY_TAVERN_CHANCE)
+			Mood.tavern_round(w, h, b)
 			h.thought = "Having a drink at the %s." % b.display_name
 
 static func _update_inside(w: World, h: Hero, dt: float) -> void:

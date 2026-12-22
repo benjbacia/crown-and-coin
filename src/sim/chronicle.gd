@@ -184,6 +184,24 @@ const ENTRIES := {
 	"rivalry": [
 		"{a} and {b} are no longer on speaking terms. Something about a stolen kill.",
 	],
+	"remembrance": [
+		"{hero} stood a while at the grave of {dead} and left a handful of wildflowers. It was the nearest thing to a funeral the road allows.",
+		"{hero} found {dead}'s grave and sat by it until the light changed. Some of the company will do the same, in their own time.",
+	],
+	"remembrance_veteran": [
+		"{hero} paid respects at the grave of {dead}, a veteran of many marches. The company went quiet and took their hats off, those who had them.",
+		"They buried {dead} where they fell, and {hero} has come to say so out loud. The old hands remember a good deal about {dead}, and most of it is flattering.",
+	],
+	"grudge": [
+		"{hero} has sworn a grudge against every {foe} in the kingdom, for the sake of {dead}. The {foe}s have not been told.",
+	],
+	"tavern_scuffle": [
+		"{a} and {b} came to blows in the tavern over something that began as a look. The tavern keeper has added it to the bill.",
+		"A cup was thrown, then a stool, then {a} and {b}. By the end of it nobody could say who started it, and both of them said it was the other.",
+	],
+	"tavern_toast": [
+		"{a} and {b} raised a cup to absent friends at the tavern, and then to present ones, and then to the tavern.",
+	],
 	"friendship": [
 		"{a} and {b} have become fast friends, having nearly died together.",
 	],
@@ -475,6 +493,12 @@ const BARKS := {
 	"foe_grave_rob": ["They owed the company anyway.", "Call it back taxes.", "Hardly worth the shovel.", "Finders, keepers."],
 	"grave_rob": ["Sorry, old friend.", "You won't miss it.", "Waste not.", "Quietly, quietly..."],
 	"open_chest": ["Treasure!", "Ooh, a chest!", "Finders keepers!"],
+	"mourn": ["Should have been me.", "I'll not forget you.", "Say a word for them, someone.", "Wasn't long enough."],
+	"grudge": ["Your kind owes me one.", "Not another one.", "I remember what you did."],
+	"scuffle": ["Say that again!", "Step outside!", "You started it!"],
+	"toast": ["To absent friends!", "To us, and may it last.", "Another round. For the road."],
+	"elated": ["Nothing can touch us today!", "Best day I've had.", "Who's next?"],
+	"gloomy": ["Whatever.", "Why do we bother.", "Don't talk to me."],
 	"grieve": ["Not them...", "Rest easy, friend.", "This march eats heroes."],
 	# A temperament's motive, fed (see HeroAI.feel).
 	"joy_duelist": ["Now THAT was a fight.", "Somebody tell the bards.", "Worthy. Barely, but worthy.", "Did everyone see that?"],
