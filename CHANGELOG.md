@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: scripted Blender figures (Knight and Pirate)
+
+- **Nothing changes in the game yet.** This adds a way to build character models from code, so heroes can be redone without sculpting by hand. The Knight and the Pirate are rebuilt as a grim, sturdy veteran and a seasoned deckhand (no weapons), each one rigged mesh with the game's bone names, around 30,000 triangles against the sculpts' hundreds of thousands.
+- **For developers.** `tools/blender/figure_lib.py` (shapes that melt together, distance-based bone weights, turnaround renders), `build_knight.py` and `build_pirate.py`. Run with `pip install bpy` then `python3 tools/blender/build_knight.py /tmp/out`; they write a `.glb` and front, side, back and posed PNGs in about 30 seconds on CPU. The `.glb` files are not in `assets/` and nothing loads them; wiring them into `hero_meshes.gd` (and fitting `rigs.json`, gear and mounts) is the next step.
+
 ## Unreleased: living wilds and ambient life
 
 - **Wildlife.** Deer, hares and crows live on the map: about one in every 560 tiles. They graze, wander, and bolt from any hero, monster, caravan or the Captain who comes near (deer at six tiles, hares and crows closer); crows take wing, caw, and settle again a few seconds on. Crows like a fresh grave and gather at one. They are scenery: you can't attack them and no rule counts them, and the wilds fill back up by a couple a day. Only what the company has explored is drawn.
