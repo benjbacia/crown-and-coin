@@ -139,6 +139,24 @@ const ENTRIES := {
 	"explored": [
 		"{hero} explored a stretch of wilderness and found it full of wilderness. {reward} gold paid.",
 	],
+	"town_festival": [
+		"The bells are ringing for {what}. Bunting has appeared on every building that will hold a nail, and nobody will say where it was kept.",
+		"Word of {what} has gone round the town faster than the heroes could. There are banners out, and a surprising number of pies.",
+		"{what}, and the town has decided that calls for flags. Mostly clean ones.",
+	],
+	"town_homecoming": [
+		"{heroes} came home to a crowd at the gate. The children got there first and were already giving advice.",
+		"The town turned out to cheer {heroes} back through the gate. A baker threw a loaf, as a gesture, and it was caught.",
+		"{heroes} are home, and the whole street has stopped what it was doing to say so.",
+	],
+	"town_shutters": [
+		"The town has gone quiet. Shutters are closed, windows are boarded, and the only people about are the guards, who would rather not be.",
+		"Doors are barred and the market square is empty. The guards have doubled, and so has their opinion of the situation.",
+	],
+	"town_reopens": [
+		"The shutters are coming down and the market is open again. Someone has put the kettle on, which is how you know it's over.",
+		"Folk are venturing out. A boy has been sent to check that the worst is over, and has reported that it looks over.",
+	],
 	"collector_hired": [
 		"{collector} has joined the company as a tax collector, with a ledger, a strongbox and a nervous smile.",
 		"The company has a new tax collector, {collector}, who has been told the job is mostly walking.",
@@ -188,6 +206,24 @@ const ENTRIES := {
 	],
 	"rivalry": [
 		"{a} and {b} are no longer on speaking terms. Something about a stolen kill.",
+	],
+	"remembrance": [
+		"{hero} stood a while at the grave of {dead} and left a handful of wildflowers. It was the nearest thing to a funeral the road allows.",
+		"{hero} found {dead}'s grave and sat by it until the light changed. Some of the company will do the same, in their own time.",
+	],
+	"remembrance_veteran": [
+		"{hero} paid respects at the grave of {dead}, a veteran of many marches. The company went quiet and took their hats off, those who had them.",
+		"They buried {dead} where they fell, and {hero} has come to say so out loud. The old hands remember a good deal about {dead}, and most of it is flattering.",
+	],
+	"grudge": [
+		"{hero} has sworn a grudge against every {foe} in the kingdom, for the sake of {dead}. The {foe}s have not been told.",
+	],
+	"tavern_scuffle": [
+		"{a} and {b} came to blows in the tavern over something that began as a look. The tavern keeper has added it to the bill.",
+		"A cup was thrown, then a stool, then {a} and {b}. By the end of it nobody could say who started it, and both of them said it was the other.",
+	],
+	"tavern_toast": [
+		"{a} and {b} raised a cup to absent friends at the tavern, and then to present ones, and then to the tavern.",
 	],
 	"friendship": [
 		"{a} and {b} have become fast friends, having nearly died together.",
@@ -480,6 +516,12 @@ const BARKS := {
 	"foe_grave_rob": ["They owed the company anyway.", "Call it back taxes.", "Hardly worth the shovel.", "Finders, keepers."],
 	"grave_rob": ["Sorry, old friend.", "You won't miss it.", "Waste not.", "Quietly, quietly..."],
 	"open_chest": ["Treasure!", "Ooh, a chest!", "Finders keepers!"],
+	"mourn": ["Should have been me.", "I'll not forget you.", "Say a word for them, someone.", "Wasn't long enough."],
+	"grudge": ["Your kind owes me one.", "Not another one.", "I remember what you did."],
+	"scuffle": ["Say that again!", "Step outside!", "You started it!"],
+	"toast": ["To absent friends!", "To us, and may it last.", "Another round. For the road."],
+	"elated": ["Nothing can touch us today!", "Best day I've had.", "Who's next?"],
+	"gloomy": ["Whatever.", "Why do we bother.", "Don't talk to me."],
 	"grieve": ["Not them...", "Rest easy, friend.", "This march eats heroes."],
 	# A temperament's motive, fed (see HeroAI.feel).
 	"joy_duelist": ["Now THAT was a fight.", "Somebody tell the bards.", "Worthy. Barely, but worthy.", "Did everyone see that?"],

@@ -24,7 +24,7 @@ const FEMININE := ["Agatha", "Agnes", "Allegra", "Annie", "Aveline", "Avis", "Be
 const WEAPON_SOUNDS := {"sword": ["clash_1", "clash_2", "clash_3"], "axe": ["thud_1", "thud_2"], "lance": ["thud_1", "clash_2"],
 	"bow": ["bow"], "anima": ["magic_fire"], "light": ["magic_light"], "dark": ["magic_dark"], "staff": ["magic_light"]}
 ## Loudness in dB, by sound.
-const GAIN := {"building_done": -4.0, "hire": -6.0, "flee": -10.0, "death": -5.0, "hurt": -13.0, "miss": -14.0, "swing": -10.0, "chirp": 0.0}
+const GAIN := {"building_done": -4.0, "hire": -6.0, "flee": -10.0, "death": -5.0, "hurt": -13.0, "miss": -14.0, "swing": -10.0, "chirp": 0.0, "town_bell": -7.0, "cheer": -8.0}
 ## Shortest gap between two plays of the same sound, so a big brawl doesn't turn to noise (seconds).
 const MIN_GAP := {"swing": 0.07, "hurt": 0.12, "miss": 0.12}
 const POOL := 14
@@ -85,6 +85,11 @@ func on_event(e: Dictionary) -> void:
 			if u is Hero:
 				_play("flee", pos)
 				_chirp(u.id, u.display_name, u.type_id, e, pos)
+		"bells":
+			# The town's bell carries: heard wherever the camera is.
+			_play("town_bell", pos, 0.0, 1.0, true)
+		"homecoming":
+			_play("cheer", pos, 0.0, 1.0, true)
 		"died":
 			_play("death", pos, 0.0, 1.0, true)
 			_chirp(int(e["id"]), String(e.get("name", "")), String(e.get("type", "")), e, pos, 0.2, true)

@@ -23,7 +23,8 @@ const VERSION := 3
 const OLDEST := 1
 
 ## World variables that are rebuilt rather than saved.
-const SKIP := ["rng", "astar", "units", "flags", "graveyard", "move_grids", "fx_events", "road_pts", "_laying", "_prey", "_purses", "_prey_time", "critters", "wild_rng", "critter_rng", "_wild_acc"]
+const SKIP := ["rng", "astar", "units", "flags", "graveyard", "move_grids", "fx_events", "road_pts", "_laying", "_prey", "_purses", "_prey_time", "critters", "wild_rng", "critter_rng", "_wild_acc",
+	"folk", "folk_rng", "folk_ready", "folk_clock", "folk_next_id", "folk_away", "folk_frightened", "folk_cheer_ready", "folk_chronicle_ready", "town_life_on"]
 
 
 static func slot_path(slot: String) -> String:

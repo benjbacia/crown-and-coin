@@ -23,6 +23,10 @@ func _process(delta: float) -> void:
 	for e: Dictionary in w.fx_events:
 		if game.sfx != null:
 			game.sfx.on_event(e)
+		if e["kind"] in ["bells", "homecoming"]:
+			if game.folk_view != null:
+				game.folk_view.on_event(e)
+			continue
 		if e["kind"] == "trouble":
 			game.show_toast("%s Select them and post a Rescue bounty (%s)." % [e["text"], Hotkeys.name_of(Hotkeys.flag_key("rescue"))])
 			game.show_hero_alert(int(e["id"]), String(e["text"]))
@@ -94,6 +98,8 @@ func _draw() -> void:
 			var sz := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 			draw_string_outline(font, sp + Vector2(-sz.x / 2, 22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 3, Color(0, 0, 0, 0.8))
 			draw_string(font, sp + Vector2(-sz.x / 2, 22), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("ffd2c2"))
+		if u is Hero and u.inside_id == 0 and u.bark_timer <= 0.0:
+			_mood_mark(_screen(u.pos, 1.0), u as Hero)
 		if u.hp < u.max_hp or u is Lair:
 			_bar(_screen(u.pos, lift), width, u.hp_ratio())
 	for f in w.active_flags():
@@ -161,6 +167,32 @@ func _draw() -> void:
 
 ## The selected Trading Post's road: a dashed line to the village it trades with, and a ring
 ## around each Waystation showing how close a caravan must pass to stop in.
+## A hero's spirits over their head: a small rain cloud when gloomy, a ring of sparks when elated.
+func _mood_mark(p: Vector2, h: Hero) -> void:
+	var mood := h.mood()
+	if mood == "content":
+		return
+	var at := p
+	p = Vector2.ZERO
+	draw_set_transform(at, 0.0, Vector2(1.8, 1.8))
+	var t := Time.get_ticks_msec() / 1000.0 + float(h.id) * 0.7
+	if mood == "gloomy":
+		var grey := Color(0.55, 0.6, 0.7, 0.9)
+		for o in [Vector2(-5, 0), Vector2(0, -3), Vector2(5, 0)]:
+			draw_circle(p + o, 4.0, grey)
+		for i in 2:
+			var f := fposmod(t * 1.4 + i * 0.5, 1.0)
+			draw_line(p + Vector2(-3 + i * 6, 5 + f * 9.0), p + Vector2(-3 + i * 6, 8 + f * 9.0), Color(0.5, 0.7, 1.0, 1.0 - f), 1.5)
+	else:
+		for i in 3:
+			var a := t * 2.0 + i * TAU / 3.0
+			var s := p + Vector2(cos(a) * 9.0, -2.0 + sin(a) * 4.0)
+			var k := 2.0 + sin(t * 6.0 + i) * 0.8
+			var gold := Color("f6e05e")
+			draw_line(s + Vector2(-k, 0), s + Vector2(k, 0), gold, 1.5)
+			draw_line(s + Vector2(0, -k), s + Vector2(0, k), gold, 1.5)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 func _route_marks(w: World, post: Building) -> void:
 	var gold := Color("f2c14e")
 	var v := Trade.route(w, post)

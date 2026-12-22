@@ -46,6 +46,23 @@ const COLLECTOR_PER_BUILDINGS := 7   # one more collector for every this many bu
 const COLLECTORS_START := 2         # the company starts each act with this many
 const COLLECTORS_MAX := 4
 const COLLECTOR_HIRE_COST := 60      # a fallen collector is replaced automatically, for a fee
+
+## Townsfolk and the town's spirit (see TownLife). All of it is show and mood: none of it touches gold, heroes or fights.
+const TOWN_SPIRIT_START := 60.0       # 0..100; where a new campaign's town begins
+const TOWN_SPIRIT_DRIFT := 1.5        # points a second the spirit moves toward what the news says it should be
+const TOWN_THRIVING := 75.0           # at or above: banners, crowds, a busy square
+const TOWN_STEADY := 45.0             # at or above: ordinary days; below it the town is uneasy
+const TOWN_UNEASY := 25.0             # at or above: folk keep to the doors and guards double; below it the town is dire
+const TOWN_FOLK_OUT := {"thriving": 1.0, "steady": 0.85, "uneasy": 0.5, "dire": 0.15}   # the share of folk out of doors
+const TOWN_MONSTER_RADIUS := 8.0     # a monster this close to a settlement frightens it
+const TOWN_FEAR_EACH := 12.0          # spirit lost for each such monster (up to two count)
+const TOWN_FEAR_FLEE := 4.5           # folk this close to a monster run for their door
+const TOWN_FESTIVAL := {"lair": 30.0, "elite": 40.0, "boss": 70.0, "victory": 120.0}   # seconds of bunting after a big win
+const TOWN_GLOOM := {"hero": 40.0, "building": 70.0, "collector": 30.0}                 # seconds of dread after a loss
+const TOWN_HOMECOMING_COOLDOWN := 25.0   # seconds between crowds turning out for returning heroes
+const TOWN_HOME_RADIUS := 8.0         # heroes this near the fort are "home"
+const TOWN_AWAY_RADIUS := 24.0        # heroes this far from it have "been away"
+const TOWN_MAX_FOLK := 40
 const COLLECTOR_HIRE_DAYS := 0.5     # and after this long
 const COLLECTOR_MIN_PICKUP := 25     # not worth the walk for less than this
 const COLLECTOR_CARRY := 400         # heads home once the purse holds this much
@@ -82,6 +99,26 @@ const BARROW_GOLD := [50, 140]     # before the distance bonus
 const BARROW_ITEM_CHANCE := 0.45
 const BARROW_LOOT := [["steel", 40], ["keen", 22], ["silver", 26], ["promo", 6], ["legendary", 6]]
 const BARROW_RESTLESS := 0.35      # chance something old climbs out when a barrow is disturbed
+## Mood: morale has a job. A high-spirited hero fights a little better and a gloomy one a little worse
+## (hit and dodge both), and a company's spirits drift its loyalty by a point a day.
+const MOOD_HIGH := 80.0            # at or above: elated (they cheer and hop about)
+const MOOD_LOW := 30.0             # at or below: gloomy (they slump)
+const MOOD_HIT := 4.0              # hit and dodge gained when elated
+const MOOD_GLOOM_HIT := 5.0        # hit and dodge lost when gloomy
+const MOOD_LOYALTY := 1.0          # loyalty a day when elated, and lost when gloomy
+## Friends and foes. The dead are mourned, grudges are sworn, rivals scuffle and friends toast.
+const GRUDGE_HIT := 6.0            # hit against the kind of monster that killed a friend
+const GRUDGE_MAX := 2              # grudges a hero keeps at once; the oldest is forgiven first
+const MOURN_RANGE := 45.0          # how far a friend will walk to a grave
+const MOURN_TIME := 4.0            # seconds spent at the grave
+const MOURN_MORALE := 12.0         # morale back after paying respects
+const MOURN_BOND := 4.0            # relation gained by mourners at the same grave
+const MOURN_EXTRA_DAYS := 1.0      # a mourned grave stands this much longer
+const SCUFFLE_RIVAL := -30.0       # rivals this cool toward each other come to blows over a drink
+const SCUFFLE_HP := 0.08           # of max hp each loses in a scuffle
+const SCUFFLE_COOLDOWN := 120.0    # seconds before a hero scuffles again
+const TOAST_BOND := 4.0            # relation friends gain when they raise a cup together
+const TOAST_MORALE := 5.0
 const GRAVE_FRIEND := 30.0         # a Thief won't rob the grave of someone they liked this much
 const ROB_NIGHT := 1.5             # Thieves prefer to do it after dark
 ## Treasure chests: hidden in the wilds at the start, and a few more turn up as the act goes on.

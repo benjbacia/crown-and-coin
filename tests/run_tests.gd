@@ -69,6 +69,7 @@ func _init() -> void:
 	test_tax_collectors()
 	test_trade()
 	test_undercrofts()
+	test_townsfolk()
 	test_save_and_load()
 	test_save_slots()
 	test_settings()
@@ -86,6 +87,7 @@ func _init() -> void:
 	test_rival_shrines()
 	test_guild_powers()
 	test_graves_chests_and_elites()
+	test_mood_and_bonds()
 	test_side_missions()
 	test_field_book()
 	test_opening_scenes()
@@ -4577,3 +4579,209 @@ func test_monster_brawls() -> void:
 	check(w2._rival_near(a) == null and w2._rival_near(b) == null, "wolves of one den leave each other alone")
 	var c := w2.make_monster("goblin", 1, far + Vector2(1.5, 0), den.id)
 	check(w2._rival_near(a) == null, "monsters of one lair never rival")
+
+
+func test_townsfolk() -> void:
+	print("townsfolk and the town's mood")
+	var w := new_world(7)
+	w.gold = 3000
+	var hall := place_near_castle(w, "fighters_guild")
+	w.run_for(60.0 * 0.25)   # a morning: the doors open
+	var out: Array = TownLife.folk_out(w)
+	check(w.folk.size() >= 8, "the town has people (%d)" % w.folk.size())
+	check(out.size() > 0, "some of them are out of doors by morning (%d)" % out.size())
+	var roles := {}
+	for f: Townsman in w.folk:
+		roles[f.role] = true
+	check(roles.has("peasant") and roles.has("hauler") and roles.has("guard") and roles.has("child"), "peasants, haulers, guards and children all live here")
+	# They keep to open ground and never stand in a building.
+	var bad := 0
+	for i in 600:
+		w.tick(World.STEP)
+		for f: Townsman in TownLife.folk_out(w):
+			if not TownLife._walkable(w, f.pos):
+				bad += 1
+	check(bad == 0, "townsfolk only stand on open ground (%d bad steps)" % bad)
+	var moved := false
+	for f: Townsman in TownLife.folk_out(w):
+		moved = moved or f.state == "walk" or f.carrying
+	check(moved, "folk are walking about")
+	# Folk are show: their own dice, so the campaign is the same with or without them.
+	var a := new_world(11)
+	var b := new_world(11)
+	b.town_life_on = false
+	for w2: World in [a, b]:
+		var g := place_near_castle(w2, "fighters_guild")
+		w2.gold = 2000
+		w2.run_for(10.0)
+		w2.recruit(g)
+	for i in 3000:
+		a.tick(World.STEP)
+		b.tick(World.STEP)
+	check(a.gold == b.gold and a.rng.state == b.rng.state and a.heroes().size() == b.heroes().size(), "the same seed plays the same with the townsfolk or without (gold %d vs %d)" % [a.gold, b.gold])
+	check(a.folk.size() > 0 and b.folk.is_empty(), "and only one of them has a crowd")
+	# Mood: good news lifts the spirit, bad news and monsters at the gate sink it.
+	var m := new_world(5)
+	for mon: Monster in m.monsters():
+		m.units.erase(mon.id)   # a quiet day: nothing prowling near the town
+	m.run_for(5.0)
+	var start := m.town_spirit
+	check(TownLife.mood(m) == "steady", "a quiet town is steady (%.0f)" % start)
+	TownLife.celebrate(m, "boss", "the fall of Test")
+	check(TownLife.festive(m) and m.town_spirit > start, "a big win puts the bunting up")
+	check(_has_fx(m, "bells", m.castle_id), "and rings the bells")
+	m.run_for(30.0)
+	check(TownLife.mood(m) == "thriving", "the town is thriving (%.0f)" % m.town_spirit)
+	m.town_festival_until = 0.0
+	TownLife.mourn(m, "hero")
+	m.run_for(30.0)
+	check(TownLife.gloomy(m) or m.town_spirit < 70.0, "a death in the company dampens things")
+	m.town_gloom_until = 0.0
+	m.town_spirit = 58.0
+	m.run_for(0.6)
+	var lair: Lair = m.lairs()[0]
+	for i in 3:
+		m.make_monster("goblin", 1, m.castle().pos + Vector2(4 + i, 4), lair.id)
+	m.run_for(1.0)
+	check(m.folk_frightened >= 2, "monsters at the gate are counted (%d)" % m.folk_frightened)
+	m.run_for(14.0)
+	check(m.town_spirit < 55.0, "and frighten the town (%s, %.0f)" % [TownLife.mood(m), m.town_spirit])
+	# A bad enough day: the shutters go up, the guard doubles and the rest keep indoors.
+	m.time = 60.0 * 0.3
+	m.town_gloom_until = m.time + 999.0
+	m.town_spirit = 10.0
+	m.run_for(60.0 * 0.2)
+	check(TownLife.mood(m) == "dire", "a dark day leaves the town dire (%.0f)" % m.town_spirit)
+	var guards := TownLife.folk_out(m).filter(func(f: Townsman) -> bool: return f.role == "guard")
+	check(guards.size() >= 3, "the guard doubles (%d out)" % guards.size())
+	var shut := TownLife.folk_out(m).filter(func(f: Townsman) -> bool: return f.role != "guard")
+	check(shut.size() <= 4, "while nearly everyone else keeps indoors (%d out)" % shut.size())
+	# A returning company draws a crowd.
+	var h := new_world(9)
+	h.gold = 3000
+	var g2 := place_near_castle(h, "fighters_guild")
+	h.run_for(60.0 * 0.2)
+	var hero1 := h.recruit(g2)
+	var hero2 := h.recruit(g2)
+	hero1.pos = h.castle().pos + Vector2(30, 0)
+	hero2.pos = h.castle().pos + Vector2(30, 1)
+	h.time = 60.0 * 0.3
+	h.run_for(1.0)
+	h.fx_events.clear()
+	hero1.pos = h.castle().pos + Vector2(4, 3)
+	hero2.pos = h.castle().pos + Vector2(4, 4)
+	h.run_for(1.5)
+	check(_has_fx(h, "homecoming", h.castle_id), "two heroes home from afar bring the crowd out")
+	var cheering := h.folk.filter(func(f: Townsman) -> bool: return not f.inside and f.cheer_until > h.time)
+	check(cheering.size() >= 2, "and they cheer (%d)" % cheering.size())
+	# Night: the doors close and the guards carry lanterns.
+	h.time = 60.0 * 0.76
+	h.run_for(19.0)
+	var night_out := TownLife.folk_out(h)
+	check(night_out.all(func(f: Townsman) -> bool: return f.role == "guard"), "at night only the guards are out (%d)" % night_out.size())
+	check(night_out.all(func(f: Townsman) -> bool: return f.lantern), "and they carry lanterns")
+	# Saves keep the mood, and old saves with none load as a steady town.
+	var path := "user://test_town.save"
+	m.town_spirit = 33.0
+	m.town_festival_until = 999.0
+	check(SaveGame.save(m, path), "a town with a mood saves")
+	var m2 := SaveGame.load_world(path)
+	check(m2 != null and is_equal_approx(m2.town_spirit, 33.0) and m2.town_festival_until == 999.0, "the spirit and the bunting survive a load")
+	if m2 != null:
+		m2.run_for(3.0)
+		check(m2.folk.size() > 0, "and the town turns out again")
+	SaveGame.delete(path)
+	var old := new_world(3)
+	old.town_spirit = Defs.TOWN_SPIRIT_START
+	check(TownLife.mood(old) == "steady", "a new town begins steady")
+
+func test_mood_and_bonds() -> void:
+	print("mood, grudges, mourning and the tavern")
+	var w := new_world(31)
+	w.gold = 100000
+	w.fort_rank = 3
+	w.reveal(w.castle().pos, 30.0)
+	var hall := place_near_castle(w, "fighters_guild")
+	hall.built = true
+	var tav := place_near_castle(w, "tavern")
+	tav.built = true
+	var a := w.recruit(hall)
+	var b := recruit_more(w, hall)
+	var c := recruit_more(w, hall)
+	# Mood is read off morale, and it matters in a fight and at dawn.
+	a.morale = 90.0
+	b.morale = 10.0
+	c.morale = 55.0
+	check(a.mood() == "elated" and b.mood() == "gloomy" and c.mood() == "content", "morale reads as elated, gloomy or content")
+	var foe := Monster.new()
+	foe.type_id = "goblin"
+	check(Mood.fight_bonus(a, foe) > 0.0 and Mood.fight_bonus(b, foe) < 0.0 and Mood.fight_bonus(c, foe) == 0.0, "high spirits help a hero hit, low spirits hurt")
+	check(Mood.fight_bonus(foe, b) > 0.0 and Mood.fight_bonus(foe, a) < 0.0, "a gloomy hero is easier to hit and an elated one harder")
+	check(Mood.dawn_loyalty(a) > 0.0 and Mood.dawn_loyalty(b) < 0.0 and Mood.dawn_loyalty(c) == 0.0, "loyalty drifts with spirits at dawn")
+	# A friend's death swears a grudge on the killer's kind, which then helps against that kind.
+	w._change_relation(a.id, b.id, 60.0)
+	var g: Lair = w.lairs()[0]
+	var killer := w.spawn_monster(g, "goblin")
+	a.pos = c.pos
+	w._kill(b, killer)
+	check(a.grudges == ["goblin"], "a friend of the fallen swears a grudge against the killer's kind (%s)" % [a.grudges])
+	check(c.grudges.is_empty(), "a stranger swears nothing")
+	a.morale = 55.0
+	check(Mood.fight_bonus(a, killer) == Defs.GRUDGE_HIT, "a grudge helps against that kind")
+	var wolf := Monster.new()
+	wolf.type_id = "wolf"
+	check(Mood.fight_bonus(a, wolf) == 0.0, "but not against others")
+	for k in 4:
+		a.grudges.append("x%d" % k)
+		while a.grudges.size() > Defs.GRUDGE_MAX:
+			a.grudges.remove_at(0)
+	check(a.grudges.size() <= Defs.GRUDGE_MAX, "grudges are capped")
+	# The friend walks to the grave, pays respects, feels better, and the grave stands longer.
+	var grave: Treasure = w.unopened("grave")[0]
+	check(grave.buried_id == b.id and grave.buried_level == b.level, "the grave knows who lies in it")
+	a.mourned.clear()
+	a.morale = 40.0
+	var opt := Mood.mourn_option(w, a, 1.0, 1.0)
+	check(not opt.is_empty() and opt["goal"] == "mourn" and opt["target"] == grave.id, "a friend considers visiting the grave")
+	check(Mood.mourn_option(w, c, 1.0, 1.0).is_empty(), "a stranger doesn't")
+	a.pos = grave.pos + Vector2(0.5, 0.0)
+	a.goal = "mourn"
+	a.goal_target = grave.id
+	var until0 := grave.until
+	var log0 := w.log_entries.size()
+	for i in 80:
+		Mood.do_mourn(w, a, 0.1)
+	check(a.mourned.has(b.id) and a.morale >= 40.0 + Defs.MOURN_MORALE - 0.01, "paying respects lifts morale (%.0f)" % a.morale)
+	check(grave.until == until0 + Defs.MOURN_EXTRA_DAYS and grave.mourners == 1, "a mourned grave stands longer")
+	check(w.log_entries.size() > log0, "the Chronicle remembers")
+	check(Mood.mourn_option(w, a, 1.0, 1.0).is_empty(), "they visit each grave once")
+	# Rivals scuffle in the tavern; friends toast.
+	var d := recruit_more(w, hall)
+	var e := recruit_more(w, hall)
+	w._change_relation(d.id, e.id, -80.0)
+	d.inside_id = tav.id
+	e.inside_id = tav.id
+	var hp0 := d.hp
+	Mood.tavern_round(w, d, tav)
+	check(d.hp < hp0 and e.hp < e.max_hp and int(w.stats.get("scuffles", 0)) == 1, "rivals in the tavern come to blows")
+	Mood.tavern_round(w, d, tav)
+	check(int(w.stats.get("scuffles", 0)) == 1, "but not twice running")
+	var f := recruit_more(w, hall)
+	w._change_relation(c.id, f.id, 70.0)
+	c.inside_id = tav.id
+	f.inside_id = tav.id
+	c.morale = 70.0
+	f.morale = 70.0
+	var rel0 := c.relation(f.id)
+	for i in 20:
+		Mood.tavern_round(w, c, tav)
+	check(c.relation(f.id) > rel0 and c.morale > 70.0, "friends in good spirits raise a cup together")
+	# The new fields survive a save.
+	a.grudges = ["goblin"]
+	var path := "user://test_mood.save"
+	SaveGame.save(w, path)
+	var w2 := SaveGame.load_world(path)
+	SaveGame.delete(path)
+	var a2 := w2.get_unit(a.id) as Hero
+	check(a2 != null and a2.grudges == ["goblin"] and a2.mourned.has(b.id), "grudges and mourning survive a save")
+

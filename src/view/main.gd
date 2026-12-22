@@ -62,6 +62,7 @@ var pinch_dist := 0.0
 var pinch_mid := Vector2.ZERO
 var anim_time := 0.0
 var sprite_filter: SpriteFilter
+var folk_view: FolkView       # the town's people and its bunting and boards
 const ATTACK_ANIM := 0.8   # seconds a hero's attack move takes at most, from the blow
 var mouse_seen := false      # a real mouse has moved over the window (edge scrolling waits for it)
 var shake := 0.0             # screen shake left, 0..1
@@ -168,6 +169,8 @@ func _ready() -> void:
 
 	sprite_filter = SpriteFilter.new()
 	add_child(sprite_filter)
+	folk_view = FolkView.new(self)
+	add_child(folk_view)
 	var overlay_layer := CanvasLayer.new()
 	overlay_layer.layer = 1
 	add_child(overlay_layer)
@@ -681,6 +684,8 @@ func _sync_units(delta: float) -> void:
 				swing = 1.0 - swing   # cd_timer counts down from the moment of the attack
 			if n.has_meta("rig"):
 				target.y += HeroRig.animate(n, moving, swing, anim_time, float(u.id) * 0.37)
+				if u is Hero:
+					target.y += _mood_pose(n, u as Hero, moving, swing, delta)
 			else:
 				target.y += GothicFoes.animate(n, moving, swing, anim_time, float(u.id) * 0.37)
 		elif moving:
@@ -688,6 +693,20 @@ func _sync_units(delta: float) -> void:
 		elif u.cd_timer > u.cooldown - 0.25:
 			target += n.transform.basis.z * 0.08   # a quick lunge when attacking
 		n.position = target
+
+## How a hero's spirits show: the gloomy slump forward and sink a little, the elated stand tall
+## and bounce on the spot when they are not walking or fighting. Returns how far to lift the model.
+func _mood_pose(n: Node3D, h: Hero, moving: bool, swing: float, delta: float) -> float:
+	var mood := h.mood()
+	var lean := 0.0
+	var lift := 0.0
+	if mood == "gloomy":
+		lean = deg_to_rad(16.0 if not moving else 9.0)
+		lift = -0.03
+	elif mood == "elated" and not moving and swing < 0.0 and h.inside_id == 0 and world.time - h.last_hit_time > 3.0:
+		lift = absf(sin(anim_time * 5.0 + float(h.id) * 0.9)) * 0.09
+	n.rotation.x = lerpf(n.rotation.x, lean, minf(1.0, delta * 4.0))
+	return lift
 
 func _footprint_height(p: Vector2, r: float) -> float:
 	var h := -INF
