@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: townsfolk and a town with moods
+
+- **People in the town.** The fort and each village now have peasants, haulers with sacks on their backs who carry goods between the fort and the villages, guards walking their rounds with spears, and children. The children run after any hero they see out and about. Bigger villages and the buildings you add (Market, Tavern, Temple, Blacksmith, Trading Post) have more people. They never fight, cost nothing and stay out of the heroes' way.
+- **Night.** Everyone but the guards goes indoors at dusk. The guards carry lanterns.
+- **Monsters near the town.** Folk run for their doors when a monster comes within a few tiles and come back out when it has gone.
+- **Celebrations.** Clearing a lair, felling an elite or a warlord, or winning an act rings the town's bell, throws confetti over the fort and puts bunting, pennants and a banner on the fort, villages and most town buildings for a while. The Chronicle notes the bigger celebrations.
+- **Homecomings.** When two or more heroes, or a party, come back to the fort from far afield, the people turn out in the day and gather round them, jumping and cheering, with a cheer to match.
+- **Hard days.** A hero's death, a lost building or tax collector and monsters at the village doors pull the town's spirit down. When it is uneasy, fewer people come out and the guard doubles; when it is dire, nearly everyone stays in, the guard is doubled and the ground-floor windows of the town's buildings are boarded up. The Chronicle says when the shutters go up and when they come down. The spirit drifts back to normal on its own once the bad news passes.
+- Nothing here changes a rule: no gold, no heroes and no fights depend on the townsfolk, and they use their own random numbers, so a campaign plays out the same as before.
+- For developers: `src/sim/town_life.gd` (`TownLife`) holds the town's spirit (`World.town_spirit`, with `town_festival_until` and `town_gloom_until`, all saved), the roster of who lives where, the `celebrate` and `mourn` calls the World makes on news, and the homecoming check; `src/sim/townsman.gd` is one person. The people are not saved (the town turns out again after a load) and use `World.folk_rng`; `World.town_life_on` switches them off. Tuning is in the `TOWN_*` block of `defs.gd`. `src/view/folk_view.gd` (`FolkView`) draws the people and builds each building's bunting and boards from its model's extents; the new events are `bells` and `homecoming`. New sounds `town_bell.wav` and `cheer.wav` come from `tools/gen_audio.py`. `tools/folk_shot.gd` stages `--mood=steady|festive|cheer|dire|night` (`--focus=<building>`). Test: `test_townsfolk`.
 ## Unreleased: heroes with friends, grudges and visible spirits
 
 - **Spirits show.** A hero below 30 morale slumps forward and wears a little rain cloud; one above 80 bounces on the spot with sparks about their head. The hero card says which (Morale 8 (gloomy)).
@@ -15,6 +25,7 @@
 - **Fur collars lie on the vest.** The Fighter's fur collar ran under his mail at the neck and through his vest at the shoulders, so the top of the vest looked torn into scraps. The collar is one strip of fur over both now, and the Brigand's and Shaman's collars are seated the same way.
 - **The Thief's cloak has no holes.** The inside of the cloak came through the outside in pale patches on the back. The same repair went over the capes, hems and cuffs of every class but the Wyvern Rider.
 - For developers: `tools/fit_worn.py` has two new steps, `lift` (a belt inside the clothes moves out, stretch by stretch round the waist) and `seat` (a fur collar moves out along the garment's normal, a stretch at a time), and takes class names; a second run still moves nothing (buckles and trim are bound afresh each run, so name the classes you changed). `tools/fit_layers.py --linings` runs the cape-lining step alone, which is safe on a model that is already fitted, and that step now finds a piece's outside sheet along each inside vertex's own normal.
+
 
 
 ## Unreleased: a quality run on the hero models

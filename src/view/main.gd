@@ -60,6 +60,7 @@ var pinch_dist := 0.0
 var pinch_mid := Vector2.ZERO
 var anim_time := 0.0
 var sprite_filter: SpriteFilter
+var folk_view: FolkView       # the town's people and its bunting and boards
 const ATTACK_ANIM := 0.8   # seconds a hero's attack move takes at most, from the blow
 var mouse_seen := false      # a real mouse has moved over the window (edge scrolling waits for it)
 var shake := 0.0             # screen shake left, 0..1
@@ -166,6 +167,8 @@ func _ready() -> void:
 
 	sprite_filter = SpriteFilter.new()
 	add_child(sprite_filter)
+	folk_view = FolkView.new(self)
+	add_child(folk_view)
 	var overlay_layer := CanvasLayer.new()
 	overlay_layer.layer = 1
 	add_child(overlay_layer)
