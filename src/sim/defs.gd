@@ -99,6 +99,26 @@ const BARROW_GOLD := [50, 140]     # before the distance bonus
 const BARROW_ITEM_CHANCE := 0.45
 const BARROW_LOOT := [["steel", 40], ["keen", 22], ["silver", 26], ["promo", 6], ["legendary", 6]]
 const BARROW_RESTLESS := 0.35      # chance something old climbs out when a barrow is disturbed
+## Mood: morale has a job. A high-spirited hero fights a little better and a gloomy one a little worse
+## (hit and dodge both), and a company's spirits drift its loyalty by a point a day.
+const MOOD_HIGH := 80.0            # at or above: elated (they cheer and hop about)
+const MOOD_LOW := 30.0             # at or below: gloomy (they slump)
+const MOOD_HIT := 4.0              # hit and dodge gained when elated
+const MOOD_GLOOM_HIT := 5.0        # hit and dodge lost when gloomy
+const MOOD_LOYALTY := 1.0          # loyalty a day when elated, and lost when gloomy
+## Friends and foes. The dead are mourned, grudges are sworn, rivals scuffle and friends toast.
+const GRUDGE_HIT := 6.0            # hit against the kind of monster that killed a friend
+const GRUDGE_MAX := 2              # grudges a hero keeps at once; the oldest is forgiven first
+const MOURN_RANGE := 45.0          # how far a friend will walk to a grave
+const MOURN_TIME := 4.0            # seconds spent at the grave
+const MOURN_MORALE := 12.0         # morale back after paying respects
+const MOURN_BOND := 4.0            # relation gained by mourners at the same grave
+const MOURN_EXTRA_DAYS := 1.0      # a mourned grave stands this much longer
+const SCUFFLE_RIVAL := -30.0       # rivals this cool toward each other come to blows over a drink
+const SCUFFLE_HP := 0.08           # of max hp each loses in a scuffle
+const SCUFFLE_COOLDOWN := 120.0    # seconds before a hero scuffles again
+const TOAST_BOND := 4.0            # relation friends gain when they raise a cup together
+const TOAST_MORALE := 5.0
 const GRAVE_FRIEND := 30.0         # a Thief won't rob the grave of someone they liked this much
 const ROB_NIGHT := 1.5             # Thieves prefer to do it after dark
 ## Treasure chests: hidden in the wilds at the start, and a few more turn up as the act goes on.

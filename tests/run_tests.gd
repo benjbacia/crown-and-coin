@@ -85,6 +85,7 @@ func _init() -> void:
 	test_rival_shrines()
 	test_guild_powers()
 	test_graves_chests_and_elites()
+	test_mood_and_bonds()
 	test_side_missions()
 	test_field_book()
 	test_opening_scenes()
@@ -4559,3 +4560,94 @@ func test_townsfolk() -> void:
 	var old := new_world(3)
 	old.town_spirit = Defs.TOWN_SPIRIT_START
 	check(TownLife.mood(old) == "steady", "a new town begins steady")
+
+func test_mood_and_bonds() -> void:
+	print("mood, grudges, mourning and the tavern")
+	var w := new_world(31)
+	w.gold = 100000
+	w.fort_rank = 3
+	w.reveal(w.castle().pos, 30.0)
+	var hall := place_near_castle(w, "fighters_guild")
+	hall.built = true
+	var tav := place_near_castle(w, "tavern")
+	tav.built = true
+	var a := w.recruit(hall)
+	var b := recruit_more(w, hall)
+	var c := recruit_more(w, hall)
+	# Mood is read off morale, and it matters in a fight and at dawn.
+	a.morale = 90.0
+	b.morale = 10.0
+	c.morale = 55.0
+	check(a.mood() == "elated" and b.mood() == "gloomy" and c.mood() == "content", "morale reads as elated, gloomy or content")
+	var foe := Monster.new()
+	foe.type_id = "goblin"
+	check(Mood.fight_bonus(a, foe) > 0.0 and Mood.fight_bonus(b, foe) < 0.0 and Mood.fight_bonus(c, foe) == 0.0, "high spirits help a hero hit, low spirits hurt")
+	check(Mood.fight_bonus(foe, b) > 0.0 and Mood.fight_bonus(foe, a) < 0.0, "a gloomy hero is easier to hit and an elated one harder")
+	check(Mood.dawn_loyalty(a) > 0.0 and Mood.dawn_loyalty(b) < 0.0 and Mood.dawn_loyalty(c) == 0.0, "loyalty drifts with spirits at dawn")
+	# A friend's death swears a grudge on the killer's kind, which then helps against that kind.
+	w._change_relation(a.id, b.id, 60.0)
+	var g: Lair = w.lairs()[0]
+	var killer := w.spawn_monster(g, "goblin")
+	a.pos = c.pos
+	w._kill(b, killer)
+	check(a.grudges == ["goblin"], "a friend of the fallen swears a grudge against the killer's kind (%s)" % [a.grudges])
+	check(c.grudges.is_empty(), "a stranger swears nothing")
+	a.morale = 55.0
+	check(Mood.fight_bonus(a, killer) == Defs.GRUDGE_HIT, "a grudge helps against that kind")
+	var wolf := Monster.new()
+	wolf.type_id = "wolf"
+	check(Mood.fight_bonus(a, wolf) == 0.0, "but not against others")
+	for k in 4:
+		a.grudges.append("x%d" % k)
+		while a.grudges.size() > Defs.GRUDGE_MAX:
+			a.grudges.remove_at(0)
+	check(a.grudges.size() <= Defs.GRUDGE_MAX, "grudges are capped")
+	# The friend walks to the grave, pays respects, feels better, and the grave stands longer.
+	var grave: Treasure = w.unopened("grave")[0]
+	check(grave.buried_id == b.id and grave.buried_level == b.level, "the grave knows who lies in it")
+	a.mourned.clear()
+	a.morale = 40.0
+	var opt := Mood.mourn_option(w, a, 1.0, 1.0)
+	check(not opt.is_empty() and opt["goal"] == "mourn" and opt["target"] == grave.id, "a friend considers visiting the grave")
+	check(Mood.mourn_option(w, c, 1.0, 1.0).is_empty(), "a stranger doesn't")
+	a.pos = grave.pos + Vector2(0.5, 0.0)
+	a.goal = "mourn"
+	a.goal_target = grave.id
+	var until0 := grave.until
+	var log0 := w.log_entries.size()
+	for i in 80:
+		Mood.do_mourn(w, a, 0.1)
+	check(a.mourned.has(b.id) and a.morale >= 40.0 + Defs.MOURN_MORALE - 0.01, "paying respects lifts morale (%.0f)" % a.morale)
+	check(grave.until == until0 + Defs.MOURN_EXTRA_DAYS and grave.mourners == 1, "a mourned grave stands longer")
+	check(w.log_entries.size() > log0, "the Chronicle remembers")
+	check(Mood.mourn_option(w, a, 1.0, 1.0).is_empty(), "they visit each grave once")
+	# Rivals scuffle in the tavern; friends toast.
+	var d := recruit_more(w, hall)
+	var e := recruit_more(w, hall)
+	w._change_relation(d.id, e.id, -80.0)
+	d.inside_id = tav.id
+	e.inside_id = tav.id
+	var hp0 := d.hp
+	Mood.tavern_round(w, d, tav)
+	check(d.hp < hp0 and e.hp < e.max_hp and int(w.stats.get("scuffles", 0)) == 1, "rivals in the tavern come to blows")
+	Mood.tavern_round(w, d, tav)
+	check(int(w.stats.get("scuffles", 0)) == 1, "but not twice running")
+	var f := recruit_more(w, hall)
+	w._change_relation(c.id, f.id, 70.0)
+	c.inside_id = tav.id
+	f.inside_id = tav.id
+	c.morale = 70.0
+	f.morale = 70.0
+	var rel0 := c.relation(f.id)
+	for i in 20:
+		Mood.tavern_round(w, c, tav)
+	check(c.relation(f.id) > rel0 and c.morale > 70.0, "friends in good spirits raise a cup together")
+	# The new fields survive a save.
+	a.grudges = ["goblin"]
+	var path := "user://test_mood.save"
+	SaveGame.save(w, path)
+	var w2 := SaveGame.load_world(path)
+	SaveGame.delete(path)
+	var a2 := w2.get_unit(a.id) as Hero
+	check(a2 != null and a2.grudges == ["goblin"] and a2.mourned.has(b.id), "grudges and mourning survive a save")
+
