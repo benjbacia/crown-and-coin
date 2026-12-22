@@ -56,6 +56,19 @@ static func metal(c: Color) -> StandardMaterial3D:
 	_mats[key] = m
 	return m
 
+## The glass of every lit window and lantern. One shared material, so the Ambience can turn the
+## whole town's lights up at dusk and down at dawn by changing it.
+static func window_glass() -> StandardMaterial3D:
+	var m: StandardMaterial3D = _mats.get("window-glass")
+	if m == null:
+		m = StandardMaterial3D.new()
+		m.albedo_color = Color("ff9f3a")
+		m.emission_enabled = true
+		m.emission = Color("ff9f3a")
+		m.emission_energy_multiplier = 0.8
+		_mats["window-glass"] = m
+	return m
+
 static func glow(c: Color, energy := 2.0) -> StandardMaterial3D:
 	var key := "glow-%s-%s" % [c.to_html(), energy]
 	if _mats.has(key):
@@ -982,7 +995,7 @@ static func _lancet(root: Node3D, at: Vector3, w: float, h: float, side := false
 		n.rotation_degrees = Vector3(0, 90, 0)
 	root.add_child(n)
 	var stone := tex("stone", Color(1.3, 1.3, 1.3), 4.0)
-	var glass: Material = glow(Color("ff9f3a"), 0.8) if lit else mat(Color("141c26"))
+	var glass: Material = window_glass() if lit else mat(Color("141c26"))
 	part(n, box(w + 0.04, h + 0.02, 0.02), stone, Vector3.ZERO)
 	part(n, prism(w + 0.04, w * 1.1, 0.02), stone, Vector3(0, h / 2 + w * 0.55, 0))
 	part(n, box(w, h, 0.026), glass, Vector3(0, 0, 0.002))
@@ -1057,7 +1070,7 @@ static func _house(root: Node3D, at: Vector3, w: float, h: float, d: float, wall
 	_gothic_door(root, at + Vector3(0, 0.1, d / 2 + 0.012), minf(w * 0.18, 0.13), h * 0.38)
 	# A wall lantern on an iron bracket by the door.
 	part(root, box(0.02, 0.02, 0.06), metal(IRON_DARK), at + Vector3(w * 0.22, h * 0.52, d / 2 + 0.04))
-	part(root, box(0.04, 0.055, 0.04), glow(Color("ffb347"), 1.8), at + Vector3(w * 0.22, h * 0.47, d / 2 + 0.065))
+	part(root, box(0.04, 0.055, 0.04), window_glass(), at + Vector3(w * 0.22, h * 0.47, d / 2 + 0.065))
 	# Steep roof, with iron spikes at the gable ends.
 	part(root, prism(w + 0.14, h * 0.85, d + 0.12), roof, at + Vector3(0, h + h * 0.425, 0))
 	part(root, box(0.05, 0.035, d + 0.16), beam, at + Vector3(0, h + h * 0.85, 0))   # ridge beam
@@ -1067,6 +1080,7 @@ static func _house(root: Node3D, at: Vector3, w: float, h: float, d: float, wall
 		part(root, box(0.11, h * 0.75, 0.11), tex("stone", Color.WHITE, 4.0), at + Vector3(w * 0.28, h + h * 0.5, -d * 0.2))
 		part(root, box(0.15, 0.03, 0.15), tex("stone", Color(1.2, 1.2, 1.2), 4.0), at + Vector3(w * 0.28, h + h * 0.88, -d * 0.2))
 		part(root, cyl(0.03, 0.035, 0.07, 6), mat(Color("3a2a22")), at + Vector3(w * 0.28, h + h * 0.88 + 0.05, -d * 0.2))
+		smoke_point(root, at + Vector3(w * 0.28, h + h * 0.88 + 0.1, -d * 0.2), 0.7)
 
 static func _round_tower(root: Node3D, at: Vector3, r: float, h: float, roof: Color, crenel := true, stone := "stone", spire := 1.7) -> void:
 	part(root, cyl(r, r * 1.1, h, 14), tex(stone, Color.WHITE, 2.0), at + Vector3(0, h / 2, 0))
@@ -1226,11 +1240,15 @@ static func _stall(root: Node3D, at: Vector3, c: Color, yaw := 0.0) -> void:
 	for j in 4:
 		part(n, sphere(0.045, 6), fruit[j], Vector3(-0.21 + j * 0.14, 0.27, 0.02))
 
-## A smoke puff: soft, dark, and left out of the ink outlines.
-static func _smoke(root: Node3D, at: Vector3, r: float) -> void:
-	var puff := part(root, sphere(r, 6), mat(Color(0.2, 0.19, 0.2, 0.55)), at)
-	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	puff.set_meta("no_outline", true)
+## Where a chimney smokes. An invisible marker: the Ambience grows a wisp of smoke on every one in
+## the "smoke_point" group. `strength` scales how much (1 is a cottage hearth).
+static func smoke_point(root: Node3D, at: Vector3, strength := 1.0) -> Node3D:
+	var n := Node3D.new()
+	n.position = at
+	n.set_meta("smoke", strength)
+	n.add_to_group("smoke_point")
+	root.add_child(n)
+	return n
 
 ## A bare branch: leans `tilt` degrees from upright, towards compass `yaw`.
 static func _branch(root: Node3D, at: Vector3, span: float, yaw: float, tilt: float, c: Color, thick := 0.03) -> void:
@@ -1581,7 +1599,7 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			part(ship, box(0.6, 0.05, 1.24), tar, Vector3(0, 0.47, 0.0))   # the gunwale
 			part(ship, box(0.58, 0.07, 1.22), tar, Vector3(0, 0.08, 0.0))   # tarred below the waterline
 			for z: float in [-0.5, -0.36]:
-				part(ship, box(0.02, 0.09, 0.09), glow(Color("ffb347"), 1.2), Vector3(0.305, 0.6, z))   # lit cabin windows
+				part(ship, box(0.02, 0.09, 0.09), window_glass(), Vector3(0.305, 0.6, z))   # lit cabin windows
 			for z: float in [-0.1, 0.2, 0.5]:
 				part(ship, cyl(0.04, 0.04, 0.02, 8), tar, Vector3(0.285, 0.3, z), Vector3(0, 0, 90))   # gun ports
 			part(ship, cyl(0.02, 0.02, 0.5, 5), DARK_WOOD, Vector3(0, 0.5, 1.2), Vector3(60, 0, 0))   # the bowsprit
@@ -1944,9 +1962,7 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 			for y: float in [0.75, 1.2]:
 				part(root, box(0.05, 0.16, 0.03), glow(Color("ff6a1a"), 1.2), ch + Vector3(0, y, 0.285 - y * 0.055))   # glowing vents up the stack
 				part(root, box(0.03, 0.16, 0.05), glow(Color("ff6a1a"), 1.2), ch + Vector3(0.285 - y * 0.055, y, 0))
-			_smoke(root, ch + Vector3(0.04, 2.22, 0), 0.13)
-			_smoke(root, ch + Vector3(0.12, 2.46, -0.04), 0.17)
-			_smoke(root, ch + Vector3(0.24, 2.74, -0.1), 0.2)
+			smoke_point(root, ch + Vector3(0.04, 2.2, 0), 2.2)   # the forge smokes hard
 			for p: Vector3 in [Vector3(0.62, 0.03, 0.2), Vector3(0.76, 0.03, 0.32), Vector3(0.68, 0.1, 0.26)]:
 				part(root, sphere(0.1, 5), Color("17161a"), p, Vector3.ZERO, Vector3(1.1, 0.7, 1.0))   # coal
 			part(root, box(0.36, 0.035, 0.035), TIMBER, Vector3(0.6, 0.36, 0.75))   # new blades on a rack
@@ -1956,7 +1972,7 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 				part(root, box(0.03, 0.3, 0.014), metal(STEEL), Vector3(0.5 + i * 0.1, 0.24, 0.78), Vector3(-8, 0, 0))
 		"tavern":
 			# The big inn: two storeys under an oxblood roof, every upstairs window lit, a great tankard hanging over the door.
-			var amber := glow(Color("ffb347"), 1.8)
+			var amber := window_glass()
 			var tc := Vector3(-0.08, 0, -0.18)
 			part(root, box(1.5, 0.5, 1.3), tex("stone", Color.WHITE, 2.0), tc + Vector3(0, 0.25, 0))
 			part(root, box(1.55, 0.08, 1.35), tex("stone", Color(0.8, 0.8, 0.8), 3.0), tc + Vector3(0, 0.04, 0))
@@ -1982,8 +1998,7 @@ static func building(type_id: String, size: int, variant := "") -> Node3D:
 				part(root, box(0.026, 0.16, 0.14), amber, tc + Vector3(0.755, 0.3, z))
 			part(root, box(0.2, 0.95, 0.2), tex("stone", Color.WHITE, 4.0), tc + Vector3(0.5, 1.5, -0.4))
 			part(root, box(0.26, 0.04, 0.26), tex("stone", Color(1.2, 1.2, 1.2), 4.0), tc + Vector3(0.5, 1.98, -0.4))
-			_smoke(root, tc + Vector3(0.52, 2.14, -0.4), 0.1)
-			_smoke(root, tc + Vector3(0.58, 2.34, -0.42), 0.13)
+			smoke_point(root, tc + Vector3(0.52, 2.1, -0.4), 1.2)
 			var sg := tc + Vector3(0.45, 0, 0.72)
 			part(root, box(0.035, 0.035, 0.36), metal(IRON_DARK), sg + Vector3(0, 1.0, 0.17))
 			part(root, box(0.012, 0.1, 0.012), metal(IRON_DARK), sg + Vector3(0, 0.94, 0.27))

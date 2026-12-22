@@ -20,6 +20,7 @@ const DEFAULTS := {
 	"display/resolution": "",      # "" leaves the window as the game opened it
 	"display/ui_scale": 1.0,
 	"display/quality": 1,          # 0 low, 1 medium, 2 high
+	"display/ambience": true,      # weather, wildlife, chimney smoke and the sounds of the wilds
 	"display/sprite_filter": true, # chunky pixels and a dithered palette over the 3D world
 	"gameplay/pace": 1.0,          # multiplies every game speed
 	"gameplay/edge_scroll": 2,     # 0 off, 1 slow, 2 normal, 3 fast

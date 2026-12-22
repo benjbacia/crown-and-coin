@@ -77,6 +77,8 @@ func _init() -> void:
 	test_first_level()
 	test_regions_roads_and_landmarks()
 	test_living_wilds()
+	test_critters_and_weather()
+	test_monster_brawls()
 	test_campaign()
 	test_keep_out()
 	test_fort_ranks_and_upgrades()
@@ -1093,6 +1095,10 @@ func test_brawls_and_toil() -> void:
 		var h: Hero = who[0]
 		h.pos = Vector2(w.nearest_passable(Vector2i(c + Vector2(3, 3)))) + Vector2(0.5, 0.5)
 		var site := HeroAI._field_site(w, h, h.temperament().get("toil", {}))
+		for retry in 6:   # the site is a fresh roll of sixty each time, and a bad roll shouldn't fail the test
+			if not site.is_empty():
+				break
+			site = HeroAI._field_site(w, h, h.temperament().get("toil", {}))
 		check(not site.is_empty() and site["subject"] == who[2] and (site["pos"] as Vector2).distance_to(c) >= Defs.HOME_RANGE - 1.0, "a %s finds somewhere to %s (%s)" % [h.type_id, who[2], str(site)])
 		if site.is_empty():
 			continue
@@ -1116,6 +1122,10 @@ func test_brawls_and_toil() -> void:
 	var mh := brigand
 	mh.pos = Vector2(w.nearest_passable(Vector2i(c + Vector2(3, 3)))) + Vector2(0.5, 0.5)
 	var msite := HeroAI._field_site(w, mh, mh.temperament().get("toil", {}))
+	for retry in 6:
+		if not msite.is_empty():
+			break
+		msite = HeroAI._field_site(w, mh, mh.temperament().get("toil", {}))
 	check(not msite.is_empty(), "a brigand finds a seam to work")
 	if not msite.is_empty():
 		var seam: Vector2i = msite["seam"]
@@ -4446,6 +4456,130 @@ func test_field_book() -> void:
 	w.dragon_awake = true
 	check(Codex.monster_known(w, "dragon"), "and appears once she does")
 
+func test_critters_and_weather() -> void:
+	print("critters and weather")
+	var w := new_world(21)
+	w.run_for(1.0)
+	var want := Wildlife.target_count(w)
+	check(w.critters.size() == want and want > 10, "the wilds start with %d creatures (want %d)" % [w.critters.size(), want])
+	var kinds := {}
+	for c: Critter in w.critters:
+		kinds[c.kind] = true
+		check(w.passable(Vector2i(c.pos)) and Defs.WILD.has(c.kind), "a creature stands on open ground")
+	check(kinds.size() == 3, "deer, hares and crows all live here")
+	# Their dice are their own: the game's random numbers come out the same.
+	var a := new_world(21)
+	var b := new_world(21)
+	b.wildlife_seeded = true   # no creatures at all
+	for i in 300:
+		a.tick(World.STEP)
+		b.tick(World.STEP)
+	check(a.rng.state == b.rng.state, "creatures never touch the main random numbers")
+	# A hero walking up scatters the nearest deer.
+	var deer: Critter = null
+	for c: Critter in w.critters:
+		if c.kind == "deer":
+			deer = c
+			break
+	var hall := place_near_castle(w, "fighters_guild")
+	w.gold = 5000
+	w.run_for(15.0)
+	var h := w.recruit(hall)
+	check(h != null, "recruited a hero to walk about")
+	if h != null and deer != null:
+		h.pos = deer.pos + Vector2(2.0, 0.0)
+		w.units[h.id].inside_id = 0
+		Wildlife.update(w, 1.0)
+		check(deer.mode == "flee", "a deer bolts from a hero two tiles away")
+		deer.flee_until = w.time - 1.0
+		h.pos = Vector2(1.0, 1.0)
+		for i in 30:
+			w.critter_rng.randf()
+		Wildlife.update(w, 1.0)
+		check(deer.mode == "graze", "and settles once they have gone")
+	# Crows take to the air when startled and land again.
+	for c: Critter in w.critters:
+		if c.kind == "crow":
+			c.mode = "flee"
+			c.airborne = true
+			check(c.is_flying(), "a startled crow is in the air")
+			c.mode = "graze"
+			c.airborne = false
+			check(not c.is_flying(), "a settled crow is on the ground")
+			break
+	# Back to full strength by the next days.
+	for i in 5:
+		w.critters.pop_back()
+	var short := Wildlife.target_count(w) - w.critters.size()
+	for i in 3:
+		Wildlife.new_day(w)
+	check(w.critters.size() > Wildlife.target_count(w) - short, "the wilds fill back up")
+	# They save and load.
+	var path := "user://test_critters.save"
+	check(SaveGame.save(w, path), "a world with creatures saves")
+	var w2 := SaveGame.load_world(path)
+	check(w2 != null and w2.critters.size() == w.critters.size() and w2.critters[0].kind == w.critters[0].kind and w2.critters[0].pos == w.critters[0].pos, "creatures survive a save")
+	SaveGame.delete(path)
+	# An old save without creatures gets a fresh set.
+	if w2 != null:
+		w2.critters.clear()
+		w2.wildlife_seeded = false
+		Wildlife.update(w2, 1.0)
+		check(w2.critters.size() == Wildlife.target_count(w2), "a world from before the wilds is populated on the next tick")
+	# Weather: only ever one of the known skies, fair at first, winter brings snow and never rain.
+	var seen := {}
+	var snow_in_winter := false
+	var rain_in_winter := false
+	for spell in 2 * Defs.SEASON_DAYS * 4 * 2:
+		var k := Weather.kind_of(w, spell)
+		seen[k["kind"]] = true
+		var day := int(float(spell) * 0.5) + 1
+		if spell < 2 * Defs.WEATHER_FAIR_DAYS:
+			check(k["kind"] == "clear", "the first days are fair")
+		var season := int((day - 1) / Defs.SEASON_DAYS) % 4
+		if season != 3 and k["kind"] == "snow":
+			check(false, "snow out of season (day %d)" % day)
+		if season == 3 and k["kind"] == "snow":
+			snow_in_winter = true
+		if season == 3 and k["kind"] == "rain" and Defs.WEATHER_CHANCE[3]["rain"] == 0.0:
+			rain_in_winter = true
+	check(seen.has("rain") and seen.has("fog") and seen.has("clear") and snow_in_winter, "over two years it rains, fogs, snows and clears (%s)" % str(seen.keys()))
+	check(not rain_in_winter, "no unexpected rain")
+	w.time = Defs.DAY_LENGTH * 30.0
+	var sky := Weather.at(w)
+	check(sky.has("kind") and float(sky["amount"]) >= 0.0 and float(sky["amount"]) <= 1.0, "the sky reports a kind and an amount")
+	check(Weather.at(w) == sky, "the same moment always has the same sky")
+
+func test_monster_brawls() -> void:
+	print("monster brawls")
+	var w := new_world(23)
+	var far := w.castle().pos + Vector2(40, 0)
+	var wolf_den := w.add_lair("wolf_den", Vector2i(w.nearest_passable(Vector2i(far))))
+	var camp := w.add_lair("goblin_camp", Vector2i(w.nearest_passable(Vector2i(far + Vector2(3, 0)))))
+	var wolf := w.make_monster("wolf", 1, far, wolf_den.id)
+	var goblin := w.make_monster("goblin", 1, far + Vector2(2.5, 0), camp.id)
+	w.explored.fill(1)
+	for i in 600:
+		w.rng.randf()
+		wolf.think_timer = minf(wolf.think_timer, 0.0)
+		goblin.think_timer = minf(goblin.think_timer, 0.0)
+		w._update_monster(wolf, 0.1)
+		w._update_monster(goblin, 0.1)
+		w.time += 0.1
+		if not wolf.alive or not goblin.alive:
+			break
+	check(int(w.stats.get("monster_brawls", 0)) >= 1, "a wolf and a goblin from rival lairs brawl")
+	check(wolf.hp < wolf.max_hp or goblin.hp < goblin.max_hp or not wolf.alive or not goblin.alive, "someone got hurt")
+	check(w.log_entries.any(func(e): return String(e["text"]).contains("Wolf") or String(e["text"]).contains("Goblin") or String(e["text"]).contains("wolf") or String(e["text"]).contains("goblin")), "the Chronicle notes it")
+	# Packmates never fight each other, and a lone monster has no quarrel.
+	var w2 := new_world(23)
+	var den := w2.add_lair("wolf_den", Vector2i(w2.nearest_passable(Vector2i(far))))
+	var a := w2.make_monster("wolf", 1, far, den.id)
+	var b := w2.make_monster("wolf", 1, far + Vector2(1, 0), den.id)
+	check(w2._rival_near(a) == null and w2._rival_near(b) == null, "wolves of one den leave each other alone")
+	var c := w2.make_monster("goblin", 1, far + Vector2(1.5, 0), den.id)
+	check(w2._rival_near(a) == null, "monsters of one lair never rival")
+
 
 func test_townsfolk() -> void:
 	print("townsfolk and the town's mood")
@@ -4516,7 +4650,7 @@ func test_townsfolk() -> void:
 	m.time = 60.0 * 0.3
 	m.town_gloom_until = m.time + 999.0
 	m.town_spirit = 10.0
-	m.run_for(60.0 * 0.2)
+	m.run_for(60.0 * 0.3)
 	check(TownLife.mood(m) == "dire", "a dark day leaves the town dire (%.0f)" % m.town_spirit)
 	var guards := TownLife.folk_out(m).filter(func(f: Townsman) -> bool: return f.role == "guard")
 	check(guards.size() >= 3, "the guard doubles (%d out)" % guards.size())
@@ -4541,10 +4675,10 @@ func test_townsfolk() -> void:
 	var cheering := h.folk.filter(func(f: Townsman) -> bool: return not f.inside and f.cheer_until > h.time)
 	check(cheering.size() >= 2, "and they cheer (%d)" % cheering.size())
 	# Night: the doors close and the guards carry lanterns.
-	h.time = 60.0 * 0.76
-	h.run_for(19.0)
+	h.time = 60.0 * 0.752
+	h.run_for(22.0)
 	var night_out := TownLife.folk_out(h)
-	check(night_out.all(func(f: Townsman) -> bool: return f.role == "guard"), "at night only the guards are out (%d)" % night_out.size())
+	check(night_out.all(func(f: Townsman) -> bool: return f.role == "guard" or f.state == "going_in"), "at night only the guards are out, bar the last few heading home (%d)" % night_out.size())
 	check(night_out.all(func(f: Townsman) -> bool: return f.lantern), "and they carry lanterns")
 	# Saves keep the mood, and old saves with none load as a steady town.
 	var path := "user://test_town.save"

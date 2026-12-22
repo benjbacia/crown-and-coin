@@ -27,6 +27,8 @@ var cam_size := 12.0
 var cam_yaw := 45.0
 var cam_yaw_goal := 45.0
 var sun: DirectionalLight3D
+var dark := 0.0   # 0 by day to 1 at night (see _update_daylight)
+var ambience: Ambience
 var env: Environment
 var unit_nodes := {}      # unit id -> Node3D
 var flag_nodes := {}      # flag id -> Node3D
@@ -176,6 +178,8 @@ func _ready() -> void:
 	overlay_layer.add_child(overlay)
 	sfx = Sfx.new(self)
 	add_child(sfx)
+	ambience = Ambience.new(self)
+	add_child(ambience)
 	hud = Hud.new(self)
 	add_child(hud)
 	hud.build()
@@ -371,6 +375,7 @@ func _process(delta: float) -> void:
 	_pan_keys(delta)
 	_update_camera(delta)
 	_update_daylight()
+	ambience.update(delta)
 	_sync_units(delta)
 	_sync_flags()
 	_sync_missions()
@@ -520,7 +525,7 @@ func add_shake(amount: float) -> void:
 
 func _update_daylight() -> void:
 	var t := world.time_of_day()
-	var dark := 0.0
+	dark = 0.0
 	if t > 0.7:
 		dark = clampf((t - 0.7) / 0.1, 0.0, 1.0)
 	elif t < 0.12:

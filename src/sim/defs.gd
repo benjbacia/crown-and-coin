@@ -913,6 +913,47 @@ const SEASONS := [
 	{"name": "Autumn", "speed": 1.0, "tax": 1.5, "spawn": 1.0, "growth": 0.05},
 	{"name": "Winter", "speed": 0.8, "tax": 0.6, "spawn": 0.6, "growth": 0.0},
 ]
+# ---------------------------------------------------------------- the living wilds
+
+## Deer, hares and crows share the map with the company. They are scenery with manners: they graze,
+## scatter from anyone who comes near and settle again once things are quiet. They never matter to the
+## rules, and draw on their own random numbers so the rest of the game comes out the same without them.
+## "walk" and "run" are tiles per second, "scare" is how close someone can come before they bolt.
+const WILD := {
+	"deer": {"walk": 0.7, "run": 5.2, "scare": 6.5, "hop": 4.5, "mix": 0.4},
+	"hare": {"walk": 0.9, "run": 5.8, "scare": 4.5, "hop": 3.0, "mix": 0.3},
+	"crow": {"walk": 0.5, "run": 4.8, "scare": 4.0, "hop": 3.0, "mix": 0.3},
+}
+const WILD_PER_TILES := 560.0     # one creature for this many tiles of map
+const WILD_THINK := 0.4           # seconds between looks round
+const WILD_KEEP_OUT := 7.0        # new creatures settle this far from buildings and lairs
+const CROW_GRAVE_PULL := 0.6      # how often an idle crow heads for a grave nearby
+const CROW_GRAVE_RANGE := 22.0
+
+## Monsters from different lairs that don't get on: when two of these meet away from any hero they
+## brawl, and the survivor limps home. Keyed by monster type.
+const RIVALS := {
+	"goblin": ["wolf", "skeleton"],
+	"wolf": ["goblin", "poacher", "cutthroat"],
+	"skeleton": ["goblin", "cutthroat"],
+	"poacher": ["wolf", "cutthroat"],
+	"cutthroat": ["poacher", "wolf", "skeleton"],
+}
+const RIVAL_RANGE := 4.0          # tiles: how close before they square up
+const RIVAL_CHANCE := 0.5         # per look, so some pairs just glare and pass
+const ROAM_CHANCE := 0.06         # per idle look: a monster wanders off from its lair for a while...
+const ROAM_RANGE := 9.0           # ...up to this far from it
+const BRAWL_NEWS_GAP := 3         # days between Chronicle lines about brawls
+
+## Weather, in half-day spells. Chances by season: Spring, Summer, Autumn, Winter. The first days are always fair.
+const WEATHER_CHANCE := [
+	{"rain": 0.28, "fog": 0.10, "snow": 0.0},
+	{"rain": 0.12, "fog": 0.05, "snow": 0.0},
+	{"rain": 0.26, "fog": 0.22, "snow": 0.0},
+	{"rain": 0.06, "fog": 0.10, "snow": 0.36},
+]
+const WEATHER_FAIR_DAYS := 2
+
 const PROSPERITY_MAX := 3.0
 const TOWN_PROSPERITY := 2.0      # villages this prosperous become towns
 const HAMLET_PROSPERITY := 0.8    # and below this they're struggling hamlets
