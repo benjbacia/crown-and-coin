@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased: belts, collars and cloaks tidied
+
+- **Belts sit on top of the clothes.** The Archer's belt was half sunk inside his tunic, so it showed in pieces with the tunic coming through it. It is a whole band over the tunic now. The Pirate's and Myrmidon's sashes and belts and the Brigand's, Shaman's and Thief's belts had the same fault and the same fix.
+- **Fur collars lie on the vest.** The Fighter's fur collar ran under his mail at the neck and through his vest at the shoulders, so the top of the vest looked torn into scraps. The collar is one strip of fur over both now, and the Brigand's and Shaman's collars are seated the same way.
+- **The Thief's cloak has no holes.** The inside of the cloak came through the outside in pale patches on the back. The same repair went over the capes, hems and cuffs of every class but the Wyvern Rider.
+- For developers: `tools/fit_worn.py` has two new steps, `lift` (a belt inside the clothes moves out, stretch by stretch round the waist) and `seat` (a fur collar moves out along the garment's normal, a stretch at a time), and takes class names; a second run still moves nothing (buckles and trim are bound afresh each run, so name the classes you changed). `tools/fit_layers.py --linings` runs the cape-lining step alone, which is safe on a model that is already fitted, and that step now finds a piece's outside sheet along each inside vertex's own normal.
+
 ## Unreleased: a quality run on the hero models
 
 - **Faces.** Every hero's eyes, brows and lips were slivers of sculpture that broke into black specks and dashes at the size the game shows a head, under an ink line thicker than an eye. Each face now has clear eyes with a glint, lids, brows and a mouth, set exactly where that hero's own features are, in their own eye and hair colours. Each class holds its face its own way: the Brigand scowls, the Dancer, Cleric, Monk and Troubadour have an open look and the start of a smile. Skin takes no ink of its own any more, so cheeks are clean, and hair, hoods and beards take a fine line instead of the heavy one that stood out of every fringe as black shards.
